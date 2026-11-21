@@ -139,7 +139,7 @@ function transformWord(ref p: TransformCursor, word: string): boolean {
 }
 
 function invalidTransform(p: TransformCursor): void {
-	throw `native host: malformed or unsupported transform "${p.css}" at ${p.at}`;
+	throw `transform "${p.css}" is malformed or names a function the host cannot draw, at ${p.at}`;
 }
 
 function transformDigit(code: int32): boolean {

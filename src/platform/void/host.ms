@@ -12,12 +12,13 @@ import {
 	setText, text as labelText, setFont, textStyle, setTextStyle, setCursorIndex, setCursorBlinkTime,
 	local, content, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
 	setTextRuns, setMaxWidth, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
+	setRotation, setScaleX, setScaleY, setPivot,
 } from "../../../../void/src/void2d/node";
 import { TextRun, TextLayout, UnderlineStyle, Align as TextAlign, Truncate, layoutRuns } from "../../../../void/src/void2d/textLayout";
 import { BoxStyle, BoxShadow, CornerRadii, BorderWidths } from "../../../../void/src/void2d/boxStyle";
 import { hitTest, xForIndex, lineBoxAt, indexAt } from "../../../../void/src/void2d/render";
 import { create, add, isDirty, isClosed } from "../../../../void/src/void2d/scene";
-import { Color, rgba, vec2 } from "../../../../void/src/void2d/types";
+import { Color, Vec2, rgba, vec2 } from "../../../../void/src/void2d/types";
 import { FontId, FontError, DEFAULT_FONT, FontStyle as FaceStyle, SizeAdjust, resolveFont } from "../../../../void/src/void2d/font";
 import { FlexStyle, LayoutMeasure, MeasureMode, MeasureSize, YGNode, PositionType, Display, Overflow, Direction, layoutPassAt, freeLayoutTreeAt, markLayoutDirty } from "../../../../yoga/src/index";
 import { Style, Cursor, sameLayout, FontWeight, FontSizeAdjust, TextDecorationStyle, PositionType as StylePositionType, Display as StyleDisplay, Overflow as StyleOverflow } from "../../render/style";
@@ -25,6 +26,7 @@ import { asFlexStyleBody } from "../../macros/style/fields";
 import { parseColor as parseCssColor } from "../../components/svg/color";
 import { I18nManager } from "../../api/i18nManager";
 import { DevNode } from "../../devtools/driver";
+import { NativeTransform, nativeTransform } from "../native/contract";
 import {
 	TextEditingValue, editingValue, isEmptyRange,
 	commitText, composeText, deleteBackward, deleteForward, moveCaret,
@@ -74,6 +76,7 @@ export class VoidNode {
 	singleLine: boolean = false;
 	ellipsize: Truncate = Truncate.End;
 	boxed: boolean = false;
+	transform: NativeTransform | null = null;
 
 	constructor(ref: NodeRef, raw: boolean = false) {
 		this.ref = ref;
@@ -253,7 +256,8 @@ export function layoutGetMeasure(this l: VoidLayout): LayoutMeasure | null {
 }
 export function layoutSetFrame(this l: VoidLayout, x: float32, y: float32, w: float32, h: float32): void {
 	const n = l.node;
-	n.ref.setPosition(x, y).setSize(w, h);
+	n.ref.setSize(w, h);
+	placeAt(n, x, y);
 	const s = n.scroller;
 	if (s !== null) { (s as NodeRef).setSize(w, h); }
 	const c = n.clip;
@@ -545,9 +549,50 @@ function inheritTextPaint(child: VoidNode, parent: VoidNode): void {
 	if (!child.raw && parent.style !== null && child.ref.kind() === DrawKind.Label) { applyTextPaint(child.ref, parent.style as Style); }
 }
 
+// CSS turns, scales and moves a box about its centre, after layout and without moving its layout frame: the void2d
+// node pivots on half its size and sits that far past its frame's origin, and onLayout reads the frame back.
+function transformOf(s: Style): NativeTransform | null {
+	if (s.transform === null) { return null; }
+	const origin = s.transformOrigin;
+	if (origin !== null && origin !== "center" && origin !== "50% 50%") {
+		throw new Error(`void host: transformOrigin "${origin}"; Void turns a View about its centre only`);
+	}
+	const t = nativeTransform(s.transform);
+	const still = t.scaleX === 1.0 && t.scaleY === 1.0 && t.translateX === 0.0 && t.translateY === 0.0 && t.rotate === 0.0;
+	return still ? null : t;
+}
+
+function layoutOrigin(n: VoidNode): Vec2 {
+	const l = n.ref.local();
+	const t = n.transform;
+	if (t === null) { return vec2(l.x, l.y); }
+	return vec2(l.x - l.pivotX - (t as NativeTransform).translateX, l.y - l.pivotY - (t as NativeTransform).translateY);
+}
+
+function placeAt(n: VoidNode, x: float32, y: float32): void {
+	const t = n.transform;
+	if (t === null) { n.ref.setPosition(x, y); return; }
+	const m = t as NativeTransform;
+	const c = n.ref.content();
+	const hw: float32 = c.w * 0.5;
+	const hh: float32 = c.h * 0.5;
+	n.ref.setPivot(hw, hh).setRotation((m.rotate * Math.PI / 180.0) as float32).setScaleX(m.scaleX).setScaleY(m.scaleY)
+		.setPosition(x + hw + m.translateX, y + hh + m.translateY);
+}
+
+function applyTransform(n: VoidNode, s: Style): void {
+	const next = transformOf(s);
+	if (next === null && n.transform === null) { return; }
+	const at = layoutOrigin(n);
+	n.transform = next;
+	if (next === null) { n.ref.setPivot(0.0, 0.0).setRotation(0.0).setScaleX(1.0).setScaleY(1.0); }
+	placeAt(n, at.x, at.y);
+}
+
 export function applyPaint(n: VoidNode, s: Style): void {
 	const ref = n.ref;
 	ref.setVisible(s.display !== "none");
+	applyTransform(n, s);
 	if (s.opacity !== null) { ref.setAlpha(s.opacity as float32); }
 	if (s.zIndex !== null) { const z = s.zIndex as number; ref.setZIndex(z as int32); }
 	const k = ref.kind();
@@ -1902,9 +1947,9 @@ export function createVoidHostWith(
 	};
 
 	const frameOf = (n: VoidNode): Frame => {
-		const l = n.ref.local();
+		const at = layoutOrigin(n);
 		const c = n.ref.content();
-		return { x: l.x, y: l.y, w: c.w, h: c.h };
+		return { x: at.x, y: at.y, w: c.w, h: c.h };
 	};
 
 	const fitScrollers = (): void => {

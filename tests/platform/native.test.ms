@@ -220,7 +220,7 @@ test "native transform refuses unsupported functions, units, junk and non-finite
 	for (const css of invalid) {
 		let caught = "";
 		try { nativeTransform(css); } catch (e) { caught = e.toString(); }
-		assert caught.includes("native host:") && caught.includes("transform"), "must fail loudly: " + css;
+		assert caught.includes(`transform "${css}"`), "must fail loudly and name the transform: " + css;
 	}
 }
 
