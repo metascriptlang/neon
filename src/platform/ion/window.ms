@@ -5,6 +5,7 @@ import {
 	PointerEvent, PointerKind, DeltaMode, KeyEvent, KeyAction, Window, WindowOptions, keyName, setTitle,
 	setOptionAsAlt as ionSetOptionAsAlt, OptionAsAltNeither, OptionAsAltLeft, OptionAsAltRight, OptionAsAltBoth,
 	setCursor, CursorArrow, CursorHand, CursorIbeam, CursorCross, CursorResizeH, CursorResizeV,
+	titleBarInset, TitleBarInset, startWindowDrag as ionStartWindowDrag, TitleBarStandard, TitleBarOverlay,
 } from "../../../../ion/src/index";
 import { embedRegister, viewCreate, viewResize, viewReady, viewFrame, viewDestroy, viewSwapChain, currentView, gfxSetup, ViewId, ViewInvalid } from "../../../../void/src/host/gpu";
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
@@ -76,10 +77,15 @@ export interface DesktopOptions {
 	fontFamily: string | null;
 	x: number | null;
 	y: number | null;
+	titleBar: TitleBar;
 }
 
+// "overlay": on macOS the app draws under a transparent titlebar that keeps the traffic lights; Windows and Linux keep
+// the standard one. The app keeps windowTitleBarInset() clear and moves the window with startWindowDrag().
+export type TitleBar = "standard" | "overlay";
+
 export function desktopOptions(title: string, width: number, height: number): DesktopOptions {
-	return { title, width, height, font: "assets/font.ttf", fontFamily: null, x: null, y: null };
+	return { title, width, height, font: "assets/font.ttf", fontFamily: null, x: null, y: null, titleBar: "standard" };
 }
 
 interface Area {
@@ -105,6 +111,19 @@ let optionAsAlt: OptionAsAlt = "neither";
 export function setWindowTitle(title: string): void {
 	if (mainWindow === null) { throw new Error(`setWindowTitle("${title}") ran before runWindow opened its window; the first title goes in desktopOptions`); }
 	setTitle(mainWindow, title);
+}
+
+// The strip, in logical px, the app keeps clear under an overlay titlebar: zero for a standard one, in native
+// fullscreen and off macOS. Read it again on each resize, because entering fullscreen zeroes it.
+export function windowTitleBarInset(): TitleBarInset {
+	if (mainWindow === null) { throw new Error("windowTitleBarInset() ran before runWindow opened its window"); }
+	return titleBarInset(mainWindow);
+}
+
+// From a primary press handler: the window follows the pointer until the button is released.
+export function startWindowDrag(): void {
+	if (mainWindow === null) { throw new Error("startWindowDrag() ran before runWindow opened its window"); }
+	ionStartWindowDrag(mainWindow);
 }
 
 // macOS only, kept until runWindow opens its window: which Option keys type as Alt instead of composing.
@@ -397,7 +416,11 @@ function ionWindowHost(win: Window): Host {
 }
 
 export function windowOptionsOf(opts: DesktopOptions): WindowOptions {
-	const hidden: WindowOptions = { ...defaultOptions(opts.title, opts.width as int32, opts.height as int32), visible: false };
+	const hidden: WindowOptions = {
+		...defaultOptions(opts.title, opts.width as int32, opts.height as int32),
+		visible: false,
+		titleBar: opts.titleBar === "overlay" ? TitleBarOverlay : TitleBarStandard,
+	};
 	const x = opts.x;
 	const y = opts.y;
 	if (x === null || y === null) { return hidden; }

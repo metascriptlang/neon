@@ -35,8 +35,8 @@ import {
 	logicalHeight,
 	drawArea,
 } from "../../src/platform/void/windowHost";
-import { areaPointer, setWindowTitle, desktopOptions, windowOptionsOf } from "../../src/platform/ion/window";
-import { PointerEvent, PointerKind, DeltaMode, KeyMod } from "../../../ion/src/index";
+import { areaPointer, setWindowTitle, desktopOptions, windowOptionsOf, windowTitleBarInset, startWindowDrag } from "../../src/platform/ion/window";
+import { PointerEvent, PointerKind, DeltaMode, KeyMod, TitleBarStandard, TitleBarOverlay } from "../../../ion/src/index";
 import { PixelRatio } from "../../src/api/pixelRatio";
 import { useWindowDimensions } from "../../src/render/environment";
 import { refreshBoundary0, refreshComponent0, refreshModule, refreshReset } from "../../src/render/refresh";
@@ -469,4 +469,14 @@ test "runWindow opens hidden at Ion's own placement unless the app passes both x
 	assert half.x === 0 && half.y === 0, "x alone is not a position";
 	const placed = windowOptionsOf({ ...desktopOptions("t", 640, 360), x: 120, y: 80 });
 	assert placed.x === 120 && placed.y === 80 && !placed.visible && placed.height === 360, "a saved frame reaches Ion";
+}
+
+test "an overlay titleBar reaches Ion, and the standard one stays the default" {
+	assert windowOptionsOf(desktopOptions("t", 640, 360)).titleBar === TitleBarStandard, "standard by default";
+	assert windowOptionsOf({ ...desktopOptions("t", 640, 360), titleBar: "overlay" }).titleBar === TitleBarOverlay, "overlay reaches Ion";
+}
+
+test "the titlebar inset and a window drag before runWindow opened its window name the call" {
+	assert thrown((): void => { windowTitleBarInset(); }) === "windowTitleBarInset() ran before runWindow opened its window", "no inset without a window";
+	assert thrown((): void => { startWindowDrag(); }) === "startWindowDrag() ran before runWindow opened its window", "no drag without a window";
 }
