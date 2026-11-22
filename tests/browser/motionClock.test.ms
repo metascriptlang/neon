@@ -1,9 +1,11 @@
+import { scrollSource } from "pulse/src/scroll";
 import { domHost, documentBody } from "../../src/platform/browser/dom";
 import { HostNode } from "../../src/render/hostTypes";
 import { render } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
 import { View, ViewHandle } from "../../src/components/primitives";
 import { ManualFrames, setFrameDriver, useManualFrames } from "../../src/animation/frame";
+import { MotionRoute, TrackRoute } from "../../src/motion/route";
 import { wakeFires } from "../../src/motion/wake";
 import { sleepAsync } from "std/core/promise";
 import {
@@ -16,7 +18,9 @@ import { MotionOptions, MotionPlayer, motionOptions } from "pulse/src/player";
 import {
 	ElementValue,
 	MotionElement,
+	BrowserMotionPlayer,
 	browserMotionPlayer,
+	elementScrollSource,
 	elementValue,
 	frameClock,
 	motionElements,
@@ -107,6 +111,13 @@ function onManualClock(): ManualFrames {
 	const clock = useManualFrames();
 	clock.time = performance.now();
 	return clock;
+}
+
+function routeOf(routes: TrackRoute[], property: string): TrackRoute {
+	for (const route of routes) {
+		if (route.property === property) { return route; }
+	}
+	throw new Error("no route for " + property);
 }
 
 test "a handed player follows the stepped clock and holds while wall time passes" {
@@ -207,3 +218,62 @@ test "a player handed on the wall continues on a controlled clock and back" {
 	}
 }
 
+test "a handed track reports engine-following under the wall and a controlled clock" {
+	const node = mount();
+	const el = dom(node);
+	const player = fadeAndSlide(node, motionOptions(frameClock())) as BrowserMotionPlayer;
+	const value = boxValue(node, "scaleX");
+	try {
+		await sleepAsync(40);
+		const wall = player.routes();
+		assert wall.length === 2 && routeOf(wall, "opacity").route === MotionRoute.EngineFollowing &&
+			routeOf(wall, "opacity").reason === "" && routeOf(wall, "translateX").route === MotionRoute.EngineFollowing,
+			"wall routes";
+		const idle = value.route();
+		assert idle.route === MotionRoute.Evaluator && idle.reason !== "", "an idle value hands nothing: " + idle.reason;
+		value.animate(timing(2, { duration: 1000, easing: Easing.linear }));
+		assert value.route().route === MotionRoute.EngineFollowing && value.route().reason === "", "wall value route";
+		const clock = onManualClock();
+		clock.step(1);
+		const controlled = player.routes();
+		assert routeOf(controlled, "opacity").route === MotionRoute.EngineFollowing &&
+			routeOf(controlled, "translateX").reason === "", "controlled routes";
+		assert value.route().route === MotionRoute.EngineFollowing, "controlled value route";
+	} finally {
+		setFrameDriver(null);
+		value.dispose();
+		player.dispose();
+		el.remove();
+	}
+}
+
+test "a scroll-driven run is not participating in the clock and the evaluator fallback says why" {
+	const node = mount();
+	const el = dom(node);
+	const scroller = makeScroller();
+	const clock = onManualClock();
+	try {
+		const source = scrollSource(elementScrollSource(scroller as unknown as HostNode));
+		const hidden = hideTimelines();
+		const evaluated = fadeAndSlide(node, { ...motionOptions(frameClock()), source }) as BrowserMotionPlayer;
+		hidden();
+		const fallback = evaluated.routes();
+		assert fallback.length === 2 && routeOf(fallback, "opacity").route === MotionRoute.Evaluator &&
+			routeOf(fallback, "opacity").reason !== "", "fallback routes";
+		evaluated.dispose();
+		const real = fadeAndSlide(node, {
+			...motionOptions(frameClock()),
+			source,
+		}) as BrowserMotionPlayer;
+		clock.step(2);
+		const routes = real.routes();
+		assert routeOf(routes, "opacity").route === MotionRoute.NotParticipating &&
+			routeOf(routes, "opacity").reason === "motion: a scroll-driven animation follows its scroll, not the clock",
+			"scroll routes: " + routeOf(routes, "opacity").reason;
+		real.dispose();
+	} finally {
+		setFrameDriver(null);
+		scroller.remove();
+		el.remove();
+	}
+}

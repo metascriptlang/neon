@@ -19,6 +19,7 @@ import {
 	validate,
 } from "pulse/src/document";
 import { MotionOptions } from "pulse/src/player";
+import { MotionRoute, TrackRoute as TrackReport } from "./route";
 
 export struct StyleProperty {
 	name: string;
@@ -1154,6 +1155,7 @@ when (js) {
 		private anchorAt: float64 = 0;
 		private anchorTime: float64 = 0;
 		private anchorRate: float64 = 0;
+		private plainRoutes: TrackReport[] = [];
 		private follower: ClockFollower = {
 			live: (): boolean => this.live(),
 			follow: (): void => this.keepTime(),
@@ -1179,6 +1181,12 @@ when (js) {
 					owned.push(binding);
 				} else {
 					this.bindings.push(binding);
+					this.plainRoutes.push({
+						slot: binding.slot,
+						property: binding.property,
+						route: MotionRoute.Evaluator,
+						reason: "motion: the property is not a CSS property of a browser element",
+					});
 				}
 			}
 			this.evaluated = this.bindings.length > 0;
@@ -1243,6 +1251,29 @@ when (js) {
 			for (const run of this.runs) {
 				if (run.animation !== null) { writeStyle(run.dom, run.plan.css, run.cssText()); }
 			}
+		}
+
+		routes(): TrackReport[] {
+			const out: TrackReport[] = [];
+			for (const run of this.runs) {
+				let route = MotionRoute.EngineFollowing;
+				let reason = "";
+				if (run.plan.route === TrackRoute.Waapi && this.timeline !== null) {
+					route = MotionRoute.NotParticipating;
+					reason = "motion: a scroll-driven animation follows its scroll, not the clock";
+				} else if (run.plan.route !== TrackRoute.Waapi) {
+					route = MotionRoute.Evaluator;
+					reason = this.scrolled() && this.timeline === null
+						? "motion: the browser has no timeline for this scroll source, so the whole player runs on the evaluator"
+						: this.options.composition === Composition.Blend
+						? "motion: a Blend composition runs on the evaluator"
+						: "motion: the track cannot be handed to WAAPI";
+				}
+				for (const property of run.plan.properties) {
+					out.push({ slot: run.plan.slot, property, route, reason });
+				}
+			}
+			return out.concat(this.plainRoutes);
 		}
 
 		alignAll(): void {
@@ -1567,6 +1598,10 @@ when (js) {
 			this.setup.wake.flush();
 		}
 
+		routes(): TrackReport[] {
+			return this.setup.routes();
+		}
+
 		play(from: float64 | null = null, suppressEvents: boolean = true): void {
 			this.setup.control();
 			super.play(from, suppressEvents);
@@ -1747,6 +1782,19 @@ when (js) {
 
 		get handedOver(): boolean {
 			return this.animation !== null;
+		}
+
+		route(): TrackReport {
+			this.parts.wake.flush();
+			const reason = this.animation !== null ? "" : this.element() === null
+				? "motion: the slot has no browser element"
+				: "motion: nothing is handed to WAAPI";
+			return {
+				slot: this.parts.slot,
+				property: this.parts.style.name,
+				route: reason === "" ? MotionRoute.EngineFollowing : MotionRoute.Evaluator,
+				reason,
+			};
 		}
 
 		subscribe(callback: (value: float64) => void): () => void {
