@@ -89,6 +89,55 @@ test "a write inside the callback is flushed before the frame returns" {
 	setFrameDriver(null);
 }
 
+function frameLabel(label: Accessor<string>): MockNode {
+	const root = mockNode("root");
+	render(element(<Text>{label()}</Text>), mockHost(), root as unknown as HostNode);
+	return root;
+}
+
+test "a promise reaction a frame callback starts lands in that frame" {
+	const clock = useManualFrames();
+	const [label, setLabel] = createSignal<string>("before");
+	const root = frameLabel(label);
+	requestFrame((time: number): void => {
+		Promise.resolve(0).then((unused: int32): void => { setLabel("after"); });
+	});
+	clock.step(1);
+	when (js) {
+		await Promise.resolve(0);
+		await Promise.resolve(0);
+	}
+	assert mockToString(root).includes("after"), "the reaction's write is in the frame's tree: " + mockToString(root);
+	setFrameDriver(null);
+}
+
+test "a pending promise a frame callback resolves lands its awaiting write in that frame" {
+	const clock = useManualFrames();
+	const [label, setLabel] = createSignal<string>("before");
+	const root = frameLabel(label);
+	let resolveIt: ((value: int32) => void) | null = null;
+	const pending = new Promise<int32>((resolve: (value: int32) => void): void => { resolveIt = resolve; });
+	pending.then((unused: int32): void => { setLabel("after"); });
+	requestFrame((time: number): void => { (resolveIt as (value: int32) => void)(1); });
+	clock.step(1);
+	when (js) {
+		await Promise.resolve(0);
+		await Promise.resolve(0);
+	}
+	assert mockToString(root).includes("after"), "the awaiting write is in the frame's tree: " + mockToString(root);
+	setFrameDriver(null);
+}
+
+test "a synchronous write in a frame callback is in that frame's tree" {
+	const clock = useManualFrames();
+	const [label, setLabel] = createSignal<string>("before");
+	const root = frameLabel(label);
+	requestFrame((time: number): void => { setLabel("after"); });
+	clock.step(1);
+	assert mockToString(root).includes("after"), "the write is in the frame's tree: " + mockToString(root);
+	setFrameDriver(null);
+}
+
 test "an error inside the callback goes to the Errored around its owner, and reset resumes it" {
 	const clock = useManualFrames();
 	const failed = new Error("frame 7");

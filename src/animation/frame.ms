@@ -1,5 +1,9 @@
 import { flush } from "../core/runtime";
 
+when (!js) {
+	import { neonFrameDrainJobs } from "./frameJobs.h";
+}
+
 export interface FrameDriver {
 	now: () => number;
 	schedule: (fire: (target: number) => void) => void;
@@ -80,6 +84,12 @@ export function frameNow(): number {
 	return currentDriver().now();
 }
 
+function drainJobs(): void {
+	when (!js) {
+		while (neonFrameDrainJobs() !== (0 as int32)) { flush(); }
+	}
+}
+
 function runFrame(target: number): void {
 	const time = Math.max(Math.max(target, lastFrameTime), requestedAt);
 	lastFrameTime = time;
@@ -91,6 +101,7 @@ function runFrame(target: number): void {
 				if (request.live) { request.callback(time); }
 			}
 		});
+		drainJobs();
 	} finally {
 		scheduled = false;
 	}
@@ -101,6 +112,7 @@ function runFrame(target: number): void {
 			if (request.live) { request.callback(time); }
 		}
 	});
+	drainJobs();
 	for (const request of pendingInput) {
 		if (request.live) { scheduleFrame(); break; }
 	}
