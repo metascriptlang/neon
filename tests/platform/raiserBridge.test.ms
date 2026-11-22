@@ -514,20 +514,29 @@ function written(path: string, text: string): void {
 	if (!done.ok) { throw new Error(`${path}: ${done.error.message}`); }
 }
 
-function writeHot(label: string, boxFields: string): void {
+function writeHot(label: string, boxFields: string, setup: string = ""): void {
 	mkdir("out");
 	mkdir(HOT_DIR);
 	written(`${HOT_DIR}/build.ms`, `const config = { globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };
 export default config;
 `);
 	written(`${HOT_DIR}/app.ms`, `import { mountGuest } from "${neonPath("src/platform/raiser/guest")}";
+import { createSignal } from "${neonPath("src/core/signal")}";
+import { NeonEvent } from "${neonPath("src/render/event")}";
 import { NeonNode } from "${neonPath("src/render/hostTypes")}";
+import { View, Text, Pressable } from "${neonPath("src/components/primitives")}";
 import { Counter, boxed } from "./view";
 
 export { raiserDispatch, raiserDispose } from "${neonPath("src/platform/raiser/guest")}";
 
+function Shell(): NeonNode {
+	const [n, setN] = createSignal<int32>(0);
+	const bump: (e: NeonEvent) => void = (e: NeonEvent): void => { setN(n() + 1); };
+	return <Pressable onPress={bump}><Text>{\`shell \${n()}\`}</Text></Pressable>;
+}
+
 export function counter(root: int32): void {
-	mountGuest(root, (): NeonNode => <Counter />);
+	mountGuest(root, (): NeonNode => <View><Counter /><Shell /></View>);
 }
 
 export function box(): int32 { return boxed(); }
@@ -542,6 +551,7 @@ class Box { ${boxFields} }
 export function boxed(): int32 { return new Box().a; }
 
 export function Counter(): NeonNode {
+	${setup}
 	const [count, setCount] = createSignal<int32>(0);
 	const inc: (e: NeonEvent) => void = (e: NeonEvent): void => { setCount(count() + 1); };
 	return <View>
@@ -601,6 +611,39 @@ test "a saved guest reloaded in place shows the edited text and keeps a componen
 	const fresh = reloadSavedGuest(phone, hotBytes(editor));
 	assert fresh.ok, messages(fresh);
 	assert mockToString(root).includes("<text>v3</text>") && mockToString(root).includes("count 0"), `a fresh reload starts over: ${mockToString(root)}`;
+	assert errors.length === 0, errors.join("\n");
+	unmount();
+	closeGuest(editor);
+	closeGuest(phone);
+}
+
+test "a guest edit whose component throws shows why in its place, leaves the rest interactive, and the next edit recovers with the count" {
+	errors.length = 0;
+	writeHot("v1", "a: int32 = 1;");
+	const editor = hotOpened();
+	const phone = hotOpened();
+	const first = loadSavedGuest(phone, hotBytes(editor));
+	assert first.ok, messages(first);
+	const root = mockNode("root");
+	const unmount = render(element(<GuestSlot program={phone} view="counter" args={[]} />), mockHost(), root as unknown as HostNode);
+	tap(find(root, "pressable", 0));
+	tap(find(root, "pressable", 0));
+	tap(find(root, "pressable", 0));
+	assert mockToString(root).includes("count 3") && mockToString(root).includes("shell 0"), mockToString(root);
+
+	writeHot("v1", "a: int32 = 1;", `if (boxed() > 0) { throw new Error("bad edit"); }`);
+	const broken = refreshSavedGuest(phone, hotBytes(editor));
+	assert broken.ok, messages(broken);
+	assert mockToString(root).includes("did not mount: bad edit"), `the failure stands where the counter was: ${mockToString(root)}`;
+	assert !mockToString(root).includes("count 3"), `the broken counter is gone: ${mockToString(root)}`;
+	tap(find(root, "pressable", 0));
+	assert mockToString(root).includes("shell 1"), `the rest still answers: ${mockToString(root)}`;
+
+	writeHot("v2", "a: int32 = 1;");
+	const fixed = refreshSavedGuest(phone, hotBytes(editor));
+	assert fixed.ok, messages(fixed);
+	assert mockToString(root).includes("<text>v2</text>") && mockToString(root).includes("count 3"), `the fix mounts with the count kept: ${mockToString(root)}`;
+	assert mockToString(root).includes("shell 1") && !mockToString(root).includes("did not mount"), `the rest kept, the failure gone: ${mockToString(root)}`;
 	assert errors.length === 0, errors.join("\n");
 	unmount();
 	closeGuest(editor);
