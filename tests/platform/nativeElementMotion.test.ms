@@ -1,4 +1,4 @@
-import { controlledAt, mockLayerEngine, wallLikeDriver } from "./layerSupport";
+import { controlledAt, heldOnly, markSteps, mockLayerEngine, wallLikeDriver } from "./layerSupport";
 import { nativeLayerEngine, nativeViewOf, runApp } from "../../src/platform/native/host";
 import { presentedComponent } from "../../src/platform/native/layerMotion";
 import { MotionRoute } from "../../src/motion/route";
@@ -487,8 +487,10 @@ test "a handed value nobody subscribes to sleeps through its flight, reads its e
 	assert nmLayerLive(box.tag, OPACITY) === 1, "handed to the layer";
 	frames.step(1);
 	const fired = frames.frames;
+	const mark1 = markSteps(frames);
 	frames.step(5);
-	assert frames.frames === fired + 5, "frames in flight, one per step for the held engine: " + (frames.frames - fired).toString();
+	const bad1 = heldOnly(mark1, frames, 5);
+	assert bad1 === "", "frames in flight, one per step for the held engine: " + bad1;
 	assert Math.abs(value.get() - 0.48) < 1e-9, "the exact value at 96 ms: " + value.get().toString();
 	assert value.isAnimating() && ended === "";
 	frames.runAll();
@@ -511,8 +513,10 @@ test "a handed value with a subscriber keeps a frame per tick, and sleeps again 
 	leave();
 	frames.step(1);
 	const after = frames.frames;
+	const mark2 = markSteps(frames);
 	frames.step(6);
-	assert frames.frames === after + 6, "frames after the last subscriber left, one per step for the held engine: " + (frames.frames - after).toString();
+	const bad2 = heldOnly(mark2, frames, 6);
+	assert bad2 === "", "frames after the last subscriber left, one per step for the held engine: " + bad2;
 	frames.runAll();
 	assert value.get() === 1;
 	close();
@@ -526,8 +530,10 @@ test "an element-bound useAnimatedValue sleeps while nobody reads it, and a trac
 	assert nmLayerLive(like.tag, TRANSFORM) === 1, "handed to the layer";
 	frames.step(1);
 	const asleep = frames.frames;
+	const mark3 = markSteps(frames);
 	frames.step(5);
-	assert frames.frames === asleep + 5, "frames while nobody reads, one per step for the held engine: " + (frames.frames - asleep).toString();
+	const bad3 = heldOnly(mark3, frames, 5);
+	assert bad3 === "", "frames while nobody reads, one per step for the held engine: " + bad3;
 	for (const name of ["mirror", "accessor"]) {
 		const source = name === "mirror" ? like.mirror : like.read as Accessor<float64>;
 		const seen: float64[] = [];
@@ -550,8 +556,10 @@ test "an element-bound useAnimatedValue sleeps while nobody reads it, and a trac
 		flush();
 		frames.step(1);
 		const after = frames.frames;
+		const mark5 = markSteps(frames);
 		frames.step(4);
-		assert frames.frames === after + 4, name + ": frames after the reader left, one per step for the held engine: " + (frames.frames - after).toString();
+		const bad5 = heldOnly(mark5, frames, 4);
+		assert bad5 === "", name + ": frames after the reader left, one per step for the held engine: " + bad5;
 	}
 	frames.runAll();
 	assert like.mirror() === 2 && (like.read as Accessor<float64>)() === 2, "both end on the target";
@@ -588,8 +596,11 @@ test "a handed player's signals mirror read in an effect hears each frame, and t
 	frames.step(1);
 	assert nmLayerLive(fade.tag, OPACITY) === 1, "handed to the layer";
 	const asleep = frames.frames;
+	const mark6 = markSteps(frames);
+	const rawAsleep = player.rawTime;
 	frames.step(5);
-	assert frames.frames === asleep + 5, "frames while nobody reads, one per step for the held engine: " + (frames.frames - asleep).toString();
+	const bad6 = heldOnly(mark6, frames, 5);
+	assert bad6 === "" && player.rawTime === rawAsleep, "frames while nobody reads, one per step for the held engine: " + bad6;
 	const seen: float64[] = [];
 	let stop: (() => void) | null = null;
 	createRoot((dispose: () => void): void => {
@@ -610,8 +621,11 @@ test "a handed player's signals mirror read in an effect hears each frame, and t
 	flush();
 	frames.step(1);
 	const after = frames.frames;
+	const mark8 = markSteps(frames);
+	const rawAfter = player.rawTime;
 	frames.step(4);
-	assert frames.frames === after + 4, "frames after the reader left, one per step for the held engine: " + (frames.frames - after).toString();
+	const bad8 = heldOnly(mark8, frames, 4);
+	assert bad8 === "" && player.rawTime === rawAfter && seen.length === 4, "frames after the reader left, one per step for the held engine: " + bad8;
 	frames.runAll();
 	assert fade.opacity() === 1, "the signal ends on the end: " + fade.opacity().toString();
 	close();

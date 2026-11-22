@@ -15,6 +15,12 @@ export function deadlineSleep(source: Clock): Sleep | null {
 	};
 }
 
+let fires: int32 = 0;
+
+export function wakeFires(): int32 {
+	return fires;
+}
+
 export class WakeClock {
 	clock: Clock;
 	wake: (() => float64 | null) | null = null;
@@ -123,7 +129,10 @@ export class WakeClock {
 		this.latest = Math.max(this.latest, time);
 		const callback = this.callback;
 		this.drop();
-		if (callback !== null) { callback(this.latest); }
+		if (callback !== null) {
+			fires += 1;
+			callback(this.latest);
+		}
 	}
 }
 
