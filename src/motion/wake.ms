@@ -26,6 +26,7 @@ export class WakeClock {
 	private wakeUp: (() => void) | null = null;
 	private deferredUntil: float64 = -1;
 	private latest: float64 = -Infinity;
+	private offset: float64 = 0;
 
 	constructor(source: Clock, sleep: Sleep | null) {
 		this.source = source;
@@ -38,8 +39,12 @@ export class WakeClock {
 	}
 
 	now(): float64 {
-		this.latest = Math.max(this.latest, this.source.now());
+		this.latest = Math.max(this.latest, this.source.now() + this.offset);
 		return this.latest;
+	}
+
+	rebase(): void {
+		this.offset = this.latest - this.source.now();
 	}
 
 	flush(): void {
@@ -87,13 +92,13 @@ export class WakeClock {
 		if (wait === null) {
 			this.frame = this.source.request((time: float64): void => {
 				this.frame = 0;
-				this.fire(time);
+				this.fire(time + this.offset);
 			});
 			return;
 		}
 		this.wakeUp = (sleep as Sleep)(wait, (time: float64): void => {
 			this.wakeUp = null;
-			this.fire(time);
+			this.fire(time + this.offset);
 		});
 	}
 

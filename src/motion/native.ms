@@ -7,7 +7,7 @@ import {
 	componentCount,
 	layerEngine,
 } from "../platform/native/layerEngine";
-import { frameClockIsWall, frameNow, frameRequested, requestFrame } from "../animation/frame";
+import { frameClockIsWall, frameNow, frameRequested, onFrameDriverChange, requestFrame } from "../animation/frame";
 import { MotionElements, frameClock } from "./waapi";
 import { MotionRoute, TrackRoute } from "./route";
 import { WakeClock, deadlineSleep, untilMark } from "./wake";
@@ -407,6 +407,43 @@ function armFollow(): void {
 	followId = requestFrame((time: float64): void => followClock());
 }
 
+let runSets: NativeRuns[] = [];
+let elementValues: NativeElementValue[] = [];
+
+function driverChanged(after: boolean): void {
+	if (!after) {
+		for (const runs of runSets) {
+			runs.wake.now();
+		}
+		for (const value of elementValues) {
+			value.latch();
+		}
+		return;
+	}
+	const engine = layerEngine();
+	runSets = runSets.filter((runs: NativeRuns): boolean => engine !== null && runs.engine === engine);
+	elementValues = elementValues.filter(
+		(value: NativeElementValue): boolean => engine !== null && value.engine === engine,
+	);
+	for (const runs of runSets) {
+		runs.wake.rebase();
+	}
+	for (const value of elementValues) {
+		value.rebase();
+	}
+	for (const runs of runSets.slice(0)) {
+		runs.retake();
+	}
+	for (const value of elementValues.slice(0)) {
+		value.retake();
+	}
+	if (layerSlots.length > 0) {
+		armFollow();
+	}
+}
+
+onFrameDriverChange(driverChanged);
+
 class TargetEntry {
 	target: MotionTarget;
 	holder: LayerHold | null = null;
@@ -793,7 +830,7 @@ class NativeRuns {
 	private yoyo: boolean;
 	private base: LayerRoute[] = [];
 	private plainRoutes: TrackRoute[] = [];
-	private wall: boolean = frameClockIsWall();
+	engine: LayerEngine | null = layerEngine();
 
 	constructor(
 		doc: MotionDocument,
@@ -864,6 +901,7 @@ class NativeRuns {
 				this.bindings.push(this.bind(run, i));
 			}
 		}
+		runSets.push(this);
 	}
 
 	get master(): NativeMotionPlayer {
@@ -885,12 +923,11 @@ class NativeRuns {
 			: LayerRoute.Evaluator;
 	}
 
-	private sync(): void {
-		const wall = frameClockIsWall();
-		if (wall === this.wall) {
+	retake(): void {
+		const player = this.player;
+		if (player === null || player.disposed) {
 			return;
 		}
-		this.wall = wall;
 		for (let i: int32 = 0; i < this.runs.length; i += 1) {
 			const run = this.runs[i];
 			if (run.live && run.resolve()) {
@@ -898,10 +935,12 @@ class NativeRuns {
 			}
 			run.plan = { ...run.plan, route: this.routeFor(i) };
 		}
+		this.wake.reschedule();
+		this.control();
+		this.alignAll();
 	}
 
 	routes(): TrackRoute[] {
-		this.sync();
 		const out: TrackRoute[] = [];
 		for (let i: int32 = 0; i < this.runs.length; i += 1) {
 			const plan = this.runs[i].plan;
@@ -927,7 +966,6 @@ class NativeRuns {
 		if (this.master.disposed) {
 			return;
 		}
-		this.sync();
 		const running = this.running();
 		for (const run of this.runs) {
 			if (running) {
@@ -950,6 +988,7 @@ class NativeRuns {
 	}
 
 	dispose(): void {
+		runSets = runSets.filter((entry: NativeRuns): boolean => entry !== this);
 		this.unwatch();
 		this.mirrors.release();
 	}
@@ -994,7 +1033,6 @@ class NativeRuns {
 	}
 
 	private write(run: NativeRun, index: int32, value: MotionValue): void {
-		this.sync();
 		if (run.evicted) {
 			return;
 		}
@@ -1169,6 +1207,13 @@ export function nativeOwns(node: HostNode): boolean {
 	return engine !== null && engine.owns(node);
 }
 
+struct Flight {
+	spec: AnimationSpec;
+	from: float64;
+	carried: float64;
+	begin: float64;
+}
+
 class ValueParts {
 	initial: float64;
 	policy: MotionPolicy;
@@ -1206,7 +1251,8 @@ export class NativeElementValue extends AnimatedValue {
 	private parts: ValueParts;
 	private entry: TargetEntry | null;
 	private handed: boolean = false;
-	private handedWall: boolean = true;
+	private flight: Flight | null = null;
+	engine: LayerEngine | null = layerEngine();
 	private from: float64 = 0;
 	private to: float64 = 0;
 	private begin: float64 = 0;
@@ -1216,6 +1262,7 @@ export class NativeElementValue extends AnimatedValue {
 	constructor(parts: ValueParts) {
 		super(parts.initial, parts.wake.clock, parts.policy, parts.target);
 		this.parts = parts;
+		elementValues.push(this);
 		this.hold = new LayerHold((): void => this.yieldLayer());
 		const target = parts.target;
 		this.entry = target === null ? null : entryOf(target as MotionTarget);
@@ -1247,25 +1294,21 @@ export class NativeElementValue extends AnimatedValue {
 
 	get(): float64 {
 		this.parts.wake.flush();
-		this.resync();
 		return super.get();
 	}
 
 	velocity(): float64 {
 		this.parts.wake.flush();
-		this.resync();
 		return super.velocity();
 	}
 
 	isAnimating(): boolean {
 		this.parts.wake.flush();
-		this.resync();
 		return super.isAnimating();
 	}
 
 	route(): TrackRoute {
 		this.parts.wake.flush();
-		this.resync();
 		const slot = this.parts.slot;
 		const property = this.parts.channel.name;
 		let reason = "";
@@ -1289,45 +1332,58 @@ export class NativeElementValue extends AnimatedValue {
 		onEnd: ((finished: boolean) => void) | null = null,
 	): void {
 		this.parts.wake.flush();
-		this.resync();
 		const from = super.get();
 		const carried = super.velocity();
 		this.settle(false);
 		super.animate(spec, (finished: boolean): void => {
+			this.flight = null;
 			this.settle(false);
 			if (onEnd !== null) {
 				onEnd(finished);
 			}
 		});
-		if (!super.isAnimating() || this.element() === null || from === spec.to ||
-			!engineFollowsClock()) {
+		if (!super.isAnimating()) {
 			return;
 		}
+		const flight: Flight = { spec, from, carried, begin: this.parts.wake.now() };
+		this.flight = flight;
+		if (this.element() === null || from === spec.to || !engineFollowsClock()) {
+			return;
+		}
+		this.handFlight(flight, 0);
+	}
+
+	private handFlight(flight: Flight, elapsed: float64): void {
+		const spec = flight.spec;
 		if (spec.kind === AnimationKind.Spring) {
 			const spring = createSpring(
 				spec.spring,
-				from,
+				flight.from,
 				spec.to,
-				carried + spec.velocityPerSecond,
+				flight.carried + spec.velocityPerSecond,
 			);
-			this.handOver(from, spec.to, sampleSpring(spring));
+			this.handOver(flight.from, spec.to, sampleSpring(spring), elapsed);
 		} else if (spec.kind === AnimationKind.Timing && spec.durationMs > 0) {
-			this.handOver(from, spec.to, sampleEasing(spec.easing, spec.durationMs));
+			this.handOver(flight.from, spec.to, sampleEasing(spec.easing, spec.durationMs), elapsed);
 		}
 	}
 
 	set(value: float64): void {
+		this.flight = null;
 		this.settle(false);
 		super.set(value);
 	}
 
 	cancel(): void {
 		this.parts.wake.flush();
+		this.flight = null;
 		this.settle(false);
 		super.cancel();
 	}
 
 	dispose(): void {
+		elementValues = elementValues.filter((entry: NativeElementValue): boolean => entry !== this);
+		this.flight = null;
 		if (!this.disposed) {
 			this.parts.wake.flush();
 			this.settle(false);
@@ -1358,10 +1414,27 @@ export class NativeElementValue extends AnimatedValue {
 		return this.from + (this.to - this.from) * eased;
 	}
 
-	private resync(): void {
-		if (this.handed && this.handedWall !== frameClockIsWall()) {
+	latch(): void {
+		this.parts.wake.now();
+	}
+
+	rebase(): void {
+		this.parts.wake.rebase();
+	}
+
+	retake(): void {
+		if (this.disposed) {
+			return;
+		}
+		if (this.handed) {
 			this.settle(false);
 		}
+		this.parts.wake.reschedule();
+		const flight = this.flight;
+		if (flight === null || this.element() === null || !engineFollowsClock() || !super.isAnimating()) {
+			return;
+		}
+		this.handFlight(flight, this.parts.wake.now() - flight.begin);
 	}
 
 	private settle(commit: boolean): void {
@@ -1428,7 +1501,10 @@ export class NativeElementValue extends AnimatedValue {
 		);
 	}
 
-	private handOver(from: float64, to: float64, curve: ProgressCurve): void {
+	private handOver(from: float64, to: float64, curve: ProgressCurve, elapsed: float64): void {
+		if (elapsed >= curve.durationMs) {
+			return;
+		}
 		const node = this.parts.node as HostNode;
 		const property = this.parts.channel.property;
 		const count = curve.progress.length;
@@ -1444,19 +1520,19 @@ export class NativeElementValue extends AnimatedValue {
 		holdEngine();
 		occupy(node, property, this.hold);
 		const engine = layerEngine() as LayerEngine;
-		const begin = this.parts.wake.now();
+		const start = this.parts.wake.now();
+		const begin = start - elapsed;
 		engine.write(node, property, this.tuple(to));
 		engine.animate(node, property, keyTimes, values, {
 			durationMs: curve.durationMs,
 			repeatCount: 1,
 			autoreverses: false,
 			startMs: 0,
-			offsetMs: 0,
+			offsetMs: elapsed,
 			speed: 1,
-			lagMs: this.parts.wake.now() - begin,
+			lagMs: this.parts.wake.now() - start,
 		});
 		this.handed = true;
-		this.handedWall = frameClockIsWall();
 		armFollow();
 		this.from = from;
 		this.to = to;

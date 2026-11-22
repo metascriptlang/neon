@@ -8,7 +8,7 @@ import { NativeMotionPlayer, nativeMotionPlayer } from "../../src/motion/native"
 import { MotionRoute, TrackRoute } from "../../src/motion/route";
 import { frameClock } from "../../src/motion/waapi";
 import { ManualFrames, setFrameDriver, useManualFrames } from "../../src/animation/frame";
-import { mockLayerEngine, wallLikeDriver } from "./layerSupport";
+import { controlledAt, mockLayerEngine, wallLikeDriver } from "./layerSupport";
 import { presentedComponent } from "../../src/platform/native/layerMotion";
 import { LayerComponent, installLayerEngine } from "../../src/platform/native/layerEngine";
 import { Clock, ManualClock } from "pulse/src/clock";
@@ -498,12 +498,60 @@ test "a clock taken over after a handed start re-plans the run onto the evaluato
 	wall.step(2);
 	assert routeOf(player.routes(), "opacity").route === MotionRoute.EngineFollowing, "handed under the wall";
 	assert nmLayerLive(run.stage.tag, OPACITY) === 1;
-	const taken = useManualFrames();
-	taken.time = wall.time;
+	const taken = controlledAt(wall.time);
 	taken.step(10);
 	assert player.time > 0, "the player reads the stepped clock";
 	assert routeOf(player.routes(), "opacity").route === MotionRoute.Evaluator, "re-planned";
 	assert nmLayerLive(run.stage.tag, OPACITY) === 0, "the compositor animation is removed";
 	assert near(nmOpacity(run.stage.tag), taken.time / 1000), "opacity at the stepped time " + nmOpacity(run.stage.tag).toString();
+	run.close();
+}
+
+test "a clock taken over while a handed player sleeps re-plans at the swap and the engine shows the stepped time with no read in between" {
+	const run = new Controlled(mockLayerEngine(), false);
+	const wall = run.frames;
+	const player = run.play([ramp("opacity", 0, 1), ramp("translateX", 0, 100)]);
+	wall.step(2);
+	assert nmLayerLive(run.stage.tag, OPACITY) === 1 && nmLayerLive(run.stage.tag, TRANSFORM) === 1, "handed under the wall";
+	const taken = controlledAt(wall.time);
+	taken.step(5);
+	assert near(run.presentedOpacity(), taken.time / 1000), "opacity " + run.presentedOpacity().toString() + " at " + taken.time.toString();
+	assert near(run.presentedTranslateX(), taken.time / 10), "translateX " + run.presentedTranslateX().toString();
+	assert routeOf(player.routes(), "opacity").route === MotionRoute.EngineFollowing && nmLayerLive(run.stage.tag, OPACITY) === 1;
+	run.close();
+}
+
+test "a controlled clock swapped for another controlled clock re-plans a sleeping handed player onto the new one" {
+	const run = new Controlled(mockLayerEngine());
+	run.play([ramp("opacity", 0, 1)]);
+	run.frames.step(2);
+	const second = controlledAt(500);
+	second.step(3);
+	assert near(run.presentedOpacity(), 0.08), "opacity " + run.presentedOpacity().toString();
+	run.close();
+}
+
+test "a manual clock that starts below the wall time moves a running player from the elapsed time" {
+	const run = new Controlled(nativeLayerEngine(), false);
+	const wall = run.frames;
+	wall.time = 5000;
+	run.play([ramp("opacity", 0, 1)]);
+	wall.step(1);
+	const taken = controlledAt(0);
+	taken.step(1);
+	assert near(nmOpacity(run.stage.tag), 0.032), "opacity " + nmOpacity(run.stage.tag).toString();
+	run.close();
+}
+
+test "a running player on the evaluator under a controlled clock with no hold is handed to the compositor when the wall takes over" {
+	const run = new Controlled(nativeLayerEngine());
+	const player = run.play([ramp("opacity", 0, 1)]);
+	run.frames.step(3);
+	assert nmLayerLive(run.stage.tag, OPACITY) === 0, "evaluator";
+	const wall = new ManualFrames();
+	wall.time = run.frames.time;
+	setFrameDriver(wallLikeDriver(wall));
+	assert nmLayerLive(run.stage.tag, OPACITY) === 1, "re-handed on the swap";
+	assert routeOf(player.routes(), "opacity").route === MotionRoute.EngineFollowing;
 	run.close();
 }

@@ -1,4 +1,4 @@
-import { mockLayerEngine, wallLikeDriver } from "./layerSupport";
+import { controlledAt, mockLayerEngine, wallLikeDriver } from "./layerSupport";
 import { nativeLayerEngine, nativeViewOf, runApp } from "../../src/platform/native/host";
 import { presentedComponent } from "../../src/platform/native/layerMotion";
 import { MotionRoute } from "../../src/motion/route";
@@ -686,13 +686,81 @@ test "a clock taken over while a value is handed drops the handover and the valu
 	value.animate(timing(1, { duration: 1000, easing: Easing.linear }));
 	wall.step(2);
 	assert nmLayerLive(box.tag, OPACITY) === 1 && elementRoute(value) === MotionRoute.EngineFollowing, "handed under the wall";
-	const taken = useManualFrames();
-	taken.time = wall.time;
+	const taken = controlledAt(wall.time);
 	taken.step(10);
 	assert elementRoute(value) === MotionRoute.Evaluator, "re-planned";
 	assert nmLayerLive(box.tag, OPACITY) === 0, "the compositor animation is removed";
 	assert Math.abs(value.get() - taken.time / 1000) < 1e-6, "value " + value.get().toString();
 	taken.step(5);
 	assert Math.abs(nmOpacity(box.tag) - taken.time / 1000) < 1e-6, "painted " + nmOpacity(box.tag).toString();
+	close();
+}
+
+function presentedOpacity(box: Box): float64 {
+	return presentedComponent(nativeViewOf(box.node as HostNode), LayerComponent.Opacity);
+}
+
+test "a clock taken over while a handed value sleeps re-plans at the swap and the engine shows the stepped time with no read in between" {
+	const wall = new ManualFrames();
+	setFrameDriver(wallLikeDriver(wall));
+	installLayerEngine(mockLayerEngine());
+	const box = new Box();
+	const value = box.value("opacity", 0);
+	value.animate(timing(1, { duration: 1000, easing: Easing.linear }));
+	wall.step(2);
+	assert nmLayerLive(box.tag, OPACITY) === 1, "handed under the wall";
+	const taken = controlledAt(wall.time);
+	taken.step(5);
+	assert Math.abs(presentedOpacity(box) - taken.time / 1000) < 1e-6, "engine " + presentedOpacity(box).toString() + " at " + taken.time.toString();
+	assert nmLayerLive(box.tag, OPACITY) === 1 && elementRoute(value) === MotionRoute.EngineFollowing, "handed under the controlled clock";
+	assert Math.abs(value.get() - taken.time / 1000) < 1e-6, "evaluator " + value.get().toString();
+	close();
+}
+
+test "a controlled clock swapped for another controlled clock re-plans a sleeping handed value onto the new one" {
+	const frames0 = controlledAt(0);
+	installLayerEngine(mockLayerEngine());
+	const box = new Box();
+	const value = box.value("opacity", 0);
+	value.animate(timing(1, { duration: 1000, easing: Easing.linear }));
+	const first = frames0;
+	first.step(2);
+	const second = controlledAt(500);
+	second.step(3);
+	assert Math.abs(presentedOpacity(box) - 0.08) < 1e-6, "engine " + presentedOpacity(box).toString();
+	assert Math.abs(value.get() - 0.08) < 1e-6, "evaluator " + value.get().toString();
+	close();
+}
+
+test "a manual clock that starts below the wall time moves a running value from the elapsed time, not frozen until it passes the wall" {
+	const wall = new ManualFrames();
+	wall.time = 5000;
+	setFrameDriver(wallLikeDriver(wall));
+	installLayerEngine(nativeLayerEngine());
+	const box = new Box();
+	const value = box.value("opacity", 0);
+	value.animate(timing(1, { duration: 1000, easing: Easing.linear }));
+	wall.step(1);
+	const taken = controlledAt(0);
+	taken.step(1);
+	assert Math.abs(value.get() - 0.032) < 1e-6, "value " + value.get().toString();
+	assert Math.abs(nmOpacity(box.tag) - 0.032) < 1e-6, "painted " + nmOpacity(box.tag).toString();
+	close();
+}
+
+test "a running value on the evaluator under a controlled clock with no hold is handed to the compositor when the wall takes over" {
+	const frames = useManualFrames();
+	installLayerEngine(nativeLayerEngine());
+	const box = new Box();
+	const value = box.value("opacity", 0);
+	value.animate(timing(1, { duration: 1000, easing: Easing.linear }));
+	frames.step(3);
+	assert nmLayerLive(box.tag, OPACITY) === 0 && elementRoute(value) === MotionRoute.Evaluator, "evaluator under the controlled clock";
+	const wall = new ManualFrames();
+	wall.time = frames.time;
+	setFrameDriver(wallLikeDriver(wall));
+	assert nmLayerLive(box.tag, OPACITY) === 1, "re-handed on the swap";
+	assert elementRoute(value) === MotionRoute.EngineFollowing && (value as NativeElementValue).route().reason === "";
+	assert Math.abs(value.get() - 0.048) < 1e-6, "value " + value.get().toString();
 	close();
 }

@@ -1,6 +1,6 @@
 import { ConformanceCase, ConformanceSupport } from "pulse/src/conformance";
 import { nativeLayerEngine } from "../../src/platform/native/host";
-import { FrameDriver, ManualFrames, wallClockWake } from "../../src/animation/frame";
+import { FrameDriver, ManualFrames, setFrameDriver, wallClockWake } from "../../src/animation/frame";
 import { LayerEngine } from "../../src/platform/native/layerEngine";
 import { nmLayerSetNow } from "./nativeBridgeMock.h";
 
@@ -10,6 +10,21 @@ export function wallLikeDriver(clock: ManualFrames): FrameDriver {
 		schedule: (fire: (target: number) => void): void => { clock.fire = fire; },
 		wakeAt: wallClockWake,
 	};
+}
+
+export function controlledAt(time: number): ManualFrames {
+	const clock = new ManualFrames();
+	clock.time = time;
+	setFrameDriver({
+		now: (): number => clock.time,
+		schedule: (fire: (target: number) => void): void => { clock.fire = fire; },
+		wakeAt: (at: number, wake: () => void): (() => void) => {
+			clock.wakeTime = at;
+			clock.wake = wake;
+			return (): void => { clock.wake = null; clock.wakeTime = Infinity; };
+		},
+	});
+	return clock;
 }
 
 export function mockLayerEngine(): LayerEngine {
