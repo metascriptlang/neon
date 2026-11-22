@@ -9,7 +9,7 @@ import { MockNode, HostNode, mockNode, mockHost, render, mockToString } from "..
 import { Host, NeonNode } from "../../src/render/hostTypes";
 import { View, Text } from "../../src/components/primitives";
 import {
-	useManualFrames, framePending, frameRequested, setFrameDriver,
+	useManualFrames, framePending, frameRequested, setFrameDriver, wallClockWake,
 	requestFrame, requestFrameAt, requestInputFrame, cancelFrame,
 } from "../../src/animation/frame";
 import { useFrame } from "../../src/render/voidClock";
@@ -236,6 +236,7 @@ test "a frame callback reads the driver's target time, never earlier than the la
 	setFrameDriver({
 		now: (): number => 1000,
 		schedule: (next: (target: number) => void): void => { fire = next; },
+		wakeAt: (time: number, wake: () => void): (() => void) => { throw new Error("this driver never sleeps"); },
 	});
 	const seen: number[] = [];
 	const frame = (target: number): void => {
@@ -255,6 +256,7 @@ test "a stale target, as Chrome's first animation frame after idle hands over, r
 	setFrameDriver({
 		now: (): number => now,
 		schedule: (next: (target: number) => void): void => { fire = next; },
+		wakeAt: (time: number, wake: () => void): (() => void) => { throw new Error("this driver never sleeps"); },
 	});
 	const seen: number[] = [];
 	requestFrame((time: number): void => { seen.push(time); });
@@ -406,7 +408,7 @@ test "ManualFrames.runAll advances directly to a sleeping frame's mark" {
 	setFrameDriver(null);
 }
 
-test "the runtime timer wakes a driver without a custom clock timer" {
+test "wallClockWake wakes a wall-time driver at its deadline" {
 	let schedules: int32 = 0;
 	let seen: number = -1;
 	setFrameDriver({
@@ -415,6 +417,7 @@ test "the runtime timer wakes a driver without a custom clock timer" {
 			schedules += 1;
 			fire(performance.now());
 		},
+		wakeAt: wallClockWake,
 	});
 	const deadline = performance.now() + 10;
 	requestFrameAt(deadline, (time: number): void => { seen = time; });

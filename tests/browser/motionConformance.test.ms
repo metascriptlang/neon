@@ -95,6 +95,8 @@ class Stage {
 	origin: float64;
 	time: float64 = 0;
 	fire: ((target: number) => void) | null = null;
+	wake: (() => void) | null = null;
+	wakeTime: float64 = Infinity;
 	policy: MotionPolicy;
 	signals: MotionSignals = new MotionSignals();
 	names: string[] = [];
@@ -110,6 +112,11 @@ class Stage {
 		setFrameDriver({
 			now: (): number => this.clock.t,
 			schedule: (fire: (target: number) => void): void => { this.fire = fire; },
+			wakeAt: (time: number, wake: () => void): (() => void) => {
+				this.wakeTime = time;
+				this.wake = wake;
+				return (): void => { this.wake = null; this.wakeTime = Infinity; };
+			},
 		});
 		for (const property of properties) {
 			this.names.push(property.name);
@@ -222,6 +229,12 @@ class Stage {
 		while (this.time < time) {
 			this.time += Math.min(CONFORMANCE_FRAME_MS, time - this.time);
 			stepVirtualClock(this.clock, this.origin + this.time);
+			const wake = this.wake;
+			if (wake !== null && this.clock.t >= this.wakeTime) {
+				this.wake = null;
+				this.wakeTime = Infinity;
+				wake();
+			}
 			const fire = this.fire;
 			this.fire = null;
 			if (fire !== null) { fire(this.clock.t); }

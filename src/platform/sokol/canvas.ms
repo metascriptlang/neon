@@ -7,7 +7,7 @@ import { publishKeyboard, publishSafeArea } from "../../render/environment";
 import { canvasFont } from "./canvasFont";
 import { Host, HostNode, NeonNode, render } from "../../render/host";
 import { flush } from "../../core/runtime";
-import { installFrameDriver } from "../../animation/frame";
+import { installFrameDriver, wallClockWake } from "../../animation/frame";
 import {
 	WindowArea,
 	windowHost,
@@ -124,6 +124,7 @@ function initCanvas(): void {
 			c.frameFires.push(fire);
 			c.owed = true;
 		},
+		wakeAt: wallClockWake,
 	});
 	const app = c.app;
 	c.dispose = render((h: Host, p: HostNode, b: HostNode | null): void => { app()(h, p, b); }, canvasHost(c), windowNode("window"));

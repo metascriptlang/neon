@@ -7,7 +7,7 @@ when (!js) {
 export interface FrameDriver {
 	now: () => number;
 	schedule: (fire: (target: number) => void) => void;
-	wakeAt?: (time: number, wake: () => void) => (() => void);
+	wakeAt: (time: number, wake: () => void) => (() => void);
 }
 
 interface FrameRequest {
@@ -24,6 +24,12 @@ interface DeferredFrame {
 const NATIVE_FRAME_MS = 16;
 const MAX_TIMER_DELAY_MS = 2147483647;
 
+export function wallClockWake(time: number, wake: () => void): () => void {
+	const delay = Math.min(MAX_TIMER_DELAY_MS, Math.max(0, time - performance.now()));
+	const timer = setTimeout(wake, delay);
+	return (): void => { clearTimeout(timer); };
+}
+
 when (js) {
 	extern function requestAnimationFrame(callback: (time: number) => void): number;
 
@@ -33,6 +39,7 @@ when (js) {
 			schedule: (fire: (target: number) => void): void => {
 				requestAnimationFrame((time: number): void => { fire(time); });
 			},
+			wakeAt: wallClockWake,
 		};
 	}
 } else {
@@ -43,6 +50,7 @@ when (js) {
 			schedule: (fire: (target: number) => void): void => {
 				setTimeout((): void => { fire(performance.now()); }, NATIVE_FRAME_MS);
 			},
+			wakeAt: wallClockWake,
 		};
 	}
 }
@@ -172,15 +180,7 @@ function armWake(): void {
 		if (ready) { scheduleFrame(); }
 		armWake();
 	};
-	const platformWake = currentDriver().wakeAt;
-	if (platformWake !== null) {
-		cancelWake = platformWake(next, wake);
-	} else {
-		const delay = Math.min(MAX_TIMER_DELAY_MS,
-			Math.max(0, next - frameNow()));
-		const timer = setTimeout(wake, delay);
-		cancelWake = (): void => { clearTimeout(timer); };
-	}
+	cancelWake = currentDriver().wakeAt(next, wake);
 }
 
 export function requestFrame(callback: (time: number) => void): int32 {
