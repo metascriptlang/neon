@@ -527,19 +527,23 @@ test "a controlled clock swapped for another controlled clock re-plans a sleepin
 	run.frames.step(2);
 	const second = controlledAt(500);
 	second.step(3);
-	assert near(run.presentedOpacity(), 0.08), "opacity " + run.presentedOpacity().toString();
+	assert near(run.presentedOpacity(), 0.548), "opacity " + run.presentedOpacity().toString();
 	run.close();
 }
 
-test "a manual clock that starts below the wall time moves a running player from the elapsed time" {
+test "a controlled clock that starts earlier than the player's time holds the player at its last time until the clock passes it" {
 	const run = new Controlled(nativeLayerEngine(), false);
 	const wall = run.frames;
 	wall.time = 5000;
 	run.play([ramp("opacity", 0, 1)]);
 	wall.step(1);
+	const last = nmOpacity(run.stage.tag);
 	const taken = controlledAt(0);
+	taken.step(3);
+	assert near(nmOpacity(run.stage.tag), last), "held " + nmOpacity(run.stage.tag).toString();
+	taken.time = wall.time + 100;
 	taken.step(1);
-	assert near(nmOpacity(run.stage.tag), 0.032), "opacity " + nmOpacity(run.stage.tag).toString();
+	assert near(nmOpacity(run.stage.tag), (taken.time - 5000) / 1000), "resumed " + nmOpacity(run.stage.tag).toString();
 	run.close();
 }
 

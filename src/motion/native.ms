@@ -410,27 +410,12 @@ function armFollow(): void {
 let runSets: NativeRuns[] = [];
 let elementValues: NativeElementValue[] = [];
 
-function driverChanged(after: boolean): void {
-	if (!after) {
-		for (const runs of runSets) {
-			runs.wake.now();
-		}
-		for (const value of elementValues) {
-			value.latch();
-		}
-		return;
-	}
+function driverChanged(): void {
 	const engine = layerEngine();
 	runSets = runSets.filter((runs: NativeRuns): boolean => engine !== null && runs.engine === engine);
 	elementValues = elementValues.filter(
 		(value: NativeElementValue): boolean => engine !== null && value.engine === engine,
 	);
-	for (const runs of runSets) {
-		runs.wake.rebase();
-	}
-	for (const value of elementValues) {
-		value.rebase();
-	}
 	for (const runs of runSets.slice(0)) {
 		runs.retake();
 	}
@@ -1412,14 +1397,6 @@ export class NativeElementValue extends AnimatedValue {
 		);
 		const eased = keyedAt(keys, points, 1, progress)[0];
 		return this.from + (this.to - this.from) * eased;
-	}
-
-	latch(): void {
-		this.parts.wake.now();
-	}
-
-	rebase(): void {
-		this.parts.wake.rebase();
 	}
 
 	retake(): void {

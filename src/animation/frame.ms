@@ -72,21 +72,20 @@ function currentDriver(): FrameDriver {
 	return driver as FrameDriver;
 }
 
-let driverListeners: ((after: boolean) => void)[] = [];
+let driverListeners: (() => void)[] = [];
 
-export function onFrameDriverChange(listener: (after: boolean) => void): () => void {
+export function onFrameDriverChange(listener: () => void): () => void {
 	driverListeners.push(listener);
 	return (): void => {
-		driverListeners = driverListeners.filter((entry: (after: boolean) => void): boolean => entry !== listener);
+		driverListeners = driverListeners.filter((entry: () => void): boolean => entry !== listener);
 	};
 }
 
-function notifyDriverChange(after: boolean): void {
-	for (const listener of driverListeners.slice(0)) { listener(after); }
+function notifyDriverChange(): void {
+	for (const listener of driverListeners.slice(0)) { listener(); }
 }
 
 export function setFrameDriver(next: FrameDriver | null): void {
-	notifyDriverChange(false);
 	stopWake();
 	deferred = [];
 	driver = next;
@@ -96,7 +95,7 @@ export function setFrameDriver(next: FrameDriver | null): void {
 	generation += 1;
 	lastFrameTime = -Infinity;
 	requestedAt = -Infinity;
-	notifyDriverChange(true);
+	notifyDriverChange();
 }
 
 export function installFrameDriver(next: FrameDriver): void {

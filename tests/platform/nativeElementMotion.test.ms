@@ -741,12 +741,12 @@ test "a controlled clock swapped for another controlled clock re-plans a sleepin
 	first.step(2);
 	const second = controlledAt(500);
 	second.step(3);
-	assert Math.abs(presentedOpacity(box) - 0.08) < 1e-6, "engine " + presentedOpacity(box).toString();
-	assert Math.abs(value.get() - 0.08) < 1e-6, "evaluator " + value.get().toString();
+	assert Math.abs(presentedOpacity(box) - 0.548) < 1e-6, "engine " + presentedOpacity(box).toString();
+	assert Math.abs(value.get() - 0.548) < 1e-6, "evaluator " + value.get().toString();
 	close();
 }
 
-test "a manual clock that starts below the wall time moves a running value from the elapsed time, not frozen until it passes the wall" {
+test "a controlled clock that starts earlier than the value's time holds the value at its last time until the clock passes it" {
 	const wall = new ManualFrames();
 	wall.time = 5000;
 	setFrameDriver(wallLikeDriver(wall));
@@ -755,10 +755,15 @@ test "a manual clock that starts below the wall time moves a running value from 
 	const value = box.value("opacity", 0);
 	value.animate(timing(1, { duration: 1000, easing: Easing.linear }));
 	wall.step(1);
+	const last = value.get();
+	assert last > 0, "moved under the wall " + last.toString();
 	const taken = controlledAt(0);
+	taken.step(3);
+	assert Math.abs(value.get() - last) < 1e-6, "held " + value.get().toString();
+	assert Math.abs(nmOpacity(box.tag) - last) < 1e-6, "painted " + nmOpacity(box.tag).toString();
+	taken.time = wall.time + 100;
 	taken.step(1);
-	assert Math.abs(value.get() - 0.032) < 1e-6, "value " + value.get().toString();
-	assert Math.abs(nmOpacity(box.tag) - 0.032) < 1e-6, "painted " + nmOpacity(box.tag).toString();
+	assert Math.abs(value.get() - (taken.time - 5000) / 1000) < 1e-6, "resumed " + value.get().toString();
 	close();
 }
 

@@ -459,12 +459,12 @@ test "frameClockIsWall is true for the platform driver and a driver that passes 
 	assert frameClockIsWall(), "restored";
 }
 
-test "onFrameDriverChange tells a listener before and after each swap, the old clock still current before it, and stops after it unsubscribes" {
+test "onFrameDriverChange tells a listener after each swap, the new clock already current, and stops after it unsubscribes" {
 	const first = useManualFrames();
 	first.time = 40;
 	const seen: string[] = [];
-	const off = onFrameDriverChange((after: boolean): void => {
-		seen.push((after ? "after@" : "before@") + frameNow().toString());
+	const off = onFrameDriverChange((): void => {
+		seen.push("after@" + frameNow().toString());
 	});
 	const second = new ManualFrames();
 	second.time = 7;
@@ -473,11 +473,11 @@ test "onFrameDriverChange tells a listener before and after each swap, the old c
 		schedule: (fire: (target: number) => void): void => { second.fire = fire; },
 		wakeAt: (time: number, wake: () => void): (() => void) => (): void => {},
 	});
-	assert seen.length === 2 && seen[0] === "before@40" && seen[1] === "after@7", seen.join(",");
+	assert seen.length === 1 && seen[0] === "after@7", seen.join(",");
 	setFrameDriver(null);
-	assert seen.length === 4, "a swap to the platform driver is a change too";
+	assert seen.length === 2, "a swap to the platform driver is a change too";
 	off();
 	useManualFrames();
-	assert seen.length === 4, "unsubscribed";
+	assert seen.length === 2, "unsubscribed";
 	setFrameDriver(null);
 }
