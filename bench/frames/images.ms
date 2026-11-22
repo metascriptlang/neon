@@ -16,14 +16,14 @@ let generation: number = 0;
 let loads: number = 0;
 let errors: number = 0;
 
-export function FramesImages(): NeonNode {
+export function FramesImages(photoDir: string = homeDir() + "/Documents"): NeonNode {
 	const [gen, setGen] = createSignal<number>(0);
 	setInterval((): void => { generation += 1; setGen(generation); }, CHANGE_MS);
 	setTimeout((): void => {
 		console.log("images loads " + loads.toString() + " errors " + errors.toString() + " generations " + generation.toString());
 	}, REPORT_MS);
 	const photo = (k: number): NeonNode => element(<Image
-		source={{ uri: "file://" + homeDir() + "/Documents/photo" + k.toString() + ".jpg?g=" + gen().toString() }}
+		source={{ uri: "file://" + photoDir + "/photo" + k.toString() + ".jpg?g=" + gen().toString() }}
 		style={{ width: 40, height: 40, marginRight: 4 }}
 		onLoad={() => { loads += 1; }}
 		onError={() => { errors += 1; }}
