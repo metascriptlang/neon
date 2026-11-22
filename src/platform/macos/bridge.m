@@ -65,6 +65,9 @@ static NSColor *rgba(float r, float g, float b, float a) {
 @property(nonatomic, strong) CAKeyframeAnimation *animation;
 @property(nonatomic, copy) NSData *tuples;
 @property(nonatomic) float builtW, builtH;
+@property(nonatomic, weak) CALayer *layer;
+@property(nonatomic, copy) NSString *key;
+@property(nonatomic) double motionBegin, heldOffset;
 @end
 
 @implementation NeonLayerTrack
@@ -1950,6 +1953,50 @@ static NSArray *layerFrames(NeonView *v, int32_t property, NSData *tuples) {
 	return frames;
 }
 
+// Under niLayerHold a track is installed as a copy held at its local time, as Exact holds a managed animation
+// (SvgScene.swift:81-99): speed 0, timeOffset the local time, beginTime 0. The track keeps the live animation.
+static double g_heldMs = NAN;
+static NSMutableArray<NeonLayerTrack *> *g_heldTracks;
+
+static BOOL layerTrackHeld(NeonLayerTrack *track) { return !isnan(track.heldOffset); }
+
+static CAKeyframeAnimation *installedLayerAnimation(NeonLayerTrack *track) {
+	if (!layerTrackHeld(track)) return track.animation;
+	CAKeyframeAnimation *held = [track.animation copy];
+	held.speed = 0;
+	held.timeOffset = track.heldOffset;
+	held.beginTime = 0;
+	return held;
+}
+
+static double heldOffsetAt(NeonLayerTrack *track, double heldMs) {
+	CAKeyframeAnimation *a = track.animation;
+	return niLayerHeldOffset(heldMs, track.motionBegin, a.speed, a.duration, a.repeatCount, a.autoreverses);
+}
+
+static void releaseHoldWhenIdle(void) {
+	if (!g_heldTracks.count) g_heldMs = NAN;
+}
+
+void niLayerHold(double timeMs) {
+	g_heldMs = timeMs;
+	if (!g_heldTracks) g_heldTracks = [NSMutableArray array];
+	dispatch_async(dispatch_get_main_queue(), ^{ releaseHoldWhenIdle(); });
+	[CATransaction begin];
+	[CATransaction setDisableActions:YES];
+	for (NeonLayerTrack *track in [g_heldTracks copy]) {
+		if (!track.layer) {
+			[g_heldTracks removeObject:track];
+			continue;
+		}
+		double offset = heldOffsetAt(track, timeMs);
+		if (offset == track.heldOffset) continue;
+		track.heldOffset = offset;
+		[track.layer addAnimation:installedLayerAnimation(track) forKey:track.key];
+	}
+	[CATransaction commit];
+}
+
 void niLayerAnimate(void *view, int32_t property, const double *keyTimes, int64_t keyCount,
 	const double *values, int64_t valueCount, double durationMs, double repeatCount,
 	int32_t autoreverses, double startMs, double offsetMs, double speed, double lagMs) {
@@ -1969,23 +2016,33 @@ void niLayerAnimate(void *view, int32_t property, const double *keyTimes, int64_
 	animation.repeatCount = (float)repeatCount;
 	animation.autoreverses = autoreverses != 0;
 	animation.speed = (float)speed;
-	animation.beginTime = niLayerBeginTime([layer convertTime:CACurrentMediaTime() fromLayer:nil], startMs, offsetMs, speed, lagMs);
+	BOOL held = !isnan(g_heldMs);
+	animation.beginTime = niLayerBeginTime(held ? g_heldMs / 1000.0 : [layer convertTime:CACurrentMediaTime() fromLayer:nil], startMs, offsetMs, speed, lagMs);
 	animation.fillMode = kCAFillModeBackwards;
 	animation.removedOnCompletion = YES;
-	[layer addAnimation:animation forKey:layerKey(property)];
 	NeonLayerTrack *track = [NeonLayerTrack new];
 	track.property = property;
 	track.animation = animation;
 	track.tuples = tuples;
 	track.builtW = v.w;
 	track.builtH = v.h;
+	track.layer = layer;
+	track.key = layerKey(property);
+	track.motionBegin = held ? animation.beginTime : NAN;
+	track.heldOffset = held ? heldOffsetAt(track, g_heldMs) : NAN;
+	[layer addAnimation:installedLayerAnimation(track) forKey:track.key];
 	if (!v.layerTracks) v.layerTracks = [NSMutableDictionary dictionary];
-	v.layerTracks[layerKey(property)] = track;
+	if (v.layerTracks[track.key]) [g_heldTracks removeObject:v.layerTracks[track.key]];
+	v.layerTracks[track.key] = track;
+	if (held) [g_heldTracks addObject:track];
 }
 
 void niLayerRemove(void *view, int32_t property) {
+	NeonLayerTrack *track = as(view).layerTracks[layerKey(property)];
+	if (track) [g_heldTracks removeObject:track];
 	[as(view).layerTracks removeObjectForKey:layerKey(property)];
 	[as(view).layer removeAnimationForKey:layerKey(property)];
+	releaseHoldWhenIdle();
 }
 
 static CFTimeInterval layerTrackEnd(CAKeyframeAnimation *animation) {
@@ -2002,7 +2059,7 @@ static void rehandLayerTracks(NeonView *v) {
 	CFTimeInterval now = [layer convertTime:CACurrentMediaTime() fromLayer:nil];
 	for (NSString *key in v.layerTracks.allKeys) {
 		NeonLayerTrack *track = v.layerTracks[key];
-		if (now >= layerTrackEnd(track.animation)) {
+		if (!layerTrackHeld(track) && now >= layerTrackEnd(track.animation)) {
 			[v.layerTracks removeObjectForKey:key];
 			continue;
 		}
@@ -2012,7 +2069,7 @@ static void rehandLayerTracks(NeonView *v) {
 			track.builtW = v.w;
 			track.builtH = v.h;
 		}
-		if (resized || ![layer animationForKey:key]) [layer addAnimation:track.animation forKey:key];
+		if (resized || ![layer animationForKey:key]) [layer addAnimation:installedLayerAnimation(track) forKey:key];
 	}
 }
 

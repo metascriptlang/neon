@@ -20,6 +20,11 @@ void   niLayerAnimate(void *view, int32_t property, const double *keyTimes, int6
 void   niLayerRemove(void *view, int32_t property);
 // What the compositor shows now: the model while no animation runs.
 double niLayerPresented(void *view, int32_t component);
+// Puts the app's clock under the caller: from here every animation added is held, and each one added
+// before is held, at its local time at timeMs on the clock niLayerAnimate's startMs and lagMs count
+// from. The hold ends when the last animation is removed. Only a bridge whose compositor has a clock
+// to set (Core Animation) defines it.
+void   niLayerHold(double timeMs);
 
 // Core Animation keeps an animation active for duration * repeatCount after beginTime whatever its timeOffset,
 // so a timeOffset wraps local time instead of shortening the run (CAMediaTiming.h: t = (tp - begin) * speed +
@@ -28,6 +33,16 @@ static inline double niLayerBeginTime(double layerNow, double startMs, double of
 	const double beginZeroMeansCommitTime = 0, justBeforeZero = -1e-9;
 	double begin = layerNow + (startMs - lagMs - offsetMs / speed) / 1000.0;
 	return begin != beginZeroMeansCommitTime ? begin : justBeforeZero;
+}
+
+// An animation held at motion-clock time heldMs, given the motion-clock beginS niLayerBeginTime made for it:
+// its local active time, kept inside the active duration the way Exact holds a managed animation
+// (SvgScene.swift:183-196), so the held animation is neither before its start nor past its end.
+static inline double niLayerHeldOffset(double heldMs, double beginS, double speed, double durationS, double repeatCount, int autoreverses) {
+	double active = (heldMs / 1000.0 - beginS) * speed;
+	double total = durationS * (repeatCount > 0 ? repeatCount : 1) * (autoreverses ? 2 : 1);
+	double last = total - 1e-6;
+	return active < 0 ? 0 : active > last ? last : active;
 }
 
 #endif

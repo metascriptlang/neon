@@ -12,7 +12,7 @@ import { FlexStyle, LayoutMeasure, MeasureMode, MeasureSize, YGNode, Direction, 
 import { YGNodeGetParent, YGNodeRemoveChild, YGNodeLayoutGetPadding, YGNodeLayoutGetBorder, YGNodeLayoutGetMargin, YGEdge } from "../../../../yoga/src/yogaH";
 import { Style, StyleValue, claimed, mergeStyle, isBoldWeight, setStyleField, sameLayout } from "../../render/style";
 import { LayerComponent, LayerEngine, LayerProperty, LayerTiming } from "./layerEngine";
-import { layerAnimate, layerRemove, layerWrite } from "./layerMotion";
+import { layerAnimate, layerHold, layerRemove, layerWrite } from "./layerMotion";
 import { NativeElementKind, NativeEventPacket, NativeEventDelivery, createNativeEventRegistry, nativeComponentOf, nativeElementKind, nativeFlexStyle, NativeTransform, nativeTransform } from "./contract";
 import { nativeElement, registeredElement } from "./elements";
 import { WindowDimensions, publishWindow, publishRootWindow, publishKeyboard, publishColorScheme, publishSafeArea } from "../../render/environment";
@@ -284,6 +284,14 @@ export function nativeViewOf(node: HostNode): Ptr<void> {
 	return view as Ptr<void>;
 }
 
+function layerClockHold(): ((timeMs: float64) => void) | null {
+	when (ios || (macos && !testBuild)) {
+		return layerHold;
+	} else {
+		return null;
+	}
+}
+
 export function nativeLayerEngine(): LayerEngine {
 	return {
 		owns: ownsNativeView,
@@ -323,7 +331,7 @@ export function nativeLayerEngine(): LayerEngine {
 			if (property === LayerProperty.Opacity) { n.opacityAnimated = false; } else { n.transformAnimated = false; }
 			layerRemove(nativeViewOf(node), property);
 		},
-		hold: null,
+		hold: layerClockHold(),
 	};
 }
 
