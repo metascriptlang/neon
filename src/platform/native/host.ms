@@ -323,6 +323,7 @@ export function nativeLayerEngine(): LayerEngine {
 			if (property === LayerProperty.Opacity) { n.opacityAnimated = false; } else { n.transformAnimated = false; }
 			layerRemove(nativeViewOf(node), property);
 		},
+		hold: null,
 	};
 }
 

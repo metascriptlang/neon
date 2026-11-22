@@ -1,4 +1,28 @@
 import { ConformanceCase, ConformanceSupport } from "pulse/src/conformance";
+import { nativeLayerEngine } from "../../src/platform/native/host";
+import { FrameDriver, ManualFrames, wallClockWake } from "../../src/animation/frame";
+import { LayerEngine } from "../../src/platform/native/layerEngine";
+import { nmLayerSetNow } from "./nativeBridgeMock.h";
+
+export function wallLikeDriver(clock: ManualFrames): FrameDriver {
+	return {
+		now: (): number => clock.time,
+		schedule: (fire: (target: number) => void): void => { clock.fire = fire; },
+		wakeAt: wallClockWake,
+	};
+}
+
+export function mockLayerEngine(): LayerEngine {
+	const engine = nativeLayerEngine();
+	return {
+		owns: engine.owns,
+		write: engine.write,
+		read: engine.read,
+		animate: engine.animate,
+		remove: engine.remove,
+		hold: (timeMs: float64): void => { nmLayerSetNow(timeMs); },
+	};
+}
 
 // native.ms planLayers: a player that repeats with a repeat delay is not handable.
 const REPEAT_DELAY: string[] = ["time.repeat"];

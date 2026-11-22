@@ -1,4 +1,8 @@
-import { nativeLayerEngine, runApp } from "../../src/platform/native/host";
+import { mockLayerEngine, wallLikeDriver } from "./layerSupport";
+import { nativeLayerEngine, nativeViewOf, runApp } from "../../src/platform/native/host";
+import { presentedComponent } from "../../src/platform/native/layerMotion";
+import { MotionRoute } from "../../src/motion/route";
+import { NativeElementValue } from "../../src/motion/native";
 import { Pressable, View, ViewHandle } from "../../src/components/primitives";
 import { NeonNode } from "../../src/render/node";
 import { HostNode } from "../../src/render/hostTypes";
@@ -9,7 +13,7 @@ import {
 	layerEngine,
 	LayerEngine,
 } from "../../src/platform/native/layerEngine";
-import { setFrameDriver, useManualFrames } from "../../src/animation/frame";
+import { ManualFrames, setFrameDriver, useManualFrames } from "../../src/animation/frame";
 import { Accessor, createSignal } from "../../src/core/signal";
 import { createEffect } from "../../src/core/effect";
 import { createRoot } from "../../src/core/owner";
@@ -112,7 +116,7 @@ function close(): void {
 
 test "useMotion on a slot named by signals.ref hands opacity and transform to the layer, keeping the rest on signals" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const before = nmLayerAnimates();
 	const app = new Showcase();
 	frames.step(1);
@@ -177,7 +181,7 @@ class Like {
 
 test "useAnimatedValue on a named slot hands a spring and a timing to the layer and keeps decay on the evaluator" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const like = new Like();
 	const before = nmLayerAnimates();
 	like.animated.animate(spring(1.5));
@@ -210,7 +214,7 @@ class ForeignNode {
 
 test "a node no native host made keeps its track on signals while a layer engine is installed" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const app = new Showcase();
 	const foreign: HostNode = new ForeignNode();
 	assert nativeOwns(app.signals.elements.node("box") as HostNode), "a native view is owned";
@@ -281,7 +285,7 @@ class Toggled {
 
 test "an animated value on a slot inside a Show drives the remounted view and leaves the removed one alone" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const app = new Toggled(false);
 	const first = nmLastPressableTag();
 	const value = app.value as AnimatedValue;
@@ -307,7 +311,7 @@ test "an animated value on a slot inside a Show drives the remounted view and le
 
 test "a player on a slot inside a Show hands its remaining tracks to the remounted view" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const app = new Toggled(true);
 	const first = nmLastPressableTag();
 	frames.step(1);
@@ -356,7 +360,7 @@ class Contested {
 
 test "an animated opacity after a style entry that sets opacity wins over that entry, as RN's flattened style" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const app = new Contested(true);
 	frames.step(1);
 	assert nmLayerLive(app.tag, OPACITY) === 1, "handed to the layer";
@@ -371,7 +375,7 @@ test "an animated opacity after a style entry that sets opacity wins over that e
 
 test "a style entry after an animated opacity wins over the animation, as RN's flattened style" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const app = new Contested(false);
 	frames.step(1);
 	frames.step(20);
@@ -421,7 +425,7 @@ class Grown {
 
 test "a handover during a create tween takes the view's own scale as its base, not the tween's" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const app = new Grown(0);
 	LayoutAnimation.configureNext(LayoutAnimation.create(160, "linear", "scaleXY"));
 	app.setShown(true);
@@ -439,7 +443,7 @@ test "a handover during a create tween takes the view's own scale as its base, n
 
 test "a create tween leaves a property the layer animates alone" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const app = new Grown(0.4);
 	LayoutAnimation.configureNext(LayoutAnimation.create(160, "linear", "opacity"));
 	app.setShown(true);
@@ -473,7 +477,7 @@ class Box {
 
 test "a handed value nobody subscribes to sleeps through its flight, reads its exact value and still ends" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const box = new Box();
 	const value = box.value("opacity", 0);
 	let ended = "";
@@ -484,7 +488,7 @@ test "a handed value nobody subscribes to sleeps through its flight, reads its e
 	frames.step(1);
 	const fired = frames.frames;
 	frames.step(5);
-	assert frames.frames === fired, "frames in flight: " + (frames.frames - fired).toString();
+	assert frames.frames === fired + 5, "frames in flight, one per step for the held engine: " + (frames.frames - fired).toString();
 	assert Math.abs(value.get() - 0.48) < 1e-9, "the exact value at 96 ms: " + value.get().toString();
 	assert value.isAnimating() && ended === "";
 	frames.runAll();
@@ -495,7 +499,7 @@ test "a handed value nobody subscribes to sleeps through its flight, reads its e
 
 test "a handed value with a subscriber keeps a frame per tick, and sleeps again once it leaves" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const box = new Box();
 	const value = box.value("opacity", 0);
 	const seen: float64[] = [];
@@ -508,7 +512,7 @@ test "a handed value with a subscriber keeps a frame per tick, and sleeps again 
 	frames.step(1);
 	const after = frames.frames;
 	frames.step(6);
-	assert frames.frames === after, "frames after the last subscriber left: " + (frames.frames - after).toString();
+	assert frames.frames === after + 6, "frames after the last subscriber left, one per step for the held engine: " + (frames.frames - after).toString();
 	frames.runAll();
 	assert value.get() === 1;
 	close();
@@ -516,14 +520,14 @@ test "a handed value with a subscriber keeps a frame per tick, and sleeps again 
 
 test "an element-bound useAnimatedValue sleeps while nobody reads it, and a tracked read of its accessor or its signals mirror keeps a frame per tick" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const like = new Like();
 	like.animated.animate(timing(2, { duration: 600, easing: Easing.linear }));
 	assert nmLayerLive(like.tag, TRANSFORM) === 1, "handed to the layer";
 	frames.step(1);
 	const asleep = frames.frames;
 	frames.step(5);
-	assert frames.frames === asleep, "frames while nobody reads: " + (frames.frames - asleep).toString();
+	assert frames.frames === asleep + 5, "frames while nobody reads, one per step for the held engine: " + (frames.frames - asleep).toString();
 	for (const name of ["mirror", "accessor"]) {
 		const source = name === "mirror" ? like.mirror : like.read as Accessor<float64>;
 		const seen: float64[] = [];
@@ -547,7 +551,7 @@ test "an element-bound useAnimatedValue sleeps while nobody reads it, and a trac
 		frames.step(1);
 		const after = frames.frames;
 		frames.step(4);
-		assert frames.frames === after, name + ": frames after the reader left: " + (frames.frames - after).toString();
+		assert frames.frames === after + 4, name + ": frames after the reader left, one per step for the held engine: " + (frames.frames - after).toString();
 	}
 	frames.runAll();
 	assert like.mirror() === 2 && (like.read as Accessor<float64>)() === 2, "both end on the target";
@@ -578,14 +582,14 @@ class Fade {
 
 test "a handed player's signals mirror read in an effect hears each frame, and the player sleeps again once the reader leaves" {
 	const frames = useManualFrames();
-	installLayerEngine(nativeLayerEngine());
+	installLayerEngine(mockLayerEngine());
 	const fade = new Fade();
 	const player = fade.player as MotionPlayer;
 	frames.step(1);
 	assert nmLayerLive(fade.tag, OPACITY) === 1, "handed to the layer";
 	const asleep = frames.frames;
 	frames.step(5);
-	assert frames.frames === asleep, "frames while nobody reads: " + (frames.frames - asleep).toString();
+	assert frames.frames === asleep + 5, "frames while nobody reads, one per step for the held engine: " + (frames.frames - asleep).toString();
 	const seen: float64[] = [];
 	let stop: (() => void) | null = null;
 	createRoot((dispose: () => void): void => {
@@ -607,8 +611,88 @@ test "a handed player's signals mirror read in an effect hears each frame, and t
 	frames.step(1);
 	const after = frames.frames;
 	frames.step(4);
-	assert frames.frames === after, "frames after the reader left: " + (frames.frames - after).toString();
+	assert frames.frames === after + 4, "frames after the reader left, one per step for the held engine: " + (frames.frames - after).toString();
 	frames.runAll();
 	assert fade.opacity() === 1, "the signal ends on the end: " + fade.opacity().toString();
+	close();
+}
+
+function elementRoute(value: AnimatedValue): MotionRoute {
+	return (value as NativeElementValue).route().route;
+}
+
+test "a value under a controlled clock with an engine that cannot hold runs on the evaluator and paints the stepped value" {
+	const frames = useManualFrames();
+	installLayerEngine(nativeLayerEngine());
+	const box = new Box();
+	const value = box.value("opacity", 0);
+	const before = nmLayerAnimates();
+	value.animate(timing(1, { duration: 200, easing: Easing.linear }));
+	frames.step(6);
+	assert nmLayerAnimates() === before, "nothing handed over";
+	const route = (value as NativeElementValue).route();
+	assert route.route === MotionRoute.Evaluator && route.reason === "motion: the layer engine cannot follow a controlled clock",
+		route.reason;
+	assert Math.abs(value.get() - 0.48) < 1e-9, "the evaluator value at 96 ms: " + value.get().toString();
+	assert Math.abs(nmOpacity(box.tag) - 0.48) < 1e-6, "painted " + nmOpacity(box.tag).toString();
+	frames.runAll();
+	assert value.get() === 1 && nmOpacity(box.tag) === 1;
+	close();
+}
+
+test "a value under a controlled clock with an engine that holds is shown at the stepped time, opacity and scale" {
+	const frames = useManualFrames();
+	installLayerEngine(mockLayerEngine());
+	const box = new Box();
+	const fade = box.value("opacity", 0);
+	const grow = box.value("scale", 1);
+	const before = nmLayerAnimates();
+	fade.animate(timing(1, { duration: 200, easing: Easing.linear }));
+	grow.animate(timing(2, { duration: 400, easing: Easing.linear }));
+	assert nmLayerAnimates() === before + 2, "both handed over";
+	const view = nativeViewOf(box.node as HostNode);
+	for (let i: int32 = 0; i < 5; i += 1) {
+		frames.step(1);
+		const opacity = presentedComponent(view, LayerComponent.Opacity);
+		const scale = presentedComponent(view, LayerComponent.ScaleX);
+		assert Math.abs(opacity - fade.get()) < 1e-6, "opacity " + opacity.toString() + " vs " + fade.get().toString();
+		assert Math.abs(scale - grow.get()) < 1e-6, "scale " + scale.toString() + " vs " + grow.get().toString();
+	}
+	assert Math.abs(presentedComponent(view, LayerComponent.Opacity) - 0.4) < 1e-6, "80 ms of 200";
+	assert elementRoute(fade) === MotionRoute.EngineFollowing && elementRoute(grow) === MotionRoute.EngineFollowing;
+	assert (fade as NativeElementValue).route().reason === "";
+	frames.runAll();
+	assert fade.get() === 1 && grow.get() === 2 && nmLayerLive(box.tag, OPACITY) === 0;
+	close();
+}
+
+test "a value handed under the wall clock reports the engine following" {
+	setFrameDriver(null);
+	installLayerEngine(nativeLayerEngine());
+	const box = new Box();
+	const value = box.value("opacity", 0);
+	value.animate(timing(1, { duration: 200, easing: Easing.linear }));
+	assert nmLayerLive(box.tag, OPACITY) === 1 && elementRoute(value) === MotionRoute.EngineFollowing;
+	value.cancel();
+	close();
+}
+
+test "a clock taken over while a value is handed drops the handover and the value follows the stepped clock" {
+	const wall = new ManualFrames();
+	setFrameDriver(wallLikeDriver(wall));
+	installLayerEngine(nativeLayerEngine());
+	const box = new Box();
+	const value = box.value("opacity", 0);
+	value.animate(timing(1, { duration: 1000, easing: Easing.linear }));
+	wall.step(2);
+	assert nmLayerLive(box.tag, OPACITY) === 1 && elementRoute(value) === MotionRoute.EngineFollowing, "handed under the wall";
+	const taken = useManualFrames();
+	taken.time = wall.time;
+	taken.step(10);
+	assert elementRoute(value) === MotionRoute.Evaluator, "re-planned";
+	assert nmLayerLive(box.tag, OPACITY) === 0, "the compositor animation is removed";
+	assert Math.abs(value.get() - taken.time / 1000) < 1e-6, "value " + value.get().toString();
+	taken.step(5);
+	assert Math.abs(nmOpacity(box.tag) - taken.time / 1000) < 1e-6, "painted " + nmOpacity(box.tag).toString();
 	close();
 }

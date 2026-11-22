@@ -7,7 +7,9 @@ import {
 	componentCount,
 	layerEngine,
 } from "../platform/native/layerEngine";
+import { frameClockIsWall, frameNow, frameRequested, requestFrame } from "../animation/frame";
 import { MotionElements, frameClock } from "./waapi";
+import { MotionRoute, TrackRoute } from "./route";
 import { WakeClock, deadlineSleep, untilMark } from "./wake";
 import { MirrorDemand, watchOf } from "./demand";
 import { Clock } from "pulse/src/clock";
@@ -29,6 +31,7 @@ import { createSpring } from "pulse/src/spring";
 import { Composition, MotionTarget } from "pulse/src/target";
 import { AnimatedValue, AnimationKind, AnimationSpec } from "pulse/src/value";
 
+const CLOCK_REASON = "motion: the layer engine cannot follow a controlled clock";
 const SAMPLE_STEP_MS: float64 = 10;
 const MAX_START_DELAY_MS: float64 = 40;
 
@@ -223,10 +226,27 @@ function handable(
 	);
 }
 
+function engineFollowsClock(): boolean {
+	if (frameClockIsWall()) {
+		return true;
+	}
+	const engine = layerEngine();
+	return engine !== null && engine.hold !== null;
+}
+
 export function planLayers(
 	doc: MotionDocument,
 	options: MotionOptions,
 	custom: string[],
+): LayerPlan {
+	return planRuns(doc, options, custom, engineFollowsClock());
+}
+
+function planRuns(
+	doc: MotionDocument,
+	options: MotionOptions,
+	custom: string[],
+	follows: boolean,
 ): LayerPlan {
 	validate(doc);
 	const iterationMs = findClip(doc, doc.root).duration;
@@ -280,7 +300,7 @@ export function planLayers(
 	}
 	for (let i: int32 = 0; i < runs.length; i += 1) {
 		refuseSharedComponent(runs[i]);
-		if (handable(runs[i], options, iterationMs)) {
+		if (follows && handable(runs[i], options, iterationMs)) {
 			runs[i] = { ...runs[i], route: LayerRoute.Compositor };
 		}
 	}
@@ -357,6 +377,34 @@ function vacate(user: LayerHold): void {
 	layerSlots = layerSlots.filter(
 		(entry: LayerSlot): boolean => entry.user !== null,
 	);
+}
+
+let followId: int32 = 0;
+
+function holdEngine(): void {
+	if (frameClockIsWall()) {
+		return;
+	}
+	const engine = layerEngine();
+	const hold = engine === null ? null : engine.hold;
+	if (hold !== null) {
+		(hold as (timeMs: float64) => void)(frameNow());
+	}
+}
+
+function followClock(): void {
+	if (layerSlots.length === 0 || frameClockIsWall()) {
+		return;
+	}
+	holdEngine();
+	followId = requestFrame((time: float64): void => followClock());
+}
+
+function armFollow(): void {
+	if (frameClockIsWall() || (followId !== 0 && frameRequested(followId))) {
+		return;
+	}
+	followId = requestFrame((time: float64): void => followClock());
 }
 
 class TargetEntry {
@@ -470,7 +518,7 @@ class NativeRun {
 	entries: TargetEntry[] = [];
 	node: HostNode | null = null;
 	frames: FrameStamp;
-	times: float64[];
+	times: float64[] = [];
 	iterationMs: float64;
 	last: float64[] = [];
 	live: boolean = false;
@@ -501,10 +549,6 @@ class NativeRun {
 		this.fallbacks = fallbacks;
 		this.frames = frames;
 		this.iterationMs = iterationMs;
-		this.times =
-			plan.route === LayerRoute.Compositor
-				? sampleTimes(plan, iterationMs)
-				: [];
 		this.hold = new LayerHold((): void => this.yieldLayer());
 		const eager = elements.node(plan.slot);
 		for (let i: int32 = 0; i < plan.tracks.length; i += 1) {
@@ -617,6 +661,9 @@ class NativeRun {
 		yoyo: boolean,
 	): void {
 		const duration = this.iterationMs;
+		if (this.times.length === 0) {
+			this.times = sampleTimes(this.plan, duration);
+		}
 		const tuples = this.times.map((time: float64): float64[] =>
 			this.tupleAt(time),
 		);
@@ -663,6 +710,7 @@ class NativeRun {
 				values.push(value);
 			}
 		}
+		holdEngine();
 		occupy(this.layerNode, this.plan.property, this.hold);
 		this.engine.write(this.layerNode, this.plan.property, end);
 		this.engine.animate(
@@ -673,6 +721,7 @@ class NativeRun {
 			timing,
 		);
 		this.live = true;
+		armFollow();
 		this.begin = begin;
 		this.keyTimes = keyTimes;
 		this.values = values;
@@ -742,6 +791,9 @@ class NativeRuns {
 	private mirrors: MirrorDemand;
 	private iterations: float64;
 	private yoyo: boolean;
+	private base: LayerRoute[] = [];
+	private plainRoutes: TrackRoute[] = [];
+	private wall: boolean = frameClockIsWall();
 
 	constructor(
 		doc: MotionDocument,
@@ -765,21 +817,30 @@ class NativeRuns {
 				owned.push(binding);
 			} else {
 				this.bindings.push(binding);
+				this.plainRoutes.push({
+					slot: binding.slot,
+					property: binding.property,
+					route: MotionRoute.Evaluator,
+					reason: "motion: the property is not a layer property of a native element",
+				});
 			}
 		}
 		this.evaluated = this.bindings.length > 0;
-		const plan = planLayers(
+		const plan = planRuns(
 			doc,
 			options,
 			this.bindings.map(
 				(binding: MotionBinding): string =>
 					binding.slot + "." + binding.property,
 			),
+			true,
 		);
 		this.iterations =
 			options.repeat < 0 ? Infinity : (options.repeat + 1) as float64;
 		this.yoyo = options.yoyo;
-		for (const planned of plan.runs) {
+		for (const base of plan.runs) {
+			this.base.push(base.route);
+			const planned = { ...base, route: this.routeFor(this.base.length - 1) };
 			const fallbacks = planned.tracks.map(
 				(track: LayerTrack): MotionBinding | null =>
 					fallbackOf(owned, planned.slot, track.channel.name),
@@ -818,10 +879,55 @@ class NativeRuns {
 		return master.timeScale > 0 ? at < master.totalDuration : at > 0;
 	}
 
+	private routeFor(index: int32): LayerRoute {
+		return this.base[index] === LayerRoute.Compositor && engineFollowsClock()
+			? LayerRoute.Compositor
+			: LayerRoute.Evaluator;
+	}
+
+	private sync(): void {
+		const wall = frameClockIsWall();
+		if (wall === this.wall) {
+			return;
+		}
+		this.wall = wall;
+		for (let i: int32 = 0; i < this.runs.length; i += 1) {
+			const run = this.runs[i];
+			if (run.live && run.resolve()) {
+				run.stop();
+			}
+			run.plan = { ...run.plan, route: this.routeFor(i) };
+		}
+	}
+
+	routes(): TrackRoute[] {
+		this.sync();
+		const out: TrackRoute[] = [];
+		for (let i: int32 = 0; i < this.runs.length; i += 1) {
+			const plan = this.runs[i].plan;
+			let reason = "";
+			if (this.base[i] !== LayerRoute.Compositor) {
+				reason = "motion: the track cannot be handed to the compositor";
+			} else if (layerEngine() === null) {
+				reason = "motion: no layer engine";
+			} else if (!engineFollowsClock()) {
+				reason = CLOCK_REASON;
+			}
+			out.push({
+				slot: plan.slot,
+				property: layerField(plan.property),
+				route: reason === "" ? MotionRoute.EngineFollowing : MotionRoute.Evaluator,
+				reason,
+			});
+		}
+		return out.concat(this.plainRoutes);
+	}
+
 	alignAll(): void {
 		if (this.master.disposed) {
 			return;
 		}
+		this.sync();
 		const running = this.running();
 		for (const run of this.runs) {
 			if (running) {
@@ -888,6 +994,7 @@ class NativeRuns {
 	}
 
 	private write(run: NativeRun, index: int32, value: MotionValue): void {
+		this.sync();
 		if (run.evicted) {
 			return;
 		}
@@ -927,6 +1034,10 @@ class NativeRuns {
 
 export class NativeMotionPlayer extends MotionPlayer {
 	private setup: NativeRuns;
+
+	routes(): TrackRoute[] {
+		return this.setup.routes();
+	}
 
 	constructor(setup: NativeRuns) {
 		super(setup.doc, setup.bindings, setup.options);
@@ -1095,6 +1206,7 @@ export class NativeElementValue extends AnimatedValue {
 	private parts: ValueParts;
 	private entry: TargetEntry | null;
 	private handed: boolean = false;
+	private handedWall: boolean = true;
 	private from: float64 = 0;
 	private to: float64 = 0;
 	private begin: float64 = 0;
@@ -1135,17 +1247,41 @@ export class NativeElementValue extends AnimatedValue {
 
 	get(): float64 {
 		this.parts.wake.flush();
+		this.resync();
 		return super.get();
 	}
 
 	velocity(): float64 {
 		this.parts.wake.flush();
+		this.resync();
 		return super.velocity();
 	}
 
 	isAnimating(): boolean {
 		this.parts.wake.flush();
+		this.resync();
 		return super.isAnimating();
+	}
+
+	route(): TrackRoute {
+		this.parts.wake.flush();
+		this.resync();
+		const slot = this.parts.slot;
+		const property = this.parts.channel.name;
+		let reason = "";
+		if (this.element() === null) {
+			reason = "motion: the slot has no native element";
+		} else if (!engineFollowsClock()) {
+			reason = CLOCK_REASON;
+		} else if (!this.handed && super.isAnimating()) {
+			reason = "motion: the running animation is not a spring or a timing";
+		}
+		return {
+			slot,
+			property,
+			route: reason === "" ? MotionRoute.EngineFollowing : MotionRoute.Evaluator,
+			reason,
+		};
 	}
 
 	animate(
@@ -1153,6 +1289,7 @@ export class NativeElementValue extends AnimatedValue {
 		onEnd: ((finished: boolean) => void) | null = null,
 	): void {
 		this.parts.wake.flush();
+		this.resync();
 		const from = super.get();
 		const carried = super.velocity();
 		this.settle(false);
@@ -1162,7 +1299,8 @@ export class NativeElementValue extends AnimatedValue {
 				onEnd(finished);
 			}
 		});
-		if (!super.isAnimating() || this.element() === null || from === spec.to) {
+		if (!super.isAnimating() || this.element() === null || from === spec.to ||
+			!engineFollowsClock()) {
 			return;
 		}
 		if (spec.kind === AnimationKind.Spring) {
@@ -1218,6 +1356,12 @@ export class NativeElementValue extends AnimatedValue {
 		);
 		const eased = keyedAt(keys, points, 1, progress)[0];
 		return this.from + (this.to - this.from) * eased;
+	}
+
+	private resync(): void {
+		if (this.handed && this.handedWall !== frameClockIsWall()) {
+			this.settle(false);
+		}
 	}
 
 	private settle(commit: boolean): void {
@@ -1297,6 +1441,7 @@ export class NativeElementValue extends AnimatedValue {
 				values.push(part);
 			}
 		}
+		holdEngine();
 		occupy(node, property, this.hold);
 		const engine = layerEngine() as LayerEngine;
 		const begin = this.parts.wake.now();
@@ -1311,6 +1456,8 @@ export class NativeElementValue extends AnimatedValue {
 			lagMs: this.parts.wake.now() - begin,
 		});
 		this.handed = true;
+		this.handedWall = frameClockIsWall();
+		armFollow();
 		this.from = from;
 		this.to = to;
 		this.begin = begin;

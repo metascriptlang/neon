@@ -1,4 +1,4 @@
-import { nativeLayerEngine, nativeViewOf, runApp } from "../../src/platform/native/host";
+import { nativeViewOf, runApp } from "../../src/platform/native/host";
 import { createRoot, runWithOwner } from "../../src/core/owner";
 import { getOwner } from "../../src/core/runtime";
 import { Computation } from "../../src/core/types";
@@ -37,7 +37,7 @@ import {
 	nmViewLayerTiming,
 	nmViewLayerValue,
 } from "./nativeBridgeMock.h";
-import { layerSupport } from "./layerSupport";
+import { layerSupport, mockLayerEngine } from "./layerSupport";
 
 @include("./windowsLayerCurve.h");
 @compile("./windowsLayerCurve.cpp");
@@ -110,7 +110,7 @@ class Stage {
 				return (): void => { this.wake = null; this.wakeTime = Infinity; };
 			},
 		});
-		installLayerEngine(nativeLayerEngine());
+		installLayerEngine(mockLayerEngine());
 		for (const property of properties) {
 			this.names.push(property.name);
 			this.signals.number(property.name, CHANNEL, property.initial);

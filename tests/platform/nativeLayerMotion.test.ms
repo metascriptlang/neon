@@ -4,12 +4,17 @@ import { Pressable } from "../../src/components/primitives";
 import { ElementHandle } from "../../src/render/measure";
 import { NeonNode } from "../../src/render/node";
 import { MotionElement, motionElements } from "../../src/motion/waapi";
-import { nativeMotionPlayer } from "../../src/motion/native";
+import { NativeMotionPlayer, nativeMotionPlayer } from "../../src/motion/native";
+import { MotionRoute, TrackRoute } from "../../src/motion/route";
+import { frameClock } from "../../src/motion/waapi";
+import { ManualFrames, setFrameDriver, useManualFrames } from "../../src/animation/frame";
+import { mockLayerEngine, wallLikeDriver } from "./layerSupport";
 import { presentedComponent } from "../../src/platform/native/layerMotion";
 import { LayerComponent, installLayerEngine } from "../../src/platform/native/layerEngine";
 import { Clock, ManualClock } from "pulse/src/clock";
-import { MotionDocument, MotionTrack, linearKeyframe } from "pulse/src/document";
-import { MotionOptions, MotionPlayer, motionOptions } from "pulse/src/player";
+import { MotionDocument, MotionTrack, MotionValue, linearKeyframe } from "pulse/src/document";
+import { MotionBinding, MotionOptions, MotionPlayer, motionOptions } from "pulse/src/player";
+import { LayerEngine } from "../../src/platform/native/layerEngine";
 import {
 	nmTeardown,
 	nmLastPressableTag,
@@ -363,4 +368,142 @@ test "a player wakes to its controls: a pause between marks holds the time it wa
 	assert nmLayerLive(stage.tag, OPACITY) === 0 && near(nmOpacity(stage.tag), 0.4),
 		"the layer holds the paused value: " + nmOpacity(stage.tag).toString();
 	stage.close();
+}
+
+class Shown {
+	opacity: float64 = 0;
+	translateX: float64 = 0;
+}
+
+class Controlled {
+	stage: Stage = new Stage();
+	frames: ManualFrames;
+	shown: Shown = new Shown();
+	reference: MotionPlayer | null = null;
+
+	constructor(engine: LayerEngine, controlled: boolean = true) {
+		installLayerEngine(engine);
+		if (controlled) {
+			this.frames = useManualFrames();
+		} else {
+			this.frames = new ManualFrames();
+			setFrameDriver(wallLikeDriver(this.frames));
+		}
+	}
+
+	options(): MotionOptions { return motionOptions(frameClock()); }
+
+	play(tracks: MotionTrack[]): NativeMotionPlayer {
+		const element: MotionElement = { slot: "box", node: this.stage.handles[0].node };
+		this.reference = new MotionPlayer(
+			documentOf(tracks),
+			tracks.map((track: MotionTrack): MotionBinding => ({
+				slot: "box",
+				property: track.property,
+				write: (value: MotionValue): void => {
+					if (track.property === "opacity") { this.shown.opacity = value.number; }
+					else { this.shown.translateX = value.number; }
+				},
+				read: null,
+			})),
+			this.options(),
+		);
+		return nativeMotionPlayer(documentOf(tracks), motionElements([element]), [], this.options()) as NativeMotionPlayer;
+	}
+
+	presentedOpacity(): float64 {
+		return presentedComponent(nativeViewOf(this.stage.handles[0].node), LayerComponent.Opacity);
+	}
+
+	presentedTranslateX(): float64 {
+		return presentedComponent(nativeViewOf(this.stage.handles[0].node), LayerComponent.TranslateX);
+	}
+
+	close(): void {
+		this.stage.close();
+		setFrameDriver(null);
+	}
+}
+
+function routeOf(routes: TrackRoute[], property: string): TrackRoute {
+	for (const route of routes) {
+		if (route.property === property) { return route; }
+	}
+	throw new Error("no route for " + property);
+}
+
+test "under a controlled clock an engine that cannot hold runs handed tracks on the evaluator at the stepped time" {
+	const run = new Controlled(nativeLayerEngine());
+	const before = nmLayerAnimates();
+	const player = run.play([ramp("opacity", 0, 1), ramp("translateX", 0, 100)]);
+	for (let i: int32 = 0; i < 5; i += 1) {
+		run.frames.step(3);
+		const reference = run.shown;
+		assert near(nmOpacity(run.stage.tag), reference.opacity), "opacity " + nmOpacity(run.stage.tag).toString() + " vs " + reference.opacity.toString();
+		assert near(nmTranslateX(run.stage.tag), reference.translateX), "translateX " + nmTranslateX(run.stage.tag).toString();
+	}
+	assert near(nmOpacity(run.stage.tag), run.frames.time / 1000), "opacity " + nmOpacity(run.stage.tag).toString();
+	assert nmLayerAnimates() === before, "nothing handed over";
+	const routes = player.routes();
+	assert routes.length === 2, "one route per run";
+	assert routeOf(routes, "opacity").route === MotionRoute.Evaluator && routeOf(routes, "transform").route === MotionRoute.Evaluator;
+	assert routeOf(routes, "opacity").reason === "motion: the layer engine cannot follow a controlled clock",
+		routeOf(routes, "opacity").reason;
+	assert routeOf(routes, "opacity").slot === "box";
+	run.close();
+}
+
+test "under a controlled clock an engine that holds shows the stepped time itself, opacity and transform" {
+	const run = new Controlled(mockLayerEngine());
+	const before = nmLayerAnimates();
+	const player = run.play([ramp("opacity", 0, 1), ramp("translateX", 0, 100)]);
+	run.frames.step(1);
+	assert nmLayerAnimates() === before + 2, "both properties are handed over";
+	for (let i: int32 = 0; i < 6; i += 1) {
+		run.frames.step(7);
+		const reference = run.shown;
+		assert near(run.presentedOpacity(), reference.opacity), "opacity " + run.presentedOpacity().toString() + " vs " + reference.opacity.toString() + " at " + run.frames.time.toString();
+		assert near(run.presentedTranslateX(), reference.translateX), "translateX " + run.presentedTranslateX().toString() + " vs " + reference.translateX.toString();
+	}
+	assert near(run.presentedOpacity(), run.frames.time / 1000), "opacity " + run.presentedOpacity().toString();
+	const routes = player.routes();
+	assert routeOf(routes, "opacity").route === MotionRoute.EngineFollowing && routeOf(routes, "opacity").reason === "";
+	assert routeOf(routes, "transform").route === MotionRoute.EngineFollowing;
+	run.frames.runAll();
+	assert nmLayerLive(run.stage.tag, OPACITY) === 0 && nmOpacity(run.stage.tag) === 1, "the end removes the animation";
+	run.close();
+}
+
+test "under the wall driver a handed run reports the engine following and the engine keeps its own clock" {
+	const stage = new Stage();
+	setFrameDriver(null);
+	const element: MotionElement = { slot: "box", node: stage.handles[0].node };
+	const player = nativeMotionPlayer(
+		documentOf([ramp("opacity", 0, 1)]),
+		motionElements([element]),
+		[],
+		stage.options(),
+	) as NativeMotionPlayer;
+	stage.clock.advance(16);
+	const routes = player.routes();
+	assert routes.length === 1 && routes[0].route === MotionRoute.EngineFollowing && routes[0].reason === "";
+	assert nmLayerLive(stage.tag, OPACITY) === 1, "handed to the compositor";
+	stage.close();
+}
+
+test "a clock taken over after a handed start re-plans the run onto the evaluator and follows the stepped clock" {
+	const run = new Controlled(nativeLayerEngine(), false);
+	const wall = run.frames;
+	const player = run.play([ramp("opacity", 0, 1)]);
+	wall.step(2);
+	assert routeOf(player.routes(), "opacity").route === MotionRoute.EngineFollowing, "handed under the wall";
+	assert nmLayerLive(run.stage.tag, OPACITY) === 1;
+	const taken = useManualFrames();
+	taken.time = wall.time;
+	taken.step(10);
+	assert player.time > 0, "the player reads the stepped clock";
+	assert routeOf(player.routes(), "opacity").route === MotionRoute.Evaluator, "re-planned";
+	assert nmLayerLive(run.stage.tag, OPACITY) === 0, "the compositor animation is removed";
+	assert near(nmOpacity(run.stage.tag), taken.time / 1000), "opacity at the stepped time " + nmOpacity(run.stage.tag).toString();
+	run.close();
 }
