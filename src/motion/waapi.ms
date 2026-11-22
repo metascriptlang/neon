@@ -1,4 +1,12 @@
-import { cancelFrame, frameNow, requestFrame, requestFrameAt } from "../animation/frame";
+import {
+	cancelFrame,
+	frameClockIsWall,
+	frameNow,
+	frameRequested,
+	onFrameDriverChange,
+	requestFrame,
+	requestFrameAt,
+} from "../animation/frame";
 import { HostNode } from "../render/hostTypes";
 import { Clock } from "pulse/src/clock";
 import { ComposedTrack, flatten } from "pulse/src/compose";
@@ -708,6 +716,7 @@ when (js) {
 		extern play(): void;
 		extern pause(): void;
 		extern cancel(): void;
+		extern finish(): void;
 	}
 
 	extern class HTMLElement {}
@@ -873,6 +882,57 @@ when (js) {
 		const time = timelineTime();
 		return time < 0 ? frameNow() : time;
 	}
+
+	function motionNow(): float64 {
+		return frameClockIsWall() ? timelineNow() : frameNow();
+	}
+
+	extern function endTime(animation: Animation): float64 from
+		"(a => a.effect?.getComputedTiming().endTime ?? Infinity)(#)";
+
+	function holdAt(animation: Animation, time: float64, rate: float64): void {
+		const end = endTime(animation);
+		if ((rate > 0 && Number.isFinite(end) && time >= end) || (rate < 0 && time <= 0)) {
+			animation.finish();
+			return;
+		}
+		animation.pause();
+		animation.currentTime = time;
+	}
+
+	interface ClockFollower {
+		live: () => boolean;
+		follow: () => void;
+		retake: () => void;
+	}
+
+	let followers: ClockFollower[] = [];
+	let followId: int32 = 0;
+
+	function followClock(): void {
+		followers = followers.filter((follower: ClockFollower): boolean => follower.live());
+		if (followers.length === 0 || frameClockIsWall()) { return; }
+		for (const follower of followers.slice(0)) { follower.follow(); }
+		followId = requestFrame((_: float64): void => followClock());
+	}
+
+	function armFollow(): void {
+		if (frameClockIsWall() || (followId !== 0 && frameRequested(followId))) { return; }
+		followId = requestFrame((_: float64): void => followClock());
+	}
+
+	function enroll(follower: ClockFollower): void {
+		followers = followers.filter((entry: ClockFollower): boolean => entry.live());
+		if (!followers.includes(follower)) { followers.push(follower); }
+		armFollow();
+	}
+
+	onFrameDriverChange((after: boolean): void => {
+		if (!after) { return; }
+		followers = followers.filter((follower: ClockFollower): boolean => follower.live());
+		for (const follower of followers.slice(0)) { follower.retake(); }
+		armFollow();
+	});
 	extern function liveNow(): float64 from "performance.now()";
 	extern function startTimer(callback: () => void, ms: float64): float64 from
 		"setTimeout(#, #)";
@@ -1059,12 +1119,16 @@ when (js) {
 	function browserWake(): WakeClock {
 		return new WakeClock(
 			{
-				now: (): float64 => timelineNow(),
+				now: (): float64 => motionNow(),
 				request: (callback: (time: float64) => void): int32 =>
-					requestFrame((_: float64): void => { callback(timelineNow()); }),
+					requestFrame((_: float64): void => { callback(motionNow()); }),
 				cancel: (id: int32): void => { cancelFrame(id); },
 			},
 			(ms: float64, fire: (time: float64) => void): (() => void) => {
+				if (!frameClockIsWall()) {
+					const id = requestFrameAt(frameNow() + ms, fire);
+					return (): void => { cancelFrame(id); };
+				}
 				const timer = startTimer((): void => { fire(liveNow()); }, ms);
 				return (): void => { stopTimer(timer); };
 			},
@@ -1087,6 +1151,14 @@ when (js) {
 		private source: TimeSource;
 		private timeline: AnimationTimeline | null;
 		private range: string;
+		private anchorAt: float64 = 0;
+		private anchorTime: float64 = 0;
+		private anchorRate: float64 = 0;
+		private follower: ClockFollower = {
+			live: (): boolean => this.live(),
+			follow: (): void => this.keepTime(),
+			retake: (): void => this.retake(),
+		};
 
 		constructor(
 			doc: MotionDocument,
@@ -1446,8 +1518,39 @@ when (js) {
 				return;
 			}
 			animation.playbackRate = (this.player as BrowserMotionPlayer).timeScale;
+			this.anchorAt = this.wake.now();
+			this.anchorTime = this.localTime();
+			this.anchorRate = this.running() ? animation.playbackRate : 0;
+			if (this.anchorRate !== 0) { enroll(this.follower); }
+			if (!frameClockIsWall()) {
+				this.hold(animation);
+				return;
+			}
 			if (this.running()) { animation.play(); } else { animation.pause(); }
 			animation.currentTime = this.localTime();
+		}
+
+		private hold(animation: Animation): void {
+			const time = this.anchorTime + (this.wake.now() - this.anchorAt) * this.anchorRate;
+			holdAt(animation, time, this.anchorRate);
+		}
+
+		private live(): boolean {
+			const player = this.player;
+			return this.timeline === null && this.anchorRate !== 0 && player !== null && !player.disposed &&
+				this.runs.some((run: StyleRun): boolean => run.animation !== null);
+		}
+
+		private keepTime(): void {
+			for (const run of this.runs) {
+				const animation = run.animation;
+				if (animation !== null) { this.hold(animation); }
+			}
+		}
+
+		private retake(): void {
+			this.wake.flush();
+			this.alignAll();
 		}
 	}
 
@@ -1620,7 +1723,13 @@ when (js) {
 		private parts: ValueParts;
 		private animation: Animation | null = null;
 		private handedTiming: HandedTiming | null = null;
+		private handedStart: float64 = 0;
 		private handedEnd: float64 = 0;
+		private follower: ClockFollower = {
+			live: (): boolean => this.live(),
+			follow: (): void => this.keepTime(),
+			retake: (): void => this.retake(),
+		};
 		private lastSpec: AnimationSpec | null = null;
 		private observers: int32 = 0;
 		private entry: TargetEntry | null;
@@ -1817,10 +1926,37 @@ when (js) {
 			);
 			animation.startTime = origin.startTime;
 			this.animation = animation;
+			this.handedStart = origin.startTime;
 			this.handedEnd = origin.startTime + durationMs;
 			const entry = this.entry;
 			if (entry !== null) { entry.holder = this; }
 			this.sleepToEnd();
+			enroll(this.follower);
+			if (!frameClockIsWall()) { this.keepTime(); }
+		}
+
+		private live(): boolean {
+			return this.animation !== null && !this.disposed;
+		}
+
+		private keepTime(): void {
+			const animation = this.animation;
+			if (animation !== null) { holdAt(animation, this.parts.wake.now() - this.handedStart, 1); }
+		}
+
+		private retake(): void {
+			const animation = this.animation;
+			if (animation === null) { return; }
+			this.parts.wake.reschedule();
+			if (!frameClockIsWall()) {
+				this.keepTime();
+				return;
+			}
+			const time = this.parts.wake.now() - this.handedStart;
+			if (time < this.handedEnd - this.handedStart) {
+				animation.currentTime = time;
+				animation.play();
+			}
 		}
 
 		private sleepToEnd(): void {
