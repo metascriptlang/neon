@@ -8,7 +8,7 @@ import { NativeMotionPlayer, nativeMotionPlayer } from "../../src/motion/native"
 import { MotionRoute, TrackRoute } from "../../src/motion/route";
 import { frameClock } from "../../src/motion/waapi";
 import { ManualFrames, setFrameDriver, useManualFrames } from "../../src/animation/frame";
-import { controlledAt, mockLayerEngine, wallLikeDriver } from "./layerSupport";
+import { controlledAt, handedHeld, handedLive, markHands, mockLayerEngine, wallLikeDriver } from "./layerSupport";
 import { presentedComponent } from "../../src/platform/native/layerMotion";
 import { LayerComponent, installLayerEngine } from "../../src/platform/native/layerEngine";
 import { Clock, ManualClock } from "pulse/src/clock";
@@ -544,6 +544,19 @@ test "a controlled clock that starts earlier than the player's time holds the pl
 	taken.time = wall.time + 100;
 	taken.step(1);
 	assert near(nmOpacity(run.stage.tag), (taken.time - 5000) / 1000), "resumed " + nmOpacity(run.stage.tag).toString();
+	run.close();
+}
+
+test "a clock returning to the wall releases the hold, so both handed tracks are re-handed live and none stays held" {
+	const run = new Controlled(mockLayerEngine());
+	run.play([ramp("opacity", 0, 1), ramp("translateX", 0, 100)]);
+	run.frames.step(2);
+	const mark = markHands();
+	const wall = new ManualFrames();
+	wall.time = run.frames.time;
+	setFrameDriver(wallLikeDriver(wall));
+	assert nmLayerLive(run.stage.tag, OPACITY) === 1 && nmLayerLive(run.stage.tag, TRANSFORM) === 1, "re-handed on the swap";
+	assert handedLive(mark) >= 2 && handedHeld(mark) === 0, "live " + handedLive(mark).toString() + ", held " + handedHeld(mark).toString();
 	run.close();
 }
 

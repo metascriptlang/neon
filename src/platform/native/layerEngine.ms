@@ -36,7 +36,7 @@ export interface LayerEngine {
 		timing: LayerTiming,
 	) => void;
 	remove: (node: HostNode, property: LayerProperty) => void;
-	hold: ((timeMs: float64) => void) | null;
+	hold: ((timeMs: float64 | null) => void) | null;
 }
 
 let installed: LayerEngine | null = null;

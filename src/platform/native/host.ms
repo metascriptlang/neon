@@ -284,7 +284,7 @@ export function nativeViewOf(node: HostNode): Ptr<void> {
 	return view as Ptr<void>;
 }
 
-function layerClockHold(): ((timeMs: float64) => void) | null {
+function layerClockHold(): ((timeMs: float64 | null) => void) | null {
 	when (ios || (macos && !testBuild)) {
 		return layerHold;
 	} else {

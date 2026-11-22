@@ -1,6 +1,7 @@
 import { nativeLayerEngine } from "../../src/platform/native/host";
 import { FrameDriver, ManualFrames, setFrameDriver, wallClockWake } from "../../src/animation/frame";
-import { LayerEngine } from "../../src/platform/native/layerEngine";
+import { HostNode } from "../../src/render/hostTypes";
+import { LayerEngine, LayerProperty, LayerTiming } from "../../src/platform/native/layerEngine";
 import { nmLayerSetNow } from "./nativeBridgeMock.h";
 import { wakeFires } from "../../src/motion/wake";
 
@@ -28,6 +29,26 @@ export function controlledAt(time: number): ManualFrames {
 }
 
 let holds: int32 = 0;
+let held: boolean = false;
+let heldAnimates: int32 = 0;
+let liveAnimates: int32 = 0;
+
+export struct HandMark {
+	held: int32;
+	live: int32;
+}
+
+export function markHands(): HandMark {
+	return { held: heldAnimates, live: liveAnimates };
+}
+
+export function handedHeld(mark: HandMark): int32 {
+	return heldAnimates - mark.held;
+}
+
+export function handedLive(mark: HandMark): int32 {
+	return liveAnimates - mark.live;
+}
 
 export struct StepMark {
 	fires: int32;
@@ -55,11 +76,15 @@ export function mockLayerEngine(): LayerEngine {
 		owns: engine.owns,
 		write: engine.write,
 		read: engine.read,
-		animate: engine.animate,
+		animate: (node: HostNode, property: LayerProperty, keyTimes: float64[], values: float64[], timing: LayerTiming): void => {
+			if (held) { heldAnimates += 1; } else { liveAnimates += 1; }
+			engine.animate(node, property, keyTimes, values, timing);
+		},
 		remove: engine.remove,
-		hold: (timeMs: float64): void => {
+		hold: (timeMs: float64 | null): void => {
 			holds += 1;
-			nmLayerSetNow(timeMs);
+			held = timeMs !== null;
+			if (timeMs !== null) { nmLayerSetNow(timeMs); }
 		},
 	};
 }

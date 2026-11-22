@@ -388,7 +388,7 @@ function holdEngine(): void {
 	const engine = layerEngine();
 	const hold = engine === null ? null : engine.hold;
 	if (hold !== null) {
-		(hold as (timeMs: float64) => void)(frameNow());
+		(hold as (timeMs: float64 | null) => void)(frameNow());
 	}
 }
 
@@ -412,6 +412,10 @@ let elementValues: NativeElementValue[] = [];
 
 function driverChanged(): void {
 	const engine = layerEngine();
+	const hold = engine === null ? null : engine.hold;
+	if (hold !== null) {
+		(hold as (timeMs: float64 | null) => void)(frameClockIsWall() ? null : frameNow());
+	}
 	runSets = runSets.filter((runs: NativeRuns): boolean => engine !== null && runs.engine === engine);
 	elementValues = elementValues.filter(
 		(value: NativeElementValue): boolean => engine !== null && value.engine === engine,

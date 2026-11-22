@@ -1974,14 +1974,13 @@ static double heldOffsetAt(NeonLayerTrack *track, double heldMs) {
 	return niLayerHeldOffset(heldMs, track.motionBegin, a.speed, a.duration, a.repeatCount, a.autoreverses);
 }
 
-static void releaseHoldWhenIdle(void) {
-	if (!g_heldTracks.count) g_heldMs = NAN;
-}
-
 void niLayerHold(double timeMs) {
 	g_heldMs = timeMs;
 	if (!g_heldTracks) g_heldTracks = [NSMutableArray array];
-	dispatch_async(dispatch_get_main_queue(), ^{ releaseHoldWhenIdle(); });
+	if (isnan(timeMs)) {
+		[g_heldTracks removeAllObjects];
+		return;
+	}
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
 	for (NeonLayerTrack *track in [g_heldTracks copy]) {
@@ -2042,7 +2041,6 @@ void niLayerRemove(void *view, int32_t property) {
 	if (track) [g_heldTracks removeObject:track];
 	[as(view).layerTracks removeObjectForKey:layerKey(property)];
 	[as(view).layer removeAnimationForKey:layerKey(property)];
-	releaseHoldWhenIdle();
 }
 
 static CFTimeInterval layerTrackEnd(CAKeyframeAnimation *animation) {

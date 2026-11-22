@@ -1610,14 +1610,13 @@ static void forgetHeldTrack(CALayer *layer, NSString *key) {
 	}
 }
 
-static void releaseHoldWhenIdle(void) {
-	if (!g_heldTracks.count) g_heldMs = NAN;
-}
-
 void niLayerHold(double timeMs) {
 	g_heldMs = timeMs;
 	if (!g_heldTracks) g_heldTracks = [NSMutableArray array];
-	dispatch_async(dispatch_get_main_queue(), ^{ releaseHoldWhenIdle(); });
+	if (isnan(timeMs)) {
+		[g_heldTracks removeAllObjects];
+		return;
+	}
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
 	for (NeonHeldLayerTrack *track in [g_heldTracks copy]) {
@@ -1683,7 +1682,6 @@ void niLayerRemove(void *view, int32_t property) {
 	CALayer *layer = ((__bridge UIView *)view).layer;
 	forgetHeldTrack(layer, layerKey(property));
 	[layer removeAnimationForKey:layerKey(property)];
-	releaseHoldWhenIdle();
 }
 
 double niLayerPresented(void *view, int32_t component) {

@@ -22,8 +22,8 @@ void   niLayerRemove(void *view, int32_t property);
 double niLayerPresented(void *view, int32_t component);
 // Puts the app's clock under the caller: from here every animation added is held, and each one added
 // before is held, at its local time at timeMs on the clock niLayerAnimate's startMs and lagMs count
-// from. The hold ends when the last animation is removed. Only a bridge whose compositor has a clock
-// to set (Core Animation) defines it.
+// from. NaN ends it at once (the extern passes NaN for null: the clock is the wall again), so the next
+// niLayerAnimate is live. Only a bridge whose compositor has a clock to set (Core Animation) defines it.
 void   niLayerHold(double timeMs);
 
 // Core Animation keeps an animation active for duration * repeatCount after beginTime whatever its timeOffset,
