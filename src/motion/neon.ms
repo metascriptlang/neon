@@ -8,6 +8,8 @@ import { MotionBinding, MotionOptions, MotionPlayer, motionOptions } from "pulse
 import { MotionPolicy } from "pulse/src/policy";
 import { Composition, MotionTarget } from "pulse/src/target";
 import { AnimatedValue } from "pulse/src/value";
+import { TrackRoute } from "./route";
+import { SettledValue, settlePlayer, settleValue } from "./settle";
 import { ViewHandle } from "../components/primitives";
 import { HostNode } from "../render/hostTypes";
 import { ClaimMark, Style, StyleClaim, StyleValue } from "../render/style";
@@ -30,13 +32,21 @@ export interface ElementMotion {
 		slot: string,
 		property: string,
 		target: MotionTarget | null,
-	) => AnimatedValue;
+	) => SettledValue;
 	show: (node: HostNode, property: string, value: MotionValue) => void;
 	claimsAhead: () => boolean;
 }
 
 when (js) {
-	import { browserMotionPlayer, browserOwns, elementValue, showStyle, styleProperty } from "./waapi";
+	import { BrowserMotionPlayer, ElementValue, browserMotionPlayer, browserOwns, elementValue, showStyle, styleProperty } from "./waapi";
+
+	function platformRoutes(player: MotionPlayer): TrackRoute[] | null {
+		return player instanceof BrowserMotionPlayer ? (player as BrowserMotionPlayer).routes() : null;
+	}
+
+	function platformRoute(value: AnimatedValue): TrackRoute | null {
+		return value instanceof ElementValue ? (value as ElementValue).route() : null;
+	}
 
 	extern function documentPresent(): boolean from "(typeof document !== 'undefined')";
 	extern function prefersReducedMotion(): boolean from
@@ -57,7 +67,15 @@ when (js) {
 		};
 	}
 } else {
-	import { layerChannel, nativeElementValue, nativeMotionPlayer, nativeOwns, showLayer } from "./native";
+	import { NativeElementValue, NativeMotionPlayer, layerChannel, nativeElementValue, nativeMotionPlayer, nativeOwns, showLayer } from "./native";
+
+	function platformRoutes(player: MotionPlayer): TrackRoute[] | null {
+		return player instanceof NativeMotionPlayer ? (player as NativeMotionPlayer).routes() : null;
+	}
+
+	function platformRoute(value: AnimatedValue): TrackRoute | null {
+		return value instanceof NativeElementValue ? (value as NativeElementValue).route() : null;
+	}
 	import { layerEngine } from "../platform/native/layerEngine";
 
 	export function hostMotionPolicy(): MotionPolicy {
@@ -141,7 +159,9 @@ export function useMotion(
 	const player = elements !== null && motion !== null
 		? motion.player(doc, elements, bindings, chosen)
 		: new MotionPlayer(doc, bindings, chosen);
+	const forget = settlePlayer(player, chosen, bindings, platformRoutes);
 	onCleanup((): void => {
+		forget();
 		if (!player.disposed) { player.dispose(); }
 	});
 	return player;
@@ -159,13 +179,20 @@ export function useAnimatedValue(
 	const driven = own !== null && motion !== null && composition === Composition.Replace;
 	const value = driven
 		? motion.value(initial, policy, own.signals.elements, own.slot, own.property, own)
-		: new AnimatedValue(initial, neonClock(), policy, target, composition);
+		: new SettledValue(initial, neonClock(), policy, target, composition);
 	const reach = target?.write ?? null;
+	const forget = settleValue(
+		value,
+		own === null ? "" : own.slot,
+		own === null ? "" : own.property,
+		platformRoute,
+	);
 	if (driven) {
 		const demand = new ValueDemand(value);
 		const read = demand.reader(initial, reach);
 		own.watch.attach(demand);
 		onCleanup((): void => {
+			forget();
 			own.watch.detach(demand);
 			demand.release();
 			if (!value.disposed) { value.dispose(); }
@@ -179,7 +206,10 @@ export function useAnimatedValue(
 		if (reach !== null) { reach(numberValue(next)); }
 		if (own !== null) { own.signals.show(own.slot, own.property, numberValue(next)); }
 	});
-	onCleanup((): void => { if (!value.disposed) { value.dispose(); } });
+	onCleanup((): void => {
+		forget();
+		if (!value.disposed) { value.dispose(); }
+	});
 	return [read, value];
 }
 

@@ -29,7 +29,8 @@ import { ProgressCurve, sampleEasing, sampleSpring } from "pulse/src/progress";
 import { TimeSourceKind } from "pulse/src/scroll";
 import { createSpring } from "pulse/src/spring";
 import { Composition, MotionTarget } from "pulse/src/target";
-import { AnimatedValue, AnimationKind, AnimationSpec } from "pulse/src/value";
+import { AnimationKind, AnimationSpec } from "pulse/src/value";
+import { SettledValue } from "./settle";
 
 const CLOCK_REASON = "motion: the layer engine cannot follow a controlled clock";
 const SAMPLE_STEP_MS: float64 = 10;
@@ -1235,7 +1236,7 @@ class ValueParts {
 	}
 }
 
-export class NativeElementValue extends AnimatedValue {
+export class NativeElementValue extends SettledValue {
 	private hold: LayerHold = new LayerHold((): void => {});
 	private parts: ValueParts;
 	private entry: TargetEntry | null;
@@ -1534,7 +1535,7 @@ export function nativeElementValue(
 	slot: string,
 	property: string,
 	target: MotionTarget | null = null,
-): AnimatedValue {
+): SettledValue {
 	const channel = layerChannel(property);
 	if (channel === null) {
 		fail("an animated value has no native layer property " + property);

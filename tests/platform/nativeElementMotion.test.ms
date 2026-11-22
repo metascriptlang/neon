@@ -3,6 +3,7 @@ import { nativeLayerEngine, nativeViewOf, runApp } from "../../src/platform/nati
 import { presentedComponent } from "../../src/platform/native/layerMotion";
 import { MotionRoute } from "../../src/motion/route";
 import { NativeElementValue } from "../../src/motion/native";
+import { motionSettle } from "../../src/motion/settle";
 import { Pressable, View, ViewHandle } from "../../src/components/primitives";
 import { NeonNode } from "../../src/render/node";
 import { HostNode } from "../../src/render/hostTypes";
@@ -781,5 +782,58 @@ test "a running value on the evaluator under a controlled clock with no hold is 
 	assert nmLayerLive(box.tag, OPACITY) === 1, "re-handed on the swap";
 	assert elementRoute(value) === MotionRoute.EngineFollowing && (value as NativeElementValue).route().reason === "";
 	assert Math.abs(value.get() - 0.048) < 1e-6, "value " + value.get().toString();
+	close();
+}
+
+function routesWith(route: MotionRoute): int32 {
+	let count: int32 = 0;
+	for (const track of motionSettle().tracks) {
+		if (track.route === route) { count += 1; }
+	}
+	return count;
+}
+
+test "a handed player under a controlled clock with a hold settles at its end and reports each track's route" {
+	const frames = useManualFrames();
+	installLayerEngine(mockLayerEngine());
+	const app = new Showcase();
+	frames.step(1);
+	const running = motionSettle();
+	assert Math.abs(running.settleAt - 1000) < 1e-6 && running.endless === 0, running.settleAt.toString();
+	assert running.tracks.length === 3, "tracks " + running.tracks.length.toString();
+	assert routesWith(MotionRoute.EngineFollowing) === 2 && routesWith(MotionRoute.Evaluator) === 1, "opacity and transform handed, colour on signals";
+	frames.runAll();
+	assert motionSettle().settleAt === frames.time && motionSettle().endless === 0, "the player left the observation";
+	close();
+	assert motionSettle().tracks.length === 0, "teardown removes the tracks";
+}
+
+test "a handed value under a controlled clock with a hold settles at its timing end and a spring's settle time" {
+	const frames = useManualFrames();
+	installLayerEngine(mockLayerEngine());
+	const like = new Like();
+	like.animated.animate(timing(2, { duration: 200 }));
+	const timed = motionSettle();
+	assert timed.settleAt === 200 && timed.tracks.length === 1, timed.settleAt.toString();
+	assert timed.tracks[0].route === MotionRoute.EngineFollowing && timed.tracks[0].reason === "" &&
+		timed.tracks[0].slot === "like" && timed.tracks[0].property === "scale";
+	frames.step(3);
+	like.animated.animate(spring(1.5));
+	const sprung = motionSettle();
+	assert sprung.settleAt > frames.time && sprung.endless === 0, sprung.settleAt.toString();
+	frames.runAll();
+	assert motionSettle().settleAt === frames.time, "the settled spring left the observation";
+	close();
+}
+
+test "a value under an engine with no hold reports the evaluator and still counts its end" {
+	const frames = useManualFrames();
+	installLayerEngine(nativeLayerEngine());
+	const like = new Like();
+	like.animated.animate(timing(2, { duration: 200 }));
+	const running = motionSettle();
+	assert running.settleAt === 200, running.settleAt.toString();
+	assert running.tracks.length === 1 && running.tracks[0].route === MotionRoute.Evaluator &&
+		running.tracks[0].reason === "motion: the layer engine cannot follow a controlled clock", running.tracks[0].reason;
 	close();
 }
