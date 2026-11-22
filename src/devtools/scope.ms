@@ -1,9 +1,11 @@
 import { Host, HostNode } from "../render/hostTypes";
 import { VoidHost, VoidNode, GUARD_NESTED } from "../platform/void/host";
+import { DOM_DELTA_PIXEL } from "../render/event";
 
 export interface DevArea {
 	vh: VoidHost;
 	pointer: (x: float32, y: float32, pressed: boolean) => EdgeStop | null;
+	wheel: (x: float32, y: float32, dx: float32, dy: float32) => EdgeStop | null;
 	text: (text: string) => EdgeStop | null;
 	clearHeld: () => void;
 	busy: () => boolean;
@@ -317,5 +319,41 @@ export function scopeType(scope: DevScope, ref: DevRef, text: string): Result<vo
 	}
 	const typed = stopped(runEdge(scope, area, (): EdgeStop | null => area.text(text)));
 	if (typed !== null) { return Result.err(typed as DevActRefusal); }
+	return Result.ok(undefined);
+}
+
+// A wheel at the node's centre through the area's own wheel path, so whatever ScrollView or onWheel under the point
+// takes it. dx and dy are logical pixels the content moves by, dy > 0 further down as DOM's scrollBy; the wheel the
+// area sees carries Neon's sign, dy > 0 away from the user (src/render/event.ms).
+export function scopeScroll(scope: DevScope, ref: DevRef, dx: float32, dy: float32): Result<void, DevActRefusal> {
+	const aimed = target(scope, ref);
+	if (!aimed.ok) { return Result.err(aimed.error); }
+	const area = aimed.value;
+	const vh = area.vh;
+	if (area.busy()) { return Result.err(refusal(DevRefusal.Busy, "a button is held or input is waiting for the next frame on this area; it is left alone")); }
+	const unproven = area.unproven(false);
+	if (unproven !== null) { return Result.err(refusal(DevRefusal.Unsupported, unproven as string)); }
+	if (vh.settle(ref.node) === null) { return Result.err(refusal(DevRefusal.Removed, "the node was removed")); }
+	const d = vh.describe(ref.node);
+	const x = d.x + d.w / 2.0;
+	const y = d.y + d.h / 2.0;
+	const hit = vh.hitAt(x, y);
+	if (hit === null || !inside(vh, hit as VoidNode, ref.node)) {
+		const at = hitRef(scope, vh, hit);
+		const what = hit === null ? "no node" : at === null ? `<${(hit as VoidNode).tag}> outside the scope` : `<${(hit as VoidNode).tag}> inside the scope`;
+		return Result.err(refusal(DevRefusal.Intercepted, `the point (${x}, ${y}) lands on ${what}`, at));
+	}
+	const reach = vh.wheelReach(hit as VoidNode, scope.root, dx, -dy, DOM_DELTA_PIXEL);
+	if (reach.listener !== null) {
+		return Result.err(refusal(DevRefusal.Intercepted, `the wheel would reach <${(reach.listener as VoidNode).tag}> outside the scope, which listens to it`));
+	}
+	if (reach.scroller !== null && !inside(vh, reach.scroller as VoidNode, scope.root)) {
+		return Result.err(refusal(DevRefusal.Intercepted, "the wheel would scroll a ScrollView outside the scope: nothing inside it can move that way"));
+	}
+	if (reach.scroller === null && !reach.heard) {
+		return Result.err(refusal(DevRefusal.Unsupported, "nothing under the point scrolls that way or listens to the wheel"));
+	}
+	const moved = stopped(runEdge(scope, area, (): EdgeStop | null => area.wheel(x, y, dx, -dy)));
+	if (moved !== null) { return Result.err(moved as DevActRefusal); }
 	return Result.ok(undefined);
 }

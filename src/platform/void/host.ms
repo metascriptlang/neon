@@ -265,6 +265,14 @@ export function layoutSetFrame(this l: VoidLayout, x: float32, y: float32, w: fl
 	if (c !== null) { (c as NodeRef).setSize(w, h); }
 }
 
+// Where a wheel at hit would go, for a caller that may act only inside top: an onWheel listener above top, the
+// ScrollView it would move (inside top or not), and whether a listener at or below top hears it.
+export interface WheelReach {
+	listener: VoidNode | null;
+	scroller: VoidNode | null;
+	heard: boolean;
+}
+
 export interface VoidHost {
 	host: Host;
 	root: HostNode;
@@ -298,6 +306,7 @@ export interface VoidHost {
 	laidOut: () => boolean;
 	hitAt: (x: float32, y: float32) => VoidNode | null;
 	outsideListener: (hit: VoidNode, top: VoidNode, x: float32, y: float32, typing: boolean) => VoidNode | null;
+	wheelReach: (hit: VoidNode, top: VoidNode, dx: float32, dy: float32, deltaMode: number) => WheelReach;
 	guarded: (top: VoidNode, cleanup: boolean, body: () => void) => string | null;
 	lastBlocked: () => string | null;
 	abortGesture: () => void;
@@ -1860,22 +1869,41 @@ export function createVoidHostWith(
 		pointerUp(x, y, 1 as int32);
 	};
 
+	// The point a scroll would land on: void2d clamps a bounded scroll to its bounds less its frame (node.ms putScroll).
+	const clampedScroll = (m: NodeRef, x: float32, y: float32): Vec2 => {
+		const s = m.scroll();
+		if (!s.bounded) { return vec2(x, y); }
+		const c = m.content();
+		const cx: float32 = x < s.bounds.xMin ? s.bounds.xMin : (x > s.bounds.xMax - c.w ? s.bounds.xMax - c.w : x);
+		const cy: float32 = y < s.bounds.yMin ? s.bounds.yMin : (y > s.bounds.yMax - c.h ? s.bounds.yMax - c.h : y);
+		return vec2(cx, cy);
+	};
+
 	// RNW's OnPointerWheelChanged, as the native Windows host takes it (docs/WINDOWS.md §Wheel): from the node under the
 	// pointer up to the root, the first enabled ScrollView that can move scrolls, one notch being 120 points, and one at
 	// its limit passes the wheel to the one above. dy > 0 is away from the user (src/render/event.ms).
-	const scrollUnder = (under: VoidNode | null, dx: float32, dy: float32, deltaMode: number): boolean => {
+	const wheelScroller = (under: VoidNode | null, dx: float32, dy: float32, deltaMode: number): VoidNode | null => {
 		const k: float32 = deltaMode === DOM_DELTA_LINE ? WHEEL_NOTCH_POINTS : 1.0;
 		for (const n of pathFrom(under)) {
 			const m = n.scroller;
 			if (m === null || !n.scrollEnabled) { continue; }
-			const was = wasDirty();
 			const now = (m as NodeRef).scroll();
-			(m as NodeRef).scrollNodeTo(now.x + dx * k, now.y - dy * k);
-			const after = (m as NodeRef).scroll();
-			woke(was);
-			if (after.x !== now.x || after.y !== now.y) { return true; }
+			const to = clampedScroll(m as NodeRef, now.x + dx * k, now.y - dy * k);
+			if (to.x !== now.x || to.y !== now.y) { return n; }
 		}
-		return false;
+		return null;
+	};
+
+	const scrollUnder = (under: VoidNode | null, dx: float32, dy: float32, deltaMode: number): boolean => {
+		const n = wheelScroller(under, dx, dy, deltaMode);
+		if (n === null) { return false; }
+		const k: float32 = deltaMode === DOM_DELTA_LINE ? WHEEL_NOTCH_POINTS : 1.0;
+		const m = (n as VoidNode).scroller as NodeRef;
+		const was = wasDirty();
+		const now = m.scroll();
+		m.scrollNodeTo(now.x + dx * k, now.y - dy * k);
+		woke(was);
+		return true;
 	};
 
 	const wheel = (x: float32, y: float32, dx: float32, dy: float32, deltaMode: number, mods?: number): boolean => {
@@ -2260,6 +2288,17 @@ export function createVoidHostWith(
 				hovered = [];
 				hoverLayer = null;
 			}
+		},
+		wheelReach: (hit: VoidNode, top: VoidNode, dx: float32, dy: float32, deltaMode: number): WheelReach => {
+			const path = pathFrom(hit);
+			const at = path.indexOf(top);
+			let listener: VoidNode | null = null;
+			let heard = false;
+			for (let i = 0; i < path.length; i++) {
+				if (!hasHandler(path[i], "onWheel")) { continue; }
+				if (at >= 0 && i > at) { if (listener === null) { listener = path[i]; } } else { heard = true; }
+			}
+			return { listener, scroller: wheelScroller(hit, dx, dy, deltaMode), heard };
 		},
 		outsideListener: (hit: VoidNode, top: VoidNode, x: float32, y: float32, typing: boolean): VoidNode | null => {
 			const path = pathFrom(hit);

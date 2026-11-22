@@ -142,6 +142,16 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 			w.requestFrame();
 			return null;
 		},
+		wheel: (x: float32, y: float32, dx: float32, dy: float32): EdgeStop | null => {
+			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
+			if (area.hub.pointerListeners() > 0) { return { busy: false, detail: "the area has pointer listeners of its own, outside any scope" }; }
+			deliverFramePointer(area, {
+				kind: AreaPointerKind.Wheel, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 0 as int32, pressed: false,
+				dx: (dx * area.scale) as float64, dy: (dy * area.scale) as float64, deltaMode: DOM_DELTA_PIXEL,
+			});
+			w.requestFrame();
+			return null;
+		},
 		text: (text: string): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input waits for its frame; it is left queued" }; }
 			if (area.hub.textListeners() > 0) { return { busy: false, detail: "the area has text or key listeners of its own, outside any scope" }; }
