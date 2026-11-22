@@ -12,6 +12,7 @@ import {
 import { flush } from "../../src/core/runtime";
 import { refreshReset } from "../../src/render/refresh";
 import { thisFile } from "./here";
+import { View } from "../../src/components/primitives";
 
 interface RowProps {
 	label: Accessor<string>;
@@ -90,6 +91,16 @@ function Frame(): NeonNode {
 		<button onPress={rename}>r</button>
 		<Row label="a" />
 	</section>;
+}
+
+function FrameInView(): NeonNode {
+	const [title, setTitle] = createSignal("frame");
+	const rename: (e: NeonEvent) => void = () => { setTitle(title() + "!"); };
+	return <View>
+		<p>{title()}</p>
+		<button onPress={rename}>r</button>
+		<Row label="a" />
+	</View>;
 }
 
 function FrameLoud(): NeonNode {
@@ -346,5 +357,21 @@ test "refresh state: a generic function called in a destructuring default and in
 	refreshReset();
 	const [root, dispose] = mount(Stepper({ step: null }));
 	assert texts(root) === "<p>step 1</p> ", texts(root);
+	dispose();
+}
+
+test "refresh state: a remount that throws inside a View leaves the View and its other children mounted" {
+	refreshReset();
+	const [root, dispose] = mount(FrameInView());
+	press(root, 1, 4);
+	refreshComponent<RowProps>(thisFile(), "Row|RowProps", __refreshBody_RowBroken, edited);
+	refreshModule(thisFile());
+	assert texts(root) === "<p>frame</p> ", "the View and the frame's text stay, the row is gone: " + mockToString(root);
+	assert mockToString(root).indexOf("state.ms#Row did not mount: row setup failed") >= 0, "the failure names the row: " + mockToString(root);
+	press(root, 0, 1);
+	assert texts(root) === "<p>frame!</p> ", "the frame still answers: " + mockToString(root);
+	refreshComponent<RowProps>(thisFile(), "Row|RowProps", __refreshBody_RowByTen, (): string => "fixed");
+	refreshModule(thisFile());
+	assert texts(root) === "<p>frame!</p> <p>ten a:4</p> ", "the fix mounts with the count kept: " + mockToString(root);
 	dispose();
 }

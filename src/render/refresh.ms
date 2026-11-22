@@ -543,6 +543,20 @@ export function refreshModuleEval(
 	return reported("module", moduleFile, started, patchModule(moduleFile, forced));
 }
 
+// A reload runs the after-reload handler of every module, changed or not, as nimhcr does (lib/nimhcr.nim
+// recursiveExecuteHandlers); a handler asks whether its own module changed, as nimhcr's hasModuleChanged lets it.
+// Only a module whose code changed refreshes its components and remounts the readers of its exports.
+export function refreshAfterReload(moduleFile: string, moduleSig: string, moduleKey: string, components: boolean): void {
+	if (moduleSigs.get(moduleFile) === moduleSig) { return; }
+	moduleSigs.set(moduleFile, moduleSig);
+	if (components) { refreshModule(moduleFile); }
+	refreshDependency(moduleKey);
+}
+
+export function refreshModuleSeen(moduleFile: string, moduleSig: string): void {
+	moduleSigs.set(moduleFile, moduleSig);
+}
+
 export function refreshImports(moduleFile: string, imported: string, ids: string[]): void {
 	let keys = importers.get(imported);
 	if (keys === undefined) {

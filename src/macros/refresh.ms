@@ -691,28 +691,30 @@ export macro refreshPass(mod: Node): Node {
 				],
 			} });
 		}
-		let reloaded: Node[] = [];
-		if (components) {
-			reloaded.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
+		if (!components) {
+			out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
 				kind: NodeKind.CallExpr,
 				line: ML,
 				column: MC,
-				callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshModule" },
-				arguments: [{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: file }],
+				callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshModuleSeen" },
+				arguments: [
+					{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: file },
+					{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[0] },
+				],
 			} });
 		}
-		reloaded.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
+		let reloaded: Node[] = [{ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
 			kind: NodeKind.CallExpr,
 			line: ML,
 			column: MC,
-			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshDependency" },
-			arguments: [{
-				kind: NodeKind.StringLiteral,
-				line: ML,
-				column: MC,
-				value: moduleKey(file),
-			}],
-		} });
+			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshAfterReload" },
+			arguments: [
+				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: file },
+				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[0] },
+				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: moduleKey(file) },
+				{ kind: NodeKind.BooleanLiteral, line: ML, column: MC, boolValue: components },
+			],
+		} }];
 		out.push({
 			kind: NodeKind.DecoratedDecl,
 			line: ML,
