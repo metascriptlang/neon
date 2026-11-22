@@ -86,16 +86,17 @@ function block(): void {
 	const motion = player as MotionPlayer;
 	const opacityBefore = presentedComponent(view, LayerComponent.Opacity);
 	const xBefore = presentedComponent(view, LayerComponent.TranslateX);
-	const timeBefore = motion.time;
+	const stepBefore = motion.rawTime;
 	motionSampleLater(view, 50, 250);
 	const from = performance.now();
 	while (performance.now() - from < BLOCK_MS) {}
 	const blocked = performance.now() - from;
 	const opacityAfter = presentedComponent(view, LayerComponent.Opacity);
-	console.log(`blocked ${blocked.toFixed(1)} ms; player.time ${timeBefore.toFixed(1)} -> ${motion.time.toFixed(1)} ms`);
+	const stepAfter = motion.rawTime;
+	console.log(`blocked ${blocked.toFixed(1)} ms; player step ${stepBefore.toFixed(1)} -> ${stepAfter.toFixed(1)} ms`);
 	console.log(`main thread presented opacity ${opacityBefore.toFixed(4)} -> ${opacityAfter.toFixed(4)}, translateX ${xBefore.toFixed(2)}`);
 	expect("the handed track leaves its signal alone", opacitySignal() === 0, `${opacitySignal()}`);
-	expect("the app-thread player did not tick during the block", motion.time === timeBefore, `${motion.time}`);
+	expect("the app-thread player did not tick during the block", stepAfter === stepBefore, `${stepAfter}`);
 	expect("the presented transform is the platform matrix of the same playhead", Math.abs(xBefore - 200 * opacityBefore) < 2,
 		`translateX ${xBefore.toFixed(2)} at opacity ${opacityBefore.toFixed(4)}`);
 	expect("the background samples finished inside the block", motionSamplesReady() === 1, `${motionSamplesReady()}`);
