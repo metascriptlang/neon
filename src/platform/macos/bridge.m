@@ -1,6 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #import <CoreImage/CoreImage.h>
+#import <ImageIO/ImageIO.h>
 #include "../native/app.h"
 #include "../native/components.h"
 #include "../native/loop.h"
@@ -1557,6 +1558,19 @@ static CGImageRef blurredImage(CGImageRef image, CGFloat radius) {
 	return [[CIContext contextWithOptions:nil] createCGImage:output fromRect:input.extent];
 }
 
+// ImageIO decodes at creation with kShouldCacheImmediately (CGImageSource.h: default "decoding will happen at rendering time"),
+// so the 12 MP decode runs on the fetch queue as RN's background decode does (RCTImageLoader.mm:1003-1010), not on main when drawn.
+static NSImage *decodedImage(NSData *data) {
+	if (!data) return nil;
+	CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+	CGImageRef pixels = source ? CGImageSourceCreateImageAtIndex(source, 0, (__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageSourceShouldCacheImmediately: @YES}) : NULL;
+	if (source) CFRelease(source);
+	if (!pixels) return [[NSImage alloc] initWithData:data];
+	NSImage *image = [[NSImage alloc] initWithCGImage:pixels size:NSZeroSize];
+	CGImageRelease(pixels);
+	return image;
+}
+
 static NSString *loadFailure(NSData *data, NSURLResponse *response, NSError *error, NSImage *image) {
 	NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 200;
 	if (error) return error.localizedDescription;
@@ -1584,7 +1598,7 @@ static void fetchImage(NSString *uri, void (^done)(NSImage *image, NSString *err
 		return;
 	}
 	[[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-		NSImage *image = data ? [[NSImage alloc] initWithData:data] : nil;
+		NSImage *image = decodedImage(data);
 		NSString *failure = loadFailure(data, response, error, image);
 		dispatch_async(dispatch_get_main_queue(), ^{
 			if (!failure) [imageCache() setObject:image forKey:uri];
