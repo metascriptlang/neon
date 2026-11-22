@@ -928,8 +928,7 @@ when (js) {
 		armFollow();
 	}
 
-	onFrameDriverChange((after: boolean): void => {
-		if (!after) { return; }
+	onFrameDriverChange((): void => {
 		followers = followers.filter((follower: ClockFollower): boolean => follower.live());
 		for (const follower of followers.slice(0)) { follower.retake(); }
 		armFollow();
