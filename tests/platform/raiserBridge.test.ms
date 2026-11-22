@@ -507,7 +507,7 @@ test "a saved guest calling a host routine registered without a signature does n
 // A guest project of its own, built with Neon Refresh's module pass under -d:refresh, as a phone preview's app is.
 const HOT_DIR = "out/raiserHot";
 
-function neonPath(rel: string): string { return `${realpath(".")}/${rel}`; }
+function neonPath(rel: string): string { return `${realpath(".").split("\\").join("/")}/${rel}`; }
 
 function written(path: string, text: string): void {
 	const done = writeFile(path, text);
