@@ -918,7 +918,7 @@ when (js) {
 	}
 
 	function armFollow(): void {
-		if (frameClockIsWall() || (followId !== 0 && frameRequested(followId))) { return; }
+		if (followers.length === 0 || frameClockIsWall() || (followId !== 0 && frameRequested(followId))) { return; }
 		followId = requestFrame((_: float64): void => followClock());
 	}
 
