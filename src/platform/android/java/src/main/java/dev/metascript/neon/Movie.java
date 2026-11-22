@@ -37,8 +37,8 @@ final class Movie extends FrameLayout implements Control, TextureView.SurfaceTex
 
 	private final Runnable tick = new Runnable() {
 		@Override public void run() {
-			if (player == null || !prepared) return;
-			if (player.isPlaying()) progress();
+			if (player == null || !prepared || !player.isPlaying()) return;
+			progress();
 			main.postDelayed(this, every);
 		}
 	};
@@ -194,7 +194,7 @@ final class Movie extends FrameLayout implements Control, TextureView.SurfaceTex
 		if (controller != null) return;
 		controller = new MediaController(getContext());
 		controller.setMediaPlayer(new MediaController.MediaPlayerControl() {
-			@Override public void start() { if (player != null && prepared) player.start(); main.postDelayed(tick, every); }
+			@Override public void start() { if (player != null && prepared) player.start(); main.removeCallbacks(tick); main.postDelayed(tick, every); }
 			@Override public void pause() { if (player != null && prepared) player.pause(); }
 			@Override public int getDuration() { return player != null && prepared ? player.getDuration() : 0; }
 			@Override public int getCurrentPosition() { return player != null && prepared ? player.getCurrentPosition() : 0; }
@@ -242,7 +242,7 @@ final class Movie extends FrameLayout implements Control, TextureView.SurfaceTex
 				switch (command) {
 					case "seek": seek(Double.parseDouble(value.substring(cut + 1))); break;
 					case "pause": if (player != null && prepared) player.pause(); break;
-					case "resume": if (player != null && prepared) { player.start(); main.postDelayed(tick, every); } break;
+					case "resume": if (player != null && prepared) { player.start(); main.removeCallbacks(tick); main.postDelayed(tick, every); } break;
 					default: throw new IllegalArgumentException("Video has no command \"" + command + "\"");
 				}
 				break;

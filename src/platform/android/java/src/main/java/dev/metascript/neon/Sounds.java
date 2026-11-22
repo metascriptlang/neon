@@ -46,8 +46,8 @@ final class Sounds {
 		}
 
 		@Override public void run() {
-			if (!prepared) return;
-			if (player.isPlaying()) App.event(STATUS, id + FIELD + status());
+			if (!prepared || !player.isPlaying()) return;
+			App.event(STATUS, id + FIELD + status());
 			main.postDelayed(this, interval);
 		}
 
@@ -73,6 +73,8 @@ final class Sounds {
 		void play() {
 			speed();
 			if (!player.isPlaying()) player.start();
+			main.removeCallbacks(this);
+			main.postDelayed(this, interval);
 		}
 
 		void seek(long millis) {
@@ -139,7 +141,7 @@ final class Sounds {
 			case "interval":
 				sound.interval = Math.max(16, (int) value);
 				main.removeCallbacks(sound);
-				main.postDelayed(sound, sound.interval);
+				if (player.isPlaying()) main.postDelayed(sound, sound.interval);
 				break;
 			case "status": break;
 			case "unload":
@@ -181,7 +183,6 @@ final class Sounds {
 			sound.apply();
 			if (position > 0) sound.seek(position);
 			if (play) sound.play();
-			main.postDelayed(sound, sound.interval);
 			sound.answer(sound.status());
 		});
 		player.setOnErrorListener((mp, what, extra) -> {
