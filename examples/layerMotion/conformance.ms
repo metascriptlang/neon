@@ -1,21 +1,33 @@
 import { nativeViewOf } from "../../src/platform/native/host";
-import { motionCommit, motionLayerClock } from "./harness.h";
+import {
+	motionAddWallAnimation,
+	motionCommit,
+	motionSampleLater,
+	motionSampleWallLater,
+	motionSamplesReady,
+	motionSampledAtMs,
+	motionSampledOpacity,
+	motionSampledX,
+} from "./harness.h";
 import { createRoot, runWithOwner } from "../../src/core/owner";
 import { getOwner } from "../../src/core/runtime";
 import { Computation } from "../../src/core/types";
 import { NeonNode } from "../../src/render/node";
-import { HostNode } from "../../src/render/hostTypes";
 import { View, ViewHandle } from "../../src/components/primitives";
 import { setFrameDriver } from "../../src/animation/frame";
 import { MotionSignals, neonClock, useAnimatedValue, useMotion } from "../../src/motion/neon";
+import { NativeElementValue, NativeMotionPlayer } from "../../src/motion/native";
+import { MotionRoute, TrackRoute } from "../../src/motion/route";
 import { LayerComponent, LayerEngine, LayerProperty, layerEngine } from "../../src/platform/native/layerEngine";
 import { presentedComponent } from "../../src/platform/native/layerMotion";
 import { Clock } from "pulse/src/clock";
 import { flatten } from "pulse/src/compose";
 import {
 	ConformanceAdapter,
+	ConformanceCase,
 	ConformancePlayer,
 	ConformanceProperty,
+	ConformanceSupport,
 	ConformanceTiming,
 	ConformanceValue,
 	runConformance,
@@ -29,7 +41,7 @@ import { MotionPolicy } from "pulse/src/policy";
 import { Composition } from "pulse/src/target";
 import { AnimatedValue, AnimationSpec } from "pulse/src/value";
 import { CHANNEL, boundDocument, conformanceReport } from "../../tests/motion/conformanceBindings";
-import { layerSupport } from "../../tests/platform/layerSupport";
+import { layerSupport } from "../../tests/platform/layerClassification";
 import { exit } from "std/process";
 
 when (macos || ios) {
@@ -40,7 +52,6 @@ const POOL: int32 = 3;
 const IDENTITY_TRANSFORM: float64[] = [1, 1, 0, 0, 0];
 
 class Views {
-	container: HostNode | null = null;
 	pool: ViewHandle[] = [];
 	time: float64 = 0;
 	started: boolean = false;
@@ -57,14 +68,16 @@ class Views {
 
 	step(ms: float64): void {
 		this.time += ms;
-		motionLayerClock(nativeViewOf(this.container as HostNode), this.time);
+		motionCommit();
 	}
 }
 
 const views = new Views();
 
-// The pool views sit under one container whose layer clock is stopped and stepped, so real Core
-// Animation evaluates each presentation layer at the conformance time.
+const routeFailures: string[] = [];
+
+// The frame driver's clock is stepped, so the engine's own hold sets each handed animation's time
+// and real Core Animation evaluates each presentation layer at the conformance time.
 class Stage {
 	fire: ((target: number) => void) | null = null;
 	wake: (() => void) | null = null;
@@ -76,6 +89,9 @@ class Stage {
 	names: string[] = [];
 	owner: Computation | null = null;
 	disposeOwner: () => void = (): void => {};
+	players: MotionPlayer[] = [];
+	values: AnimatedValue[] = [];
+	routes: TrackRoute[] = [];
 
 	constructor(properties: ConformanceProperty[], policy: MotionPolicy) {
 		if (properties.length > POOL) { throw new Error("conformance ca: a case names more properties than the pool holds"); }
@@ -120,6 +136,7 @@ class Stage {
 			paused: timing.paused,
 			composition: timing.composition,
 		}));
+		if (player instanceof NativeMotionPlayer) { this.players.push(player); }
 		player.onStart = (): void => { emit("start"); };
 		player.onRepeat = (): void => { emit("repeat"); };
 		player.onComplete = (): void => { emit("complete"); };
@@ -134,7 +151,10 @@ class Stage {
 			cancel: (): void => { player.cancel(); },
 			finish: (): void => { player.finish(); },
 			revert: (): void => { player.revert(); },
-			dispose: (): void => { player.dispose(); },
+			dispose: (): void => {
+				this.releasePlayer(player);
+				player.dispose();
+			},
 		};
 	}
 
@@ -145,6 +165,7 @@ class Stage {
 			const [_, made] = useAnimatedValue(initial, this.policy, target, composition);
 			return made;
 		});
+		if (value instanceof NativeElementValue) { this.values.push(value); }
 		return {
 			get: (): float64 => value.get(),
 			set: (next: float64): void => { value.set(next); },
@@ -152,9 +173,24 @@ class Stage {
 				value.animate(spec, onEnd);
 			},
 			cancel: (): void => { value.cancel(); },
-			dispose: (): void => { value.dispose(); },
+			dispose: (): void => {
+				this.releaseValue(value);
+				value.dispose();
+			},
 			subscribe: (callback: (next: float64) => void): (() => void) => value.subscribe(callback),
 		};
+	}
+
+	releasePlayer(done: MotionPlayer): void {
+		if (!this.players.includes(done)) { return; }
+		for (const route of (done as NativeMotionPlayer).routes()) { this.routes.push(route); }
+		this.players = this.players.filter((player: MotionPlayer): boolean => player !== done);
+	}
+
+	releaseValue(done: AnimatedValue): void {
+		if (!this.values.includes(done)) { return; }
+		this.routes.push((done as NativeElementValue).route());
+		this.values = this.values.filter((value: AnimatedValue): boolean => value !== done);
 	}
 
 	advanceTo(time: float64): void {
@@ -181,6 +217,14 @@ class Stage {
 		return presentedComponent(nativeViewOf(views.pool[index].node), LayerComponent.TranslateX);
 	}
 
+	routeFailures(caseName: string): string[] {
+		for (const player of this.players.slice(0)) { this.releasePlayer(player); }
+		for (const value of this.values.slice(0)) { this.releaseValue(value); }
+		return this.routes
+			.filter((route: TrackRoute): boolean => route.route === MotionRoute.Evaluator)
+			.map((route: TrackRoute): string => `${caseName}: ${route.slot}.${route.property} is on the evaluator, ${route.reason}`);
+	}
+
 	close(): void {
 		this.disposeOwner();
 		for (const handle of views.pool) { views.reset(handle); }
@@ -191,11 +235,16 @@ class Stage {
 class CoreAnimationConformance {
 	stage: Stage | null = null;
 	adapter: ConformanceAdapter;
+	engineCase: string = "";
 
 	constructor() {
 		this.adapter = {
 			name: "neon core animation",
-			support: layerSupport,
+			support: (testCase: ConformanceCase): ConformanceSupport => {
+				const support = layerSupport(testCase);
+				this.engineCase = support === ConformanceSupport.Engine ? testCase.name : "";
+				return support;
+			},
 			begin: (properties: ConformanceProperty[], policy: MotionPolicy): void => {
 				this.stage = new Stage(properties, policy);
 			},
@@ -208,7 +257,12 @@ class CoreAnimationConformance {
 			end: (): void => {
 				const stage = this.stage;
 				this.stage = null;
-				if (stage !== null) { stage.close(); }
+				if (stage !== null) {
+					if (this.engineCase !== "") {
+						for (const failure of stage.routeFailures(this.engineCase)) { routeFailures.push(failure); }
+					}
+					stage.close();
+				}
 			},
 		};
 	}
@@ -253,7 +307,7 @@ function midClipHandover(): string[] {
 	const samples: float64[][] = [[300, 80], [700, 100]];
 	let played: float64 = 0;
 	for (const sample of samples) {
-		views.step(sample[0] - played);
+		stage.advanceTo(stage.at + sample[0] - played);
 		played = sample[0];
 		const shown = stage.read("box.x");
 		console.log(`mid-clip handover +${sample[0]} ms: presented ${shown.toFixed(3)}, want ${sample[1]}`);
@@ -264,10 +318,71 @@ function midClipHandover(): string[] {
 	return failures;
 }
 
+const WALL_FADE_MS: float64 = 2000;
+const BLOCK_MS: float64 = 300;
+
+function blockMain(): float64 {
+	const from = performance.now();
+	while (performance.now() - from < BLOCK_MS) {}
+	return performance.now() - from;
+}
+
+// A handed track held at a stepped time shows the same value across wall time, while a plain animation on
+// another layer, which no Neon track owns, keeps advancing on the wall.
+function unmanagedMotionKeepsWall(): string[] {
+	const stage = new Stage([{ name: "box.x", initial: 0 }], new MotionPolicy());
+	const track = [linearKeyframe("a", 0, 0), linearKeyframe("b", 1000, 100)];
+	const document: MotionDocument = {
+		version: 1,
+		root: "main",
+		clips: [{
+			id: "main",
+			duration: 1000,
+			tracks: [{ slot: "box", property: "x", kind: track[0].value.kind, keyframes: track }],
+			placements: [],
+			labels: [],
+		}],
+	};
+	const player = stage.player(document, {
+		delay: 0,
+		repeat: 0,
+		repeatDelay: 0,
+		yoyo: false,
+		timeScale: 1,
+		paused: false,
+		composition: Composition.Replace,
+		timeline: null,
+	}, (event: string): void => {});
+	stage.advanceTo(500);
+	const failures: string[] = [];
+	const held = nativeViewOf(views.pool[0].node);
+	motionAddWallAnimation(held, WALL_FADE_MS);
+	motionSampleWallLater(50, 250);
+	const wallBlock = blockMain();
+	const wallFirst = motionSampledOpacity(0);
+	const wallSecond = motionSampledOpacity(1);
+	const wallApart = motionSampledAtMs(1) - motionSampledAtMs(0);
+	console.log(`wall motion over ${wallApart.toFixed(1)} ms of a ${wallBlock.toFixed(1)} ms block: ${wallFirst.toFixed(4)} -> ${wallSecond.toFixed(4)}`);
+	if (motionSamplesReady() !== 1 || Math.abs(wallSecond - wallFirst - wallApart / WALL_FADE_MS) > 0.02) {
+		failures.push(`unmanaged motion advanced ${(wallSecond - wallFirst).toFixed(4)}, want ${(wallApart / WALL_FADE_MS).toFixed(4)}`);
+	}
+	motionSampleLater(held, 50, 250);
+	blockMain();
+	const heldFirst = motionSampledX(0);
+	const heldSecond = motionSampledX(1);
+	console.log(`held track at a stepped 500 ms shows translateX ${heldFirst.toFixed(3)} then ${heldSecond.toFixed(3)} across wall time`);
+	if (Math.abs(heldFirst - 50) > 0.5 || heldFirst !== heldSecond) {
+		failures.push(`held track shows translateX ${heldFirst} then ${heldSecond}, want 50 both times`);
+	}
+	player.dispose();
+	stage.close();
+	return failures;
+}
+
 function run(): void {
 	views.step(0);
 	const results = runConformance(new CoreAnimationConformance().adapter, conformanceCases(), CONFORMANCE_GOLDEN);
-	const failures = conformanceReport("neon core animation", results).concat(midClipHandover());
+	const failures = conformanceReport("neon core animation", results).concat(routeFailures).concat(midClipHandover()).concat(unmanagedMotionKeepsWall());
 	for (const failure of failures) { console.log("FAIL " + failure); }
 	exit(failures.length as int32);
 }
@@ -276,7 +391,6 @@ export function MotionConformance(): NeonNode {
 	const slots: int32[] = [0, 1, 2];
 	return <View style={{ width: 360, height: 200, backgroundColor: "#101820" }}
 		ref={(handle: ViewHandle): void => {
-			views.container = handle.node;
 			if (views.started) { return; }
 			views.started = true;
 			setTimeout(run, 300);

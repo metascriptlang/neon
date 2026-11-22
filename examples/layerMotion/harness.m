@@ -11,18 +11,18 @@ typedef UIView PlatformView;
 typedef NSView PlatformView;
 #endif
 
-static double g_opacity[2], g_atMs[2];
+static double g_opacity[2], g_x[2], g_atMs[2];
 static atomic_int g_ready;
 
 static void sample(CALayer *layer, int index) {
 	[CATransaction begin];
 	g_opacity[index] = layer.presentationLayer.opacity;
+	g_x[index] = layer.presentationLayer.transform.m41;
 	g_atMs[index] = CACurrentMediaTime() * 1000.0;
 	[CATransaction commit];
 }
 
-void motionSampleLater(void *view, double firstMs, double secondMs) {
-	CALayer *layer = [(__bridge id)view layer];
+static void sampleLayerLater(CALayer *layer, double firstMs, double secondMs) {
 	atomic_store(&g_ready, 0);
 	dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
 		usleep((useconds_t)(firstMs * 1000.0));
@@ -33,21 +33,35 @@ void motionSampleLater(void *view, double firstMs, double secondMs) {
 	});
 }
 
-int32_t motionSamplesReady(void) { return atomic_load(&g_ready); }
-double motionSampledOpacity(int32_t index) { return g_opacity[index & 1]; }
-double motionSampledAtMs(int32_t index) { return g_atMs[index & 1]; }
+void motionSampleLater(void *view, double firstMs, double secondMs) {
+	sampleLayerLater([(__bridge id)view layer], firstMs, secondMs);
+}
 
-// Stops the layer's own clock and sets its time, so every sublayer's animations are evaluated at a
-// time the caller steps (CAMediaTiming: a layer with speed 0 holds its children at its timeOffset).
-void motionLayerClock(void *view, double ms) {
-	CALayer *layer = [(__bridge id)view layer];
-	[CATransaction begin];
-	[CATransaction setDisableActions:YES];
-	layer.speed = 0;
-	layer.timeOffset = ms / 1000.0;
-	[CATransaction commit];
+static CALayer *g_wallLayer;
+
+// A sublayer with its own plain CABasicAnimation: motion no Neon track owns, which keeps running on the wall.
+void motionAddWallAnimation(void *view, double durationMs) {
+	CALayer *host = [(__bridge id)view layer];
+	[g_wallLayer removeFromSuperlayer];
+	g_wallLayer = [CALayer layer];
+	g_wallLayer.frame = CGRectMake(0, 0, 10, 10);
+	CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+	fade.fromValue = @0;
+	fade.toValue = @1;
+	fade.duration = durationMs / 1000.0;
+	fade.removedOnCompletion = NO;
+	fade.fillMode = kCAFillModeForwards;
+	[g_wallLayer addAnimation:fade forKey:@"wall"];
+	[host addSublayer:g_wallLayer];
 	[CATransaction flush];
 }
+
+void motionSampleWallLater(double firstMs, double secondMs) { sampleLayerLater(g_wallLayer, firstMs, secondMs); }
+
+int32_t motionSamplesReady(void) { return atomic_load(&g_ready); }
+double motionSampledOpacity(int32_t index) { return g_opacity[index & 1]; }
+double motionSampledX(int32_t index) { return g_x[index & 1]; }
+double motionSampledAtMs(int32_t index) { return g_atMs[index & 1]; }
 
 void motionCommit(void) { [CATransaction flush]; }
 
