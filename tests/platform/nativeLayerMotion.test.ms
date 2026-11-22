@@ -556,7 +556,7 @@ test "a clock returning to the wall releases the hold, so both handed tracks are
 	wall.time = run.frames.time;
 	setFrameDriver(wallLikeDriver(wall));
 	assert nmLayerLive(run.stage.tag, OPACITY) === 1 && nmLayerLive(run.stage.tag, TRANSFORM) === 1, "re-handed on the swap";
-	assert handedLive(mark) >= 2 && handedHeld(mark) === 0, "live " + handedLive(mark).toString() + ", held " + handedHeld(mark).toString();
+	assert handedLive(mark) === 2 && handedHeld(mark) === 0, "live " + handedLive(mark).toString() + ", held " + handedHeld(mark).toString();
 	run.close();
 }
 

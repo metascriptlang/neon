@@ -926,7 +926,7 @@ class NativeRuns {
 		}
 		this.wake.reschedule();
 		this.control();
-		this.alignAll();
+		this.alignAll(true);
 	}
 
 	routes(): TrackRoute[] {
@@ -951,7 +951,7 @@ class NativeRuns {
 		return out.concat(this.plainRoutes);
 	}
 
-	alignAll(): void {
+	alignAll(keepLive: boolean = false): void {
 		if (this.master.disposed) {
 			return;
 		}
@@ -963,7 +963,7 @@ class NativeRuns {
 					run.plan.route === LayerRoute.Compositor &&
 					run.resolve() &&
 					run.last.length > 0;
-				if (handed) {
+				if (handed && !(keepLive && run.live)) {
 					this.handOver(run);
 				}
 			} else if (run.resolve() && run.live) {
