@@ -9,7 +9,7 @@ import { MotionPolicy } from "pulse/src/policy";
 import { Composition, MotionTarget } from "pulse/src/target";
 import { AnimatedValue } from "pulse/src/value";
 import { TrackRoute } from "./route";
-import { SettledValue, settlePlayer, settleValue } from "./settle";
+import { settlePlayer, settleValue } from "./settle";
 import { ViewHandle } from "../components/primitives";
 import { HostNode } from "../render/hostTypes";
 import { ClaimMark, Style, StyleClaim, StyleValue } from "../render/style";
@@ -32,7 +32,7 @@ export interface ElementMotion {
 		slot: string,
 		property: string,
 		target: MotionTarget | null,
-	) => SettledValue;
+	) => AnimatedValue;
 	show: (node: HostNode, property: string, value: MotionValue) => void;
 	claimsAhead: () => boolean;
 }
@@ -179,7 +179,7 @@ export function useAnimatedValue(
 	const driven = own !== null && motion !== null && composition === Composition.Replace;
 	const value = driven
 		? motion.value(initial, policy, own.signals.elements, own.slot, own.property, own)
-		: new SettledValue(initial, neonClock(), policy, target, composition);
+		: new AnimatedValue(initial, neonClock(), policy, target, composition);
 	const reach = target?.write ?? null;
 	const forget = settleValue(
 		value,

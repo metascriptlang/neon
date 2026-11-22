@@ -18,7 +18,6 @@ import { MotionOptions, MotionPlayer, motionOptions } from "pulse/src/player";
 import { MotionPolicy } from "pulse/src/policy";
 import { AnimatedValue, spring, timing } from "pulse/src/value";
 import { MotionSignals, installElementMotion, neonClock, useAnimatedValue, useMotion } from "../../src/motion/neon";
-import { SettledValue } from "../../src/motion/settle";
 import { Accessor, createSignal, untrack } from "../../src/core/signal";
 import { createRenderEffect } from "../../src/core/effect";
 import { Cleanup } from "../../src/core/types";
@@ -410,8 +409,8 @@ test "a ref clears its slot on unmount and picks up the remounted element" {
 		owns: (node: HostNode): boolean => true,
 		carries: (property: string): boolean => property === "opacity",
 		player: (doc, elements, bindings, options): MotionPlayer => new MotionPlayer(doc, bindings, options),
-		value: (initial, policy, elements, slot, property, target): SettledValue =>
-			new SettledValue(initial, neonClock(), policy, target),
+		value: (initial, policy, elements, slot, property, target): AnimatedValue =>
+			new AnimatedValue(initial, neonClock(), policy, target),
 		show: (node: HostNode, property: string, value: MotionValue): void => { shownOn.nodes.push(node); },
 		claimsAhead: (): boolean => false,
 	});

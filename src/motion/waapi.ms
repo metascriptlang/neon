@@ -708,8 +708,7 @@ when (js) {
 	} from "pulse/src/scroll";
 	import { createSpring } from "pulse/src/spring";
 	import { Composition, MotionTarget } from "pulse/src/target";
-	import { AnimationKind, AnimationSpec } from "pulse/src/value";
-	import { SettledValue } from "./settle";
+	import { AnimatedValue, AnimationKind, AnimationSpec } from "pulse/src/value";
 
 	extern class Animation {
 		currentTime: number | null;
@@ -1754,7 +1753,7 @@ when (js) {
 		return supportsLinearEasing() ? cssLinear(sampleEasing(easing, durationMs)) : null;
 	}
 
-	export class ElementValue extends SettledValue {
+	export class ElementValue extends AnimatedValue {
 		private parts: ValueParts;
 		private animation: Animation | null = null;
 		private handedTiming: HandedTiming | null = null;
@@ -2021,7 +2020,7 @@ when (js) {
 		slot: string,
 		property: string,
 		target: MotionTarget | null = null,
-	): SettledValue {
+	): AnimatedValue {
 		const style = styleProperty(property);
 		if (style === null || style.kind !== ValueKind.Number) {
 			fail("an animated value has no numeric CSS property " + property);
