@@ -10,7 +10,7 @@ import { Host, NeonNode } from "../../src/render/hostTypes";
 import { View, Text } from "../../src/components/primitives";
 import {
 	useManualFrames, framePending, frameRequested, setFrameDriver, wallClockWake,
-	requestFrame, requestFrameAt, requestInputFrame, cancelFrame, frameClockIsWall,
+	requestFrame, requestFrameAt, requestInputFrame, cancelFrame, frameClockIsWall, frameNow, onFrameDriverChange, ManualFrames,
 } from "../../src/animation/frame";
 import { useFrame } from "../../src/render/voidClock";
 
@@ -457,4 +457,27 @@ test "frameClockIsWall is true for the platform driver and a driver that passes 
 	assert !frameClockIsWall(), "a driver with its own wakeAt";
 	setFrameDriver(null);
 	assert frameClockIsWall(), "restored";
+}
+
+test "onFrameDriverChange tells a listener before and after each swap, the old clock still current before it, and stops after it unsubscribes" {
+	const first = useManualFrames();
+	first.time = 40;
+	const seen: string[] = [];
+	const off = onFrameDriverChange((after: boolean): void => {
+		seen.push((after ? "after@" : "before@") + frameNow().toString());
+	});
+	const second = new ManualFrames();
+	second.time = 7;
+	setFrameDriver({
+		now: (): number => second.time,
+		schedule: (fire: (target: number) => void): void => { second.fire = fire; },
+		wakeAt: (time: number, wake: () => void): (() => void) => (): void => {},
+	});
+	assert seen.length === 2 && seen[0] === "before@40" && seen[1] === "after@7", seen.join(",");
+	setFrameDriver(null);
+	assert seen.length === 4, "a swap to the platform driver is a change too";
+	off();
+	useManualFrames();
+	assert seen.length === 4, "unsubscribed";
+	setFrameDriver(null);
 }
