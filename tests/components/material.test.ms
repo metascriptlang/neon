@@ -280,6 +280,27 @@ test "the indeterminate sweep crosses the track and leaves it" {
 	assert last.tail === 0 && last.lead === 1 && last.fill === 0, "ends empty at the right";
 }
 
+test "a hidden indeterminate ProgressBar holds its sweep until it is shown again" {
+	const [shown, setShown] = createSignal(false);
+	const root: MockNode = mockNode("root");
+	const dispose = render(element(<ProgressBar indeterminate={true} visible={shown()} />), mockHost(), root as unknown as HostNode);
+	const bar = root.children[0];
+	const head = (): float64 => styleOf(bar.children[0]).flex as float64 + (styleOf(bar.children[1]).flex as float64);
+	await sleepAsync(200);
+	assert head() === 0, "no steps while hidden: " + head().toString();
+	setShown(true);
+	flush();
+	await sleepAsync(300);
+	const moved = head();
+	assert moved > 0, "shown again, the segment moves: " + moved.toString();
+	setShown(false);
+	flush();
+	const held = head();
+	await sleepAsync(200);
+	assert head() === held, "hidden again, no more steps: " + held.toString() + " then " + head().toString();
+	dispose();
+}
+
 test "an indeterminate ProgressBar steps on a timer that stops when it unmounts" {
 	const [busy, setBusy] = createSignal(true);
 	const root: MockNode = mockNode("root");

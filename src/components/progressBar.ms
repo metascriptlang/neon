@@ -2,7 +2,7 @@
 // points, not percentages, so the bar is a row of three flex children: a leading gap, the
 // fill and a trailing gap whose flex values add up to one. Indeterminate mode moves a 30%
 // segment across the track by stepping a signal from a 50ms interval, which runs only while
-// the bar is indeterminate and is cleared when it stops or unmounts.
+// the bar is indeterminate and shown, and is cleared when it stops, hides or unmounts.
 
 import { Style } from "../render/style";
 import { Accessor, accessor, createSignal } from "../core/signal";
@@ -62,8 +62,9 @@ export function ProgressBar(props: ProgressBarProps): NeonNode {
 	const isIndeterminate = (): boolean => flagOn(indeterminate);
 	const amount = (): float64 => progress === null ? 0.0 : progress();
 	const [phase, setPhase] = createSignal(0);
+	const shown = (): boolean => visible === null || visible();
 	createRenderEffect<boolean>(
-		(prev: boolean | null): boolean => isIndeterminate(),
+		(prev: boolean | null): boolean => isIndeterminate() && shown(),
 		(sweeping: boolean, prev: boolean | null): Cleanup | null => {
 			if (!sweeping) { return null; }
 			const steps = sweepSteps();
@@ -72,7 +73,6 @@ export function ProgressBar(props: ProgressBarProps): NeonNode {
 		},
 	);
 	const span = (): BarSpan => isIndeterminate() ? sweepSpan(phase()) : determinateSpan(amount());
-	const shown = (): boolean => visible === null || visible();
 	const track = (): Style => {
 		const s: Style = {
 			flexDirection: "row", height: 4, borderRadius: 2, overflow: "hidden",
