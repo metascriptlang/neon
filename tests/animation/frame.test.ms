@@ -10,7 +10,7 @@ import { Host, NeonNode } from "../../src/render/hostTypes";
 import { View, Text } from "../../src/components/primitives";
 import {
 	useManualFrames, framePending, frameRequested, setFrameDriver, wallClockWake,
-	requestFrame, requestFrameAt, requestInputFrame, cancelFrame,
+	requestFrame, requestFrameAt, requestInputFrame, cancelFrame, frameClockIsWall,
 } from "../../src/animation/frame";
 import { useFrame } from "../../src/render/voidClock";
 
@@ -436,4 +436,25 @@ test "a delayed frame rejects non-finite deadlines by name" {
 		catch (e) { message = e.message; }
 		assert message === "requestFrameAt: time must be a finite frame-clock timestamp", message;
 	}
+}
+
+test "frameClockIsWall is true for the platform driver and a driver that passes wallClockWake, false for ManualFrames" {
+	setFrameDriver(null);
+	assert frameClockIsWall(), "the platform driver";
+	useManualFrames();
+	assert !frameClockIsWall(), "ManualFrames supplies its own clock";
+	setFrameDriver({
+		now: (): number => 0,
+		schedule: (fire: (target: number) => void): void => {},
+		wakeAt: wallClockWake,
+	});
+	assert frameClockIsWall(), "a driver that names wallClockWake";
+	setFrameDriver({
+		now: (): number => 0,
+		schedule: (fire: (target: number) => void): void => {},
+		wakeAt: (time: number, wake: () => void): (() => void) => (): void => {},
+	});
+	assert !frameClockIsWall(), "a driver with its own wakeAt";
+	setFrameDriver(null);
+	assert frameClockIsWall(), "restored";
 }

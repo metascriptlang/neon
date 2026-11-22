@@ -88,6 +88,10 @@ export function installFrameDriver(next: FrameDriver): void {
 	if (driver === null) { driver = next; }
 }
 
+export function frameClockIsWall(): boolean {
+	return currentDriver().wakeAt === wallClockWake;
+}
+
 export function frameNow(): number {
 	return currentDriver().now();
 }
