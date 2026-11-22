@@ -705,10 +705,12 @@ export function loadGuest(p: GuestProgram, path: string): Result<int32, Diagnost
 	return adopt(p, path, ran);
 }
 
-// The program loadGuest would run from `path`, compiled and saved as bytes loadSavedGuest takes.
-export function saveGuest(p: GuestProgram, path: string): Result<Uint8Array, Diagnostic[]> {
+// The program loadGuest would run from `path`, compiled and saved as bytes loadSavedGuest takes. `targetOs` names the
+// OS of the runtime that will load it ("ios" for a phone); "" is this interpreter's own, and a runtime on another OS
+// refuses the bytes.
+export function saveGuest(p: GuestProgram, path: string, targetOs: string = ""): Result<Uint8Array, Diagnostic[]> {
 	refuseClosed(p, "saveGuest");
-	return saveProgram(p.interp, path);
+	return saveProgram(p.interp, path, targetOs);
 }
 
 const SAVED_PROGRAM = "saved program";

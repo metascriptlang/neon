@@ -504,6 +504,13 @@ test "a saved guest calling a host routine registered without a signature does n
 	assert !got.ok && got.error[0].message.includes("test.unsigned"), got.ok ? "" : got.error[0].message;
 }
 
+test "a guest saved for another OS does not load on this one, and the refusal names the OS it was saved for" {
+	const saved = saveGuest(loaded(opened(), "app.ms"), "tests/platform/raiser/app.ms", "ios");
+	assert saved.ok, saved.ok ? "" : saved.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n");
+	const got = loadSavedGuest(opened(), saved.value);
+	assert !got.ok && got.error[0].message.includes("saved for ios"), got.ok ? "loaded" : got.error[0].message;
+}
+
 // A guest project of its own, built with Neon Refresh's module pass under -d:refresh, as a phone preview's app is.
 const HOT_DIR = "out/raiserHot";
 
