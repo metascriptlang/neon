@@ -1558,15 +1558,17 @@ static CGImageRef blurredImage(CGImageRef image, CGFloat radius) {
 	return [[CIContext contextWithOptions:nil] createCGImage:output fromRect:input.extent];
 }
 
-// ImageIO decodes at creation with kShouldCacheImmediately (CGImageSource.h: default "decoding will happen at rendering time"),
-// so the 12 MP decode runs on the fetch queue as RN's background decode does (RCTImageLoader.mm:1003-1010), not on main when drawn.
 static NSImage *decodedImage(NSData *data) {
 	if (!data) return nil;
 	CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
 	CGImageRef pixels = source ? CGImageSourceCreateImageAtIndex(source, 0, (__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageSourceShouldCacheImmediately: @YES}) : NULL;
+	NSDictionary *properties = pixels ? CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL)) : nil;
 	if (source) CFRelease(source);
 	if (!pixels) return [[NSImage alloc] initWithData:data];
-	NSImage *image = [[NSImage alloc] initWithCGImage:pixels size:NSZeroSize];
+	double dpiX = [properties[(__bridge NSString *)kCGImagePropertyDPIWidth] doubleValue] ?: 72.0;
+	double dpiY = [properties[(__bridge NSString *)kCGImagePropertyDPIHeight] doubleValue] ?: 72.0;
+	NSSize points = NSMakeSize(CGImageGetWidth(pixels) * 72.0 / dpiX, CGImageGetHeight(pixels) * 72.0 / dpiY);
+	NSImage *image = [[NSImage alloc] initWithCGImage:pixels size:points];
 	CGImageRelease(pixels);
 	return image;
 }
