@@ -429,6 +429,13 @@ static UIImage *blurredImage(UIImage *image, CGFloat radius) {
 	return result;
 }
 
+static UIImage *decodedImage(NSData *data) {
+	UIImage *image = data ? [UIImage imageWithData:data] : nil;
+	if (!image) return nil;
+	if (@available(iOS 15.0, *)) return [image imageByPreparingForDisplay] ?: image;
+	return image;
+}
+
 @implementation NeonImage
 
 + (NSCache *)neonCache {
@@ -467,7 +474,7 @@ static UIImage *blurredImage(UIImage *image, CGFloat radius) {
 	if (!url) { emitControl((int)self.tag, 6, @"malformed URI", 0, 0); return; }
 	__weak NeonImage *weakSelf = self;
 	[[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-		UIImage *image = data ? [UIImage imageWithData:data] : nil;
+		UIImage *image = decodedImage(data);
 		NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 200;
 		NSString *failure = error ? error.localizedDescription : (status < 200 || status >= 300) ? [NSString stringWithFormat:@"HTTP %ld", (long)status] : image ? nil : @"cannot decode image";
 		dispatch_async(dispatch_get_main_queue(), ^{
@@ -489,7 +496,7 @@ void niImageFetch(NSString *uri, void (^done)(UIImage *image, NSString *error)) 
 	NSURL *url = [NSURL URLWithString:uri];
 	if (!url) { dispatch_async(dispatch_get_main_queue(), ^{ done(nil, @"malformed URI"); }); return; }
 	[[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-		UIImage *image = data ? [UIImage imageWithData:data] : nil;
+		UIImage *image = decodedImage(data);
 		NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 200;
 		NSString *failure = error ? error.localizedDescription : (status < 200 || status >= 300) ? [NSString stringWithFormat:@"HTTP %ld", (long)status] : image ? nil : @"cannot decode image";
 		dispatch_async(dispatch_get_main_queue(), ^{
