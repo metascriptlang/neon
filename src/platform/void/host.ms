@@ -3,14 +3,14 @@ import { Accessor } from "../../core/signal";
 import { flush, getOwner } from "../../core/runtime";
 import { TextSpan, TextMeasure, MeasureRect, MeasureError } from "../../render/hostTypes";
 import { spanParagraph, spanText } from "../../render/spanHost";
-import { NeonEvent, neonEvent } from "../../render/event";
+import { NeonEvent, neonEvent, DOM_DELTA_LINE } from "../../render/event";
 import { AreaKeyMod, AreaLayer, AreaPointerKind, LayerAnchor, setEventMods } from "../../render/voidAreaHandle";
 import { onCleanup } from "../../core/cleanup";
 import {
 	Scene2D, NodeRef, DrawKind, group, label, mask, addChild, addChildAt, getChildIndex, dispose, kind,
 	setPosition, setSize, setX, setZIndex, setAlpha, setVisible, setColor, setBackground, clearBackground,
 	setText, text as labelText, setFont, textStyle, setTextStyle, setCursorIndex, setCursorBlinkTime,
-	local, content, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
+	local, content, scroll, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
 	setTextRuns, setMaxWidth, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
 	setRotation, setScaleX, setScaleY, setPivot,
 } from "../../../../void/src/void2d/node";
@@ -77,6 +77,7 @@ export class VoidNode {
 	ellipsize: Truncate = Truncate.End;
 	boxed: boolean = false;
 	transform: NativeTransform | null = null;
+	scrollEnabled: boolean = true;
 
 	constructor(ref: NodeRef, raw: boolean = false) {
 		this.ref = ref;
@@ -431,6 +432,7 @@ const PRESS_HANDLERS = [
 ];
 const HOVER_HANDLERS = ["onPointerMove", "onPointerEnter", "onPointerLeave"];
 const WHEEL_HANDLERS = ["onWheel"];
+const WHEEL_NOTCH_POINTS: float32 = 120.0;
 const TEXT_HANDLERS = ["onTextInput", "onKeyDown", "onKeyUp", "onPreedit"];
 const CLEANUP_HANDLERS = ["onPointerCancel", "onTouchCancel", "onPointerLeave"];
 export const GUARD_NESTED = "a scoped operation is already running";
@@ -1324,6 +1326,8 @@ export function createVoidHostWith(
 				if (!n.isText) { throw new Error("void host: ellipsizeMode belongs on a Text"); }
 				n.ellipsize = truncateMode(value);
 				applyTruncate(n);
+			} else if (name === "scrollEnabled") {
+				n.scrollEnabled = value !== "false";
 			} else if (name === "imeRect") {
 				n.imeBox = parseCaretRect(value);
 				if (focusedNode === n && dirtyListener !== null) { (dirtyListener as () => void)(); }
@@ -1342,6 +1346,7 @@ export function createVoidHostWith(
 			if (name === "style") { n.flex = parseFlexStyle(""); }
 			else if (name === "focusable") { n.focusAttr = false; }
 			else if (name === "imeRect") { n.imeBox = null; }
+			else if (name === "scrollEnabled") { n.scrollEnabled = true; }
 			else if (name === "numberOfLines") {
 				n.singleLine = false;
 				applyTruncate(n);
@@ -1855,6 +1860,24 @@ export function createVoidHostWith(
 		pointerUp(x, y, 1 as int32);
 	};
 
+	// RNW's OnPointerWheelChanged, as the native Windows host takes it (docs/WINDOWS.md §Wheel): from the node under the
+	// pointer up to the root, the first enabled ScrollView that can move scrolls, one notch being 120 points, and one at
+	// its limit passes the wheel to the one above. dy > 0 is away from the user (src/render/event.ms).
+	const scrollUnder = (under: VoidNode | null, dx: float32, dy: float32, deltaMode: number): boolean => {
+		const k: float32 = deltaMode === DOM_DELTA_LINE ? WHEEL_NOTCH_POINTS : 1.0;
+		for (const n of pathFrom(under)) {
+			const m = n.scroller;
+			if (m === null || !n.scrollEnabled) { continue; }
+			const was = wasDirty();
+			const now = (m as NodeRef).scroll();
+			(m as NodeRef).scrollNodeTo(now.x + dx * k, now.y - dy * k);
+			const after = (m as NodeRef).scroll();
+			woke(was);
+			if (after.x !== now.x || after.y !== now.y) { return true; }
+		}
+		return false;
+	};
+
 	const wheel = (x: float32, y: float32, dx: float32, dy: float32, deltaMode: number, mods?: number): boolean => {
 		const ev = pointerEvent("wheel", x, y, 0 as int32, false, mods);
 		ev.deltaX = dx;
@@ -1866,9 +1889,11 @@ export function createVoidHostWith(
 		}
 		const under = deepestAt(tree, root, x, y, null);
 		if (!handles(under, WHEEL_HANDLERS) && topLayerTaking(x, y, AreaPointerKind.Wheel, ev, under) !== null) { return true; }
+		const heard = handles(under, WHEEL_HANDLERS);
 		pointerAt("onWheel", under, x, y, ev);
-		return handles(under, WHEEL_HANDLERS);
+		return scrollUnder(under, dx, dy, deltaMode) || heard;
 	};
+
 
 	const keyDown = (e: NeonEvent): void => {
 		bubble("onKeyDown", e);
