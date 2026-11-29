@@ -6,7 +6,8 @@ import {
 	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxFloat, unboxString, unboxBool,
 	hostValue, hostString, hostObject, hostArray,
 } from "../../../../recompiler/src/embed/index";
-import { applyProjectConfig } from "../../../../recompiler/src/compiler/options";
+import { applyProjectConfig, ProjectOverlay } from "../../../../recompiler/src/compiler/options";
+import { builtNeonRoot } from "./here";
 import { ErrorSeverity } from "../../../../recompiler/src/module/graph";
 import { Host, HostNode, NeonNode, TextSpan, MeasureRect, MeasureError } from "../../render/hostTypes";
 import { Style, emptyStyle, setStyleField } from "../../render/style";
@@ -24,7 +25,7 @@ import {
 	handleAt, handleIndex, handleGeneration,
 } from "./wire";
 import { homeDir } from "std/os";
-import { realpath } from "std/fs";
+import { realpath, exists } from "std/fs";
 
 export {
 	Diagnostic, RaiserHostValue, hostValue, hostString, hostObject, hostArray, boxInt, boxFloat, boxBool, unboxInt,
@@ -681,6 +682,19 @@ export interface GuestOptions {
 	projectRoot: string;
 	runtimeRoot?: string | null;
 	system?: System | null;
+	// Build the guest with Neon Refresh (the refreshPass module pass and the refresh define) whatever its build.ms
+	// says, so the host previewing it decides, not the author's project.
+	refresh?: boolean | null;
+	// The Neon checkout the guest imports, whose converters carry the pass: the tree a device unpacks its work into,
+	// or by default the checkout this host was built from.
+	neonRoot?: string | null;
+}
+
+function refreshOverlay(neonRoot: string): ProjectOverlay {
+	return {
+		defines: { keys: ["refresh"], values: ["true"] },
+		modulePasses: [{ from: `${neonRoot}/src/converters`, modulePass: "refreshPass" }],
+	};
 }
 
 export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
@@ -691,7 +705,16 @@ export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 	const runtimeRoot = options.runtimeRoot ?? `${homeDir()}/.metascript`;
 	const made = createInterpreter(runtimeRoot, [], options.system ?? null);
 	if (!made.ok) { return Result.err(made.error); }
-	const configured = applyProjectConfig(made.value.opts, realpath(options.projectRoot));
+	let overlay: ProjectOverlay | null = null;
+	if (options.refresh === true) {
+		const neonRoot = options.neonRoot ?? builtNeonRoot();
+		const converters = `${neonRoot}/src/converters.ms`;
+		const system = options.system ?? null;
+		const present = system !== null ? (system as System).isFile(converters) : exists(converters);
+		if (!present) { return Result.err(`openGuest: refresh needs Neon's converters at ${converters}, which does not exist; pass neonRoot, the Neon checkout the guest imports`); }
+		overlay = refreshOverlay(neonRoot);
+	}
+	const configured = applyProjectConfig(made.value.opts, realpath(options.projectRoot), overlay);
 	if (!configured.ok) { return Result.err(configured.error); }
 	return Result.ok(new GuestProgram(made.value, options.system ?? null));
 }

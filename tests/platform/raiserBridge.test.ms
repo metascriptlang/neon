@@ -521,12 +521,14 @@ function written(path: string, text: string): void {
 	if (!done.ok) { throw new Error(`${path}: ${done.error.message}`); }
 }
 
+let refreshInBuild = true;
+
 function writeHot(label: string, boxFields: string, setup: string = ""): void {
 	mkdir("out");
 	mkdir(HOT_DIR);
-	written(`${HOT_DIR}/build.ms`, `const config = { globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };
-export default config;
-`);
+	written(`${HOT_DIR}/build.ms`, refreshInBuild
+		? `const config = { globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`
+		: `const config = {};\nexport default config;\n`);
 	written(`${HOT_DIR}/app.ms`, `import { mountGuest } from "${neonPath("src/platform/raiser/guest")}";
 import { createSignal } from "${neonPath("src/core/signal")}";
 import { NeonEvent } from "${neonPath("src/render/event")}";
@@ -569,8 +571,8 @@ export function Counter(): NeonNode {
 `);
 }
 
-function hotOpened(): GuestProgram {
-	const made = openGuest({ projectRoot: HOT_DIR });
+function hotOpened(refresh: boolean = false, neonRoot: string | null = null): GuestProgram {
+	const made = openGuest({ projectRoot: HOT_DIR, refresh, neonRoot });
 	if (!made.ok) { throw new Error(made.error); }
 	const p = made.value;
 	p.onError = (message: string): void => { errors.push(message); };
@@ -655,4 +657,32 @@ test "a guest edit whose component throws shows why in its place, leaves the res
 	unmount();
 	closeGuest(editor);
 	closeGuest(phone);
+}
+
+test "a guest whose build.ms says nothing of Refresh, opened with refresh, reloads in place and keeps its state" {
+	errors.length = 0;
+	refreshInBuild = false;
+	writeHot("v1", "a: int32 = 1;");
+	const editor = hotOpened(true);
+	const phone = hotOpened(true, neonPath("").substring(0, neonPath("").length - 1));
+	const first = loadSavedGuest(phone, hotBytes(phone));
+	assert first.ok, messages(first);
+	const root = mockNode("root");
+	const unmount = render(element(<GuestSlot program={phone} view="counter" args={[]} />), mockHost(), root as unknown as HostNode);
+	tap(find(root, "pressable", 0));
+	tap(find(root, "pressable", 0));
+	writeHot("v2", "a: int32 = 1;");
+	const swapped = refreshSavedGuest(phone, hotBytes(editor));
+	assert swapped.ok, messages(swapped);
+	assert mockToString(root).includes("<text>v2</text>") && mockToString(root).includes("count 2"), `the edit shows with the count kept: ${mockToString(root)}`;
+	assert errors.length === 0, errors.join("\n");
+	unmount();
+	closeGuest(editor);
+	closeGuest(phone);
+	refreshInBuild = true;
+}
+
+test "refresh with a Neon root that holds no converters fails to open, naming the path" {
+	const made = openGuest({ projectRoot: ".", refresh: true, neonRoot: "/nowhere/neon" });
+	assert !made.ok && made.error.includes("/nowhere/neon/src/converters"), made.ok ? "opened" : made.error;
 }
