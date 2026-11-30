@@ -23,9 +23,10 @@ host what Nim is to the compiler: follow it where it can be followed, and record
 
 The one planned divergence is the compositor, because of the constraint below. Every other layer
 ports RNW's mechanism. RNW's code is C++/WinRT; the port is plain C++ over COM, built by `msc` like
-Ion's `src/platform/windows/*.cpp`. `msc` compiles C++ against the mingw-w64 headers bundled with its
-Zig (`~/.metascript/zig/lib/libc/include/any-windows-any/`), not the Windows SDK's, so a header the
-port needs is checked there.
+Ion's `src/platform/windows/*.cpp`. `msc` compiles C++ against the mingw-w64 headers in its prepared
+toolchain bundle (`~/.metascript/msc-toolchain/runtime/windows/include/libc/mingw-w64/`), not the
+Windows SDK's, so a header the port needs is checked there: `msc c++ --os=windows -c probe.cpp`
+compiles a probe from any host.
 
 ## Why DirectComposition and not RNW's compositor
 
@@ -49,13 +50,17 @@ port needs is checked there.
   `EXPERIMENTAL_IDCompositionDevice6`; `ui/gl/direct_composition_support.cc` `DCompositionCreateDevice3`)
   and scrolls with DirectManipulation (`content/browser/renderer_host/direct_manipulation_helper_win.cc`).
 - **What it lacks, and the substitute.** No `InteractionTracker`: DirectManipulation with
-  `DCompManipulationCompositor` (`directmanipulation.h`, in the SDK and in msc's Zig headers). No
+  `DCompManipulationCompositor` (`directmanipulation.h`, in the SDK and in msc's bundled headers). No
   expression animations: `IDCompositionAnimation` curves (`dcompanimation.h`). Shadows and blur are
   `IDCompositionShadowEffect` / `IDCompositionGaussianBlurEffect` (`IDCompositionDevice3`).
   When an app needs what only WinRT composition has, a second `ICompositionContext` on
-  `Windows.UI.Composition` is added beside the DComp one, as RNW keeps two. msc's Zig headers lack
-  `windows.ui.composition.h` and `windows.ui.composition.interop.h` (a standalone mingw-w64 has them),
-  so that context starts by bringing those headers in. `directmanipulation.h`, `dcompanimation.h`,
+  `Windows.UI.Composition` is added beside the DComp one, as RNW keeps two. msc's bundled headers have
+  `windows.ui.composition.h` and `windows.ui.composition.interop.h`, but the `windows.foundation.h`
+  they include does not compile as C++: its `IReference<boolean>` and `IReference<BYTE>` are one
+  `unsigned char` specialisation, defined twice. The interop header also has `ICompositorInterop`
+  and not `ICompositorDesktopInterop`, which carries `CreateDesktopWindowTarget`. So that context
+  starts by fixing those headers (probe 2026-11-30, bundle LLVM 23.1.4, `~/.metascript/BUILD`
+  `8c8e59c52f5`). `directmanipulation.h`, `dcompanimation.h`,
   `textserv.h`, `uiautomationcore.h`, `dwrite.h` and `d2d1_1.h` are there.
 
 ## Rejected
@@ -116,7 +121,7 @@ Measured 2026-10-14 on the setup above, 96 dpi, `msc build examples/windowsNativ
 inside a rounded child's box and outside its corner, and a point in a `scale(0.5)` child's box outside its
 scaled box. Facts that took the measurement to find:
 
-- `msc` compiles `.cpp` with Zig's bundled mingw-w64 headers, not the Windows SDK headers `clang` uses by
+- `msc` compiles `.cpp` with its bundled mingw-w64 headers, not the Windows SDK headers `clang` uses by
   default: `IDCompositionVisual3` does not exist there, so opacity is an `IDCompositionEffectGroup` on the visual
   and `IDCompositionRectangleClip` comes from `IDCompositionDevice2`.
 - A visual's rounded `IDCompositionRectangleClip` is in its local space before `SetTransform`, so a scaled
@@ -330,7 +335,7 @@ Not built or measured:
 following the port map below. `CreateTextServices` gets an `ITextHost` that reports `TXTBIT_D2DDWRITE`, and the
 control runs in plain-text mode. `ITextServices2::TxDrawD2D` draws into the view's composition surface over its
 background colour. When the text is empty, a DirectWrite layout draws the placeholder in its place. The caret is a
-child visual, sized by `TxCreateCaret` and placed by `TxSetCaretPos`. msc's Zig `textserv.h` lacks
+child visual, sized by `TxCreateCaret` and placed by `TxSetCaretPos`. msc's bundled `textserv.h` lacks
 `ITextServices2`, so the file declares it, as RNW does.
 
 - **Where it differs from RNW: input comes from Ion.** RNW turns on RichEdit's own IME (`SES_USECTF`), and its
@@ -445,7 +450,7 @@ Text") and so is TextInput ("Built: TextInput"); UI Automation is not. `WTI` is 
   Enter, phase 9 from `EN_SELCHANGE` as "start,end". `editable`, `secureTextEntry` and `maxLength`
   map to `TXTBIT_READONLY`, `TXTBIT_USEPASSWORD` and `EM_LIMITTEXT`. Derive `TxGetPropertyBits` from
   the input's state; RNW's version returns a constant mask.
-- **Header gap.** msc's Zig `textserv.h` has `ITextHost`, `ITextServices` and `CreateTextServices`
+- **Header gap.** msc's bundled `textserv.h` has `ITextHost`, `ITextServices` and `CreateTextServices`
   but no `ITextServices2`, `TxDrawD2D`, `TXTBIT_D2DDWRITE` or `TXTBIT_D2DSIMPLETYPOGRAPHY`; the SDK
   `TextServ.h` 10.0.26100 has them. RNW itself declares the `ITextServices2` IID locally
   (`8D33F741-CF58-11CE-A89D-00AA006CADC5`); the port declares that interface's vtable the same way.
@@ -462,7 +467,7 @@ Text") and so is TextInput ("Built: TextInput"); UI Automation is not. `WTI` is 
   Invoke, Value, Toggle, Scroll, RangeValue and Selection patterns. Events are raised only when
   `UiaClientsAreListening`. RNW leaves `WM_GETOBJECT` to the app (`CompositionHwndHost::UiaProvider`).
 - **Owner.** The window owner answers `WM_GETOBJECT` (`UiaRootObjectId`) with
-  `UiaReturnRawElementProvider`. Every interface and function named here is in msc's Zig headers
+  `UiaReturnRawElementProvider`. Every interface and function named here is in msc's bundled headers
   (`uiautomationcore.h`, `uiautomationcoreapi.h`).
 
 Not verified: TSF IME without `ITextHost2`; the `TxDrawD2D` rectangle's unit above 96 dpi;
