@@ -17,7 +17,8 @@ import { getOwner } from "../../src/core/runtime";
 import { Computation } from "../../src/core/types";
 import { NeonNode } from "../../src/render/node";
 import { HostNode } from "../../src/render/hostTypes";
-import { View, ViewHandle } from "../../src/components/primitives";
+import { Text, View, ViewHandle } from "../../src/components/primitives";
+import { Image } from "../../src/components/image";
 import { ManualFrames, frameNow, setFrameDriver, useManualFrames } from "../../src/animation/frame";
 import { MotionSignals, neonClock, useAnimatedValue, useMotion } from "../../src/motion/neon";
 import { NativeElementValue, NativeMotionPlayer } from "../../src/motion/native";
@@ -578,7 +579,7 @@ class ReleaseRun {
 		this.onCurve("+" + SECOND_SAMPLE_MS.toFixed(0) + " ms", later);
 		for (let i: int32 = 0; i < lanes.length; i += 1) {
 			const lane = lanes[i];
-			if (this.dead(lane) || this.c.event === Event.Detach && i === 0) { continue; }
+			if (this.dead(lane) || this.c.event === Event.Detach && lane.view === this.c.lanes[0].view) { continue; }
 			const gain = later[i].value - this.released[i].value;
 			const want = this.curve(lane, this.localAt(lane.group, later[i].atMs)) - this.curve(lane, this.localAt(lane.group, this.released[i].atMs));
 			expect(`${this.name} release: ${lane.slot}.${lane.property} follows the layer's own clock between samples`,
@@ -707,6 +708,11 @@ function cases(): Case[] {
 		wave("disposed while detached", apart, Event.DetachDispose),
 	];
 	all.push(wave("detached view", two, Event.Detach));
+	const kinds: string[] = ["text", "image"];
+	for (let i: int32 = 0; i < kinds.length; i += 1) {
+		const own: Lane[] = [lane(kinds[i], "opacity", 2 + i, 1), lane(kinds[i], "translateX", 2 + i, 100)];
+		all.push(wave("detached " + kinds[i], own, Event.Detach));
+	}
 	return all;
 }
 
@@ -738,5 +744,9 @@ export function MotionRelease(): NeonNode {
 			style={{ position: "absolute", left: 20, top: 50, width: 90, height: 90, backgroundColor: "#2e86de" }} />
 		<View ref={(handle: ViewHandle): void => { pool.push(handle); }}
 			style={{ position: "absolute", left: 130, top: 50, width: 90, height: 90, backgroundColor: "#e67e22" }} />
+		<Text ref={(handle: ViewHandle): void => { pool.push(handle); }}
+			style={{ position: "absolute", left: 240, top: 10, width: 60, height: 30, backgroundColor: "#27ae60" }}>text</Text>
+		<Image ref={(handle: ViewHandle): void => { pool.push(handle); }}
+			style={{ position: "absolute", left: 240, top: 50, width: 60, height: 30, backgroundColor: "#8e44ad" }} />
 	</View>;
 }
