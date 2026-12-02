@@ -3,7 +3,8 @@
 // (:549-552) and `Drop` restores them (:485); VT output is
 // ENABLE_VIRTUAL_TERMINAL_PROCESSING | DISABLE_NEWLINE_AUTO_RETURN (:564, :631) and VT input is
 // ENABLE_VIRTUAL_TERMINAL_INPUT (:636); raw input clears ECHO, LINE and PROCESSED input and adds WINDOW input
-// (:654-665); the size is srWindow (:166-167, :749); keys and resizes come from ReadConsoleInputW (:127-145).
+// (:654-665); a character that ConPTY packs into an Alt key-up (a non-BMP one, as an Alt-numpad one) is kept,
+// which termwiz's decode_key_record (input.rs:668) drops; the size is srWindow (:166-167, :749); keys and resizes come from ReadConsoleInputW (:127-145).
 #include <winsock2.h>
 #include <windows.h>
 #include <stdlib.h>
@@ -171,8 +172,9 @@ static DWORD WINAPI readLoop(LPVOID unused) {
 				send(resizeWrite, &one, 1, 0);
 				continue;
 			}
-			if (records[i].EventType != KEY_EVENT || !records[i].Event.KeyEvent.bKeyDown) continue;
+			if (records[i].EventType != KEY_EVENT) continue;
 			unsigned unit = records[i].Event.KeyEvent.uChar.UnicodeChar;
+			if (!records[i].Event.KeyEvent.bKeyDown && !(records[i].Event.KeyEvent.wVirtualKeyCode == VK_MENU && unit != 0)) continue;
 			WORD repeat = records[i].Event.KeyEvent.wRepeatCount;
 			if (unit == 0) continue;
 			if (repeat < 1) repeat = 1;
