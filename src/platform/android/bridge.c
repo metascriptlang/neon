@@ -143,6 +143,8 @@ static JNIEnv *env(void) {
 	return e;
 }
 
+void *niJNIEnv(void) { return env(); }
+
 static void check(JNIEnv *e, const char *op) {
 	if (!(*e)->ExceptionCheck(e)) return;
 	(*e)->ExceptionDescribe(e);
