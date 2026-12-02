@@ -30,7 +30,13 @@ export struct StyleProperty {
 	unit: string;
 	axis: int32;
 	identity: float64;
-	mainThread: string;
+	engine: EngineClass;
+}
+
+export enum EngineClass {
+	Compositor,
+	Layout,
+	MainThreadPaint,
 }
 
 export enum TrackRoute {
@@ -85,7 +91,7 @@ function numeric(
 	css: string,
 	prefix: string,
 	suffix: string,
-	mainThread: string = "",
+	engine: EngineClass,
 ): StyleProperty {
 	return {
 		name,
@@ -96,7 +102,7 @@ function numeric(
 		unit: suffix,
 		axis: NO_AXIS,
 		identity: 0,
-		mainThread,
+		engine,
 	};
 }
 
@@ -106,6 +112,7 @@ function axis(
 	unit: string,
 	index: int32,
 	identity: float64,
+	engine: EngineClass,
 ): StyleProperty {
 	const other = formatNumber(identity) + unit;
 	return {
@@ -117,11 +124,11 @@ function axis(
 		unit,
 		axis: index,
 		identity,
-		mainThread: "",
+		engine,
 	};
 }
 
-function colour(name: string, mainThread: string = ""): StyleProperty {
+function colour(name: string, engine: EngineClass): StyleProperty {
 	return {
 		name,
 		css: name,
@@ -131,31 +138,28 @@ function colour(name: string, mainThread: string = ""): StyleProperty {
 		unit: "",
 		axis: NO_AXIS,
 		identity: 0,
-		mainThread,
+		engine,
 	};
 }
 
-const LAYOUT = "layout";
-const PAINT = "main-thread paint";
-
 const STYLE_PROPERTIES: StyleProperty[] = [
-	numeric("opacity", "opacity", "", ""),
-	axis("translateX", "translate", "px", 0, 0),
-	axis("translateY", "translate", "px", 1, 0),
-	numeric("rotate", "rotate", "", "deg"),
-	numeric("scale", "scale", "", ""),
-	axis("scaleX", "scale", "", 0, 1),
-	axis("scaleY", "scale", "", 1, 1),
-	numeric("width", "width", "", "px", LAYOUT),
-	numeric("height", "height", "", "px", LAYOUT),
-	numeric("left", "left", "", "px", LAYOUT),
-	numeric("top", "top", "", "px", LAYOUT),
-	numeric("right", "right", "", "px", LAYOUT),
-	numeric("bottom", "bottom", "", "px", LAYOUT),
-	numeric("borderRadius", "borderRadius", "", "px", PAINT),
-	colour("backgroundColor"),
-	colour("color", PAINT),
-	colour("borderColor", PAINT),
+	numeric("opacity", "opacity", "", "", EngineClass.Compositor),
+	axis("translateX", "translate", "px", 0, 0, EngineClass.Compositor),
+	axis("translateY", "translate", "px", 1, 0, EngineClass.Compositor),
+	numeric("rotate", "rotate", "", "deg", EngineClass.Compositor),
+	numeric("scale", "scale", "", "", EngineClass.Compositor),
+	axis("scaleX", "scale", "", 0, 1, EngineClass.Compositor),
+	axis("scaleY", "scale", "", 1, 1, EngineClass.Compositor),
+	numeric("width", "width", "", "px", EngineClass.Layout),
+	numeric("height", "height", "", "px", EngineClass.Layout),
+	numeric("left", "left", "", "px", EngineClass.Layout),
+	numeric("top", "top", "", "px", EngineClass.Layout),
+	numeric("right", "right", "", "px", EngineClass.Layout),
+	numeric("bottom", "bottom", "", "px", EngineClass.Layout),
+	numeric("borderRadius", "borderRadius", "", "px", EngineClass.MainThreadPaint),
+	colour("backgroundColor", EngineClass.Compositor),
+	colour("color", EngineClass.MainThreadPaint),
+	colour("borderColor", EngineClass.MainThreadPaint),
 ];
 
 function fail(message: string): never { throw new Error("motion: " + message); }
@@ -165,8 +169,16 @@ function formatNumber(value: float64): string {
 	return (rounded === 0 ? 0 : rounded).toString();
 }
 
+function engineClassName(engine: EngineClass): string {
+	switch (engine) {
+		case EngineClass.Layout: return "layout";
+		case EngineClass.MainThreadPaint: return "main-thread paint";
+		case EngineClass.Compositor: fail("a compositor property has no main-thread reason");
+	}
+}
+
 function mainThreadReason(style: StyleProperty): string {
-	return "motion: " + style.name + " is " + style.mainThread +
+	return "motion: " + style.name + " is " + engineClassName(style.engine) +
 		", which the browser runs on the main thread, so the evaluator runs it";
 }
 
@@ -428,7 +440,7 @@ function routeTrack(
 				kindName(style.kind),
 		);
 	}
-	const keyframes = timing !== null && writers.length === 1 && style.mainThread === ""
+	const keyframes = timing !== null && writers.length === 1 && style.engine === EngineClass.Compositor
 		? waapiKeyframes(writers[0], style, duration, delayable(timing))
 		: null;
 	if (keyframes === null) {
@@ -1287,7 +1299,7 @@ when (js) {
 						slot: run.plan.slot,
 						property,
 						route,
-						reason: route === MotionRoute.Evaluator && own.mainThread !== ""
+						reason: route === MotionRoute.Evaluator && own.engine !== EngineClass.Compositor
 							? mainThreadReason(own)
 							: reason,
 					});
@@ -1808,7 +1820,7 @@ when (js) {
 			this.parts.wake.flush();
 			const reason = this.animation !== null ? "" : this.element() === null
 				? "motion: the slot has no browser element"
-				: this.parts.style.mainThread !== ""
+				: this.parts.style.engine !== EngineClass.Compositor
 				? mainThreadReason(this.parts.style)
 				: "motion: nothing is handed to WAAPI";
 			return {
@@ -1866,7 +1878,7 @@ when (js) {
 			});
 			const element = this.element();
 			if (!super.isAnimating() || element === null) { return; }
-			if (this.parts.style.mainThread !== "") { return; }
+			if (this.parts.style.engine !== EngineClass.Compositor) { return; }
 			if (spec.kind === AnimationKind.Spring && supportsLinearEasing()) {
 				const curve = sampleSpring(
 					createSpring(spec.spring, from, spec.to, carried + spec.velocityPerSecond),
