@@ -57,8 +57,6 @@ export function OrbitContent(items: Accessor<string[]>, height: Accessor<float32
 		) })}
 		<Label3D name={"title"} text="Alloium" position={vec3(0.0, 2.6, 0.0)} billboard={true}
 			outlineWidth={1.0} outlineColor={rgba(0.0, 0.0, 0.0, 1.0)} color={rgba(1.0, 0.9, 0.6, 1.0)} />
-		<Card />
-		<Board />
 	</>);
 }
 
@@ -66,4 +64,12 @@ export function Orbit(items: Accessor<string[]>, height: Accessor<float32>): Neo
 	return element(<Void>
 		<Scene3D ambient={vec3(0.2, 0.2, 0.3)}>{OrbitContent(items, height)}</Scene3D>
 	</Void>);
+}
+
+export function TableContent(): NeonNode {
+	return element(<>
+		<Camera3D position={vec3(0.0, 4.0, 9.0)} pitch={0.4} />
+		<Card />
+		<Board />
+	</>);
 }
