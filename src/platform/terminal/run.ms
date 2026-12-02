@@ -3,10 +3,12 @@ import { render } from "../../render/host";
 import { HostNode } from "../../render/hostTypes";
 import { FrameDriver, framePending, requestFrame, setFrameDriver, wallClockWake } from "../../animation/frame";
 import { terminalHost } from "./host";
-import { paintTree } from "./paint";
-import { ENTER, RESTORE, ScreenDiff } from "./screen";
+import { InputRouter } from "./input";
+import { KeyDecoder, TerminalInput } from "./keys";
+import { HitRects, paintTree } from "./paint";
+import { ENTER, ENTER_INPUT, RESTORE, RESTORE_INPUT, ScreenDiff } from "./screen";
 import { TerminalSurface, ttySurface } from "./tty";
-import { createTerminalNode } from "./types";
+import { TerminalNode, createTerminalNode } from "./types";
 
 export interface TerminalClock {
 	now: () => number;
@@ -17,6 +19,7 @@ export interface TerminalOptions {
 	surface?: TerminalSurface;
 	clock?: TerminalClock;
 	frameMs?: number;
+	input?: boolean;
 }
 
 export interface TerminalRun {
@@ -25,6 +28,7 @@ export interface TerminalRun {
 }
 
 const TERMINAL_FRAME_MS = 16;
+const ESCAPE_TIMEOUT_MS = 50;
 
 function wallClock(): TerminalClock {
 	return { now: (): number => performance.now(), wakeAt: wallClockWake };
@@ -40,8 +44,12 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 	}
 	const surface = options.surface ?? ttySurface();
 	const clock = options.clock ?? wallClock();
+	const withInput = options.input !== false;
+	const enter = withInput ? ENTER_INPUT : ENTER;
+	const restore = withInput ? RESTORE_INPUT : RESTORE;
 	const root = createTerminalNode("box");
 	const screen = new ScreenDiff();
+	const decoder = new KeyDecoder();
 	let live = true;
 	let owed = true;
 	let requested = false;
@@ -50,13 +58,8 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 	let frameWake: (() => void) | null = null;
 	let unmount: (() => void) | null = null;
 	let detach: (() => void) | null = null;
-
-	const presentNow = (): void => {
-		owed = false;
-		const size = surface.size();
-		const chunk = screen.draw(paintTree(root, size.columns), size.columns, size.rows);
-		if (chunk !== "") { surface.write(chunk); }
-	};
+	let stopInput: (() => void) | null = null;
+	let escapeWake: (() => void) | null = null;
 
 	const invalidate = (): void => {
 		owed = true;
@@ -64,6 +67,17 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 			requested = true;
 			requestFrame((time: number): void => { requested = false; });
 		}
+	};
+
+	const router = new InputRouter(root, invalidate, (): void => { surface.interrupt(); }, clock.now);
+
+	const presentNow = (): void => {
+		owed = false;
+		const size = surface.size();
+		const hits = new HitRects();
+		const chunk = screen.draw(paintTree(root, size.columns, hits), size.columns, size.rows);
+		router.hits = hits;
+		if (chunk !== "") { surface.write(chunk); }
 	};
 
 	const shutdown = (): void => {
@@ -75,9 +89,16 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 			const cancel = frameWake;
 			frameWake = null;
 			if (cancel !== null) { cancel(); }
+			const cancelEscape = escapeWake;
+			escapeWake = null;
+			if (cancelEscape !== null) { cancelEscape(); }
 			setFrameDriver(null);
-			surface.write(RESTORE);
-			if (detach !== null) { detach(); }
+			try {
+				if (stopInput !== null) { stopInput(); }
+			} finally {
+				surface.write(restore);
+				if (detach !== null) { detach(); }
+			}
 		}
 	};
 
@@ -89,6 +110,40 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 			message += `; restoring the terminal failed: ${String(again)}`;
 		}
 		surface.crash(message);
+	};
+
+	const deliver = (inputs: TerminalInput[]): void => {
+		for (const input of inputs) {
+			if (!live) { return; }
+			router.handle(input);
+		}
+	};
+
+	const armEscape = (): void => {
+		const cancel = escapeWake;
+		escapeWake = null;
+		if (cancel !== null) { cancel(); }
+		if (!live || !decoder.waiting()) { return; }
+		escapeWake = clock.wakeAt(clock.now() + ESCAPE_TIMEOUT_MS, (): void => {
+			escapeWake = null;
+			if (!live) { return; }
+			try {
+				deliver(decoder.flush());
+			} catch (e) {
+				fail(String(e));
+			}
+		});
+	};
+
+	const onBytes = (bytes: int32[]): void => {
+		if (!live) { return; }
+		try {
+			deliver(decoder.feed(bytes));
+		} catch (e) {
+			fail(String(e));
+			return;
+		}
+		armEscape();
 	};
 
 	const driver: FrameDriver = {
@@ -115,12 +170,16 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 
 	setFrameDriver(driver);
 	try {
-		detach = surface.attach(RESTORE, invalidate);
-		surface.write(ENTER);
+		detach = surface.attach(restore, invalidate);
+		surface.write(enter);
 		lastFrame = clock.now();
 		inFrame = true;
-		unmount = render(app, terminalHost(invalidate), root as unknown as HostNode);
+		unmount = render(app, terminalHost(invalidate, (node: TerminalNode, focused: boolean): void => {
+			if (focused) { router.focusNode(node); }
+			else if (router.focused === node) { router.focusNode(null); }
+		}), root as unknown as HostNode);
 		inFrame = false;
+		if (withInput) { stopInput = surface.readInput(onBytes); }
 		presentNow();
 	} catch (e) {
 		inFrame = false;

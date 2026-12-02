@@ -2,15 +2,25 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <termios.h>
 #include <unistd.h>
 
 #define RESTORE_MAX 255
+#define INPUT_CHUNK 256
+
+#ifdef MSG_NOSIGNAL
+#define SEND_FLAGS MSG_NOSIGNAL
+#else
+#define SEND_FLAGS 0
+#endif
 
 static int attached = 0;
 static int exitHookInstalled = 0;
@@ -22,6 +32,12 @@ static int resizeWrite = -1;
 static struct sigaction savedInt;
 static struct sigaction savedTerm;
 static struct sigaction savedWinch;
+static int inputOn = 0;
+static int keyRead = -1;
+static int keyWrite = -1;
+static int stopRead = -1;
+static int stopWrite = -1;
+static pthread_t reader;
 
 static void restoreNow(void) {
 	size_t done = 0;
@@ -127,7 +143,125 @@ int32_t neonTtyAttach(const char* restore) {
 	return 0;
 }
 
+static void* readLoop(void* unused) {
+	(void)unused;
+	sigset_t blocked;
+	sigfillset(&blocked);
+	pthread_sigmask(SIG_BLOCK, &blocked, NULL);
+	char buffer[INPUT_CHUNK];
+	struct pollfd watched[2];
+	watched[0].fd = STDIN_FILENO;
+	watched[0].events = POLLIN;
+	watched[1].fd = stopRead;
+	watched[1].events = POLLIN;
+	for (;;) {
+		watched[0].revents = 0;
+		watched[1].revents = 0;
+		if (poll(watched, 2, -1) < 0) {
+			if (errno == EINTR) continue;
+			break;
+		}
+		if (watched[1].revents != 0) break;
+		if (watched[0].revents == 0) continue;
+		ssize_t got = read(STDIN_FILENO, buffer, sizeof(buffer));
+		if (got < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+		if (got <= 0) break;
+		ssize_t sent = 0;
+		while (sent < got) {
+			ssize_t n = send(keyWrite, buffer + sent, (size_t)(got - sent), SEND_FLAGS);
+			if (n <= 0) {
+				if (n < 0 && errno == EINTR) continue;
+				goto finished;
+			}
+			sent += n;
+		}
+	}
+finished:
+	shutdown(keyWrite, SHUT_WR);
+	return NULL;
+}
+
+int32_t neonTtyInputStart(void) {
+	if (!attached) return -2;
+	if (inputOn) return -3;
+	struct stat in;
+	struct stat out;
+	if (!isatty(STDIN_FILENO) || fstat(STDIN_FILENO, &in) != 0 || fstat(STDOUT_FILENO, &out) != 0 || in.st_rdev != out.st_rdev) return -1;
+	int pair[2];
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0) return -4;
+	int stop[2];
+	if (pipe(stop) != 0) {
+		close(pair[0]);
+		close(pair[1]);
+		return -4;
+	}
+	fcntl(pair[0], F_SETFD, FD_CLOEXEC);
+	fcntl(pair[1], F_SETFD, FD_CLOEXEC);
+	fcntl(stop[0], F_SETFD, FD_CLOEXEC);
+	fcntl(stop[1], F_SETFD, FD_CLOEXEC);
+#ifdef SO_NOSIGPIPE
+	int one = 1;
+	setsockopt(pair[1], SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+	keyRead = pair[0];
+	keyWrite = pair[1];
+	stopRead = stop[0];
+	stopWrite = stop[1];
+	struct termios raw = savedTermios;
+	raw.c_iflag &= ~(tcflag_t)(BRKINT | ICRNL | INLCR | IGNCR | ISTRIP | INPCK | IXON | PARMRK);
+	raw.c_lflag &= ~(tcflag_t)(ECHO | ICANON | ISIG | IEXTEN);
+	raw.c_cflag |= CS8;
+	raw.c_cc[VMIN] = 1;
+	raw.c_cc[VTIME] = 0;
+	if (tcsetattr(STDIN_FILENO, TCSADRAIN, &raw) != 0) {
+		close(keyRead); close(keyWrite); close(stopRead); close(stopWrite);
+		keyRead = keyWrite = stopRead = stopWrite = -1;
+		return -5;
+	}
+	if (pthread_create(&reader, NULL, readLoop, NULL) != 0) {
+		tcsetattr(STDIN_FILENO, TCSADRAIN, &savedTermios);
+		close(keyRead); close(keyWrite); close(stopRead); close(stopWrite);
+		keyRead = keyWrite = stopRead = stopWrite = -1;
+		return -6;
+	}
+	inputOn = 1;
+	return 0;
+}
+
+int32_t neonTtyInputFd(void) {
+	return keyRead;
+}
+
+void neonTtyInputStop(void) {
+	if (!inputOn) return;
+	inputOn = 0;
+	char byte = 1;
+	ssize_t ignored = write(stopWrite, &byte, 1);
+	(void)ignored;
+	shutdown(keyWrite, SHUT_RDWR);
+	pthread_join(reader, NULL);
+	close(keyWrite);
+	close(stopRead);
+	close(stopWrite);
+	keyWrite = stopRead = stopWrite = -1;
+	if (attached) tcsetattr(STDIN_FILENO, TCSADRAIN, &savedTermios);
+}
+
+void neonTtyInterrupt(void) {
+	struct sigaction dfl;
+	memset(&dfl, 0, sizeof(dfl));
+	dfl.sa_handler = SIG_DFL;
+	sigemptyset(&dfl.sa_mask);
+	sigaction(SIGINT, &dfl, NULL);
+	if (attached) {
+		attached = 0;
+		restoreNow();
+	}
+	raise(SIGINT);
+}
+
 void neonTtyDetach(void) {
+	neonTtyInputStop();
 	if (!attached) return;
 	attached = 0;
 	tcsetattr(STDOUT_FILENO, TCSANOW, &savedTermios);

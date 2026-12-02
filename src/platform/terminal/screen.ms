@@ -15,6 +15,10 @@ const WRAP_OFF = "\x1b[?7l";
 const WRAP_ON = "\x1b[?7h";
 const SYNC_BEGIN = "\x1b[?2026h";
 const SYNC_END = "\x1b[?2026l";
+const PASTE_ON = "\x1b[?2004h";
+const PASTE_OFF = "\x1b[?2004l";
+const MOUSE_ON = "\x1b[?1000h\x1b[?1006h";
+const MOUSE_OFF = "\x1b[?1006l\x1b[?1000l";
 const ATTRIBUTES_RESET = "\x1b[0m";
 const ERASE_SCREEN = "\x1b[2J";
 const ERASE_BELOW = "\x1b[J";
@@ -22,6 +26,8 @@ const ERASE_LINE_TAIL = "\x1b[K";
 
 export const ENTER = ALTERNATE_SCREEN_ON + CURSOR_HIDE + WRAP_OFF;
 export const RESTORE = SYNC_END + ATTRIBUTES_RESET + WRAP_ON + CURSOR_SHOW + ALTERNATE_SCREEN_OFF;
+export const ENTER_INPUT = ENTER + PASTE_ON + MOUSE_ON;
+export const RESTORE_INPUT = SYNC_END + ATTRIBUTES_RESET + MOUSE_OFF + PASTE_OFF + WRAP_ON + CURSOR_SHOW + ALTERNATE_SCREEN_OFF;
 
 function moveTo(row: int32): string {
 	return "\x1b[" + (row + 1).toString() + ";1H";

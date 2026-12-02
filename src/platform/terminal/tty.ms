@@ -7,6 +7,8 @@ export interface TerminalSurface {
 	size: () => TerminalSize;
 	write: (chunk: string) => void;
 	attach: (restore: string, resized: () => void) => (() => void);
+	readInput: (onBytes: (bytes: int32[]) => void) => (() => void);
+	interrupt: () => void;
 	crash: (message: string) => never;
 }
 
@@ -15,6 +17,8 @@ const DEFAULT_ROWS: int32 = 24;
 const EXIT_UNHANDLED_ERROR: int32 = 1;
 const RESIZE_READ_BYTES: int32 = 64;
 const ATTACH_ALREADY_TAKEN: int32 = -2;
+const INPUT_NOT_THE_TERMINAL: int32 = -1;
+const INPUT_READ_BYTES: int32 = 4096;
 
 when (js) {
 	export function ttySurface(): TerminalSurface {
@@ -27,7 +31,8 @@ when (js) {
 		}
 	} else {
 		import {
-			neonTtyAttach, neonTtyColumns, neonTtyDetach, neonTtyIsTerminal, neonTtyResizeFd, neonTtyRows,
+			neonTtyAttach, neonTtyColumns, neonTtyDetach, neonTtyInputFd, neonTtyInputStart, neonTtyInputStop,
+			neonTtyInterrupt, neonTtyIsTerminal, neonTtyResizeFd, neonTtyRows,
 		} from "./tty.h";
 		import { close, recvAsync } from "std/net";
 		import { writeStderr, writeStdout } from "std/io";
@@ -38,6 +43,17 @@ when (js) {
 				const signalled = await recvAsync(fd, RESIZE_READ_BYTES);
 				if (signalled.length === 0) { break; }
 				resized();
+			}
+			close(fd);
+		}
+
+		async function watchInput(fd: int32, onBytes: (bytes: int32[]) => void): Promise<void> {
+			while (true) {
+				const chunk = await recvAsync(fd, INPUT_READ_BYTES);
+				if (chunk.length === 0) { break; }
+				const bytes: int32[] = [];
+				for (let i = 0; i < chunk.length; i += 1) { bytes.push(chunk[i] as int32); }
+				onBytes(bytes);
 			}
 			close(fd);
 		}
@@ -67,6 +83,18 @@ when (js) {
 					watchResize(neonTtyResizeFd(), resized);
 					return (): void => { neonTtyDetach(); };
 				},
+				readInput: (onBytes: (bytes: int32[]) => void): (() => void) => {
+					const started = neonTtyInputStart();
+					if (started === INPUT_NOT_THE_TERMINAL) {
+						throw new Error("terminal: standard input is not the terminal; pass input: false to run without keys");
+					}
+					if (started !== 0) {
+						throw new Error(`terminal: could not read the keyboard, code ${started}`);
+					}
+					watchInput(neonTtyInputFd(), onBytes);
+					return (): void => { neonTtyInputStop(); };
+				},
+				interrupt: (): void => { neonTtyInterrupt(); },
 				crash: (message: string): never => {
 					writeStderr("terminal: unhandled error: " + message + "\n");
 					return exit(EXIT_UNHANDLED_ERROR);

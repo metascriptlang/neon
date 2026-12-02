@@ -13,6 +13,33 @@ class ManualTimer {
 	}
 }
 
+export function bytesOf(s: string): int32[] {
+	const out: int32[] = [];
+	for (let i = 0; i < s.length; i += 1) {
+		let cp: int32 = s.charCodeAt(i);
+		if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < s.length) {
+			cp = 0x10000 + (cp - 0xd800) * 0x400 + (s.charCodeAt(i + 1) - 0xdc00);
+			i += 1;
+		}
+		if (cp < 0x80) {
+			out.push(cp);
+		} else if (cp < 0x800) {
+			out.push(0xc0 | (cp >> 6));
+			out.push(0x80 | (cp & 63));
+		} else if (cp < 0x10000) {
+			out.push(0xe0 | (cp >> 12));
+			out.push(0x80 | ((cp >> 6) & 63));
+			out.push(0x80 | (cp & 63));
+		} else {
+			out.push(0xf0 | (cp >> 18));
+			out.push(0x80 | ((cp >> 12) & 63));
+			out.push(0x80 | ((cp >> 6) & 63));
+			out.push(0x80 | (cp & 63));
+		}
+	}
+	return out;
+}
+
 export class ManualTerminal {
 	time: float64 = 0;
 	private timers: ManualTimer[] = [];
@@ -71,6 +98,9 @@ export class VirtualScreen {
 	cursorVisible: boolean = true;
 	wrap: boolean = true;
 	syncOpen: boolean = false;
+	bracketedPaste: boolean = false;
+	mouseButtons: boolean = false;
+	mouseSgr: boolean = false;
 
 	constructor(columns: int32, rows: int32) {
 		this.columns = columns;
@@ -150,6 +180,9 @@ export class VirtualScreen {
 				1049 => { this.alternate = on; },
 				25 => { this.cursorVisible = on; },
 				7 => { this.wrap = on; },
+				2004 => { this.bracketedPaste = on; },
+				1000 => { this.mouseButtons = on; },
+				1006 => { this.mouseSgr = on; },
 				2026 => {
 					if (on && this.syncOpen) { throw new Error("virtual screen: synchronized output opened twice"); }
 					this.syncOpen = on;
@@ -257,7 +290,10 @@ export class FakeSurface {
 	attached: boolean = false;
 	restore: string = "";
 	crashed: string | null = null;
+	inputOn: boolean = false;
+	interrupts: int32 = 0;
 	private resized: (() => void) | null = null;
+	private typed: ((bytes: int32[]) => void) | null = null;
 
 	constructor(columns: int32, rows: int32) {
 		this.columns = columns;
@@ -282,11 +318,33 @@ export class FakeSurface {
 					this.resized = null;
 				};
 			},
+			readInput: (onBytes: (bytes: int32[]) => void): (() => void) => {
+				if (this.inputOn) { throw new Error("fake surface: input read twice"); }
+				this.inputOn = true;
+				this.typed = onBytes;
+				return (): void => {
+					this.inputOn = false;
+					this.typed = null;
+				};
+			},
+			interrupt: (): void => { this.interrupts += 1; },
 			crash: (message: string): never => {
 				this.crashed = message;
 				throw new Error("terminal crash: " + message);
 			},
 		};
+	}
+
+	type(text: string): void {
+		const typed = this.typed;
+		if (typed === null) { throw new Error("fake surface: nobody reads the keyboard"); }
+		typed(bytesOf(text));
+	}
+
+	typeBytes(bytes: int32[]): void {
+		const typed = this.typed;
+		if (typed === null) { throw new Error("fake surface: nobody reads the keyboard"); }
+		typed(bytes);
 	}
 
 	resize(columns: int32, rows: int32): void {
