@@ -1,5 +1,9 @@
 #include "tty.h"
 
+#ifdef _WIN32
+#include "ttyWindows.inc"
+#else
+
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -272,3 +276,5 @@ void neonTtyDetach(void) {
 	resizeWrite = -1;
 	if (write_fd >= 0) close(write_fd);
 }
+
+#endif
