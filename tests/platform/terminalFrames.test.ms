@@ -6,7 +6,7 @@ import { View, Text } from "../../src/components/primitives";
 import { framePending, requestFrame, setFrameDriver, useManualFrames } from "../../src/animation/frame";
 import { useAnimatedValue } from "../../src/motion/neon";
 import { TerminalRun, runTerminal } from "../../src/platform/terminal/run";
-import { ENTER, RESTORE } from "../../src/platform/terminal/screen";
+import { ENTER_INPUT, RESTORE_INPUT } from "../../src/platform/terminal/screen";
 import { timing } from "pulse/src/value";
 import { Easing } from "pulse/src/easing";
 import { FakeSurface, ManualTerminal } from "./terminalHarness";
@@ -44,8 +44,8 @@ function start(app: NeonNode, columns: int32 = 20, rows: int32 = 6): [TerminalRu
 test "a terminal app takes the terminal, paints once, and hands it back on stop" {
 	const [run, fake, terminal] = start(<Text>hello</Text>);
 	assert fake.attached, "the surface is claimed while the app runs";
-	assert fake.restore === RESTORE, "the surface is told the sequence that undoes the app";
-	assert fake.writes[0] === ENTER, "the alternate screen, hidden cursor and no wrap come first";
+	assert fake.restore === RESTORE_INPUT, "the surface is told the sequence that undoes the app";
+	assert fake.writes[0] === ENTER_INPUT, "the alternate screen, hidden cursor and no wrap come first";
 	assert fake.screen.alternate && !fake.screen.cursorVisible && !fake.screen.wrap, "the terminal is in the app's mode";
 	assert fake.writes.length === 2, "enter and one frame, got " + fake.writes.length.toString();
 	assert fake.writes[1].startsWith(SYNC_BEGIN) && fake.writes[1].endsWith(SYNC_END), "a frame is one synchronized write";
@@ -53,7 +53,7 @@ test "a terminal app takes the terminal, paints once, and hands it back on stop"
 	assert terminal.pending() === 0 && !framePending(), "a static app has nothing scheduled";
 
 	run.stop();
-	assert fake.writes[fake.writes.length - 1] === RESTORE, "stop writes the restore sequence last";
+	assert fake.writes[fake.writes.length - 1] === RESTORE_INPUT, "stop writes the restore sequence last";
 	assert !fake.attached, "stop gives the terminal back";
 	assert !fake.screen.alternate && fake.screen.cursorVisible && fake.screen.wrap && !fake.screen.syncOpen, "the terminal is as it was found";
 	run.stop();
@@ -143,7 +143,7 @@ test "an error in a frame gives the terminal back and reports the error" {
 	try { terminal.advance(FRAME_MS); } catch (e) { thrown = String(e); }
 	assert thrown.indexOf("boom in a frame") >= 0, "the surface was told the error: " + thrown;
 	assert fake.crashed !== null && (fake.crashed as string).indexOf("boom in a frame") >= 0, "the crash names the error";
-	assert fake.writes[fake.writes.length - 1] === RESTORE, "the terminal was restored before the report";
+	assert fake.writes[fake.writes.length - 1] === RESTORE_INPUT, "the terminal was restored before the report";
 	assert !fake.attached && !fake.screen.alternate && fake.screen.cursorVisible, "and handed back";
 	assert terminal.pending() === 0, "no timer survives the crash";
 	run.stop();
@@ -159,7 +159,7 @@ test "an error while mounting gives the terminal back and is thrown to the calle
 	let thrown = "";
 	try { runTerminal(broken, { surface: fake.surface(), clock: terminal.clock() }); } catch (e) { thrown = String(e); }
 	assert thrown.indexOf("boom in a mount") >= 0, "the caller sees the mount error: " + thrown;
-	assert fake.writes[fake.writes.length - 1] === RESTORE, "the terminal was restored";
+	assert fake.writes[fake.writes.length - 1] === RESTORE_INPUT, "the terminal was restored";
 	assert !fake.attached && !fake.screen.alternate && fake.screen.cursorVisible, "and handed back";
 	assert !framePending(), "no frame stays requested";
 }
