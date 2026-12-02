@@ -63,7 +63,6 @@ let failures: int32 = 0;
 let checks: int32 = 0;
 let started = false;
 let holding = false;
-let findings: int32 = 0;
 let heldHands: int32 = 0;
 let liveHands: int32 = 0;
 let holds: int32 = 0;
@@ -75,6 +74,7 @@ enum Event {
 	DetachDispose,
 	LateGroup,
 	LateAttach,
+	Earlier,
 }
 
 struct Lane {
@@ -403,15 +403,20 @@ class ReleaseRun {
 		this.release();
 	}
 
-	// A wall behind the stepped clock leaves the layer running ahead of the player's monotone clock
-	// (the finding the report names); its curve checks print FINDING instead of failing until that is fixed.
-	curveCheck(name: string, ok: boolean, detail: string): void {
-		if (this.c.aheadMs >= 0 || ok) {
-			expect(name, ok, detail);
-			return;
+	// The stepped clock never runs earlier than its last sample (Exact advance.rs:105,357), so after a
+	// controlled clock that starts earlier the player holds its time and the held layer shows that time.
+	earlierCheck(label: string, want: float64): void {
+		motionCommit();
+		const lanes = this.c.lanes;
+		for (let i: int32 = 0; i < lanes.length; i += 1) {
+			const lane = lanes[i];
+			const time = this.motions[lane.group].time();
+			const shown = seen(lane).value;
+			const mark = this.curve(lane, time);
+			expect(`${this.name} ${label}: ${lane.slot}.${lane.property} shows the player's own time`,
+				Math.abs(time - want) <= 1 && Math.abs(shown - mark) <= this.tolerance(lane),
+				`${shown.toFixed(4)}, player ${mark.toFixed(4)} at ${time.toFixed(1)} ms, want time ${want.toFixed(1)}`);
 		}
-		console.log(`FINDING ${name}: ${detail}`);
-		findings += 1;
 	}
 
 	hasAnimation(lane: Lane): boolean {
@@ -426,6 +431,19 @@ class ReleaseRun {
 			this.detachedView = lanes[0].view;
 			this.frames.step(5);
 			motionCommit();
+		}
+		if (c.event === Event.Earlier) {
+			const held = this.motions[0].time();
+			const latest = this.frames.time;
+			const earlier = useManualFrames();
+			earlier.time = latest - 300;
+			this.frames = earlier;
+			earlier.step(3);
+			this.earlierCheck("clock 250 ms earlier", held);
+			earlier.step(12);
+			this.earlierCheck("clock 60 ms earlier", held);
+			earlier.step(10);
+			this.earlierCheck("clock 100 ms past", held + (earlier.time - latest));
 		}
 		if (c.event === Event.Dispose || c.event === Event.DetachDispose) {
 			const dying = this.laneIndexes(1);
@@ -527,7 +545,7 @@ class ReleaseRun {
 			const local = this.localAt(lane.group, shown[i].atMs);
 			const want = this.curve(lane, local);
 			const allowed = this.tolerance(lane) + this.slackMs * this.slope(lane, local);
-			this.curveCheck(`${this.name} release ${label}: ${lane.slot}.${lane.property} continues from the held time`,
+			expect(`${this.name} release ${label}: ${lane.slot}.${lane.property} continues from the held time`,
 				Math.abs(shown[i].value - want) <= allowed,
 				`${shown[i].value.toFixed(4)}, want ${want.toFixed(4)} at ${local.toFixed(1)} ms, within ${allowed.toFixed(4)}`);
 		}
@@ -562,7 +580,7 @@ class ReleaseRun {
 			if (this.dead(lane) || this.c.event === Event.Detach && i === 0) { continue; }
 			const gain = later[i].value - this.released[i].value;
 			const want = this.curve(lane, this.localAt(lane.group, later[i].atMs)) - this.curve(lane, this.localAt(lane.group, this.released[i].atMs));
-			this.curveCheck(`${this.name} release: ${lane.slot}.${lane.property} follows the layer's own clock between samples`,
+			expect(`${this.name} release: ${lane.slot}.${lane.property} follows the layer's own clock between samples`,
 				Math.abs(gain - want) <= 2 * this.tolerance(lane) + this.slackMs * this.slope(lane, this.localAt(lane.group, later[i].atMs)) && (want === 0 || gain !== 0),
 				`${gain >= 0 ? "+" : ""}${gain.toFixed(4)} over ${(later[i].atMs - this.released[i].atMs).toFixed(1)} ms, want ${want >= 0 ? "+" : ""}${want.toFixed(4)}`);
 		}
@@ -587,7 +605,7 @@ class ReleaseRun {
 		const atFirst = motionSampledAtMs(0);
 		const atSecond = motionSampledAtMs(1);
 		const want = this.curve(lane, this.localAt(lane.group, atSecond)) - this.curve(lane, this.localAt(lane.group, atFirst));
-		this.curveCheck(`${this.name} blocked: ${lane.slot}.${lane.property} advanced while the main thread was blocked`,
+		expect(`${this.name} blocked: ${lane.slot}.${lane.property} advanced while the main thread was blocked`,
 			Math.abs(second - first - want) <= 2 * this.tolerance(lane) + this.slackMs * this.slope(lane, this.localAt(lane.group, atSecond)),
 			`${first.toFixed(4)} -> ${second.toFixed(4)} over ${(atSecond - atFirst).toFixed(1)} ms, want ${want >= 0 ? "+" : ""}${want.toFixed(4)}`);
 		motionCommit();
@@ -611,7 +629,7 @@ class ReleaseRun {
 		for (let i: int32 = 0; i < lanes.length; i += 1) {
 			const lane = lanes[i];
 			if (this.dead(lane) || this.c.spring || this.endWallMs[lane.group] < this.maxEndMs - 1) { continue; }
-			this.curveCheck(`${this.name} end: ${lane.slot}.${lane.property} still runs ${NEAR_END_MS.toFixed(0)} ms before endTime`,
+			expect(`${this.name} end: ${lane.slot}.${lane.property} still runs ${NEAR_END_MS.toFixed(0)} ms before endTime`,
 				Math.abs(shown[i].value - this.endValue(lane)) > this.tolerance(lane) / 2, `${shown[i].value.toFixed(4)} of ${this.endValue(lane).toFixed(4)}`);
 		}
 		setTimeout((): void => this.afterEnd(), NEAR_END_MS + AFTER_END_MS);
@@ -653,7 +671,7 @@ class ReleaseRun {
 }
 
 function finish(): void {
-	console.log(`checks ${checks}, failures ${failures}, findings ${findings}`);
+	console.log(`checks ${checks}, failures ${failures}`);
 	exit(failures);
 }
 
@@ -683,6 +701,7 @@ function cases(): Case[] {
 		springCase("spring", [lane("box", "translateX", 0, 100)]),
 		wave("late player", apart, Event.LateGroup),
 		wave("late layer", apart, Event.LateAttach),
+		wave("clock earlier", shared, Event.Earlier),
 		wave("detached view", two, Event.Detach),
 		wave("disposed player", apart, Event.Dispose),
 		wave("disposed while detached", apart, Event.DetachDispose),

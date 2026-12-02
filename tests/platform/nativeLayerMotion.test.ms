@@ -635,6 +635,7 @@ test "the wall taking over behind the stepped clock keeps the player at its last
 	assert near(player.totalTime, held), "never earlier than its last time " + player.totalTime.toString();
 	assert handedLive(mark) === 1 && handedHeld(mark) === 0, "re-handed live once";
 	assert near(nmLayerTiming(run.stage.tag, OPACITY, OFFSET), held), "from the held time";
+	assert near(nmLayerTiming(run.stage.tag, OPACITY, 3), 300), "starting when the wall reaches the player's time " + nmLayerTiming(run.stage.tag, OPACITY, 3).toString();
 	wall.advance(100);
 	assert near(player.totalTime, held), "still held while the wall is 200 ms behind " + player.totalTime.toString();
 	wall.advance(300);
@@ -657,5 +658,20 @@ test "a yoyo with repeats stepped into its reversed leg is re-handed live on rel
 	assert nmLayerTiming(run.stage.tag, OPACITY, 2) === 1, "autoreverses";
 	assert near(nmLayerTiming(run.stage.tag, OPACITY, OFFSET), player.rawTime), "from the player's playhead " + nmLayerTiming(run.stage.tag, OPACITY, OFFSET).toString();
 	assert player.rawTime > 1000, "the playhead is in the second leg " + player.rawTime.toString();
+	run.close();
+}
+
+test "a controlled clock that starts earlier keeps the held layer at the player's last time until the clock passes it" {
+	const run = new Controlled(mockLayerEngine());
+	const player = run.play([ramp("opacity", 0, 1)]);
+	run.frames.step(10);
+	const held = player.totalTime;
+	const earlier = controlledAt(run.frames.time - 300);
+	earlier.step(3);
+	assert near(player.totalTime, held), "the player holds " + player.totalTime.toString();
+	assert near(run.presentedOpacity(), held / 1000), "the layer shows the player's time " + run.presentedOpacity().toString();
+	earlier.step(20);
+	assert player.totalTime > held + 1, "the player runs once the clock passed it " + player.totalTime.toString();
+	assert near(run.presentedOpacity(), player.totalTime / 1000), "the layer follows " + run.presentedOpacity().toString();
 	run.close();
 }
