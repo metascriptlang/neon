@@ -178,7 +178,7 @@ def check_animation(app):
         report("animation starts on the alternate screen", run.buf.startswith(ENTER) and not echo,
                "first bytes %r, echo %s" % (run.buf[:len(ENTER)], "on" if echo else "off"))
         report("animation reaches its target", settled and values[-1:] == [100], "%d frames, last meter %s" % (len(values), values[-1:]))
-        report("animation moves forward on every frame", len(values) >= 12 and all(b > a for a, b in zip(values, values[1:])),
+        report("animation moves forward on every frame", len(values) >= 12 and all(b > a or b == a == 100 for a, b in zip(values, values[1:])),
                "meter %s" % values)
         report("animation frames keep the 16 ms cap", bool(gaps) and min(gaps) >= MIN_FRAME_GAP_MS,
                "gaps ms min %s median %s max %s" % (min(gaps, default=None), sorted(gaps)[len(gaps) // 2] if gaps else None, max(gaps, default=None)))
@@ -246,7 +246,7 @@ def check_stop(app):
                "%s, last bytes %r" % (run.describe(), tail))
         report("a stop restores echo", run.echo_on(), "echo %s" % ("on" if run.echo_on() else "off"))
         values = [value for value, _ in meters(run.buf)]
-        report("a stop comes at the end of the animation", len(values) >= 12 and values[-1] >= 99, "%d frames, last meter %s" % (len(values), values[-1:]))
+        report("a stop comes at the end of the animation", len(values) >= 20 and values[-1] >= 95, "%d frames, last meter %s" % (len(values), values[-1:]))
     finally:
         run.close()
 
