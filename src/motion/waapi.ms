@@ -2,10 +2,12 @@ import {
 	cancelFrame,
 	frameClockIsWall,
 	frameNow,
+	frameMemo,
 	frameRequested,
 	onFrameDriverChange,
 	requestFrame,
 	requestFrameAt,
+	subscribeFrame,
 } from "../animation/frame";
 import { HostNode } from "../render/hostTypes";
 import { Clock } from "pulse/src/clock";
@@ -962,8 +964,10 @@ when (js) {
 		return time < 0 ? frameNow() : time;
 	}
 
+	const timelineOnce = frameMemo(timelineNow);
+
 	function motionNow(): float64 {
-		return frameClockIsWall() ? timelineNow() : frameNow();
+		return frameClockIsWall() ? timelineOnce() : frameNow();
 	}
 
 	extern function endTime(animation: Animation): float64 from
@@ -1211,6 +1215,8 @@ when (js) {
 				now: (): float64 => motionNow(),
 				request: (callback: (time: float64) => void): int32 =>
 					requestFrame((_: float64): void => { callback(motionNow()); }),
+				subscribe: (callback: (time: float64) => void): int32 =>
+					subscribeFrame((_: float64): void => { callback(motionNow()); }),
 				cancel: (id: int32): void => { cancelFrame(id); },
 			},
 			(ms: float64, fire: (time: float64) => void): (() => void) => {
@@ -1309,7 +1315,9 @@ when (js) {
 					this.bindings.push(this.bind(run, i));
 				}
 			}
-			this.wake.wake = (): float64 | null => this.nextWake();
+			if (this.runs.some((run: StyleRun): boolean => run.plan.route === TrackRoute.Waapi)) {
+				this.wake.wake = (): float64 | null => this.nextWake();
+			}
 			this.unwatch = elements.watch((): void => { this.wake.reschedule(); });
 			this.options = {
 				...options,
