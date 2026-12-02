@@ -70,8 +70,13 @@ let generation: int32 = 0;
 let lastFrameTime = -Infinity;
 let requestedAt = -Infinity;
 
+let defaulted = false;
+
 function currentDriver(): FrameDriver {
-	if (driver === null) { driver = platformDriver(); }
+	if (driver === null) {
+		driver = platformDriver();
+		defaulted = true;
+	}
 	return driver as FrameDriver;
 }
 
@@ -93,6 +98,7 @@ export function setFrameDriver(next: FrameDriver | null): void {
 	deferred = [];
 	requests.clear();
 	driver = next;
+	defaulted = false;
 	pending = [];
 	pendingInput = [];
 	scheduled = false;
@@ -102,8 +108,17 @@ export function setFrameDriver(next: FrameDriver | null): void {
 	notifyDriverChange();
 }
 
+export function frameDriverChosen(): boolean {
+	return driver !== null && !defaulted;
+}
+
 export function installFrameDriver(next: FrameDriver): void {
-	if (driver === null) { driver = next; }
+	if (driver !== null) {
+		throw new Error(defaulted
+			? "installFrameDriver: the frame clock was read or a frame requested before the host installed its driver, so the platform's default driver is already running; start motion inside the host"
+			: "installFrameDriver: a frame driver was already chosen with setFrameDriver; the host installs only when frameDriverChosen() is false");
+	}
+	driver = next;
 }
 
 export function frameClockIsWall(): boolean {

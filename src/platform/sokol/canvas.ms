@@ -7,7 +7,7 @@ import { publishKeyboard, publishSafeArea } from "../../render/environment";
 import { canvasFont } from "./canvasFont";
 import { Host, HostNode, NeonNode, render } from "../../render/host";
 import { flush } from "../../core/runtime";
-import { installFrameDriver, wallClockWake } from "../../animation/frame";
+import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
 import {
 	WindowArea,
 	windowHost,
@@ -118,14 +118,16 @@ function initCanvas(): void {
 	gfxSetup();
 	setup2d();
 	preparePipelines([BlendMode.Alpha]);
-	installFrameDriver({
-		now: (): number => performance.now(),
-		schedule: (fire: (target: number) => void): void => {
-			c.frameFires.push(fire);
-			c.owed = true;
-		},
-		wakeAt: wallClockWake,
-	});
+	if (!frameDriverChosen()) {
+		installFrameDriver({
+			now: (): number => performance.now(),
+			schedule: (fire: (target: number) => void): void => {
+				c.frameFires.push(fire);
+				c.owed = true;
+			},
+			wakeAt: wallClockWake,
+		});
+	}
 	const app = c.app;
 	c.dispose = render((h: Host, p: HostNode, b: HostNode | null): void => { app()(h, p, b); }, canvasHost(c), windowNode("window"));
 	onAppEvent((e: AppEvent): void => {

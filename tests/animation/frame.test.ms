@@ -9,8 +9,8 @@ import { MockNode, HostNode, mockNode, mockHost, render, mockToString } from "..
 import { Host, NeonNode } from "../../src/render/hostTypes";
 import { View, Text } from "../../src/components/primitives";
 import {
-	useManualFrames, framePending, frameRequested, setFrameDriver, wallClockWake,
-	requestFrame, requestFrameAt, requestInputFrame, subscribeFrame, cancelFrame, frameClockIsWall, frameNow, onFrameDriverChange, ManualFrames,
+	FrameDriver, useManualFrames, framePending, frameRequested, setFrameDriver, wallClockWake,
+	requestFrame, requestFrameAt, requestInputFrame, subscribeFrame, installFrameDriver, frameDriverChosen, cancelFrame, frameClockIsWall, frameNow, onFrameDriverChange, ManualFrames,
 } from "../../src/animation/frame";
 import { useFrame } from "../../src/render/voidClock";
 
@@ -535,5 +535,32 @@ test "a one-shot made by a subscriber lands before that subscriber's own next tu
 	clock.advance(16);
 	clock.advance(16);
 	assert order.join(",") === "a,b,c,a,n,b,c", order.join(",");
+	setFrameDriver(null);
+}
+
+test "installFrameDriver throws by name once a driver is in place, whether chosen or the lazily built default" {
+	setFrameDriver(null);
+	const manual = new ManualFrames();
+	const driver: FrameDriver = {
+		now: (): number => manual.time,
+		schedule: (fire: (target: number) => void): void => { manual.fire = fire; },
+		wakeAt: wallClockWake,
+	};
+	assert !frameDriverChosen(), "nothing chosen yet";
+	installFrameDriver(driver);
+	assert frameNow() === 0 && frameDriverChosen(), "the first install takes";
+	let message = "";
+	try { installFrameDriver(driver); }
+	catch (e) { message = e.message; }
+	assert message.startsWith("installFrameDriver: a frame driver was already chosen"), message;
+	setFrameDriver(null);
+	frameNow();
+	assert !frameDriverChosen(), "the lazily built default is not a choice";
+	message = "";
+	try { installFrameDriver(driver); }
+	catch (e) { message = e.message; }
+	assert message.startsWith("installFrameDriver: the frame clock was read or a frame requested before the host"), message;
+	setFrameDriver(null);
+	installFrameDriver(driver);
 	setFrameDriver(null);
 }

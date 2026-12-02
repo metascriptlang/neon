@@ -18,7 +18,7 @@ import { nativeElement, registeredElement } from "./elements";
 import { WindowDimensions, publishWindow, publishRootWindow, publishKeyboard, publishColorScheme, publishSafeArea } from "../../render/environment";
 import { VisibleContentPosition, parseVisibleContent } from "../../render/visibleContent";
 import { installNativeAppServices } from "./appServices";
-import { installFrameDriver, wallClockWake } from "../../animation/frame";
+import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
 import { LayoutAnimationPlan, LayoutPhase, armedLayoutAnimation, takeLayoutAnimation, runLayoutTween } from "../../motion/layoutAnimation";
 import { parseColor } from "../../components/svg/color";
 import "../android/library";
@@ -1302,7 +1302,9 @@ function installBridge(): void {
 	niSetResizeHandler(onResize);
 	niSetLoopHandler(runLoop);
 	niSetFrameHandler(onFrame);
-	installFrameDriver({ now: (): number => performance.now(), schedule: scheduleFrame, wakeAt: wallClockWake });
+	if (!frameDriverChosen()) {
+		installFrameDriver({ now: (): number => performance.now(), schedule: scheduleFrame, wakeAt: wallClockWake });
+	}
 	niSetControlHandler(onControl);
 	niSetEnvironmentHandler(onEnvironment);
 }

@@ -25,7 +25,7 @@ import {
 import { DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../render/event";
 import { installCaptureServices } from "../../api/captureServices";
 import { installAppServices } from "../../api/services";
-import { installFrameDriver, wallClockWake } from "../../animation/frame";
+import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
 import { ionCaptureServices } from "./audio";
 import { ionAppServices } from "./appServices";
 when (hcr) {
@@ -452,14 +452,16 @@ export function runWindow(opts: DesktopOptions, app: () => NeonNode): int32 {
 	wireInput();
 	installCaptureServices(ionCaptureServices);
 	installAppServices(ionAppServices);
-	installFrameDriver({
-		now: (): number => performance.now(),
-		schedule: (fire: (target: number) => void): void => {
-			frameFires.push(fire);
-			requestFrame(frameWin);
-		},
-		wakeAt: wallClockWake,
-	});
+	if (!frameDriverChosen()) {
+		installFrameDriver({
+			now: (): number => performance.now(),
+			schedule: (fire: (target: number) => void): void => {
+				frameFires.push(fire);
+				requestFrame(frameWin);
+			},
+			wakeAt: wallClockWake,
+		});
+	}
 	const host = ionWindowHost(win);
 	const dispose = render((h: Host, p: HostNode, b: HostNode | null): void => { app()(h, p, b); }, host, windowNode("window"));
 	showWithFirstFrame(win);
