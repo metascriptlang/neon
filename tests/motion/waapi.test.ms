@@ -222,6 +222,32 @@ test "the eligibility table names what the browser animates; the rest needs a bi
 	assert routed.route === TrackRoute.Custom && routed.style === null;
 }
 
+function colourKeyframe(id: string, time: float64, red: float64): MotionKeyframe {
+	return { ...linearKeyframe(id, time, 0), value: colorValue(red, 0, 0, 1) };
+}
+
+test "only the properties Chrome composites are handed to WAAPI; layout and main-thread paint run on the evaluator" {
+	for (const name of ["opacity", "translateX", "translateY", "rotate", "scale", "scaleX", "scaleY"]) {
+		const routed = only(
+			planWaapi(single([track("box", name, [linearKeyframe("a", 0, 0), linearKeyframe("b", 1000, 1)])]), options(), []),
+		);
+		assert routed.route === TrackRoute.Waapi, name + " is handed";
+	}
+	for (const name of ["width", "height", "left", "top", "right", "bottom", "borderRadius"]) {
+		const routed = only(
+			planWaapi(single([track("box", name, [linearKeyframe("a", 0, 0), linearKeyframe("b", 1000, 1)])]), options(), []),
+		);
+		assert routed.route === TrackRoute.Style && routed.keyframes.length === 0, name + " runs on the evaluator";
+	}
+	for (const name of ["backgroundColor", "color", "borderColor"]) {
+		const routed = only(
+			planWaapi(single([track("box", name, [colourKeyframe("a", 0, 0), colourKeyframe("b", 1000, 1)])]), options(), []),
+		);
+		const handed = name === "backgroundColor";
+		assert (routed.route === TrackRoute.Waapi) === handed, name + (handed ? " is handed" : " runs on the evaluator");
+	}
+}
+
 test "repeat, yoyo, delay and timeScale map onto WAAPI timing" {
 	const doc = single(
 		[

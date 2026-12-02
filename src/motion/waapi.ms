@@ -30,6 +30,7 @@ export struct StyleProperty {
 	unit: string;
 	axis: int32;
 	identity: float64;
+	mainThread: string;
 }
 
 export enum TrackRoute {
@@ -84,6 +85,7 @@ function numeric(
 	css: string,
 	prefix: string,
 	suffix: string,
+	mainThread: string = "",
 ): StyleProperty {
 	return {
 		name,
@@ -94,6 +96,7 @@ function numeric(
 		unit: suffix,
 		axis: NO_AXIS,
 		identity: 0,
+		mainThread,
 	};
 }
 
@@ -114,10 +117,11 @@ function axis(
 		unit,
 		axis: index,
 		identity,
+		mainThread: "",
 	};
 }
 
-function colour(name: string): StyleProperty {
+function colour(name: string, mainThread: string = ""): StyleProperty {
 	return {
 		name,
 		css: name,
@@ -127,8 +131,12 @@ function colour(name: string): StyleProperty {
 		unit: "",
 		axis: NO_AXIS,
 		identity: 0,
+		mainThread,
 	};
 }
+
+const LAYOUT = "layout";
+const PAINT = "main-thread paint";
 
 const STYLE_PROPERTIES: StyleProperty[] = [
 	numeric("opacity", "opacity", "", ""),
@@ -138,16 +146,16 @@ const STYLE_PROPERTIES: StyleProperty[] = [
 	numeric("scale", "scale", "", ""),
 	axis("scaleX", "scale", "", 0, 1),
 	axis("scaleY", "scale", "", 1, 1),
-	numeric("width", "width", "", "px"),
-	numeric("height", "height", "", "px"),
-	numeric("left", "left", "", "px"),
-	numeric("top", "top", "", "px"),
-	numeric("right", "right", "", "px"),
-	numeric("bottom", "bottom", "", "px"),
-	numeric("borderRadius", "borderRadius", "", "px"),
+	numeric("width", "width", "", "px", LAYOUT),
+	numeric("height", "height", "", "px", LAYOUT),
+	numeric("left", "left", "", "px", LAYOUT),
+	numeric("top", "top", "", "px", LAYOUT),
+	numeric("right", "right", "", "px", LAYOUT),
+	numeric("bottom", "bottom", "", "px", LAYOUT),
+	numeric("borderRadius", "borderRadius", "", "px", PAINT),
 	colour("backgroundColor"),
-	colour("color"),
-	colour("borderColor"),
+	colour("color", PAINT),
+	colour("borderColor", PAINT),
 ];
 
 function fail(message: string): never { throw new Error("motion: " + message); }
@@ -155,6 +163,11 @@ function fail(message: string): never { throw new Error("motion: " + message); }
 function formatNumber(value: float64): string {
 	const rounded = Math.round(value * 1e6) / 1e6;
 	return (rounded === 0 ? 0 : rounded).toString();
+}
+
+function mainThreadReason(style: StyleProperty): string {
+	return "motion: " + style.name + " is " + style.mainThread +
+		", which the browser runs on the main thread, so the evaluator runs it";
 }
 
 export function styleProperty(name: string): StyleProperty | null {
@@ -415,7 +428,7 @@ function routeTrack(
 				kindName(style.kind),
 		);
 	}
-	const keyframes = timing !== null && writers.length === 1
+	const keyframes = timing !== null && writers.length === 1 && style.mainThread === ""
 		? waapiKeyframes(writers[0], style, duration, delayable(timing))
 		: null;
 	if (keyframes === null) {
@@ -1269,7 +1282,15 @@ when (js) {
 						: "motion: the track cannot be handed to WAAPI";
 				}
 				for (const property of run.plan.properties) {
-					out.push({ slot: run.plan.slot, property, route, reason });
+					const own = styleProperty(property) as StyleProperty;
+					out.push({
+						slot: run.plan.slot,
+						property,
+						route,
+						reason: route === MotionRoute.Evaluator && own.mainThread !== ""
+							? mainThreadReason(own)
+							: reason,
+					});
 				}
 			}
 			return out.concat(this.plainRoutes);
@@ -1787,6 +1808,8 @@ when (js) {
 			this.parts.wake.flush();
 			const reason = this.animation !== null ? "" : this.element() === null
 				? "motion: the slot has no browser element"
+				: this.parts.style.mainThread !== ""
+				? mainThreadReason(this.parts.style)
 				: "motion: nothing is handed to WAAPI";
 			return {
 				slot: this.parts.slot,
@@ -1843,6 +1866,7 @@ when (js) {
 			});
 			const element = this.element();
 			if (!super.isAnimating() || element === null) { return; }
+			if (this.parts.style.mainThread !== "") { return; }
 			if (spec.kind === AnimationKind.Spring && supportsLinearEasing()) {
 				const curve = sampleSpring(
 					createSpring(spec.spring, from, spec.to, carried + spec.velocityPerSecond),
