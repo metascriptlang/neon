@@ -49,6 +49,9 @@ int niwStoredAccessibility(const char *name, const char *value);
 int niwLayoutsBuilt(void);
 // Delivers the image downloads and sizes that finished since the last call; run it from Ion's onWake, on the loop thread.
 void niwDrainImages(void);
+// Draws what is dirty and commits it to DirectComposition now, as niwPump does between loop turns, for a caller that
+// reads the screen without returning to the loop.
+void niwCommit(void);
 void niwShutdown(void);
 
 #ifdef __cplusplus

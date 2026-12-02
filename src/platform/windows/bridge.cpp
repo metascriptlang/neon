@@ -1058,6 +1058,14 @@ int niwPump(void) {
 	return niLoopNext();
 }
 
+void niwCommit(void) {
+	requireAttached("niwCommit");
+	drawInputs();
+	drawPictures();
+	drawLabels();
+	g_context->Commit();
+}
+
 void niwDrainImages(void) {
 	if (!g_context) return;
 	std::vector<std::string> ready;
