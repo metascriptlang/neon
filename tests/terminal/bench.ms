@@ -95,9 +95,13 @@ function cell(index: int32): NeonNode {
 	return <Text>{"cell " + index.toString() + " " + Math.round(read()).toString()}</Text>;
 }
 
-function board(n: int32): NeonNode {
+function still(index: int32): NeonNode {
+	return <Text>{"cell " + index.toString() + " static"}</Text>;
+}
+
+function board(n: int32, animated: int32 = n): NeonNode {
 	return (h: Host, parent: HostNode, before: HostNode | null): void => {
-		for (let i: int32 = 0; i < n; i += 1) { cell(i)(h, parent, before); }
+		for (let i: int32 = 0; i < n; i += 1) { (i < animated ? cell(i) : still(i))(h, parent, before); }
 	};
 }
 
@@ -106,10 +110,10 @@ function fixed(value: number, digits: int32): string {
 	return (Math.round(value * scale) / scale).toString();
 }
 
-function measureEvaluator(n: int32): [number, number] {
+function measureEvaluator(n: int32, animated: int32 = n): [number, number] {
 	const counting = new Counting(n);
 	const clock = new StepClock();
-	const run = runTerminal(board(n), { surface: counting.surface(), clock: clock.clock(), input: false });
+	const run = runTerminal(board(n, animated), { surface: counting.surface(), clock: clock.clock(), input: false });
 	while (counting.writes < 4) { if (!clock.step()) { throw new Error(`bench: the app stopped asking for frames at n=${n}`); } }
 	const startWrites = counting.writes;
 	const startBytes = counting.bytes;
@@ -199,6 +203,8 @@ function main(): void {
 		console.log(`N=${n} evaluator ${fixed(evaluator, 3)} ms/frame (${fixed(share * 100, 1)}% of ${FRAME_MS} ms), ${fixed(bytes, 0)} bytes/frame; baseline ${fixed(baseline, 3)} ms/frame, ${fixed(baselineBytes, 0)} bytes/frame; ratio ${fixed(evaluator / baseline, 1)}x`);
 		if (n === BAR_SIZE && share > BAR_SHARE) { barOk = false; }
 	}
+	const [sparse, sparseBytes] = measureEvaluator(1000, 10);
+	console.log(`N=1000 with 10 animated: evaluator ${fixed(sparse, 3)} ms/frame (${fixed(sparse / FRAME_MS * 100, 1)}% of ${FRAME_MS} ms), ${fixed(sparseBytes, 0)} bytes/frame`);
 	wall(0, (): void => {
 		for (const line of wallResults) { console.log(line); }
 		console.log(barOk ? `PASS N=${BAR_SIZE} evaluator is within ${BAR_SHARE * 100}% of a frame` : `FAIL N=${BAR_SIZE} evaluator exceeds ${BAR_SHARE * 100}% of a frame`);
