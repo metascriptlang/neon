@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <mmsystem.h>
 #include <atomic>
 #include <string>
 #include <thread>
@@ -30,10 +31,12 @@ extern "C" void motionSampleScreenLater(const char *title, int32_t clientX, int3
 	POINT at = {(LONG)(clientX * scale), (LONG)(clientY * scale)};
 	if (window) ClientToScreen(window, &at);
 	std::thread([at, firstMs, secondMs]() {
+		timeBeginPeriod(1);
 		Sleep((DWORD)firstMs);
 		sample(at, 0);
 		Sleep((DWORD)(secondMs - firstMs));
 		sample(at, 1);
+		timeEndPeriod(1);
 		g_ready = 1;
 	}).detach();
 }

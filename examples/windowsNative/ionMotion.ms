@@ -19,6 +19,7 @@ import { exit } from "std/process";
 when (windows) {
 	@compile("./motionHarness.cpp");
 	@passL("-lgdi32");
+	@passL("-lwinmm");
 }
 
 const TITLE = "Neon motion on DirectComposition";
@@ -82,13 +83,14 @@ function App(): NeonNode {
 function block(): void {
 	const motion = player as MotionPlayer;
 	const stepBefore = motion.rawTime;
-	motionSampleScreenLater(TITLE, 90, 100, 50, 250);
+	motionSampleScreenLater(TITLE, 90, 100, 20, 220);
 	const from = performance.now();
 	while (performance.now() - from < BLOCK_MS) {}
 	const blocked = performance.now() - from;
 	const stepAfter = motion.rawTime;
 	console.log(`blocked ${blocked.toFixed(1)} ms; player step ${stepBefore.toFixed(1)} -> ${stepAfter.toFixed(1)} ms`);
 	expect("the handed track leaves its signal alone", opacitySignal() === 0, `${opacitySignal()}`);
+	expect("the UI thread was blocked for the intended time", blocked < BLOCK_MS + 20, `${blocked.toFixed(1)} ms`);
 	expect("the app-thread player did not tick during the block", stepAfter === stepBefore, `${stepAfter}`);
 	expect("the background samples finished inside the block", motionSamplesReady() === 1, `${motionSamplesReady()}`);
 	const first = motionSampledBlue(0);
