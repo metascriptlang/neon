@@ -706,10 +706,7 @@ function cases(): Case[] {
 		wave("disposed player", apart, Event.Dispose),
 		wave("disposed while detached", apart, Event.DetachDispose),
 	];
-	// iOS has no re-add of a layer's tracks when its view returns to the window (src/platform/ios/bridge.m): the case is red there.
-	when (macos) {
-		all.push(wave("detached view", two, Event.Detach));
-	}
+	all.push(wave("detached view", two, Event.Detach));
 	return all;
 }
 
