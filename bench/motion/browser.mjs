@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { compositing } from "./trace.mjs";
+import { compositing } from "../../tests/browser/compositing.mjs";
 
 const [, , playwrightPath, ...rest] = process.argv;
 const flag = (name, fallback) => rest.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;

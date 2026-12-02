@@ -3,7 +3,7 @@
 // Exit 1 when a compositor property is not handed or fails to compose, or when a main-thread property is handed.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { compositing } from "./trace.mjs";
+import { compositing } from "../../tests/browser/compositing.mjs";
 
 const [, , playwrightPath] = process.argv;
 const COMPOSITOR = ["opacity", "translate", "rotate", "scale"];

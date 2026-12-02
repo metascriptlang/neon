@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
-import { compositing } from "../../bench/motion/trace.mjs";
+import { compositing } from "./compositing.mjs";
 
 const [, , playwrightPath, port, label, pagePath] = process.argv;
 const { chromium } = await import(pathToFileURL(playwrightPath).href);
