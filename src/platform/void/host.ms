@@ -12,8 +12,13 @@ import {
 	setText, text as labelText, setFont, textStyle, setTextStyle, setCursorIndex, setCursorBlinkTime,
 	local, content, scroll, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
 	setTextRuns, setMaxWidth, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
-	setRotation, setScaleX, setScaleY, setPivot,
+	setRotation, setScaleX, setScaleY, setPivot, sprite, setTile, setTileWrap, setImageStyle,
 } from "../../../../void/src/void2d/node";
+import { Texture, fromPixels, close as closeTexture } from "../../../../void/src/gpu/texture";
+import { tile, whiteTile } from "../../../../void/src/void2d/types";
+import { ObjectFit, imageStyle } from "../../../../void/src/void2d/imageStyle";
+import { decodeImage } from "../../../../void/src/assets/image";
+import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { TextRun, TextLayout, UnderlineStyle, Align as TextAlign, Truncate, layoutRuns } from "../../../../void/src/void2d/textLayout";
 import { BoxStyle, BoxShadow, CornerRadii, BorderWidths } from "../../../../void/src/void2d/boxStyle";
 import { hitTest, xForIndex, lineBoxAt, indexAt } from "../../../../void/src/void2d/render";
@@ -78,6 +83,8 @@ export class VoidNode {
 	boxed: boolean = false;
 	transform: NativeTransform | null = null;
 	scrollEnabled: boolean = true;
+	image: Texture | null = null;
+	imageSource: string = "";
 
 	constructor(ref: NodeRef, raw: boolean = false) {
 		this.ref = ref;
@@ -224,6 +231,36 @@ function fitTo(laid: float32, given: float32, mode: MeasureMode): float32 {
 	if (mode === "exactly") { return given; }
 	const whole = Math.ceil(laid) as float32;
 	return mode === "at-most" && whole > given ? given : whole;
+}
+
+interface ImageLoad {
+	node: VoidNode;
+	source: string;
+	error: string;
+}
+
+const SQUARE: CornerRadii = { topLeft: 0.0, topRight: 0.0, bottomRight: 0.0, bottomLeft: 0.0 };
+
+function fitOf(mode: string): ObjectFit {
+	if (mode === "cover") { return ObjectFit.Cover; }
+	if (mode === "contain") { return ObjectFit.Contain; }
+	if (mode === "stretch" || mode === "repeat") { return ObjectFit.Fill; }
+	if (mode === "center") { return ObjectFit.ScaleDown; }
+	throw new Error(`void host: Image resizeMode "${mode}" is not cover, contain, stretch, center or repeat`);
+}
+
+function imagePath(uri: string): string {
+	if (uri.startsWith("file://")) { return uri.substring(7); }
+	if (uri.indexOf("://") >= 0) {
+		throw new Error(`void host: Image source "${uri}" is a remote URI, and a Void area loads only files; give a path`);
+	}
+	return uri;
+}
+
+function dropImage(n: VoidNode): void {
+	const held = n.image;
+	n.image = null;
+	if (held !== null) { (held as Texture).closeTexture(); }
 }
 
 function truncateMode(mode: string): Truncate {
@@ -820,6 +857,8 @@ export function createVoidHostWith(
 	const clients: ClientEntry[] = [];
 	const fields: Field[] = [];
 	const scrollers: VoidNode[] = [];
+	const images: VoidNode[] = [];
+	let loads: ImageLoad[] = [];
 	const tree = new VoidTree();
 	const root = new VoidNode(scene.group());
 	tree.enter(root);
@@ -1219,7 +1258,48 @@ export function createVoidHostWith(
 		for (let i = scrollers.length - 1; i >= 0; i -= 1) {
 			if (scrollers[i].disposed) { scrollers.splice(i, 1); }
 		}
+		for (let i = images.length - 1; i >= 0; i -= 1) {
+			if (!images[i].disposed) { continue; }
+			dropImage(images[i]);
+			images.splice(i, 1);
+		}
 		tree.drop(n);
+	};
+
+	const settle = (n: VoidNode, source: string, error: string): void => {
+		loads.push({ node: n, source, error });
+		askLayout();
+	};
+
+	const loadImage = (n: VoidNode, uri: string): void => {
+		n.imageSource = uri;
+		dropImage(n);
+		if (uri === "") {
+			n.ref.setVisible(false);
+			return;
+		}
+		const path = imagePath(uri);
+		let bytes: Vec<uint8> = [];
+		try {
+			bytes = readFileBytes(path);
+		} catch (error) {
+			n.ref.setVisible(false);
+			settle(n, uri, `void host: Image source "${uri}" cannot be read: ${error.message}`);
+			return;
+		}
+		const decoded = decodeImage(bytes);
+		if (!decoded.ok) {
+			n.ref.setVisible(false);
+			settle(n, uri, `void host: Image source "${uri}" does not decode: ${decoded.error}`);
+			return;
+		}
+		const pixels = decoded.value;
+		const made = Texture.fromPixels(pixels.pixels, pixels.width, pixels.height, true);
+		if (!made.ok) { throw new Error(`void host: Image source "${uri}" did not upload: ${made.error}`); }
+		n.image = made.value;
+		n.ref.setTile(tile(made.value, pixels.width as float32, pixels.height as float32));
+		n.ref.setVisible(true);
+		settle(n, uri, "");
 	};
 
 	const free = (n: VoidNode): void => {
@@ -1262,6 +1342,11 @@ export function createVoidHostWith(
 				n.ref.addChild(m);
 				n.scroller = m;
 				scrollers.push(n);
+			} else if (tag === "image") {
+				n = new VoidNode(scene.sprite(whiteTile(0.0, 0.0)));
+				n.ref.setVisible(false);
+				n.ref.setImageStyle(imageStyle(SQUARE, false, ObjectFit.Cover));
+				images.push(n);
 			} else {
 				n = new VoidNode(scene.group());
 				if (tag === "text") {
@@ -1335,6 +1420,15 @@ export function createVoidHostWith(
 				if (!n.isText) { throw new Error("void host: ellipsizeMode belongs on a Text"); }
 				n.ellipsize = truncateMode(value);
 				applyTruncate(n);
+			} else if (name === "source") {
+				if (n.tag !== "image") { throw new Error(`void host: source belongs on an Image, not a <${n.tag}>`); }
+				loadImage(n, value);
+			} else if (name === "resizeMode") {
+				if (n.tag !== "image") { throw new Error(`void host: resizeMode belongs on an Image, not a <${n.tag}>`); }
+				n.ref.setImageStyle(imageStyle(SQUARE, false, fitOf(value)));
+				n.ref.setTileWrap(value === "repeat");
+			} else if (name === "blurRadius") {
+				if (parseFloat(value) > 0) { throw new Error(`void host: Image blurRadius ${value} is not drawn in a Void area`); }
 			} else if (name === "scrollEnabled") {
 				n.scrollEnabled = value !== "false";
 			} else if (name === "imeRect") {
@@ -2062,7 +2156,22 @@ export function createVoidHostWith(
 		return fired;
 	};
 
+	const deliverLoads = (): void => {
+		const due = loads;
+		loads = [];
+		for (const load of due) {
+			const n = load.node;
+			if (n.disposed || n.imageSource !== load.source) { continue; }
+			const e = neonEvent(load.error === "" ? "load" : "error");
+			e.value = load.error;
+			const heard = fire(n, load.error === "" ? "onLoad" : "onError", e);
+			if (load.error !== "" && !heard) { throw new Error(load.error); }
+		}
+	};
+
 	const layoutPasses = (w: float32, h: float32): void => {
+		flush();
+		deliverLoads();
 		flush();
 		for (let pass = 0; pass < LAYOUT_PASSES; pass += 1) {
 			if (scene.isClosed()) { return; }
