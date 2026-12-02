@@ -22,6 +22,7 @@ public final class Environment extends View {
 		Environment probe = new Environment(root.getContext());
 		root.addView(probe, new ViewGroup.LayoutParams(0, 0));
 		root.getViewTreeObserver().addOnGlobalLayoutListener(probe::publish);
+		App.holdFramesWhileStopped(root.getContext());
 	}
 
 	public static int colorScheme(Context context) {

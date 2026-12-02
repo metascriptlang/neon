@@ -47,6 +47,25 @@ public final class App {
 	private App() {}
 
 	static native int event(int kind, String value);
+	static native void framesEnabled(boolean enabled);
+
+	// Choreographer keeps firing behind the home screen (Seeker, 2026-12-02), so frames stop on onStop and restart on onResume,
+	// Flutter's paused and resumed (FlutterActivityAndFragmentDelegate.java onStop, onResume).
+	static void holdFramesWhileStopped(Context context) {
+		if (!(context instanceof Activity)) return;
+		Activity root = (Activity) context;
+		root.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+			@Override public void onActivityResumed(Activity a) { if (a == root) framesEnabled(true); }
+			@Override public void onActivityStopped(Activity a) { if (a == root) framesEnabled(false); }
+			@Override public void onActivityPaused(Activity a) {}
+			@Override public void onActivityCreated(Activity a, Bundle saved) {}
+			@Override public void onActivityStarted(Activity a) {}
+			@Override public void onActivitySaveInstanceState(Activity a, Bundle out) {}
+			@Override public void onActivityDestroyed(Activity a) {
+				if (a == root) a.getApplication().unregisterActivityLifecycleCallbacks(this);
+			}
+		});
+	}
 
 	public static void newIntent(Intent intent) {
 		Notifications.newIntent(intent);

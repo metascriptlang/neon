@@ -567,6 +567,8 @@ void niSetLoopHandler(msClosure handler) { s_loop = handler; }
 
 static msClosure s_frame;
 static int g_framePending = 0;
+static int g_framesEnabled = 1;
+static int g_frameHeld = 0;
 
 static double g_frameTime = 0;
 extern double msTimeMonotonic(void);
@@ -585,12 +587,25 @@ double niFrameTime(void) { return g_frameTime; }
 
 int niRequestFrame(void) {
 	if (g_framePending) return 1;
+	if (!g_framesEnabled) {
+		g_frameHeld = 1;
+		return 1;
+	}
 	AChoreographer *instance = AChoreographer_getInstance();
 	if (!instance) return 0;
 	g_framePending = 1;
 	AChoreographer_postFrameCallback(instance, frameTick, NULL);
 	return 1;
 }
+JNIEXPORT void JNICALL Java_dev_metascript_neon_App_framesEnabled(JNIEnv *e, jclass cls, jboolean enabled) {
+	(void)e;
+	(void)cls;
+	g_framesEnabled = enabled;
+	if (!enabled || !g_frameHeld) return;
+	g_frameHeld = 0;
+	niRequestFrame();
+}
+
 void niSetTouchHandler(msClosure handler) { s_touch = handler; }
 int niRunApp(void) { return 0; }
 int niLastTouchTag(void) { return g_lastTag; }
