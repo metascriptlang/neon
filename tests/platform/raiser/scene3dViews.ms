@@ -3,9 +3,16 @@ import { NeonNode } from "../../../src/render/hostTypes";
 import { element } from "../../../src/macros/ui/element";
 import { For } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
-import { Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D } from "../../../src/components/scene3d";
+import {
+	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial,
+} from "../../../src/components/scene3d";
+import { rgba } from "../../../../void/src/void2d/color";
+import { MaterialKind } from "../../../../void/src/void3d/materialKind";
 import { vec3, eulerQuat } from "../../../../void/src/math/math3d";
 import { MeshData, addBox, addPlane } from "../../../../void/src/void3d/meshData";
+
+const TILE = "examples/windowsNative/tile.png";
+const GLB = "../void/tests/fixtures/gltf/texturedScene.glb";
 
 function cube(): MeshData {
 	let data = MeshData.empty();
@@ -22,6 +29,20 @@ function floor(): MeshData {
 	return data;
 }
 
+function Card(): NeonNode {
+	const art = useTexture(TILE);
+	const paint = createMaterial({
+		unlit: accessor((): boolean => true), texture: art,
+		kind: accessor((): MaterialKind => MaterialKind.AlphaKill), alphaKill: accessor((): float32 => 0.05),
+	});
+	return element(<Mesh name={"card"} geometry={floor()} material={paint()} />);
+}
+
+function Board(): NeonNode {
+	const model = useGltf(GLB);
+	return element(<Gltf name={"board"} data={model} />);
+}
+
 export function OrbitContent(items: Accessor<string[]>, height: Accessor<float32>): NeonNode {
 	const box = cube();
 	const ground = floor();
@@ -34,7 +55,10 @@ export function OrbitContent(items: Accessor<string[]>, height: Accessor<float32
 				<Mesh name={item + "-cube"} geometry={box} castShadow={true} />
 			</Group>
 		) })}
-		<Label3D name={"title"} text="Alloium" position={vec3(0.0, 2.6, 0.0)} billboard={true} />
+		<Label3D name={"title"} text="Alloium" position={vec3(0.0, 2.6, 0.0)} billboard={true}
+			outlineWidth={1.0} outlineColor={rgba(0.0, 0.0, 0.0, 1.0)} color={rgba(1.0, 0.9, 0.6, 1.0)} />
+		<Card />
+		<Board />
 	</>);
 }
 
