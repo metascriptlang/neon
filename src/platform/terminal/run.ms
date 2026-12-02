@@ -5,7 +5,7 @@ import { FrameDriver, framePending, requestFrame, setFrameDriver, wallClockWake 
 import { terminalHost } from "./host";
 import { InputRouter } from "./input";
 import { KeyDecoder, TerminalInput } from "./keys";
-import { HitRects, paintTree } from "./paint";
+import { hitTest, paintTree } from "./paint";
 import { ENTER, ENTER_INPUT, RESTORE, RESTORE_INPUT, ScreenDiff } from "./screen";
 import { TerminalSurface, ttySurface } from "./tty";
 import { TerminalNode, createTerminalNode } from "./types";
@@ -55,6 +55,7 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 	let requested = false;
 	let inFrame = false;
 	let lastFrame = -Infinity;
+	let paintedColumns: int32 = 0;
 	let frameWake: (() => void) | null = null;
 	let unmount: (() => void) | null = null;
 	let detach: (() => void) | null = null;
@@ -70,13 +71,13 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 	};
 
 	const router = new InputRouter(root, invalidate, (): void => { surface.interrupt(); }, clock.now);
+	router.hit = (x: int32, y: int32): TerminalNode | null => hitTest(root, paintedColumns, x, y);
 
 	const presentNow = (): void => {
 		owed = false;
 		const size = surface.size();
-		const hits = new HitRects();
-		const chunk = screen.draw(paintTree(root, size.columns, hits), size.columns, size.rows);
-		router.hits = hits;
+		const chunk = screen.draw(paintTree(root, size.columns), size.columns, size.rows);
+		paintedColumns = size.columns;
 		if (chunk !== "") { surface.write(chunk); }
 	};
 

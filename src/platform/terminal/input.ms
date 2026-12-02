@@ -2,8 +2,7 @@ import { flush } from "../../core/runtime";
 import { NeonEvent, neonEvent } from "../../render/event";
 import { fireTerminalEventWith } from "./host";
 import { TerminalInput } from "./keys";
-import { HitRects } from "./paint";
-import { TerminalNode, inputText, isFocusable, isTextInput } from "./types";
+import { TerminalNode, inputText, isFocusable, isTextInput, markDirty } from "./types";
 
 const PRIMARY_BUTTON = 1;
 
@@ -74,7 +73,7 @@ function fit(s: string, room: int32): string {
 // onKeyPress, onChangeText, onSelectionChange, onSubmitEditing, onFocus, onBlur, onPress).
 export class InputRouter {
 	focused: TerminalNode | null = null;
-	hits: HitRects | null = null;
+	hit: ((x: int32, y: int32) => TerminalNode | null) | null = null;
 	private root: TerminalNode;
 	private changed: () => void;
 	private interrupt: () => void;
@@ -91,6 +90,8 @@ export class InputRouter {
 		const old = this.focused;
 		if (old === node) { return; }
 		this.focused = node;
+		markDirty(old);
+		markDirty(node);
 		if (old !== null) {
 			old.focused = false;
 			if (isTextInput(old as TerminalNode) && !(old as TerminalNode).freed) { this.fire(old as TerminalNode, "onBlur", "blur"); }
@@ -202,9 +203,9 @@ export class InputRouter {
 
 	private mouse(input: TerminalInput): void {
 		if (input.button !== PRIMARY_BUTTON || !input.pressed) { return; }
-		const hits = this.hits;
-		if (hits === null) { return; }
-		const node = (hits as HitRects).at(input.x, input.y);
+		const hit = this.hit;
+		if (hit === null) { return; }
+		const node = (hit as (x: int32, y: int32) => TerminalNode | null)(input.x, input.y);
 		if (node === null) { return; }
 		this.focusNode(node);
 		if ((node as TerminalNode).kind === "pressable") { this.press(node as TerminalNode); }
@@ -233,6 +234,7 @@ export class InputRouter {
 		const before = inputText(node);
 		const moved = caret !== this.caretOf(node, before);
 		node.caret = caret;
+		markDirty(node);
 		if (text !== before) {
 			if (node.propValue === null) { node.typed = text; }
 			this.changed();

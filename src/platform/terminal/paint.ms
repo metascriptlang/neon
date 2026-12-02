@@ -1,4 +1,4 @@
-import { TerminalNode, TerminalStyle, inputText, isFocusable, isTextInput } from "./types";
+import { PaintCache, TerminalNode, TerminalStyle, inputText, isFocusable, isTextInput } from "./types";
 
 const ESC = 0x1b;
 const RESET = "\x1b[0m";
@@ -48,6 +48,7 @@ function stylePrefix(s: TerminalStyle): string {
 }
 
 function cellWidth(cp: int32): int32 {
+	if (cp < 0x300) { return 1; }
 	if (cp === 0x200d || (cp >= 0x200b && cp <= 0x200f) || (cp >= 0x300 && cp <= 0x36f) || (cp >= 0xfe00 && cp <= 0xfe0f)) { return 0; }
 	if ((cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3)
 		|| (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe30 && cp <= 0xfe6f) || (cp >= 0xff00 && cp <= 0xff60)
@@ -83,7 +84,16 @@ export function cells(s: string): int32 {
 	return total;
 }
 
+function isPlain(s: string): boolean {
+	for (let i = 0; i < s.length; i += 1) {
+		const c = s.charCodeAt(i);
+		if (c < 0x20 || c > 0x7e) { return false; }
+	}
+	return true;
+}
+
 export function clip(s: string, width: int32): string {
+	if (s.length <= width && isPlain(s)) { return s; }
 	let out = "";
 	let used = 0;
 	let full = false;
@@ -116,6 +126,7 @@ function padTo(s: string, width: int32): string {
 
 function wrapText(s: string, width: int32): string[] {
 	if (width <= 0) { return [""]; }
+	if ((s.length === 0 || s.charCodeAt(0) !== 0x20) && cells(s) <= width) { return [s]; }
 	const lines: string[] = [];
 	let current = "";
 	for (const word of s.split(" ")) {
@@ -167,34 +178,12 @@ function getAttrCount(node: TerminalNode, name: string, fallback: int32, max: in
 }
 
 function paintLines(text: string, width: int32, style: TerminalStyle): string[] {
+	if (text.indexOf("\n") < 0 && (text.length === 0 || text.charCodeAt(0) !== 0x20) && cells(text) <= width && width > 0) {
+		return [styleLine(text, width, style)];
+	}
 	const result: string[] = [];
 	for (const line of splitLines(text, width)) { result.push(styleLine(line, width, style)); }
 	return result;
-}
-
-export class HitRects {
-	nodes: TerminalNode[] = [];
-	private xs: int32[] = [];
-	private ys: int32[] = [];
-	private widths: int32[] = [];
-	private heights: int32[] = [];
-
-	add(node: TerminalNode, x: int32, y: int32, width: int32, height: int32): void {
-		this.nodes.push(node);
-		this.xs.push(x);
-		this.ys.push(y);
-		this.widths.push(width);
-		this.heights.push(height);
-	}
-
-	at(x: int32, y: int32): TerminalNode | null {
-		for (let i = 0; i < this.nodes.length; i += 1) {
-			if (x >= this.xs[i] && x < this.xs[i] + this.widths[i] && y >= this.ys[i] && y < this.ys[i] + this.heights[i]) {
-				return this.nodes[i];
-			}
-		}
-		return null;
-	}
 }
 
 function highlight(line: string): string {
@@ -259,19 +248,56 @@ function paintInput(node: TerminalNode, width: int32): string[] {
 }
 
 export function paintNode(node: TerminalNode, width: int32): string[] {
-	return paintAt(node, width, null, 0, 0);
+	return paintCached(node, width).lines;
 }
 
-function paintAt(node: TerminalNode, width: int32, hits: HitRects | null, x: int32, y: int32): string[] {
-	let lines = paintBox(node, width, hits, x, y);
+// A node whose subtree no host call or key has touched since its last paint, and whose width is the same,
+// hands back the lines it made then. This is the terminal's retained mode: the dirty marks that `host.ms`
+// and the router set (`markDirty`) walk up the parents, so a changed cell repaints its own path and nothing
+// else. Nim Neon's terminal repainted the whole tree per key (`~/projects/neon/src/platform/terminal/render.nim`
+// `render`), the sokol canvas paints only when its `owed` flag is up (`src/platform/sokol/canvas.ms:95-99,163-164`),
+// and Void's host skips a clean node's draw list the same way (`src/platform/void/host.ms` dirty marks).
+function paintCached(node: TerminalNode, width: int32): PaintCache {
+	const kept = node.cache;
+	if (!node.dirty && kept !== null && (kept as PaintCache).width === width) { return kept as PaintCache; }
+	let lines = paintBox(node, width);
 	if (node.focused && node.kind === "pressable") {
 		lines = lines.map((line: string): string => highlight(line));
 	}
-	if (hits !== null && isFocusable(node)) { hits.add(node, x, y, width, lines.length); }
-	return lines;
+	const made = new PaintCache(width, lines);
+	node.cache = made;
+	node.dirty = false;
+	return made;
 }
 
-function paintBox(node: TerminalNode, width: int32, hits: HitRects | null, x: int32, y: int32): string[] {
+class Layout {
+	innerWidth: int32;
+	inset: int32;
+	hasBorder: boolean;
+	padding: int32;
+	row: boolean;
+
+	constructor(innerWidth: int32, inset: int32, hasBorder: boolean, padding: int32, row: boolean) {
+		this.innerWidth = innerWidth;
+		this.inset = inset;
+		this.hasBorder = hasBorder;
+		this.padding = padding;
+		this.row = row;
+	}
+}
+
+function layoutOf(node: TerminalNode, width: int32): Layout {
+	if (node.attrs.size === 0) {
+		return new Layout(width, 0, false, 0, node.tag === "row");
+	}
+	const hasBorder = getAttr(node, "border", "false") === "true";
+	const padding = getAttrCount(node, "padding", 0, width);
+	const flexDirection = getAttr(node, "flexDirection", node.tag === "row" ? "row" : "column");
+	const innerWidth = Math.max(0, width - (hasBorder ? 2 : 0) - padding * 2) as int32;
+	return new Layout(innerWidth, (hasBorder ? 1 : 0) + padding, hasBorder, padding, flexDirection === "row");
+}
+
+function paintBox(node: TerminalNode, width: int32): string[] {
 	if (node.style.hidden) { return []; }
 	if (node.isText) { return paintLines(node.text, width, node.style); }
 	if (isTextInput(node)) { return paintInput(node, width); }
@@ -288,43 +314,38 @@ function paintBox(node: TerminalNode, width: int32, hits: HitRects | null, x: in
 		_ => {},
 	};
 
-	const hasBorder = getAttr(node, "border", "false") === "true";
-	const padding = getAttrCount(node, "padding", 0, width);
-	const flexDirection = getAttr(node, "flexDirection", node.tag === "row" ? "row" : "column");
-	const innerWidth = Math.max(0, width - (hasBorder ? 2 : 0) - padding * 2) as int32;
-
-	const left = x + (hasBorder ? 1 : 0) + padding;
-	const top = y + (hasBorder ? 1 : 0) + padding;
-	if (flexDirection === "row") { return paintRow(node, innerWidth, hasBorder, padding, hits, left, top); }
-	return paintColumn(node, innerWidth, hasBorder, padding, hits, left, top);
+	const layout = layoutOf(node, width);
+	if (layout.row) { return paintRow(node, layout); }
+	return paintColumn(node, layout);
 }
 
-function paintColumn(
-	node: TerminalNode, innerWidth: int32, hasBorder: boolean, padding: int32, hits: HitRects | null, left: int32, top: int32
-): string[] {
+function paintColumn(node: TerminalNode, layout: Layout): string[] {
 	const lines: string[] = [];
 	for (const child of node.children) {
-		for (const line of paintAt(child, innerWidth, hits, left, top + lines.length)) { lines.push(line); }
+		for (const line of paintCached(child, layout.innerWidth).lines) { lines.push(line); }
 	}
-	return applyBoxDecoration(lines, node, innerWidth, hasBorder, padding);
+	return applyBoxDecoration(lines, node, layout.innerWidth, layout.hasBorder, layout.padding);
 }
 
-function paintRow(
-	node: TerminalNode, innerWidth: int32, hasBorder: boolean, padding: int32, hits: HitRects | null, left: int32, top: int32
-): string[] {
+function shownChildren(node: TerminalNode): TerminalNode[] {
 	const shown: TerminalNode[] = [];
 	for (const child of node.children) {
 		if (!child.style.hidden) { shown.push(child); }
 	}
-	if (shown.length === 0) { return applyBoxDecoration([], node, innerWidth, hasBorder, padding); }
+	return shown;
+}
 
-	const childWidth = innerWidth / shown.length;
+function paintRow(node: TerminalNode, layout: Layout): string[] {
+	const shown = shownChildren(node);
+	if (shown.length === 0) { return applyBoxDecoration([], node, layout.innerWidth, layout.hasBorder, layout.padding); }
+
+	const childWidth = layout.innerWidth / shown.length;
 	const blocks: string[][] = [];
 	let maxLines = 0;
 	for (const child of shown) {
-		const childLines = paintAt(child, childWidth, hits, left + blocks.length * childWidth, top);
-		blocks.push(childLines);
-		if (childLines.length > maxLines) { maxLines = childLines.length; }
+		const painted = paintCached(child, childWidth);
+		blocks.push(painted.lines);
+		if (painted.lines.length > maxLines) { maxLines = painted.lines.length; }
 	}
 
 	const lines: string[] = [];
@@ -335,7 +356,41 @@ function paintRow(
 		}
 		lines.push(line);
 	}
-	return applyBoxDecoration(lines, node, innerWidth, hasBorder, padding);
+	return applyBoxDecoration(lines, node, layout.innerWidth, layout.hasBorder, layout.padding);
+}
+
+// The focusable node under a cell of the last paint: the deepest one, first in tree order, as Nim Neon's
+// `handleClick` found the clickable under a cell (`render.nim:1004-1054`). It walks the layout again over the
+// cached lines, so painting keeps no rectangles.
+export function hitTest(root: TerminalNode, width: int32, x: int32, y: int32): TerminalNode | null {
+	return hitIn(root, width, x, y);
+}
+
+function hitIn(node: TerminalNode, width: int32, x: int32, y: int32): TerminalNode | null {
+	if (node.style.hidden || node.cache === null) { return null; }
+	const lines = (node.cache as PaintCache).lines.length;
+	if (x < 0 || x >= width || y < 0 || y >= lines) { return null; }
+	if (!node.isText && !isTextInput(node) && node.tag !== "text" && node.tag !== "span" && node.tag !== "hr" && node.tag !== "gap") {
+		const layout = layoutOf(node, width);
+		if (layout.row) {
+			const shown = shownChildren(node);
+			if (shown.length > 0) {
+				const childWidth = layout.innerWidth / shown.length;
+				for (let k = 0; k < shown.length; k += 1) {
+					const found = hitIn(shown[k], childWidth, x - layout.inset - k * childWidth, y - layout.inset);
+					if (found !== null) { return found; }
+				}
+			}
+		} else {
+			let top = layout.inset;
+			for (const child of node.children) {
+				const found = hitIn(child, layout.innerWidth, x - layout.inset, y - top);
+				if (found !== null) { return found; }
+				if (child.cache !== null) { top += (child.cache as PaintCache).lines.length; }
+			}
+		}
+	}
+	return isFocusable(node) ? node : null;
 }
 
 function applyBoxDecoration(
@@ -368,6 +423,6 @@ function applyBoxDecoration(
 	return working;
 }
 
-export function paintTree(root: TerminalNode, width: int32, hits: HitRects | null = null): string[] {
-	return paintAt(root, width, hits, 0, 0);
+export function paintTree(root: TerminalNode, width: int32): string[] {
+	return paintCached(root, width).lines;
 }

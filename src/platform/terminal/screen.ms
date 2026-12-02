@@ -84,6 +84,7 @@ export function printable(s: string): string {
 
 export class ScreenDiff {
 	private shown: string[] = [];
+	private source: string[] = [];
 	private columns: int32 = 0;
 	private rows: int32 = 0;
 
@@ -91,13 +92,21 @@ export class ScreenDiff {
 		if (columns <= 0 || rows <= 0) {
 			throw new Error(`terminal screen: ${columns}x${rows} has no cells`);
 		}
-		const wanted: string[] = [];
-		for (let i = 0; i < lines.length && i < rows; i += 1) {
-			wanted.push(clip(printable(lines[i]), columns));
-		}
 		const resized = columns !== this.columns || rows !== this.rows;
+		const wanted: string[] = [];
+		const kept: boolean[] = [];
+		for (let i = 0; i < lines.length && i < rows; i += 1) {
+			if (!resized && i < this.source.length && lines[i] === this.source[i]) {
+				wanted.push(this.shown[i]);
+				kept.push(true);
+			} else {
+				wanted.push(clip(printable(lines[i]), columns));
+				kept.push(false);
+			}
+		}
 		let body = resized ? ERASE_SCREEN : "";
 		for (let i = 0; i < wanted.length; i += 1) {
+			if (kept[i]) { continue; }
 			const before = resized || i >= this.shown.length ? "" : this.shown[i];
 			if (wanted[i] === before) { continue; }
 			body += moveTo(i) + wanted[i];
@@ -107,6 +116,7 @@ export class ScreenDiff {
 			body += moveTo(wanted.length) + ERASE_BELOW;
 		}
 		this.shown = wanted;
+		this.source = lines.length > rows ? lines.slice(0, rows) : lines;
 		this.columns = columns;
 		this.rows = rows;
 		return body === "" ? "" : SYNC_BEGIN + body + SYNC_END;

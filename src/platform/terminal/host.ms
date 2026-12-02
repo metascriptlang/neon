@@ -4,7 +4,7 @@ import { Style, isBoldWeight } from "../../render/style";
 import { terminalStyleCoverage } from "../../macros/style/fields";
 import {
 	TerminalNode, TerminalEvent, TerminalStyle,
-	createTerminalNode, createTerminalTextNode, makeStyle,
+	createTerminalNode, createTerminalTextNode, makeStyle, markDirty,
 } from "./types";
 import { cells } from "./paint";
 import { parseColor } from "../../components/svg/color";
@@ -64,6 +64,7 @@ function detach(n: TerminalNode): void {
 	if (p === null) { return; }
 	const idx = childIndex(p, n);
 	if (idx >= 0) { p.children.splice(idx, 1); }
+	markDirty(p);
 	n.parent = null;
 }
 
@@ -107,12 +108,14 @@ export function terminalHost(
 		setText: (node: HostNode, s: string): void => {
 			const n = node as unknown as TerminalNode;
 			n.text = s;
+			markDirty(n);
 			changed();
 		},
 		setAttr: (node: HostNode, name: string, value: string): void => {
 			const n = node as unknown as TerminalNode;
 			applyAttr(n, name, value);
 			if (name === "value") { n.propValue = value; }
+			markDirty(n);
 			changed();
 		},
 		removeAttr: (node: HostNode, name: string): void => {
@@ -130,11 +133,13 @@ export function terminalHost(
 				"underline" => { n.style.underline = base.underline; },
 				_ => {},
 			};
+			markDirty(n);
 			changed();
 		},
 		setStyle: (node: HostNode, style: Style): void => {
 			const n = node as unknown as TerminalNode;
 			n.style = asTerminalStyle(style);
+			markDirty(n);
 			changed();
 		},
 		setStyleProp: null,
@@ -150,6 +155,7 @@ export function terminalHost(
 			detach(c);
 			c.parent = p;
 			p.children.push(c);
+			markDirty(p);
 			changed();
 		},
 		insertBefore: (parent: HostNode, node: HostNode, ref: HostNode | null): void => {
@@ -181,6 +187,7 @@ export function terminalHost(
 				p.children.push(shifted[j]);
 				j += 1;
 			}
+			markDirty(p);
 			changed();
 		},
 		removeChild: (parent: HostNode, node: HostNode): void => {
@@ -189,6 +196,7 @@ export function terminalHost(
 			const idx = childIndex(p, n);
 			if (idx < 0) { throw "removeChild: the node is not a child of the parent"; }
 			p.children.splice(idx, 1);
+			markDirty(p);
 			n.parent = null;
 			n.freed = true;
 			changed();

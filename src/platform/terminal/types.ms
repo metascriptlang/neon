@@ -19,6 +19,16 @@ export function makeStyle(): TerminalStyle {
 	return { color: "", bg: "", bold: false, dim: false, italic: false, underline: false, hidden: false };
 }
 
+export class PaintCache {
+	width: int32;
+	lines: string[];
+
+	constructor(width: int32, lines: string[]) {
+		this.width = width;
+		this.lines = lines;
+	}
+}
+
 export class TerminalNode {
 	tag: string;
 	text: string = "";
@@ -34,6 +44,8 @@ export class TerminalNode {
 	caret: int32 = -1;
 	propValue: string | null = null;
 	typed: string | null = null;
+	dirty: boolean = true;
+	cache: PaintCache | null = null;
 
 	constructor(tag: string) {
 		this.tag = tag;
@@ -68,4 +80,12 @@ export function isFocusable(n: TerminalNode): boolean {
 	if (n.style.hidden || n.attrs.get("focusable") === "false") { return false; }
 	if (n.kind === "pressable") { return true; }
 	return isTextInput(n) && n.attrs.get("editable") !== "false";
+}
+
+export function markDirty(n: TerminalNode | null): void {
+	let up = n;
+	while (up !== null) {
+		(up as TerminalNode).dirty = true;
+		up = (up as TerminalNode).parent;
+	}
 }
