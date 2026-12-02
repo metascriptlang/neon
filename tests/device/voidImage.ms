@@ -1,0 +1,111 @@
+// An Image in a Void area draws its file in its flex box beside a View, on the GPU, read back from the window.
+
+import { accessor, createSignal } from "../../src/core/signal";
+import { flush } from "../../src/core/runtime";
+import { element } from "../../src/macros/ui/element";
+import { Show } from "../../src/macros/ui/flow";
+import { HostNode } from "../../src/render/hostTypes";
+import { render } from "../../src/render/host";
+import { NeonEvent } from "../../src/render/event";
+import { View } from "../../src/components/primitives";
+import { Image, ImageSource } from "../../src/components/image";
+import { createVoidHost } from "../../src/platform/void/host";
+import { prepare, drawScreen } from "../../../void/src/void2d/scene";
+import { setup2d, preparePipelines } from "../../../void/src/void2d/draw";
+import { BlendMode } from "../../../void/src/gpu/state";
+import { gfxSetup, fbWidth, fbHeight } from "../../../void/src/host/gpu";
+import { beginScreenPass } from "../../../void/src/gpu/target";
+import { endPass, commit } from "../../../void/src/gpu/door";
+import { voidCaptureBackend, voidCaptureGrab, voidCapturePixel } from "../../../void/tests/capture/capture.h";
+
+@include("../../../void/src/host/bridge.h");
+extern function voidRunConfigured(
+	w: int32, h: int32, sampleCount: int32, highDpi: int32,
+	init: () => void, frame: () => void,
+): void;
+
+const WIDTH: int32 = 320;
+const HEIGHT: int32 = 240;
+const METAL_WINDOW_BACKEND: int32 = 5;
+const GREEN = "tests/device/assets/green.png";
+const MISSING = "tests/device/assets/missing.png";
+
+const vh = createVoidHost();
+let frames: int32 = 0;
+const loads: string[] = [];
+const errors: string[] = [];
+const [source, setSource] = createSignal<string>(GREEN);
+const [shown, setShown] = createSignal(true);
+
+function fail(message: string): void {
+	console.log("FAIL voidImage device:", message);
+	process.exit(1);
+}
+
+function channel(pixel: int64, lane: int32): int64 {
+	return (pixel >> ((24 - lane * 8) as int64)) & 255;
+}
+
+function describe(pixel: int64): string {
+	return `rgb(${channel(pixel, 0)}, ${channel(pixel, 1)}, ${channel(pixel, 2)})`;
+}
+
+function pixelAt(x: int32, y: int32): int64 {
+	const pixel = voidCapturePixel(0, x, y);
+	if (pixel < 0) { fail(`pixel ${x},${y} outside the capture`); }
+	return pixel;
+}
+
+function expect(x: int32, y: int32, label: string, red: boolean, green: boolean, blue: boolean): void {
+	const pixel = pixelAt(x, y);
+	const lit = (lane: int32): boolean => channel(pixel, lane) > 128;
+	if (lit(0) !== red || lit(1) !== green || lit(2) !== blue) { fail(`${label}: ${describe(pixel)} at ${x},${y}`); }
+}
+
+function init(): void {
+	if (voidCaptureBackend() !== METAL_WINDOW_BACKEND) { fail(`readback backend ${voidCaptureBackend()}, expected the Metal window`); }
+	gfxSetup(); setup2d(); preparePipelines([BlendMode.Alpha]);
+	render(element(<View style={{ flexDirection: "row", width: 320, height: 240, backgroundColor: "#0000ff" }}>
+		<View style={{ width: 100, height: 100, backgroundColor: "#ff0000" }} />
+		{Show({ when: accessor((): boolean => shown()), children: element(
+			<Image source={{ uri: source() }} resizeMode="stretch" style={{ width: 100, height: 100 }}
+				onLoad={(e: NeonEvent): void => { loads.push(source()); }}
+				onError={(e: NeonEvent): void => { errors.push(e.value); }} />
+		) })}
+	</View>), vh.host, vh.root as HostNode);
+}
+
+function frame(): void {
+	if (fbWidth() !== WIDTH || fbHeight() !== HEIGHT) { fail(`framebuffer ${fbWidth()}x${fbHeight()}, asked ${WIDTH}x${HEIGHT}`); }
+	flush();
+	vh.layout(WIDTH as float32, HEIGHT as float32, 1.0);
+	vh.scene.prepare(WIDTH as float32, HEIGHT as float32, 1.0);
+	beginScreenPass({ x: 0.0, y: 0.0, z: 0.0, w: 1.0 });
+	vh.scene.drawScreen();
+	endPass(); commit();
+	if (voidCaptureGrab(0) === 0) { fail(`readback of frame ${frames}`); }
+	if (frames === 2) {
+		if (loads.join(",") !== GREEN) { fail(`onLoad heard ${loads.join(",")}`); }
+		expect(50, 50, "the red View", true, false, false);
+		expect(150, 50, "the green Image beside it", false, true, false);
+		expect(250, 50, "the blue background past the Image", false, false, true);
+		setSource(MISSING);
+	}
+	if (frames === 4) {
+		if (errors.length !== 1 || !errors[0].includes(MISSING)) { fail(`onError heard ${errors.join(" | ")}`); }
+		expect(150, 50, "the Image whose file is missing draws nothing", false, false, true);
+		setSource(GREEN);
+	}
+	if (frames === 6) {
+		expect(150, 50, "the Image loads again", false, true, false);
+		setShown(false);
+	}
+	if (frames === 8) {
+		expect(150, 50, "the removed Image left the background", false, false, true);
+		console.log("PASS voidImage device: an Image draws its file in its flex box beside a View, reports a missing file through onError, reloads, and leaves when removed");
+		process.exit(0);
+	}
+	frames += 1;
+}
+
+voidRunConfigured(WIDTH, HEIGHT, 1, 0, init, frame);
