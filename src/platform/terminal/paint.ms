@@ -81,7 +81,7 @@ export function cells(s: string): int32 {
 	return total;
 }
 
-function clip(s: string, width: int32): string {
+export function clip(s: string, width: int32): string {
 	let out = "";
 	let used = 0;
 	let full = false;
