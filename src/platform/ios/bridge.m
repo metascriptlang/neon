@@ -102,16 +102,9 @@ static BOOL performNeonAccessibilityAction(UIView *view, NSString *name);
 	- (void)accessibilityIncrement { performNeonAccessibilityAction(self, @"increment"); } \
 	- (void)accessibilityDecrement { performNeonAccessibilityAction(self, @"decrement"); }
 
-static void rehandLayerTracks(UIView *v);
-
 @implementation NeonTouchView
 
 NEON_ACCESSIBILITY_ACTIONS
-
-- (void)didMoveToWindow {
-	[super didMoveToWindow];
-	rehandLayerTracks(self);
-}
 
 // RN hitSlop: the touch target reaches past the bounds by the slop on each edge (within the
 // superview, which hit-tests first).
@@ -1649,6 +1642,22 @@ static void rehandLayerTracks(UIView *v) {
 		if (![layer animationForKey:key]) [layer addAnimation:heldLayerAnimation(track) forKey:key];
 	}
 }
+
+// Every view the layer engine can hand a track to (any native node's view: Neon's own classes, UILabel, UIImageView,
+// UITextField, UIScrollView, a component's) re-adds its tracks from the one place all their didMoveToWindow chains end.
+@interface UIView (NeonLayerTracks)
+@end
+
+@implementation UIView (NeonLayerTracks)
++ (void)load {
+	Method method = class_getInstanceMethod(UIView.class, @selector(didMoveToWindow));
+	IMP original = method_getImplementation(method);
+	method_setImplementation(method, imp_implementationWithBlock(^(UIView *view) {
+		((void (*)(id, SEL))original)(view, @selector(didMoveToWindow));
+		rehandLayerTracks(view);
+	}));
+}
+@end
 
 static double heldOffsetAt(NeonHeldLayerTrack *track, double heldMs) {
 	CAKeyframeAnimation *a = track.animation;
