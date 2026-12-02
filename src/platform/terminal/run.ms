@@ -28,7 +28,7 @@ export interface TerminalRun {
 }
 
 const TERMINAL_FRAME_MS = 16;
-const ESCAPE_TIMEOUT_MS = 50;
+const NEOVIM_TTIMEOUTLEN_MS = 50;
 
 function wallClock(): TerminalClock {
 	return { now: (): number => performance.now(), wakeAt: wallClockWake };
@@ -124,7 +124,7 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 		escapeWake = null;
 		if (cancel !== null) { cancel(); }
 		if (!live || !decoder.waiting()) { return; }
-		escapeWake = clock.wakeAt(clock.now() + ESCAPE_TIMEOUT_MS, (): void => {
+		escapeWake = clock.wakeAt(clock.now() + NEOVIM_TTIMEOUTLEN_MS, (): void => {
 			escapeWake = null;
 			if (!live) { return; }
 			try {
@@ -153,6 +153,10 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 			frameWake = clock.wakeAt(due, (): void => {
 				frameWake = null;
 				if (!live) { return; }
+				if (clock.now() < due) {
+					driver.schedule(fire);
+					return;
+				}
 				lastFrame = clock.now();
 				inFrame = true;
 				try {

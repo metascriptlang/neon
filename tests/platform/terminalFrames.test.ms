@@ -5,7 +5,7 @@ import { Host, HostNode } from "../../src/render/hostTypes";
 import { View, Text } from "../../src/components/primitives";
 import { framePending, requestFrame, setFrameDriver, useManualFrames } from "../../src/animation/frame";
 import { useAnimatedValue } from "../../src/motion/neon";
-import { TerminalRun, runTerminal } from "../../src/platform/terminal/run";
+import { TerminalClock, TerminalRun, runTerminal } from "../../src/platform/terminal/run";
 import { ENTER_INPUT, RESTORE_INPUT } from "../../src/platform/terminal/screen";
 import { timing } from "pulse/src/value";
 import { Easing } from "pulse/src/easing";
@@ -183,4 +183,31 @@ test "a frame interval that is not above zero is refused by name" {
 	try { runTerminal(<Text>hello</Text>, { surface: fake.surface(), frameMs: 0 }); } catch (e) { thrown = String(e); }
 	assert thrown.indexOf("frameMs") >= 0, thrown;
 	assert fake.writes.length === 0, "the terminal was never touched";
+}
+
+test "a frame wake that fires early does not run the frame before its interval is over" {
+	setFrameDriver(null);
+	const fake = new FakeSurface(20, 6);
+	const terminal = new ManualTerminal();
+	const base = terminal.clock();
+	let early = false;
+	const clock: TerminalClock = {
+		now: base.now,
+		wakeAt: (time: number, wake: () => void): (() => void) => {
+			if (early) {
+				early = false;
+				return base.wakeAt(time - 1, wake);
+			}
+			return base.wakeAt(time, wake);
+		},
+	};
+	const run = runTerminal(<Text>hello</Text>, { surface: fake.surface(), clock });
+	let ran = 0;
+	early = true;
+	requestFrame((time: number): void => { ran += 1; });
+	terminal.advance(FRAME_MS - 1);
+	assert ran === 0, "the early wake found the interval unfinished and waited";
+	terminal.advance(1);
+	assert ran === 1, "the frame ran once the interval was over";
+	run.stop();
 }
