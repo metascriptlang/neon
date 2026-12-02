@@ -14,6 +14,7 @@ interface FrameRequest {
 	id: int32;
 	callback: (time: number) => void;
 	live: boolean;
+	due: number;
 }
 
 interface DeferredFrame {
@@ -59,6 +60,7 @@ let driver: FrameDriver | null = null;
 let pending: FrameRequest[] = [];
 let pendingInput: FrameRequest[] = [];
 let deferred: DeferredFrame[] = [];
+const requests = new Map<int32, FrameRequest>();
 let cancelWake: (() => void) | null = null;
 let wakeTime = Infinity;
 let scheduled = false;
@@ -88,6 +90,7 @@ function notifyDriverChange(): void {
 export function setFrameDriver(next: FrameDriver | null): void {
 	stopWake();
 	deferred = [];
+	requests.clear();
 	driver = next;
 	pending = [];
 	pendingInput = [];
@@ -124,6 +127,7 @@ function runFrame(target: number): void {
 	try {
 		flush((): void => {
 			for (const request of input) {
+				requests.delete(request.id);
 				if (request.live) { request.callback(time); }
 			}
 		});
@@ -135,6 +139,7 @@ function runFrame(target: number): void {
 	pending = [];
 	flush((): void => {
 		for (const request of due) {
+			requests.delete(request.id);
 			if (request.live) { request.callback(time); }
 		}
 	});
@@ -147,7 +152,9 @@ function runFrame(target: number): void {
 function newRequest(callback: (time: number) => void): FrameRequest {
 	const id = nextId;
 	nextId += 1;
-	return { id, callback, live: true };
+	const request: FrameRequest = { id, callback, live: true, due: Infinity };
+	requests.set(id, request);
+	return request;
 }
 
 function scheduleFrame(): void {
@@ -177,6 +184,7 @@ function stopWake(): void {
 
 function armWake(): void {
 	let next = Infinity;
+	deferred = deferred.filter((entry: DeferredFrame): boolean => entry.request.live);
 	for (const entry of deferred) { next = Math.min(next, entry.time); }
 	if (next === wakeTime) { return; }
 	stopWake();
@@ -192,6 +200,7 @@ function armWake(): void {
 		const now = frameNow();
 		let ready = false;
 		for (const entry of due) {
+			if (!entry.request.live) { continue; }
 			if (entry.time > now) { deferred.push(entry); }
 			else { pending.push(entry.request); ready = true; }
 		}
@@ -211,6 +220,7 @@ export function requestFrameAt(time: number, callback: (time: number) => void): 
 	}
 	if (time <= frameNow()) { return requestFrame(callback); }
 	const request = newRequest(callback);
+	request.due = time;
 	deferred.push({ time, request });
 	armWake();
 	return request.id;
@@ -221,40 +231,19 @@ export function requestInputFrame(callback: (time: number) => void): int32 {
 }
 
 export function cancelFrame(id: int32): void {
-	for (let i = deferred.length - 1; i >= 0; i -= 1) {
-		if (deferred[i].request.id === id) { deferred.splice(i, 1); }
-	}
-	armWake();
-	for (const request of pendingInput) {
-		if (request.id === id) { request.live = false; }
-	}
-	for (const request of pending) {
-		if (request.id === id) { request.live = false; }
-	}
+	const request = requests.get(id);
+	if (request === null) { return; }
+	request.live = false;
+	requests.delete(id);
+	if (request.due !== Infinity && request.due === wakeTime) { armWake(); }
 }
 
 export function frameRequested(id: int32): boolean {
-	for (const entry of deferred) {
-		if (entry.request.id === id) { return true; }
-	}
-	for (const request of pendingInput) {
-		if (request.id === id) { return request.live; }
-	}
-	for (const request of pending) {
-		if (request.id === id) { return request.live; }
-	}
-	return false;
+	return requests.has(id);
 }
 
 export function framePending(): boolean {
-	if (deferred.length > 0) { return true; }
-	for (const request of pendingInput) {
-		if (request.live) { return true; }
-	}
-	for (const request of pending) {
-		if (request.live) { return true; }
-	}
-	return false;
+	return requests.size > 0;
 }
 
 export class ManualFrames {

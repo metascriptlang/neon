@@ -100,41 +100,13 @@ export function installElementMotion(motion: ElementMotion | null): void {
 	elementMotion = motion;
 }
 
-class FrameTicket {
-	id: int32 = 0;
-}
-
 export function neonClock(): Clock {
-	const live: FrameTicket[] = [];
-	const ticketed = (
-		issue: (fire: (time: float64) => void) => int32,
-		callback: (time: float64) => void,
-	): int32 => {
-		const ticket = new FrameTicket();
-		ticket.id = issue((time: float64): void => {
-			const index = live.indexOf(ticket);
-			if (index < 0) { return; }
-			live.splice(index, 1);
-			callback(time);
-		});
-		live.push(ticket);
-		return ticket.id;
-	};
 	return {
 		now: (): float64 => frameNow(),
-		request: (callback: (time: float64) => void): int32 =>
-			ticketed((fire: (time: float64) => void): int32 => requestFrame(fire), callback),
+		request: (callback: (time: float64) => void): int32 => requestFrame(callback),
 		requestAt: (time: float64, callback: (time: float64) => void): int32 =>
-			ticketed((fire: (time: float64) => void): int32 => requestFrameAt(time, fire), callback),
-		cancel: (id: int32): void => {
-			for (let i: int32 = 0; i < live.length; i += 1) {
-				if (live[i].id === id) {
-					live.splice(i, 1);
-					break;
-				}
-			}
-			cancelFrame(id);
-		},
+			requestFrameAt(time, callback),
+		cancel: (id: int32): void => { cancelFrame(id); },
 	};
 }
 
