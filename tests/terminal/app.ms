@@ -1,7 +1,9 @@
 import { argv, exit } from "std/process";
+import { createSignal } from "../../src/core/signal";
+import { NeonEvent } from "../../src/render/event";
 import { NeonNode } from "../../src/render/node";
 import { Host, HostNode } from "../../src/render/hostTypes";
-import { View, Text } from "../../src/components/primitives";
+import { View, Text, TextInput, Pressable } from "../../src/components/primitives";
 import { frameNow, requestFrame } from "../../src/animation/frame";
 import { useAnimatedValue } from "../../src/motion/neon";
 import { TerminalRun, runTerminal } from "../../src/platform/terminal/run";
@@ -32,13 +34,30 @@ function meter(mode: string, stop: () => void): NeonNode {
 	</View>;
 }
 
+function typing(): NeonNode {
+	const [text, setText] = createSignal<string>("");
+	const [count, setCount] = createSignal<int32>(0);
+	const [last, setLast] = createSignal<string>("-");
+	return <View>
+		<TextInput
+			value={text}
+			placeholder="type here"
+			onChangeText={(t: string): void => { setText(t); }}
+			onKeyDown={(e: NeonEvent): void => { setLast(e.key); }}
+		/>
+		<Pressable onPress={(e: NeonEvent): void => { setCount(count() + 1); }}><Text>{"press count " + count().toString()}</Text></Pressable>
+		<Text>{"typed [" + text() + "]"}</Text>
+		<Text>{"last key " + last()}</Text>
+	</View>;
+}
+
 function main(): void {
 	const mode = argv.length > 1 ? argv[1] : "hold";
 	let run: TerminalRun | null = null;
 	const stop = (): void => {
 		if (run !== null) { (run as TerminalRun).stop(); }
 	};
-	const app: NeonNode = (h: Host, parent: HostNode, before: HostNode | null): void => {
+	const app: NeonNode = mode === "input" ? typing() : (h: Host, parent: HostNode, before: HostNode | null): void => {
 		meter(mode, stop)(h, parent, before);
 	};
 	run = runTerminal(app);

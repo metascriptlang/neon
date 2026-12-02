@@ -10,8 +10,9 @@ import sys
 import termios
 import time
 
-ENTER = b"\x1b[?1049h\x1b[?25l\x1b[?7l"
-RESTORE = b"\x1b[?2026l\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l"
+ENTER = b"\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?2004h\x1b[?1000h\x1b[?1006h"
+RESTORE = b"\x1b[?2026l\x1b[0m\x1b[?1006l\x1b[?1000l\x1b[?2004l\x1b[?7h\x1b[?25h\x1b[?1049l"
+INVERSE = b"\x1b[7m"
 SYNC_BEGIN = b"\x1b[?2026h"
 SYNC_END = b"\x1b[?2026l"
 CLEAR_SCREEN = b"\x1b[2J"
@@ -43,6 +44,10 @@ class Session:
         self.cpu = None
         master, slave = pty.openpty()
         set_size(slave, columns, rows)
+        self.slave = slave
+        self.fd = master
+        self.termios_before = self.termios_now()
+        self.stty_before = self.stty_now()
         pid = os.fork()
         if pid == 0:
             os.close(master)
@@ -55,6 +60,31 @@ class Session:
         self.pid = pid
         self.fd = master
         self.slave = slave
+
+    def termios_now(self):
+        for fd in (self.slave, self.fd):
+            try:
+                return termios.tcgetattr(fd)
+            except termios.error:
+                pass
+        raise RuntimeError("the pty's terminal settings are unreadable")
+
+    def stty_now(self):
+        for fd in (self.slave, self.fd):
+            done = subprocess.run(["stty", "-a"], stdin=fd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            if done.returncode == 0:
+                return done.stdout.decode()
+        raise RuntimeError("stty -a cannot read the pty")
+
+    def send(self, data):
+        os.write(self.fd, data)
+
+    def send_and_wait(self, data, needle, timeout=5.0):
+        mark = len(self.buf)
+        start = time.monotonic()
+        self.send(data)
+        seen = self.wait_for(lambda buf: needle in buf[mark:], timeout)
+        return seen, time.monotonic() - start
 
     def echo_on(self):
         for fd in (self.slave, self.fd):
@@ -166,6 +196,12 @@ def meters(buf):
     return [(int(m.group(1)), int(m.group(2))) for m in (METER.search(f) for f in frames(buf)) if m]
 
 
+def termios_restored(run, name):
+    after = run.termios_now()
+    report("%s restores termios and stty -a" % name, after == run.termios_before and run.stty_now() == run.stty_before,
+           "lflag before %#x after %#x" % (run.termios_before[3], after[3]))
+
+
 def check_animation(app):
     run = Session(app, "hold")
     try:
@@ -233,6 +269,7 @@ def check_signal(app, sig, name):
         report("%s restores the terminal" % name, tail == RESTORE, "last bytes %r" % tail)
         report("%s ends the process by that signal" % name, os.WIFSIGNALED(status) and os.WTERMSIG(status) == sig, run.describe())
         report("%s restores echo" % name, run.echo_on(), "echo %s" % ("on" if run.echo_on() else "off"))
+        termios_restored(run, name)
     finally:
         run.close()
 
@@ -245,6 +282,7 @@ def check_stop(app):
         report("a stop restores the terminal and the app ends by itself", os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0 and tail == RESTORE,
                "%s, last bytes %r" % (run.describe(), tail))
         report("a stop restores echo", run.echo_on(), "echo %s" % ("on" if run.echo_on() else "off"))
+        termios_restored(run, "a stop")
         values = [value for value, _ in meters(run.buf)]
         report("a stop comes at the end of the animation", len(values) >= 20 and values[-1] >= 95, "%d frames, last meter %s" % (len(values), values[-1:]))
     finally:
@@ -259,6 +297,7 @@ def check_exit(app):
         report("an exit call restores the terminal", os.WIFEXITED(status) and os.WEXITSTATUS(status) == 3 and tail == RESTORE,
                "%s, last bytes %r" % (run.describe(), tail))
         report("an exit call restores echo", run.echo_on(), "echo %s" % ("on" if run.echo_on() else "off"))
+        termios_restored(run, "an exit call")
     finally:
         run.close()
 
@@ -274,6 +313,75 @@ def check_crash(app):
                "restore at %d, message at %d" % (restore_at, message_at))
         report("an error in a frame ends the process with exit 1", os.WIFEXITED(status) and os.WEXITSTATUS(status) == 1, run.describe())
         report("an error in a frame restores echo", run.echo_on(), "echo %s" % ("on" if run.echo_on() else "off"))
+        termios_restored(run, "an error in a frame")
+    finally:
+        run.close()
+
+
+TYPED = re.compile(rb"typed \[([^\]]*)\]")
+
+
+def typed(buf):
+    found = TYPED.findall(buf)
+    return found[-1].decode() if found else None
+
+
+def check_input(app):
+    run = Session(app, "input")
+    try:
+        started = run.wait_for(lambda buf: b"typed []" in buf)
+        flags = termios.tcgetattr(run.slave)
+        raw = not (flags[3] & (termios.ICANON | termios.ECHO | termios.ISIG))
+        report("input app starts and puts the terminal in raw mode", started and raw, "typed line shown %s, lflag %#x (ICANON/ECHO/ISIG off: %s)" % (started, flags[3], raw))
+
+        seen, _ = run.send_and_wait(b"\t", INVERSE)
+        report("tab focuses the TextInput and marks it", seen, "reversed caret cell in the next frame: %s" % seen)
+
+        seen, _ = run.send_and_wait(b"hello", b"typed [hello]")
+        report("keys typed into a TextInput appear on screen", seen, "typed line %r" % typed(run.buf))
+
+        run.send(b"\x1b")
+        time.sleep(0.02)
+        seen, _ = run.send_and_wait(b"[D", b"last key ArrowLeft")
+        run.send_and_wait(b"X", b"typed [hellXo]")
+        report("an arrow split across two reads still decodes", seen and typed(run.buf) == "hellXo", "last key seen %s, typed line %r" % (seen, typed(run.buf)))
+
+        run.send(b"\x1b[H")
+        run.send_and_wait(b"Z", b"typed [ZhellXo]")
+        seen, _ = run.send_and_wait(b"\x7f", b"typed [hellXo]")
+        report("home, insert and backspace edit in place", seen, "typed line %r" % typed(run.buf))
+
+        seen, _ = run.send_and_wait("\u00e9".encode(), "typed [\u00e9hellXo]".encode())
+        report("UTF-8 text is typed as one character", seen, "typed line %r" % typed(run.buf))
+
+        seen, _ = run.send_and_wait(b"\x1b[200~<<paste & more>>\x1b[201~", "typed [\u00e9<<paste & more>>hellXo]".encode())
+        report("a bracketed paste inserts verbatim", seen, "typed line %r" % typed(run.buf))
+
+        seen, took = run.send_and_wait(b"\x1b", b"last key Escape")
+        report("a lone escape decodes after the timeout", seen and 0.04 <= took <= 1.0, "decoded %s after %.0f ms" % (seen, took * 1000))
+
+        seen, _ = run.send_and_wait(b"\t", INVERSE + b"press count 0")
+        report("tab moves the focus mark to the Pressable", seen, "marked frame seen %s" % seen)
+        seen, _ = run.send_and_wait(b"\r", b"press count 1")
+        report("enter on a Pressable fires its onPress", seen, "count line seen %s" % seen)
+        seen, _ = run.send_and_wait(b" ", b"press count 2")
+        report("space on a Pressable fires its onPress", seen, "count line seen %s" % seen)
+
+        run.send(b"\x1b[Z")
+        seen, _ = run.send_and_wait(b"k", b"k")
+        report("shift-tab goes back to the TextInput", "k" in (typed(run.buf) or ""), "typed line %r" % typed(run.buf))
+
+        seen, _ = run.send_and_wait("\U0001F600".encode(), "\U0001F600".encode())
+        report("a character outside the BMP is typed and painted as valid UTF-8", seen and "\U0001F600" in (typed(run.buf) or ""), "typed line %r" % typed(run.buf))
+
+        run.send(b"\x03")
+        status = run.finish()
+        tail = run.buf[-len(RESTORE):]
+        report("ctrl-c ends the app as a SIGINT with the terminal restored", os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGINT and tail == RESTORE,
+               "%s, last bytes %r" % (run.describe(), tail))
+        after = run.termios_now()
+        report("termios after ctrl-c equals termios before", after == run.termios_before, "lflag before %#x after %#x" % (run.termios_before[3], after[3]))
+        report("stty -a after ctrl-c equals stty -a before", run.stty_now() == run.stty_before, "%d characters compared" % len(run.stty_before))
     finally:
         run.close()
 
@@ -293,6 +401,7 @@ def main():
     check_stop(app)
     check_exit(app)
     check_crash(app)
+    check_input(app)
     check_pipe(app)
     print("%d check(s) failed" % len(failures) if failures else "all checks passed", flush=True)
     sys.exit(1 if failures else 0)
