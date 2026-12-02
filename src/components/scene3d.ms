@@ -1,27 +1,34 @@
-export { Scene3DHandle, viewCamera } from "./scene3d/core";
-export { Scene3D } from "./scene3d/scene";
-export { Group } from "./scene3d/group";
-export { Gltf } from "./scene3d/gltf";
-export { Light, DirectionalLight, PointLight, SpotLight, DirectionalLightProps, PointLightProps, SpotLightProps } from "./scene3d/light";
-export { Mesh } from "./scene3d/mesh";
-export { createMaterial, MaterialProps } from "./scene3d/material";
-export { Camera3D } from "./scene3d/camera";
-export { GltfProps, GltfGraph, gltfData } from "./scene3d/gltf";
-export { ObjectAnimation, MeshFrameAnimation } from "./scene3d/animation";
-export { GltfMount, GltfScope, gltfScope } from "./scene3d/gltf";
-export { Clip, ClipHandle } from "./scene3d/animation";
-export { Node, NodeElementProps } from "./scene3d/node";
-export {
-	NodeProps, TransformProps, NodeScope, SceneState,
-	useScene3D, useSceneNode, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren,
-} from "./scene3d/core";
-export { Detailed } from "./scene3d/detailed";
-export { Center } from "./scene3d/center";
-export { Particles, ParticlesProps } from "./scene3d/particles";
-export { Label3D } from "./scene3d/label3d";
-export { RenderTexture, RenderTextureHandle } from "./scene3d/renderTexture";
-export { useFrame } from "../render/voidClock";
-export { Pointer3DEvent, PointerProps } from "./scene3d/pointer";
-export { OrbitControls, OrbitControlsProps } from "./scene3d/orbitControls";
-export { Decal, DecalProps, DecalNormalFade } from "./scene3d/decal";
-export { Line, LineProps } from "./scene3d/line";
+when (raiser) {
+	export {
+		Scene3D, Group, Mesh, Camera3D, DirectionalLight, PointLight, Label3D, useFrame,
+		Scene3DProps, NodeProps, TransformProps, MeshProps, Camera3DProps, DirectionalLightProps, PointLightProps, Label3DProps,
+	} from "../platform/raiser/scene3d";
+} else {
+	export { Scene3DHandle, viewCamera } from "./scene3d/core";
+	export { Scene3D } from "./scene3d/scene";
+	export { Group } from "./scene3d/group";
+	export { Gltf } from "./scene3d/gltf";
+	export { Light, DirectionalLight, PointLight, SpotLight, DirectionalLightProps, PointLightProps, SpotLightProps } from "./scene3d/light";
+	export { Mesh } from "./scene3d/mesh";
+	export { createMaterial, MaterialProps } from "./scene3d/material";
+	export { Camera3D } from "./scene3d/camera";
+	export { GltfProps, GltfGraph, gltfData } from "./scene3d/gltf";
+	export { ObjectAnimation, MeshFrameAnimation } from "./scene3d/animation";
+	export { GltfMount, GltfScope, gltfScope } from "./scene3d/gltf";
+	export { Clip, ClipHandle } from "./scene3d/animation";
+	export { Node, NodeElementProps } from "./scene3d/node";
+	export {
+		NodeProps, TransformProps, NodeScope, SceneState,
+		useScene3D, useSceneNode, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren,
+	} from "./scene3d/core";
+	export { Detailed } from "./scene3d/detailed";
+	export { Center } from "./scene3d/center";
+	export { Particles, ParticlesProps } from "./scene3d/particles";
+	export { Label3D } from "./scene3d/label3d";
+	export { RenderTexture, RenderTextureHandle } from "./scene3d/renderTexture";
+	export { useFrame } from "../render/voidClock";
+	export { Pointer3DEvent, PointerProps } from "./scene3d/pointer";
+	export { OrbitControls, OrbitControlsProps } from "./scene3d/orbitControls";
+	export { Decal, DecalProps, DecalNormalFade } from "./scene3d/decal";
+	export { Line, LineProps } from "./scene3d/line";
+}

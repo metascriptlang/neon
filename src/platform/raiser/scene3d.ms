@@ -1,0 +1,314 @@
+import { Accessor, untrack, accessor } from "../../core/signal";
+import { createRenderEffect } from "../../core/effect";
+import { Cleanup } from "../../core/types";
+import { onCleanup } from "../../core/cleanup";
+import { createContext, useContext } from "../../render/context";
+import { Host, HostNode, NeonNode } from "../../render/hostTypes";
+import { place } from "../../render/reconcile";
+import { VoidSpace, useVoidSpace } from "../../render/voidScope";
+import { Vec3, Quat } from "../../../../void/src/math/math3d";
+import { Vec4 } from "../../../../void/src/math/vec4";
+import { MeshData } from "../../../../void/src/void3d/meshData";
+import { GuestScene, openScene, mountScene, closeScene, sendProp, sendText, sendMesh } from "./guest";
+import { PropKind, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
+
+export { useFrame } from "../../render/voidClock";
+
+export interface TransformProps {
+	position?: Accessor<Vec3> | null;
+	rotation?: Accessor<Quat> | null;
+	scale?: Accessor<Vec3> | null;
+}
+
+export interface NodeProps extends TransformProps {
+	visible?: Accessor<boolean> | null;
+	pickable?: Accessor<boolean> | null;
+	layers?: Accessor<uint32> | null;
+	renderOrder?: Accessor<int32> | null;
+	name?: Accessor<string> | null;
+	children?: NeonNode | null;
+}
+
+export interface Scene3DProps {
+	ambient?: Accessor<Vec3> | null;
+	background?: Accessor<Vec4> | null;
+	hdr?: Accessor<boolean> | null;
+	exposure?: Accessor<float32> | null;
+	outlineBlend?: Accessor<float32> | null;
+	children?: NeonNode | null;
+}
+
+export interface MeshProps extends NodeProps {
+	geometry?: Accessor<MeshData> | null;
+	castShadow?: Accessor<boolean> | null;
+	receiveShadow?: Accessor<boolean> | null;
+}
+
+export interface Camera3DProps {
+	position?: Accessor<Vec3> | null;
+	yaw?: Accessor<float32> | null;
+	pitch?: Accessor<float32> | null;
+	nearPlane?: Accessor<float32> | null;
+	farPlane?: Accessor<float32> | null;
+	active?: Accessor<boolean> | null;
+	layers?: Accessor<uint32> | null;
+	visible?: Accessor<boolean> | null;
+	name?: Accessor<string> | null;
+	children?: NeonNode | null;
+}
+
+export interface DirectionalLightProps extends NodeProps {
+	color?: Accessor<Vec3> | null;
+	intensity?: Accessor<float32> | null;
+	castShadow?: Accessor<boolean> | null;
+	shadowMapSize?: Accessor<int32> | null;
+	shadowBias?: Accessor<float32> | null;
+	shadowNormalBias?: Accessor<float32> | null;
+	shadowRadius?: Accessor<float32> | null;
+	shadowOpacity?: Accessor<float32> | null;
+}
+
+export interface PointLightProps extends NodeProps {
+	color?: Accessor<Vec3> | null;
+	radius?: Accessor<float32> | null;
+	intensity?: Accessor<float32> | null;
+	castShadow?: Accessor<boolean> | null;
+	shadowMapSize?: Accessor<int32> | null;
+	shadowBias?: Accessor<float32> | null;
+	shadowNormalBias?: Accessor<float32> | null;
+	shadowRadius?: Accessor<float32> | null;
+	shadowOpacity?: Accessor<float32> | null;
+}
+
+export interface Label3DProps extends NodeProps {
+	text: Accessor<string>;
+	size?: Accessor<float32> | null;
+	outlineWidth?: Accessor<float32> | null;
+	pixelsPerUnit?: Accessor<float32> | null;
+	billboard?: Accessor<boolean> | null;
+}
+
+const inScene = createContext<boolean>(false);
+
+function same(a: number[], b: number[]): boolean {
+	if (a.length !== b.length) { return false; }
+	for (let i = 0; i < a.length; i += 1) {
+		if (a[i] !== b[i]) { return false; }
+	}
+	return true;
+}
+
+function follow<T>(node: HostNode, name: string, kind: PropKind, read: Accessor<T> | null, pack: (value: T) => number[]): void {
+	if (read === null) { return; }
+	const get = read as () => T;
+	let sent = pack(untrack(get));
+	sendProp(node, name, kind, sent);
+	createRenderEffect<number[]>(
+		(prev: number[] | null): number[] => pack(get()),
+		(values: number[], prev: number[] | null): Cleanup | null => {
+			if (same(values, sent)) { return null; }
+			sent = values;
+			sendProp(node, name, kind, values);
+			return null;
+		},
+	);
+}
+
+function num<T>(node: HostNode, name: string, read: Accessor<T> | null, toNumber: (value: T) => number): void {
+	follow<T>(node, name, PropKind.Number, read, (value: T): number[] => [toNumber(value)]);
+}
+
+function real(node: HostNode, name: string, read: Accessor<float32> | null): void {
+	num<float32>(node, name, read, (value: float32): number => value as number);
+}
+
+function whole(node: HostNode, name: string, read: Accessor<int32> | null): void {
+	num<int32>(node, name, read, (value: int32): number => value as number);
+}
+
+function bits(node: HostNode, name: string, read: Accessor<uint32> | null): void {
+	num<uint32>(node, name, read, (value: uint32): number => value as number);
+}
+
+function flag(node: HostNode, name: string, read: Accessor<boolean> | null): void {
+	follow<boolean>(node, name, PropKind.Flag, read, (value: boolean): number[] => [value ? 1 : 0]);
+}
+
+function vec3Prop(node: HostNode, name: string, read: Accessor<Vec3> | null): void {
+	follow<Vec3>(node, name, PropKind.Vec3, read, (v: Vec3): number[] => [v.x, v.y, v.z]);
+}
+
+function quatProp(node: HostNode, name: string, read: Accessor<Quat> | null): void {
+	follow<Quat>(node, name, PropKind.Quat, read, (q: Quat): number[] => [q.x, q.y, q.z, q.w]);
+}
+
+function vec4Prop(node: HostNode, name: string, read: Accessor<Vec4> | null): void {
+	follow<Vec4>(node, name, PropKind.Vec4, read, (v: Vec4): number[] => [v.x, v.y, v.z, v.w]);
+}
+
+function textProp(node: HostNode, name: string, read: Accessor<string> | null): void {
+	if (read === null) { return; }
+	const get = read as () => string;
+	let sent = untrack(get);
+	sendText(node, name, sent);
+	createRenderEffect<string>(
+		(prev: string | null): string => get(),
+		(value: string, prev: string | null): Cleanup | null => {
+			if (value === sent) { return null; }
+			sent = value;
+			sendText(node, name, value);
+			return null;
+		},
+	);
+}
+
+function meshFlags(data: MeshData): int32 {
+	let flags: int32 = 0;
+	if (data.hasUvs) { flags |= MESH_HAS_UVS; }
+	if (data.hasTangents) { flags |= MESH_HAS_TANGENTS; }
+	if (data.hasUvB) { flags |= MESH_HAS_UV_B; }
+	if (data.hasSkin) { flags |= MESH_HAS_SKIN; }
+	if (data.wideIndices !== null) { flags |= MESH_WIDE_INDICES; }
+	return flags;
+}
+
+function sendMeshData(node: HostNode, name: string, data: MeshData): void {
+	const vertices: number[] = [];
+	for (const v of data.vertices) { vertices.push(v as number); }
+	const indices: number[] = [];
+	const wide = data.wideIndices;
+	if (wide !== null) {
+		for (const i of wide as Vec<uint32>) { indices.push(i as number); }
+	} else {
+		for (const i of data.indices) { indices.push(i as number); }
+	}
+	const b = data.bounds;
+	sendMesh(node, name, vertices, indices, meshFlags(data), [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]);
+}
+
+function meshProp(node: HostNode, name: string, read: Accessor<MeshData> | null): void {
+	if (read === null) { return; }
+	const get = read as () => MeshData;
+	let sent = untrack(get);
+	sendMeshData(node, name, sent);
+	createRenderEffect<MeshData>(
+		(prev: MeshData | null): MeshData => get(),
+		(data: MeshData, prev: MeshData | null): Cleanup | null => {
+			if (data == sent) { return null; }
+			sent = data;
+			sendMeshData(node, name, data);
+			return null;
+		},
+	);
+}
+
+function nodeProps(node: HostNode, props: NodeProps): void {
+	vec3Prop(node, "position", props.position);
+	quatProp(node, "rotation", props.rotation);
+	vec3Prop(node, "scale", props.scale);
+	flag(node, "visible", props.visible);
+	flag(node, "pickable", props.pickable);
+	bits(node, "layers", props.layers);
+	whole(node, "renderOrder", props.renderOrder);
+	textProp(node, "name", props.name);
+}
+
+function shadowProps(
+	node: HostNode, cast: Accessor<boolean> | null, mapSize: Accessor<int32> | null, bias: Accessor<float32> | null,
+	normalBias: Accessor<float32> | null, radius: Accessor<float32> | null, opacity: Accessor<float32> | null,
+): void {
+	flag(node, "castShadow", cast);
+	whole(node, "shadowMapSize", mapSize);
+	real(node, "shadowBias", bias);
+	real(node, "shadowNormalBias", normalBias);
+	real(node, "shadowRadius", radius);
+	real(node, "shadowOpacity", opacity);
+}
+
+function element3D(tag: string, bind: (node: HostNode) => void, children: NeonNode | null): NeonNode {
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		if (!useContext(inScene)) { throw new Error(`<${tag}> mounts inside a <Scene3D>`); }
+		const node = host.createElement(tag);
+		bind(node);
+		if (children !== null) { (children as NeonNode)(host, node, null); }
+		place(host, parent, node, before);
+	};
+}
+
+export function Scene3D(props: Scene3DProps): NeonNode {
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		if (useVoidSpace() !== VoidSpace.Area) { throw new Error("Scene3D: mount directly within Void, outside another Scene3D"); }
+		const marker = host.createText("");
+		const scene: GuestScene = openScene(marker);
+		onCleanup((): void => { closeScene(scene); });
+		const region = scene.region;
+		vec3Prop(region, "ambient", props.ambient);
+		vec4Prop(region, "background", props.background);
+		flag(region, "hdr", props.hdr);
+		real(region, "exposure", props.exposure);
+		real(region, "outlineBlend", props.outlineBlend);
+		const children = props.children;
+		if (children !== null) {
+			inScene.provider({ value: accessor((): boolean => true), children: children as NeonNode })(scene.host, region, null);
+		}
+		place(host, parent, marker, before);
+		mountScene(scene, marker);
+	};
+}
+
+export function Group(props: NodeProps): NeonNode {
+	return element3D("group", (node: HostNode): void => { nodeProps(node, props); }, props.children);
+}
+
+export function Mesh(props: MeshProps): NeonNode {
+	return element3D("mesh", (node: HostNode): void => {
+		nodeProps(node, props);
+		meshProp(node, "geometry", props.geometry);
+		flag(node, "castShadow", props.castShadow);
+		flag(node, "receiveShadow", props.receiveShadow);
+	}, props.children);
+}
+
+export function Camera3D(props: Camera3DProps): NeonNode {
+	return element3D("camera3d", (node: HostNode): void => {
+		vec3Prop(node, "position", props.position);
+		real(node, "yaw", props.yaw);
+		real(node, "pitch", props.pitch);
+		real(node, "nearPlane", props.nearPlane);
+		real(node, "farPlane", props.farPlane);
+		flag(node, "active", props.active);
+		bits(node, "layers", props.layers);
+		flag(node, "visible", props.visible);
+		textProp(node, "name", props.name);
+	}, props.children);
+}
+
+export function DirectionalLight(props: DirectionalLightProps): NeonNode {
+	return element3D("directionalLight", (node: HostNode): void => {
+		nodeProps(node, props);
+		shadowProps(node, props.castShadow, props.shadowMapSize, props.shadowBias, props.shadowNormalBias, props.shadowRadius, props.shadowOpacity);
+		vec3Prop(node, "color", props.color);
+		real(node, "intensity", props.intensity);
+	}, props.children);
+}
+
+export function PointLight(props: PointLightProps): NeonNode {
+	return element3D("pointLight", (node: HostNode): void => {
+		nodeProps(node, props);
+		shadowProps(node, props.castShadow, props.shadowMapSize, props.shadowBias, props.shadowNormalBias, props.shadowRadius, props.shadowOpacity);
+		vec3Prop(node, "color", props.color);
+		real(node, "radius", props.radius);
+		real(node, "intensity", props.intensity);
+	}, props.children);
+}
+
+export function Label3D(props: Label3DProps): NeonNode {
+	return element3D("label3d", (node: HostNode): void => {
+		nodeProps(node, props);
+		textProp(node, "text", props.text);
+		real(node, "size", props.size);
+		real(node, "outlineWidth", props.outlineWidth);
+		real(node, "pixelsPerUnit", props.pixelsPerUnit);
+		flag(node, "billboard", props.billboard);
+	}, props.children);
+}
