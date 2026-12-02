@@ -7,6 +7,7 @@ import { View, Text, TextInput, Pressable } from "../../src/components/primitive
 import { frameNow, requestFrame } from "../../src/animation/frame";
 import { useAnimatedValue } from "../../src/motion/neon";
 import { TerminalRun, runTerminal } from "../../src/platform/terminal/run";
+import { TerminalSurface, ttySurface } from "../../src/platform/terminal/tty";
 import { timing } from "pulse/src/value";
 import { Easing } from "pulse/src/easing";
 
@@ -60,6 +61,18 @@ function main(): void {
 	const app: NeonNode = mode === "input" ? typing() : (h: Host, parent: HostNode, before: HostNode | null): void => {
 		meter(mode, stop)(h, parent, before);
 	};
-	run = runTerminal(app);
+	const real = ttySurface();
+	const stamped: TerminalSurface = {
+		size: real.size,
+		write: (chunk: string): void => {
+			real.write(chunk);
+			if (chunk.indexOf("\x1b[?2026h") >= 0) { real.write("\x1b]2;present " + performance.now().toString() + "\x07"); }
+		},
+		attach: real.attach,
+		readInput: real.readInput,
+		interrupt: real.interrupt,
+		crash: real.crash,
+	};
+	run = runTerminal(app, { surface: stamped });
 }
 main();

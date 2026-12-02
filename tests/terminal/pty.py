@@ -19,9 +19,10 @@ CLEAR_SCREEN = b"\x1b[2J"
 WAIT = 30.0
 IDLE = 1.5
 SETTLE = 0.4
-MIN_FRAME_GAP_MS = 14
+MIN_FRAME_GAP_MS = 16
 MAX_IDLE_CPU = 0.6
 METER = re.compile(rb"meter (\d+) @(\d+)")
+PRESENT = re.compile(rb"\x1b\]2;present ([0-9.]+)\x07")
 
 failures = []
 
@@ -210,7 +211,8 @@ def check_animation(app):
         shown = meters(run.buf)
         values = [value for value, _ in shown]
         stamps = [stamp for _, stamp in shown]
-        gaps = [b - a for a, b in zip(stamps, stamps[1:])]
+        presents = [float(m.group(1)) for m in PRESENT.finditer(run.buf)]
+        gaps = [b - a for a, b in zip(presents, presents[1:])]
         report("animation starts on the alternate screen", run.buf.startswith(ENTER) and not echo,
                "first bytes %r, echo %s" % (run.buf[:len(ENTER)], "on" if echo else "off"))
         report("animation reaches its target", settled and values[-1:] == [100], "%d frames, last meter %s" % (len(values), values[-1:]))
