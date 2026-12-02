@@ -3,7 +3,6 @@
 #include "../native/components.h"
 #include "../native/loop.h"
 #include <android/log.h>
-#include <android/choreographer.h>
 #include <android/looper.h>
 #include <jni.h>
 #include <math.h>
@@ -58,7 +57,7 @@ static float g_measuredH;
 static int g_loopFd = -1;
 
 static struct {
-	jclass view, viewGroup, frameLayout, layoutParams, textView, gradientDrawable, integer, touch;
+	jclass view, viewGroup, frameLayout, layoutParams, textView, gradientDrawable, integer, touch, frames;
 	jclass scroll, input, props, environment, picture, measurement;
 	jobject loader;
 	jmethodID loadClass, measurementInWindow;
@@ -69,7 +68,7 @@ static struct {
 	jmethodID viewGetParent, viewSetLayoutParams, viewSetAlpha, viewGetBackground, viewSetBackground;
 	jmethodID viewSetScaleX, viewSetScaleY, viewSetTranslationX, viewSetTranslationY, viewSetRotation, viewBringToFront;
 	jmethodID viewForceLayout, viewMeasure, viewGetMeasuredWidth, viewGetMeasuredHeight, viewSetTag, viewGetRootWindowInsets;
-	jmethodID viewSetOnTouchListener, touchInit, touchClaim;
+	jmethodID viewSetOnTouchListener, touchInit, touchClaim, framesRequest;
 	jmethodID viewGetContext, groupAddView, groupRemoveView, frameInit, paramsInit;
 	jfieldID paramsLeft, paramsTop;
 	jmethodID textInit, textSetText, textSetTextColor, textSetTextSize, textSetTypeface;
@@ -189,6 +188,7 @@ static void cacheJni(JNIEnv *e) {
 	J.gradientDrawable = globalClass(e, "android/graphics/drawable/GradientDrawable");
 	J.integer = globalClass(e, "java/lang/Integer");
 	J.touch = globalClass(e, "dev/metascript/neon/Touch");
+	J.frames = globalClass(e, "dev/metascript/neon/Frames");
 	J.scroll = globalClass(e, "dev/metascript/neon/Scroll");
 	J.scrollInit = method(e, J.scroll, "<init>", "(Landroid/content/Context;)V");
 	J.scrollSetTag = method(e, J.scroll, "setNeonTag", "(I)V");
@@ -249,6 +249,7 @@ static void cacheJni(JNIEnv *e) {
 	J.viewGetRootWindowInsets = method(e, J.view, "getRootWindowInsets", "()Landroid/view/WindowInsets;");
 	J.viewGetContext = method(e, J.view, "getContext", "()Landroid/content/Context;");
 	J.viewSetOnTouchListener = method(e, J.view, "setOnTouchListener", "(Landroid/view/View$OnTouchListener;)V");
+	J.framesRequest = (*e)->GetStaticMethodID(e, J.frames, "request", "()V");
 	J.touchInit = method(e, J.touch, "<init>", "(I)V");
 	J.touchClaim = (*e)->GetStaticMethodID(e, J.touch, "claim", "(Landroid/view/View;Z)V");
 	check(e, "Touch.claim");
@@ -573,13 +574,14 @@ static int g_framesEnabled = 1;
 static int g_frameHeld = 0;
 
 static double g_frameTime = 0;
-extern double msTimeMonotonic(void);
 
-// frameTimeNanos is CLOCK_MONOTONIC, performance.now()'s clock; a 32-bit long wraps every 2 s, so read the clock there.
-static void frameTick(long frameTimeNanos, void *data) {
-	(void)data;
+// Frames.doFrame runs in the Java Choreographer's CALLBACK_ANIMATION, before the traversal of the same vsync, as an
+// Android animator and React Native's ReactChoreographer do; frameTimeNanos is CLOCK_MONOTONIC, performance.now()'s clock.
+JNIEXPORT void JNICALL Java_dev_metascript_neon_Frames_frame(JNIEnv *e, jclass cls, jlong frameTimeNanos) {
+	(void)e;
+	(void)cls;
 	g_framePending = 0;
-	g_frameTime = sizeof(long) >= 8 ? (double)frameTimeNanos / 1e6 : msTimeMonotonic();
+	g_frameTime = (double)frameTimeNanos / 1e6;
 	call0(s_frame);
 }
 
@@ -593,10 +595,10 @@ int niRequestFrame(void) {
 		g_frameHeld = 1;
 		return 1;
 	}
-	AChoreographer *instance = AChoreographer_getInstance();
-	if (!instance) return 0;
 	g_framePending = 1;
-	AChoreographer_postFrameCallback(instance, frameTick, NULL);
+	JNIEnv *e = env();
+	(*e)->CallStaticVoidMethod(e, J.frames, J.framesRequest);
+	check(e, "Frames.request");
 	return 1;
 }
 JNIEXPORT void JNICALL Java_dev_metascript_neon_App_framesEnabled(JNIEnv *e, jclass cls, jboolean enabled) {

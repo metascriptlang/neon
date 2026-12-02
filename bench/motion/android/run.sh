@@ -2,6 +2,7 @@
 # Evaluator-route cost on Android: build bench/motion Release, install on $ANDROID_SERIAL, run it without touching the
 # device, and measure each window it announces (Neon's evaluator, ObjectAnimator, View.animate(), at 1/100/500/1000 views).
 # The device must be awake and unlocked; the app keeps the screen on while it runs and is uninstalled afterwards.
+# BUILD_ONLY=1 stops after the build and prints its directory.
 # Usage: bench/motion/android/run.sh <label>   (from the Neon checkout; ION defaults to ../ion)
 set -eu
 cd "$(dirname "$0")/../../.."
@@ -18,6 +19,7 @@ step keystore keytool -genkeypair -keystore "$r/bench.jks" -storepass neonbench 
 	-alias bench -keyalg RSA -keysize 2048 -validity 1 -dname CN=neon-bench
 export ION_ANDROID_STORE_FILE="$r/bench.jks" ION_ANDROID_STORE_PASSWORD=neonbench ION_ANDROID_KEY_ALIAS=bench ION_ANDROID_KEY_PASSWORD=neonbench
 step build sh -c "cd '$r/gradle' && ./gradlew assembleRelease --console=plain"
+if [ -n "${BUILD_ONLY:-}" ]; then echo "built: $r"; exit 0; fi
 pkg=dev.neon.NeonMotionBench
 if [ "$(adb shell dumpsys power | grep -c 'mWakefulness=Awake')" != 1 ] || adb shell dumpsys window | grep -q 'isKeyguardShowing=true'; then
 	echo "FAIL the device is asleep or locked; wake and unlock it first"

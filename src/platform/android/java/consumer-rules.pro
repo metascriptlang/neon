@@ -43,3 +43,8 @@
 -keep class dev.metascript.neon.CaptureRequester {
 	*;
 }
+
+-keep class dev.metascript.neon.Frames {
+	static void request();
+	native <methods>;
+}

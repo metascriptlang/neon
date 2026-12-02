@@ -134,9 +134,16 @@ Reference pitfalls (not claims that every mitigation below is implemented here):
   30 Hz (makepad). ProMotion on iPhone also needs `CADisableMinimumFrameDurationOnPhone` in
   Info.plist. Pause the display link after a few idle ticks, not after every frame: makepad's
   `LINK_IDLE = 4` exists because per-frame pausing delivered about 70 of 115 frames.
-- **Android.** Native `AChoreographer` is a separate looper event. A View written there
-  invalidates for the next vsync, possibly one frame late (inferred, not measured; verify with
-  Perfetto). The `long` callback rolls over on 32-bit.
+- **Android.** The NDK `AChoreographer` callback is a separate looper event from the Java
+  `Choreographer.doFrame`, and a View written there invalidates one vsync late. Measured on the
+  Seeker (120 Hz), Neon at one view: 220 ticks in 1.82 s but 120 draw frames, one every other
+  vsync (`Vsync` column of `dumpsys gfxinfo framestats`, `IntendedVsync` period 16.61 ms), each of
+  the 100 ticks without a draw followed by a draw one vsync later, and in 100 of 120 draw frames
+  the tick had run before `doFrame` started. Android's animators write inside `doFrame`
+  (`CALLBACK_ANIMATION`, `Choreographer.java:611`, run before `CALLBACK_TRAVERSAL` at
+  `:1100-1104`), and React Native posts its animated driver there too
+  (`ReactChoreographer.kt:107`, `choreographer.postFrameCallback`). `Frames.java` now does the
+  same; the same bench draws at 119.8 fps, period 8.31 ms, in 4 of 4 rounds (was 59.5).
 - **Windows.** `DwmFlush` returns at once while the display is off; a 1 ms guard falls back to
   sleep (GPUI `vsync.rs`). Present-vsync combined with on-demand drawing spun a core (Zed
   #35379). Follow the requesting window's output rather than assuming the primary.
