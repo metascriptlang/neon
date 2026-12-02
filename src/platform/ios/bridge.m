@@ -1667,7 +1667,12 @@ void niLayerAnimate(void *view, int32_t property, const double *keyTimes, int64_
 	animation.autoreverses = autoreverses != 0;
 	animation.speed = (float)speed;
 	BOOL held = !isnan(g_heldMs);
-	animation.beginTime = niLayerBeginTime(held ? g_heldMs / 1000.0 : [layer convertTime:CACurrentMediaTime() fromLayer:nil], startMs, offsetMs, speed, lagMs);
+	double begin, timeOffset, repeats;
+	niLayerPlan(held ? g_heldMs / 1000.0 : [layer convertTime:CACurrentMediaTime() fromLayer:nil], startMs, offsetMs, speed, lagMs,
+		animation.duration, repeatCount, animation.autoreverses, held, &begin, &timeOffset, &repeats);
+	animation.beginTime = begin;
+	animation.timeOffset = timeOffset;
+	animation.repeatCount = (float)repeats;
 	animation.fillMode = kCAFillModeBackwards;
 	animation.removedOnCompletion = YES;
 	forgetHeldTrack(layer, layerKey(property));
