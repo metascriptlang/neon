@@ -14,6 +14,7 @@ import { flush } from "../../src/core/runtime";
 import { createEffect } from "../../src/core/effect";
 import { Cleanup } from "../../src/core/types";
 import { Show } from "../../src/macros/ui/flow";
+import { Composition } from "pulse/src/target";
 import { AnimatedValue } from "pulse/src/value";
 import { domHost, documentBody } from "../../src/platform/browser/dom";
 import { HostNode } from "../../src/render/hostTypes";
@@ -1040,6 +1041,48 @@ test "a document player bound through signals.ref inside a Show hands the rest o
 	assert first.getAnimations().length === 0, "the removed element keeps no animation";
 	await sleepAsync(800);
 	assert translateX(second) === 100, "the remounted element ends on the last frame: " + computed(second, "translate");
+	dispose();
+	dom(outer[0]).remove();
+}
+
+test "an evaluator-run player follows its slot to a remounted element and stops writing to the removed one" {
+	const signals = new MotionSignals();
+	signals.number("box", "translateX", 0);
+	const [present, setPresent] = createSignal(true);
+	const outer: HostNode[] = [];
+	const dispose = createRoot((dispose: () => void): () => void => {
+		const ref = signals.ref("box");
+		useMotion(documentOf([ramp("box", "translateX", 100)]), signals.bindings, {
+			...motionOptions(frameClock()),
+			composition: Composition.Blend,
+		});
+		element(<View ref={(h: ViewHandle): void => { outer.push(h.node); }} style={{ width: 100 }}>
+			<Show when={present()}>
+				<View ref={ref} style={[{ width: 40, height: 40, backgroundColor: "#333" }, signals.style("box")]} />
+			</Show>
+		</View>)(domHost(), documentBody(), null);
+		return dispose;
+	});
+	const first = dom(signals.elements.node("box") as HostNode);
+	await renderedFrames();
+	assert first.getAnimations().length === 0, "a Blend player runs on the evaluator, not WAAPI";
+	await sleepAsync(250);
+	const before = translateX(first);
+	assert before > 5 && before < 60, "the evaluator writes the first element: " + computed(first, "translate");
+	setPresent(false);
+	await renderedFrames();
+	const parked = first.style.translate;
+	await sleepAsync(150);
+	assert first.style.translate === parked, "nothing writes the removed element: " + first.style.translate;
+	setPresent(true);
+	await renderedFrames();
+	const second = dom(signals.elements.node("box") as HostNode);
+	await sleepAsync(150);
+	const mid = translateX(second);
+	assert mid > before && mid < 100, "the remounted element shows the running value: " + computed(second, "translate");
+	assert first.style.translate === parked, "the removed element stays as it was left: " + first.style.translate;
+	await sleepAsync(900);
+	assert translateX(second) === 100, "the remounted element ends on the target: " + computed(second, "translate");
 	dispose();
 	dom(outer[0]).remove();
 }

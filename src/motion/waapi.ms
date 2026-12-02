@@ -695,6 +695,7 @@ export function styleFieldOf(property: string): string {
 
 export class MotionElements {
 	declared: string[] = [];
+	version: int32 = 0;
 	private entries: MotionElement[] = [];
 	private watchers: (() => void)[] = [];
 	private yielded: YieldedField[] = [];
@@ -707,6 +708,7 @@ export class MotionElements {
 	}
 
 	private placed(): void {
+		this.version += 1;
 		for (const watcher of this.watchers.slice(0)) { watcher(); }
 	}
 
@@ -1246,6 +1248,7 @@ when (js) {
 		private source: TimeSource;
 		private timeline: AnimationTimeline | null;
 		private range: string;
+		private resolvedVersion: int32 = -1;
 		private anchorAt: float64 = 0;
 		private anchorTime: float64 = 0;
 		private anchorRate: float64 = 0;
@@ -1446,6 +1449,9 @@ when (js) {
 		}
 
 		private resolveAll(): void {
+			const version = this.elements.version;
+			if (version === this.resolvedVersion) { return; }
+			this.resolvedVersion = version;
 			for (const run of this.runs) {
 				if (run.mode === RunMode.Unresolved) {
 					const element = this.placed(run);
