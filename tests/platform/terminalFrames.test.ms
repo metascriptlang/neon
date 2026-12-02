@@ -3,7 +3,7 @@ import { createSignal } from "../../src/core/signal";
 import { NeonNode } from "../../src/render/node";
 import { Host, HostNode } from "../../src/render/hostTypes";
 import { View, Text } from "../../src/components/primitives";
-import { framePending, requestFrame, setFrameDriver } from "../../src/animation/frame";
+import { framePending, requestFrame, setFrameDriver, useManualFrames } from "../../src/animation/frame";
 import { useAnimatedValue } from "../../src/motion/neon";
 import { TerminalRun, runTerminal } from "../../src/platform/terminal/run";
 import { ENTER, RESTORE } from "../../src/platform/terminal/screen";
@@ -165,7 +165,7 @@ test "an error while mounting gives the terminal back and is thrown to the calle
 }
 
 test "a terminal app refuses to start after something already asked for a frame" {
-	setFrameDriver(null);
+	useManualFrames();
 	requestFrame((time: number): void => {});
 	const fake = new FakeSurface(20, 6);
 	const terminal = new ManualTerminal();
