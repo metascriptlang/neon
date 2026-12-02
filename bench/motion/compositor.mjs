@@ -1,6 +1,6 @@
 // Every Neon track handed to WAAPI for a compositor property must compose in Chrome (no compositeFailed).
 // Usage: node bench/motion/compositor.mjs <playwright index.mjs>   (build first: msc build --target=js bench/motion/app.ms --output=out/bench-motion/app.js)
-// Exit 1 when a compositor property fails to compose, or when a main-thread property is handed and the route table disagrees.
+// Exit 1 when a compositor property is not handed or fails to compose, or when a main-thread property is handed.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { compositing } from "./trace.mjs";
@@ -30,7 +30,9 @@ for (const prop of [...COMPOSITOR, ...PAINT_WORKLET, ...MAIN_THREAD]) {
 	const trace = JSON.parse(readFileSync(path, "utf8"));
 	const c = compositing(trace.traceEvents ?? trace);
 	const expectCompose = COMPOSITOR.includes(prop);
-	const bad = (handed !== n) || (expectCompose && (c.failed !== 0 || c.traced !== n));
+	const bad = expectCompose || PAINT_WORKLET.includes(prop)
+		? handed !== n || c.failed !== 0 || c.traced !== n
+		: handed !== 0;
 	console.log(`${bad ? "FAIL" : "ok  "} ${prop}: handed ${handed}/${n}, traced ${c.traced}, compositeFailed ${c.failed}${c.unsupported.length ? " (" + c.unsupported.join(",") + ")" : ""}`);
 	if (bad) failed = 1;
 }
