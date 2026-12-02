@@ -1,7 +1,7 @@
 // A track handed to DirectComposition with a start and a playhead holds the playhead until the start, then runs
 // on its curve and ends where the clip ends; read from the screen, as ionConformance reads it.
 //   msc build examples/windowsNative/ionHandover.ms --output=out/windowsIonHandover.exe
-//   A hands opacity 0 -> 1 over 1000 ms at playhead 500 ms with a 400 ms start. B and C release a player from a
+//   A hands opacity 0 -> 1 over 1000 ms at playhead 500 ms with a 400 ms start. B, C and D release a player from a
 //   stepped clock back to the wall (C with the stepped clock ahead of the wall) and check the hand-over Neon makes.
 
 import { runNativeWindow, nativeWindowOptions } from "../../src/platform/windows/ion";
@@ -48,7 +48,7 @@ class Boxes {
 }
 
 const boxes = new Boxes();
-const releaseSignals: MotionSignals[] = [new MotionSignals(), new MotionSignals()];
+const releaseSignals: MotionSignals[] = [new MotionSignals(), new MotionSignals(), new MotionSignals()];
 for (const signals of releaseSignals) { signals.number("fade", "opacity", 0); }
 
 function expect(name: string, ok: boolean, detail: string): void {
@@ -182,10 +182,15 @@ function releaseFromStepped(row: int32, signals: MotionSignals, base: float64, n
 	}
 	const timing = handed[handed.length - 1];
 	console.log(`${name} handed startMs ${timing.startMs.toFixed(1)} offsetMs ${timing.offsetMs.toFixed(1)} lagMs ${timing.lagMs.toFixed(1)} speed ${timing.speed}`);
-	sampleLater(row, from, [60, 300, 600, 1200], (shown: float64[], at: float64[]): void => {
+	const remaining = (2000 - timing.offsetMs) / timing.speed;
+	const offsets: float64[] = [60, Math.max(60, timing.startMs - 200), timing.startMs + remaining * 0.3, timing.startMs + remaining * 0.6, timing.startMs + remaining + 300];
+	sampleLater(row, from, offsets, (shown: float64[], at: float64[]): void => {
 		checkTrace(name, timing, 2000, shown, at);
 		expect(`${name} is not ahead of its playhead`, shown[0] <= 0.5 + 0.1 + HOLD_TOLERANCE, `${shown[0].toFixed(4)}`);
-		expect(`${name} ends on the clip's end value`, Math.abs(shown[3] - 1) < HOLD_TOLERANCE, `${shown[3].toFixed(4)}`);
+		if (timing.startMs > 200) {
+			expect(`${name} holds the playhead until the wall catches up`, Math.abs(shown[1] - 0.5) < HOLD_TOLERANCE, `${shown[1].toFixed(4)}`);
+		}
+		expect(`${name} ends on the clip's end value`, Math.abs(shown[4] - 1) < HOLD_TOLERANCE, `${shown[4].toFixed(4)}`);
 		dispose();
 		next();
 	});
@@ -197,18 +202,20 @@ function flushScreen(): void {
 
 function run(): void {
 	directHandover((): void => {
-		releaseFromStepped(1, releaseSignals[0], 0, "B stepped clock behind the wall", (): void => {
+		releaseFromStepped(1, releaseSignals[0], 0, "B stepped clock earlier than the wall", (): void => {
 			releaseFromStepped(2, releaseSignals[1], performance.now() + 5000, "C stepped clock ahead of the wall", (): void => {
-				console.log(`failures ${boxes.failures}`);
-				exit(boxes.failures);
+				releaseFromStepped(3, releaseSignals[2], performance.now() + 800, "D stepped clock a little ahead of the wall", (): void => {
+					console.log(`failures ${boxes.failures}`);
+					exit(boxes.failures);
+				});
 			});
 		});
 	});
 }
 
 function App(): NeonNode {
-	const rows: int32[] = [0, 1, 2];
-	return <View style={{ width: 120, height: 130, backgroundColor: "#000000" }}
+	const rows: int32[] = [0, 1, 2, 3];
+	return <View style={{ width: 120, height: 170, backgroundColor: "#000000" }}
 		ref={(handle: ViewHandle): void => {
 			if (boxes.started) { return; }
 			boxes.started = true;
@@ -216,7 +223,7 @@ function App(): NeonNode {
 			setTimeout((): void => {
 				console.log("FAIL timeout");
 				exit(2);
-			}, 30000);
+			}, 60000);
 		}}>
 		{rows.map((i: int32): NeonNode => <View
 			ref={(handle: ViewHandle): void => { boxes.handles.push(handle); }}
@@ -225,6 +232,6 @@ function App(): NeonNode {
 	</View>;
 }
 
-const options = nativeWindowOptions(TITLE, 120, 130);
+const options = nativeWindowOptions(TITLE, 120, 170);
 options.topmost = true;
 exit(runNativeWindow(options, App, null));
