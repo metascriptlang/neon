@@ -74,6 +74,21 @@ test "a delayed finite run holds its first value, then ends on its last" {
 	assert near(wlcSample(1.8), 0.5) && near(wlcSample(5), 1), wlcSample(5).toString();
 }
 
+test "a hand-over with a start and a playhead holds the playhead until the start, then runs and ends shifted by the start" {
+	build(1, false, 300, 250);
+	assert refusal() === "", `${refusal()}`;
+	assert near(wlcSample(0), 0.25) && near(wlcSample(0.29), 0.25), `${wlcSample(0)} ${wlcSample(0.29)}`;
+	assert near(wlcSample(0.55), 0.5) && near(wlcSample(0.9), 0.85), `${wlcSample(0.55)} ${wlcSample(0.9)}`;
+	assert near(wlcSample(1.04), 0.99) && near(wlcSample(1.05), 1) && near(wlcSample(3), 1), `${wlcSample(1.04)} ${wlcSample(1.05)}`;
+}
+
+test "a forever repeat handed with a start and a playhead repeats from the start plus the rest of its first period" {
+	build(Infinity, false, 300, 250);
+	assert refusal() === "", `${refusal()}`;
+	assert near(wlcSample(0.2), 0.25) && near(wlcSample(0.55), 0.5), `${wlcSample(0.2)} ${wlcSample(0.55)}`;
+	assert near(wlcSample(1.3), 0.25) && near(wlcSample(1.8), 0.75), `${wlcSample(1.3)} ${wlcSample(1.8)}`;
+}
+
 function spin(degrees: float64): void {
 	const keyTimes: float64[] = [0, 1];
 	const values: float64[] = [1, 1, 0, 0, 0, 1, 1, 0, 0, degrees];
