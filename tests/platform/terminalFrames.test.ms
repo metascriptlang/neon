@@ -6,6 +6,7 @@ import { View, Text } from "../../src/components/primitives";
 import { framePending, requestFrame, setFrameDriver, useManualFrames } from "../../src/animation/frame";
 import { useAnimatedValue } from "../../src/motion/neon";
 import { TerminalClock, TerminalRun, runTerminal } from "../../src/platform/terminal/run";
+import { TerminalSurface } from "../../src/platform/terminal/tty";
 import { ENTER_INPUT, RESTORE_INPUT } from "../../src/platform/terminal/screen";
 import { timing } from "pulse/src/value";
 import { Easing } from "pulse/src/easing";
@@ -209,5 +210,42 @@ test "a frame wake that fires early does not run the frame before its interval i
 	assert ran === 0, "the early wake found the interval unfinished and waited";
 	terminal.advance(1);
 	assert ran === 1, "the frame ran once the interval was over";
+	run.stop();
+}
+
+test "a screen is never written less than the interval after the last one, whatever each frame cost" {
+	setFrameDriver(null);
+	const fake = new FakeSurface(20, 6);
+	const terminal = new ManualTerminal();
+	const real = fake.surface();
+	const stamps: number[] = [];
+	const timed: TerminalSurface = {
+		size: real.size,
+		write: (chunk: string): void => {
+			if (chunk.indexOf(SYNC_BEGIN) >= 0) { stamps.push(terminal.time); }
+			real.write(chunk);
+		},
+		attach: real.attach,
+		readInput: real.readInput,
+		interrupt: real.interrupt,
+		crash: real.crash,
+	};
+	const [count, setCount] = createSignal<int32>(0);
+	const run = runTerminal(<Text>{"n " + count().toString()}</Text>, { surface: timed, clock: terminal.clock(), input: false });
+	const costs = [7, 0, 9, 1, 0, 8];
+	let frame = 0;
+	const tick = (time: number): void => {
+		terminal.time += costs[frame % costs.length];
+		frame += 1;
+		setCount(frame);
+		flush();
+		if (frame < 60) { requestFrame(tick); }
+	};
+	requestFrame(tick);
+	terminal.advance(3000);
+	assert stamps.length > 40, "the screens kept coming: " + stamps.length.toString();
+	let smallest: number = 1000000;
+	for (let i = 1; i < stamps.length; i += 1) { smallest = Math.min(smallest, stamps[i] - stamps[i - 1]); }
+	assert smallest >= FRAME_MS, "the closest two screens were " + smallest.toString() + " ms apart";
 	run.stop();
 }

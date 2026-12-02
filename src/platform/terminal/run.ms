@@ -56,6 +56,8 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 	let inFrame = false;
 	let lastFrame = -Infinity;
 	let paintedColumns: int32 = 0;
+	let lastPresent = -Infinity;
+	let presentWake: (() => void) | null = null;
 	let frameWake: (() => void) | null = null;
 	let unmount: (() => void) | null = null;
 	let detach: (() => void) | null = null;
@@ -78,7 +80,16 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 		const size = surface.size();
 		const chunk = screen.draw(paintTree(root, size.columns), size.columns, size.rows);
 		paintedColumns = size.columns;
-		if (chunk !== "") { surface.write(chunk); }
+		if (chunk !== "") {
+			surface.write(chunk);
+			lastPresent = clock.now();
+		}
+	};
+
+	const cancelPresent = (): void => {
+		const cancel = presentWake;
+		presentWake = null;
+		if (cancel !== null) { cancel(); }
 	};
 
 	const shutdown = (): void => {
@@ -90,6 +101,7 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 			const cancel = frameWake;
 			frameWake = null;
 			if (cancel !== null) { cancel(); }
+			cancelPresent();
 			const cancelEscape = escapeWake;
 			escapeWake = null;
 			if (cancelEscape !== null) { cancelEscape(); }
@@ -111,6 +123,29 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 			message += `; restoring the terminal failed: ${String(again)}`;
 		}
 		surface.crash(message);
+	};
+
+	// The cap is on what the terminal sees: two screens at least frameMs apart, measured from the write of one
+	// to the write of the next. A frame that starts on time but costs more than the one before it would otherwise
+	// write early, so its screen waits for the interval (herdr `can_render_now`, `src/app/runtime.rs:73-78`,
+	// compares `last_render_at + MIN_RENDER_INTERVAL` with the time of the render that follows).
+	const presentWhenDue = (): void => {
+		if (!live || !owed) { return; }
+		const due = lastPresent + frameMs;
+		if (clock.now() >= due) {
+			cancelPresent();
+			presentNow();
+			return;
+		}
+		if (presentWake !== null) { return; }
+		presentWake = clock.wakeAt(due, (): void => {
+			presentWake = null;
+			try {
+				presentWhenDue();
+			} catch (e) {
+				fail(String(e));
+			}
+		});
 	};
 
 	const deliver = (inputs: TerminalInput[]): void => {
@@ -163,7 +198,7 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 				try {
 					fire(lastFrame);
 					inFrame = false;
-					if (live && owed) { presentNow(); }
+					presentWhenDue();
 				} catch (e) {
 					inFrame = false;
 					fail(String(e));
