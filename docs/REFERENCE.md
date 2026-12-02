@@ -122,6 +122,16 @@ at `d604b18`); an entry there names it in an **R3F** field.
 - **Pin:** `tests/platform/nativeLayoutAnimation.test.ms` ("a created view fades in under the easeInEaseOut preset; siblings below slide": "only the inserted root fades, not its children"; "a removed view fades out under the delete phase and is released when it ends").
 - **Checked:** 2026-11-14, read (RN `693e9628e8c`); approved by the person ("theo đề xuất đi").
 
+### SF-10 · In the browser, `backgroundColor` is handed to WAAPI as keyframes sampled from Pulse's Oklab mix
+
+- **Verdict:** DIVERGE-INTENTIONAL
+- **Motion:** keeps every colour on its JS loop and hands only `opacity`, `clipPath`, `filter` and `transform` to WAAPI, because "WAAPI mixes them in sRGB, but JS animations (and the sampler that estimates a WAAPI value on interrupt) mix them in linear color space, so interrupting one would visibly jump" (`motiondivision/motion` at `6390e6d2`, `packages/motion-dom/src/animation/waapi/utils/accelerated-values.ts:1-13`; `waapi/supports/waapi.ts:48-89`).
+- **MS:** `src/motion/waapi.ms` hands `backgroundColor` (engine class `Compositor`) and bakes each connected colour segment into linear-eased keyframes sampled from Pulse's own mix (`offsetKeys`, bisected until the browser's straight line between samples is within 0.5/255 of Pulse); `color` and `borderColor` run on the evaluator as main-thread paint.
+- **Why:** Chromium composites `backgroundColor` (`compositor_animations.cc:378-400`): at 1000 elements a handed track costs 4.8 ms/s of main thread against 341 on the evaluator, with no composite failure, and keeps presenting while the main thread is blocked. Sampling removes the jump Motion avoids: the shown colour is within 1/255 of Pulse in Chrome, Firefox and WebKit, where authored sRGB keyframes were 23-31/255 off, and `oklab()` keyframes still were in Firefox (mixed in sRGB) and on translucent pairs in Chrome and WebKit (premultiplied alpha; Pulse mixes alpha straight, as Motion does).
+- **Don't:** hand a colour with only its authored keyframes, or as `oklab()` keyframes.
+- **Pin:** `tests/browser/motion.test.ms` ("a handed backgroundColor shows Pulse's Oklab mix, so an interrupt at any progress starts from the shown colour"; red on authored keyframes: 184,51,66 shown where Pulse mixes 184,60,73); probe `bench/motion/colors.mjs`.
+- **Checked:** 2026-12-02, read (Motion `6390e6d2`) and measured in Chrome 158, Firefox (Playwright 1543) and WebKit 26.6; the person delegated the choice ("chọn option tốt nhất").
+
 ## Props
 
 ### PR-1 · `children` is one `NeonNode`; no `children()` helper
