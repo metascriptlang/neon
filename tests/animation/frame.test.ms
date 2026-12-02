@@ -10,7 +10,7 @@ import { Host, NeonNode } from "../../src/render/hostTypes";
 import { View, Text } from "../../src/components/primitives";
 import {
 	FrameDriver, useManualFrames, framePending, frameRequested, setFrameDriver, wallClockWake,
-	requestFrame, requestFrameAt, requestInputFrame, subscribeFrame, installFrameDriver, frameDriverChosen, cancelFrame, frameClockIsWall, frameNow, onFrameDriverChange, ManualFrames,
+	requestFrame, requestFrameAt, requestInputFrame, subscribeFrame, frameMemo, installFrameDriver, frameDriverChosen, cancelFrame, frameClockIsWall, frameNow, onFrameDriverChange, ManualFrames,
 } from "../../src/animation/frame";
 import { useFrame } from "../../src/render/voidClock";
 
@@ -562,5 +562,24 @@ test "installFrameDriver throws by name once a driver is in place, whether chose
 	assert message.startsWith("installFrameDriver: the frame clock was read or a frame requested before the host"), message;
 	setFrameDriver(null);
 	installFrameDriver(driver);
+	setFrameDriver(null);
+}
+
+test "frameMemo reads its source once per frame for every subscriber, and on every call outside a frame" {
+	const clock = useManualFrames();
+	let reads = 0;
+	const stamp = frameMemo((): number => {
+		reads += 1;
+		return clock.time * 10 + reads;
+	});
+	const seen: number[] = [];
+	subscribeFrame((time: number): void => { seen.push(stamp()); });
+	subscribeFrame((time: number): void => { seen.push(stamp()); });
+	assert stamp() !== stamp(), "outside a frame every call reads";
+	const outside = reads;
+	clock.advance(16);
+	assert reads === outside + 1 && seen.length === 2 && seen[0] === seen[1], "one read for both subscribers: " + seen.join(",");
+	clock.advance(16);
+	assert reads === outside + 2 && seen[2] === seen[3] && seen[2] !== seen[0], "a new frame reads again: " + seen.join(",");
 	setFrameDriver(null);
 }

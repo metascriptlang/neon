@@ -135,7 +135,33 @@ function drainJobs(): void {
 	}
 }
 
+let frameSerial: int32 = 0;
+let framing = false;
+
+export function frameMemo(read: () => number): () => number {
+	let at: int32 = -1;
+	let value: number = 0;
+	return (): number => {
+		if (!framing) { return read(); }
+		if (at !== frameSerial) {
+			value = read();
+			at = frameSerial;
+		}
+		return value;
+	};
+}
+
 function runFrame(target: number): void {
+	frameSerial += 1;
+	framing = true;
+	try {
+		runFrameBody(target);
+	} finally {
+		framing = false;
+	}
+}
+
+function runFrameBody(target: number): void {
 	const time = Math.max(Math.max(target, lastFrameTime), requestedAt);
 	lastFrameTime = time;
 	const input = pendingInput;
