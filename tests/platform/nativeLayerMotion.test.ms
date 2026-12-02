@@ -572,3 +572,90 @@ test "a running player on the evaluator under a controlled clock with no hold is
 	assert routeOf(player.routes(), "opacity").route === MotionRoute.EngineFollowing;
 	run.close();
 }
+
+function takeWall(at: float64): ManualFrames {
+	const wall = new ManualFrames();
+	wall.time = at;
+	setFrameDriver(wallLikeDriver(wall));
+	return wall;
+}
+
+test "a player disposed while the clock is held leaves nothing held or re-handed when the wall takes over" {
+	const run = new Controlled(mockLayerEngine());
+	const player = run.play([ramp("opacity", 0, 1), ramp("translateX", 0, 100)]);
+	run.frames.step(10);
+	const stepped = player.totalTime;
+	player.dispose();
+	assert nmLayerLive(run.stage.tag, OPACITY) === 0 && nmLayerLive(run.stage.tag, TRANSFORM) === 0, "disposal removes both held tracks";
+	assert near(nmOpacity(run.stage.tag), stepped / 1000), "the model keeps the stepped value " + nmOpacity(run.stage.tag).toString();
+	const mark = markHands();
+	takeWall(run.frames.time);
+	assert handedLive(mark) === 0 && handedHeld(mark) === 0, "live " + handedLive(mark).toString() + ", held " + handedHeld(mark).toString();
+	assert nmLayerLive(run.stage.tag, OPACITY) === 0 && nmLayerLive(run.stage.tag, TRANSFORM) === 0, "nothing returns on release";
+	assert near(nmOpacity(run.stage.tag), stepped / 1000), "the value stays";
+	run.close();
+}
+
+test "a track handed after the hold began is held at its own local time and handed live on release beside the first" {
+	const run = new Controlled(mockLayerEngine());
+	run.play([ramp("opacity", 0, 1)]);
+	run.frames.step(10);
+	const mark = markHands();
+	const late = run.play([ramp("translateX", 0, 100)]);
+	run.frames.step(5);
+	assert handedHeld(mark) === 1 && handedLive(mark) === 0, "held " + handedHeld(mark).toString() + ", live " + handedLive(mark).toString();
+	assert near(run.presentedTranslateX(), run.shown.translateX), "the late track shows its own stepped time " + run.presentedTranslateX().toString();
+	assert late.totalTime > 0 && late.totalTime < 200, "late local time " + late.totalTime.toString();
+	const release = markHands();
+	takeWall(run.frames.time);
+	assert handedLive(release) === 2 && handedHeld(release) === 0, "live " + handedLive(release).toString() + ", held " + handedHeld(release).toString();
+	assert nmLayerLive(run.stage.tag, OPACITY) === 1 && nmLayerLive(run.stage.tag, TRANSFORM) === 1;
+	assert near(nmLayerTiming(run.stage.tag, TRANSFORM, OFFSET), late.rawTime), "re-handed at the late player's own time";
+	run.close();
+}
+
+test "the wall taking over ahead of the stepped clock gives the layer the time the player reports" {
+	const run = new Controlled(mockLayerEngine());
+	const player = run.play([ramp("opacity", 0, 1)]);
+	run.frames.step(10);
+	const held = player.totalTime;
+	takeWall(run.frames.time + 300);
+	assert near(player.totalTime, held + 300), "the player takes the wall's elapsed time " + player.totalTime.toString();
+	assert near(nmLayerTiming(run.stage.tag, OPACITY, OFFSET), held + 300), "the layer is re-handed at it " + nmLayerTiming(run.stage.tag, OPACITY, OFFSET).toString();
+	run.close();
+}
+
+test "the wall taking over behind the stepped clock keeps the player at its last time until the wall passes it" {
+	const run = new Controlled(mockLayerEngine());
+	const player = run.play([ramp("opacity", 0, 1)]);
+	run.frames.step(10);
+	const held = player.totalTime;
+	const mark = markHands();
+	const wall = takeWall(run.frames.time - 300);
+	assert near(player.totalTime, held), "never earlier than its last time " + player.totalTime.toString();
+	assert handedLive(mark) === 1 && handedHeld(mark) === 0, "re-handed live once";
+	assert near(nmLayerTiming(run.stage.tag, OPACITY, OFFSET), held), "from the held time";
+	wall.advance(100);
+	assert near(player.totalTime, held), "still held while the wall is 200 ms behind " + player.totalTime.toString();
+	wall.advance(300);
+	assert near(player.totalTime, held + 100), "runs once the wall passed it " + player.totalTime.toString();
+	run.close();
+}
+
+test "a yoyo with repeats stepped into its reversed leg is re-handed live on release with its repeat count and reversal" {
+	const run = new Controlled(mockLayerEngine());
+	const element: MotionElement = { slot: "box", node: run.stage.handles[0].node };
+	let options = run.options();
+	options.repeat = 2;
+	options.yoyo = true;
+	const player = nativeMotionPlayer(documentOf([ramp("opacity", 0, 1)]), motionElements([element]), [], options) as NativeMotionPlayer;
+	run.frames.step(70);
+	const mark = markHands();
+	takeWall(run.frames.time);
+	assert handedLive(mark) === 1 && handedHeld(mark) === 0;
+	assert nmLayerTiming(run.stage.tag, OPACITY, 1) === 1.5, "three legs are one and a half cycles " + nmLayerTiming(run.stage.tag, OPACITY, 1).toString();
+	assert nmLayerTiming(run.stage.tag, OPACITY, 2) === 1, "autoreverses";
+	assert near(nmLayerTiming(run.stage.tag, OPACITY, OFFSET), player.rawTime), "from the player's playhead " + nmLayerTiming(run.stage.tag, OPACITY, OFFSET).toString();
+	assert player.rawTime > 1000, "the playhead is in the second leg " + player.rawTime.toString();
+	run.close();
+}
