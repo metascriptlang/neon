@@ -18,12 +18,16 @@ import { publishWindow } from "../../render/environment";
 import { FontId } from "../../../../void/src/void2d/font";
 import { Scene2D, NodeRef } from "../../../../void/src/void2d/node";
 import { SPAN_HOST } from "../../render/spanHost";
-import { create, close, present, prepare, drawScreen, drawScreenUntil, paintedSlots, isClosed } from "../../../../void/src/void2d/scene";
+import { create, close, prepare, drawScreen, drawScreenUntil, paintedSlots, isClosed } from "../../../../void/src/void2d/scene";
+when (voidProfiler) {
+	import { profilerPrepare, profilerDraw } from "../../../../void/src/void2d/profilerOverlay";
+}
 import { fbWidth, fbHeight, dpiScale } from "../../../../void/src/host/gpu";
 import { beginScreenPassWith, endPass, commit } from "../../../../void/src/gpu/door";
+import { doorReadScreen } from "../../../../void/src/gpu/doorGpu.ms";
 import { Color, rgba } from "../../../../void/src/void2d/types";
 import { VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
-import { registerDevArea, EdgeStop } from "../../devtools/scope";
+import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal } from "../../devtools/scope";
 when (hcr || testBuild) {
 	import { DevNode, setDevDriver } from "../../devtools/driver";
 }
@@ -44,7 +48,11 @@ export interface WindowArea {
 	painted: NodeRef[];
 	queued: AreaPointerEvent[];
 	inputFrame: int32;
+	drawn: int32;
+	captures: AreaCapture[];
+	capturing: boolean;
 }
+
 
 export interface AreaWindow {
 	name: string;
@@ -131,6 +139,9 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		painted: [],
 		queued: [],
 		inputFrame: 0 as int32,
+		drawn: 0 as int32,
+		captures: [],
+		capturing: false,
 	};
 	w.opened(area);
 	const unregister = registerDevArea({
@@ -172,6 +183,8 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 			}
 			return null;
 		},
+		capture: (capture: AreaCapture): void => { captureNextFrame(area, capture, w.requestFrame); },
+		read: (out: Span<uint8>): AreaReadRefusal | null => readDrawnFrame(area, out),
 	});
 	vh.onDirty(w.dirty);
 	if (w.setCursor !== null) { vh.onCursor(w.setCursor as (cursor: Cursor) => void); }
@@ -186,6 +199,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		hub,
 		release: (): void => {
 			unregister();
+			dropCaptures(area, "the area was released before its next frame was drawn");
 			dropQueuedInput(area);
 			vh.scene.close();
 			w.released(area);
@@ -550,9 +564,17 @@ export function drawArea(a: WindowArea): boolean {
 	a.vh.layout(a.logicalWidth(), a.logicalHeight(), a.scale);
 	const scene = a.vh.scene;
 	if (scene.isClosed()) { return false; }
-	const layers = a.hub.layers();
-	if (layers.length === 0) {
-		scene.present();
+	if (a.hub.layers().length === 0) {
+		const dpi = dpiScale();
+		const w = (fbWidth() as float32) / dpi;
+		const h = (fbHeight() as float32) / dpi;
+		scene.prepare(w, h, dpi);
+		when (voidProfiler) { profilerPrepare(w, h, dpi); }
+		beginScreenPassWith(scene.clear.r, scene.clear.g, scene.clear.b, scene.clear.a);
+		scene.drawScreen();
+		when (voidProfiler) { profilerDraw(); }
+		endPass();
+		commitDrawn(a);
 		return true;
 	}
 	const width = fbWidth();
@@ -572,6 +594,46 @@ export function drawArea(a: WindowArea): boolean {
 	a.hub.drawLayers((layer: AreaLayer): void => { scene.drawScreenUntil(due[order.indexOf(layer)].slot); });
 	scene.drawScreen();
 	endPass();
-	commit();
+	commitDrawn(a);
 	return true;
+}
+
+function commitDrawn(a: WindowArea): void {
+	a.drawn += 1;
+	const due = a.captures;
+	a.captures = [];
+	const frame: AreaFrame = { frame: a.drawn, pixelWidth: fbWidth(), pixelHeight: fbHeight(), scale: dpiScale() };
+	a.capturing = true;
+	try {
+		for (const c of due) { c.drawn(frame); }
+	} finally {
+		a.capturing = false;
+		commit();
+	}
+}
+
+export function captureNextFrame(a: WindowArea, capture: AreaCapture, requestFrame: () => void): void {
+	a.captures.push(capture);
+	requestFrame();
+}
+
+function dropCaptures(a: WindowArea, why: string): void {
+	const due = a.captures;
+	a.captures = [];
+	for (const c of due) { c.dropped(why); }
+}
+
+
+export function readDrawnFrame(a: WindowArea, out: Span<uint8>): AreaReadRefusal | null {
+	if (!a.capturing) { return AreaReadRefusal.OutsideDrawn; }
+	if (out.length !== (fbWidth() * fbHeight() * 4)) { return AreaReadRefusal.WrongSize; }
+	return readScreenInFrame(out);
+}
+
+when (emcc || js) {
+	function readScreenInFrame(out: Span<uint8>): AreaReadRefusal | null { return AreaReadRefusal.Unsupported; }
+} else {
+	function readScreenInFrame(out: Span<uint8>): AreaReadRefusal | null {
+		return doorReadScreen(out) === 1 ? null : AreaReadRefusal.ReadFailed;
+	}
 }

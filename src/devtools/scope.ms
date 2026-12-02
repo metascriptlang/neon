@@ -10,7 +10,23 @@ export interface DevArea {
 	clearHeld: () => void;
 	busy: () => boolean;
 	unproven: (typing: boolean) => string | null;
+	capture: (capture: AreaCapture) => void;
+	read: (out: Span<uint8>) => AreaReadRefusal | null;
 }
+
+export interface AreaFrame {
+	frame: int32;
+	pixelWidth: int32;
+	pixelHeight: int32;
+	scale: float32;
+}
+
+export interface AreaCapture {
+	drawn: (frame: AreaFrame) => void;
+	dropped: (why: string) => void;
+}
+
+export enum AreaReadRefusal { OutsideDrawn, WrongSize, ReadFailed, Unsupported }
 
 export interface EdgeStop {
 	busy: boolean;
@@ -70,6 +86,16 @@ export interface DevActRefusal {
 	reason: DevRefusal;
 	detail: string;
 	hit: DevRef | null;
+}
+
+export interface ScopeFrame {
+	frame: int32;
+	scale: float32;
+	x: int32;
+	y: int32;
+	width: int32;
+	height: int32;
+	rgba: Vec<uint8>;
 }
 
 export interface ScopeLimits {
@@ -356,4 +382,49 @@ export function scopeScroll(scope: DevScope, ref: DevRef, dx: float32, dy: float
 	const moved = stopped(runEdge(scope, area, (): EdgeStop | null => area.wheel(x, y, dx, -dy)));
 	if (moved !== null) { return Result.err(moved as DevActRefusal); }
 	return Result.ok(undefined);
+}
+
+export function scopeCapture(scope: DevScope, done: (shot: Result<ScopeFrame, DevActRefusal>) => void): Result<void, DevActRefusal> {
+	const opened = openArea(scope);
+	if (!opened.ok) { return Result.err(opened.error); }
+	const area = opened.value;
+	area.capture({
+		drawn: (f: AreaFrame): void => { done(shotOf(scope, area, f)); },
+		dropped: (why: string): void => {
+			closeScope(scope);
+			done(Result.err(refusal(DevRefusal.ScopeClosed, why)));
+		},
+	});
+	return Result.ok(undefined);
+}
+
+function readRefusalText(r: AreaReadRefusal): string {
+	return match (r) {
+		AreaReadRefusal.OutsideDrawn => "outside the frame's drawn callback",
+		AreaReadRefusal.WrongSize => "the buffer is not the framebuffer's size",
+		AreaReadRefusal.ReadFailed => "the GPU readback failed",
+		AreaReadRefusal.Unsupported => "this target has no in-frame readback yet (Void doorReadFrame)",
+	};
+}
+
+function shotOf(scope: DevScope, area: DevArea, f: AreaFrame): Result<ScopeFrame, DevActRefusal> {
+	if (scope.area !== area || scope.root.disposed) { return Result.err(refusal(DevRefusal.ScopeClosed, "the scope was closed or its root removed before the frame was drawn")); }
+	const d = area.vh.describe(scope.root);
+	const x0 = Math.max(0, Math.floor(d.x * f.scale)) as int32;
+	const y0 = Math.max(0, Math.floor(d.y * f.scale)) as int32;
+	const x1 = Math.min(f.pixelWidth, Math.ceil((d.x + d.w) * f.scale)) as int32;
+	const y1 = Math.min(f.pixelHeight, Math.ceil((d.y + d.h) * f.scale)) as int32;
+	if (x1 <= x0 || y1 <= y0) { return Result.err(refusal(DevRefusal.NotLaidOut, `the scope's root covers no pixel of frame ${f.frame}`)); }
+	let whole: Vec<uint8> = new Array(f.pixelWidth * f.pixelHeight * 4);
+	const refused = area.read(whole);
+	if (refused !== null) { return Result.err(refusal(DevRefusal.Unsupported, `reading frame ${f.frame} back was refused: ${readRefusalText(refused as AreaReadRefusal)}`)); }
+	const width = x1 - x0;
+	const height = y1 - y0;
+	let rgba: Vec<uint8> = new Array(width * height * 4);
+	for (let row = 0; row < height; row++) {
+		const from = ((y0 + row) * f.pixelWidth + x0) * 4;
+		const to = row * width * 4;
+		for (let i = 0; i < width * 4; i++) { rgba[to + i] = whole[from + i]; }
+	}
+	return Result.ok({ frame: f.frame, scale: f.scale, x: x0, y: y0, width, height, rgba });
 }
