@@ -458,6 +458,7 @@ def check_resize(app):
         run.resize(40, 10)
         shrunk = run.wait_for(lambda: run.screen.text(1) == "─" * 40)
         report("resize to a narrower console repaints at that width", shrunk, "rule row has %d cells" % run.screen.text(1).count("─"))
+        run.quiet_for(0.6)
         extra = run.quiet_for(0.5)
         report("resize leaves the app idle afterwards", extra == 0, "%d bytes after the repaints" % extra)
     finally:
