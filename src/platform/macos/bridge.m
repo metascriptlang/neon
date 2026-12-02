@@ -2032,7 +2032,19 @@ void niLayerAnimate(void *view, int32_t property, const double *keyTimes, int64_
 	animation.autoreverses = autoreverses != 0;
 	animation.speed = (float)speed;
 	BOOL held = !isnan(g_heldMs);
-	animation.beginTime = niLayerBeginTime(held ? g_heldMs / 1000.0 : [layer convertTime:CACurrentMediaTime() fromLayer:nil], startMs, offsetMs, speed, lagMs);
+	double layerNow = held ? g_heldMs / 1000.0 : [layer convertTime:CACurrentMediaTime() fromLayer:nil];
+	animation.beginTime = niLayerBeginTime(layerNow, startMs, offsetMs, speed, lagMs);
+	// A start still ahead with the playhead already in (the wall behind the player's clock): the animation begins
+	// at that instant on Core Animation's own clock with timeOffset the playhead, and fillMode backwards holds the
+	// value at the offset until then, as Exact begins one at the media time of its runtime clock (SvgScene.swift:194).
+	double period = animation.duration * (animation.autoreverses ? 2 : 1), playheadS = offsetMs / 1000.0;
+	double activeS = period * (repeatCount > 0 ? repeatCount : 1);
+	if (!held && startMs > 0 && offsetMs > 0 && activeS > playheadS) {
+		double begin = layerNow + (startMs - lagMs) / 1000.0;
+		animation.beginTime = begin != 0 ? begin : -1e-9;
+		animation.timeOffset = playheadS;
+		animation.repeatCount = isinf(activeS) ? (float)repeatCount : (float)((activeS - playheadS) / period);
+	}
 	animation.fillMode = kCAFillModeBackwards;
 	animation.removedOnCompletion = YES;
 	NeonLayerTrack *track = [NeonLayerTrack new];

@@ -41,6 +41,7 @@ function resolveStartTime(stamp: float64, now: float64): float64 {
 
 class FrameStamp {
 	at: float64 = 0;
+	latest: float64 = -Infinity;
 	source: Clock;
 	clock: Clock;
 
@@ -55,6 +56,7 @@ class FrameStamp {
 		this.clock = {
 			now: (): float64 => {
 				this.at = source.now();
+				this.latest = Math.max(this.latest, this.at);
 				return this.at;
 			},
 			request: (callback: (time: float64) => void): int32 => source.request(stamped(callback)),
@@ -381,15 +383,26 @@ function vacate(user: LayerHold): void {
 
 let followId: int32 = 0;
 
-function holdEngine(): void {
+let heldFloor: float64 = -Infinity;
+
+function heldTime(at: float64): float64 {
+	heldFloor = Math.max(heldFloor, at, frameNow());
+	return heldFloor;
+}
+
+function holdEngine(at: float64 = -Infinity): void {
 	if (frameClockIsWall()) {
 		return;
 	}
 	const engine = layerEngine();
 	const hold = engine === null ? null : engine.hold;
 	if (hold !== null) {
-		(hold as (timeMs: float64 | null) => void)(frameNow());
+		(hold as (timeMs: float64 | null) => void)(heldTime(at));
 	}
+}
+
+function wallBehind(latest: float64, raw: float64): float64 {
+	return frameClockIsWall() ? Math.max(0, latest - raw) : 0;
 }
 
 function followClock(): void {
@@ -414,7 +427,10 @@ function driverChanged(): void {
 	const engine = layerEngine();
 	const hold = engine === null ? null : engine.hold;
 	if (hold !== null) {
-		(hold as (timeMs: float64 | null) => void)(frameClockIsWall() ? null : frameNow());
+		(hold as (timeMs: float64 | null) => void)(frameClockIsWall() ? null : heldTime(-Infinity));
+	}
+	if (frameClockIsWall()) {
+		heldFloor = -Infinity;
 	}
 	runSets = runSets.filter((runs: NativeRuns): boolean => engine !== null && runs.engine === engine);
 	elementValues = elementValues.filter(
@@ -698,6 +714,8 @@ class NativeRun {
 		let end: float64[] = [];
 		const now = this.frames.source.now();
 		const begin = resolveStartTime(this.frames.at, now);
+		const latest = this.frames.latest;
+		const behind = wallBehind(latest, now);
 		let timing: LayerTiming;
 		if (rate > 0) {
 			const evenYoyo =
@@ -707,7 +725,7 @@ class NativeRun {
 				durationMs: duration,
 				repeatCount: yoyo ? iterations / 2 : iterations,
 				autoreverses: yoyo,
-				startMs: playhead < 0 ? -playhead / rate : 0,
+				startMs: (playhead < 0 ? -playhead / rate : 0) + behind,
 				offsetMs: playhead < 0 ? 0 : playhead,
 				speed: rate,
 				lagMs: now - begin,
@@ -724,7 +742,7 @@ class NativeRun {
 				durationMs: duration,
 				repeatCount: (offset + playhead) / period,
 				autoreverses: yoyo,
-				startMs: 0,
+				startMs: behind,
 				offsetMs: offset,
 				speed: -rate,
 				lagMs: now - begin,
@@ -736,7 +754,7 @@ class NativeRun {
 				values.push(value);
 			}
 		}
-		holdEngine();
+		holdEngine(latest);
 		occupy(this.layerNode, this.plan.property, this.hold);
 		this.engine.write(this.layerNode, this.plan.property, end);
 		this.engine.animate(
@@ -1498,17 +1516,17 @@ export class NativeElementValue extends AnimatedValue {
 				values.push(part);
 			}
 		}
-		holdEngine();
+		const start = this.parts.wake.now();
+		holdEngine(start);
 		occupy(node, property, this.hold);
 		const engine = layerEngine() as LayerEngine;
-		const start = this.parts.wake.now();
 		const begin = start - elapsed;
 		engine.write(node, property, this.tuple(to));
 		engine.animate(node, property, keyTimes, values, {
 			durationMs: curve.durationMs,
 			repeatCount: 1,
 			autoreverses: false,
-			startMs: 0,
+			startMs: wallBehind(start, frameNow()),
 			offsetMs: elapsed,
 			speed: 1,
 			lagMs: this.parts.wake.now() - start,
