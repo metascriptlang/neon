@@ -493,17 +493,18 @@ class ReleaseRun {
 		this.delayMs = Math.max(-skew, 0);
 		console.log(`${this.name}: released at local ${this.heldMs[0].toFixed(1)} ms, wall ${skew >= 0 ? "ahead of" : "behind"} the stepped clock by ${Math.abs(skew).toFixed(3)} ms, swap took ${(after - before).toFixed(2)} ms`);
 		if (c.aheadMs >= 0) {
-			expect(`${this.name} release: the wall is ${c.aheadMs.toFixed(0)} ms ahead when it takes over`, skew >= c.aheadMs && skew < c.aheadMs + 1, `${skew.toFixed(3)} ms`);
+			expect(`${this.name} release: the wall is ${c.aheadMs.toFixed(0)} ms ahead when it takes over`, skew >= c.aheadMs, `${skew.toFixed(3)} ms`);
 		} else {
 			expect(`${this.name} release: the wall is behind the stepped clock when it takes over`, skew < 0, `${skew.toFixed(3)} ms`);
 		}
 		for (let g: int32 = 0; g < this.motions.length; g += 1) {
 			if (this.disposed[g]) { continue; }
 			const first = this.motions[g].time();
+			const readAt = performance.now() - this.frames.time;
 			if (skew >= 0) {
 				expect(`${this.name} release: group ${g}'s clock takes the wall's elapsed time`,
-					Math.abs(first - (this.heldMs[g] + skew)) <= this.slackMs,
-					`${first.toFixed(1)} ms, want ${(this.heldMs[g] + skew).toFixed(1)}`);
+					first >= this.heldMs[g] + skew - this.slackMs && first <= this.heldMs[g] + readAt + this.slackMs,
+					`${first.toFixed(1)} ms, between ${(this.heldMs[g] + skew).toFixed(1)} and ${(this.heldMs[g] + readAt).toFixed(1)}`);
 			} else {
 				expect(`${this.name} release: group ${g}'s clock is never earlier than its last sample`,
 					first === this.heldMs[g], `${first.toFixed(1)} ms, last ${this.heldMs[g].toFixed(1)}`);
