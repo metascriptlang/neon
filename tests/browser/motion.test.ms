@@ -1,3 +1,4 @@
+// chrome-trace: compositing
 import {
 	ScrollAxis,
 	ScrollSource,
@@ -34,6 +35,7 @@ import {
 	motionOptions,
 } from "pulse/src/player";
 import {
+	BrowserMotionPlayer,
 	ElementValue,
 	MotionElement,
 	browserMotionPlayer,
@@ -43,6 +45,7 @@ import {
 	frameClock,
 	motionElements,
 } from "../../src/motion/waapi";
+import { MotionRoute, TrackRoute } from "../../src/motion/route";
 import { MotionPolicy } from "pulse/src/policy";
 import { MotionShowcase } from "../../examples/motionShowcase/showcase";
 import { decay, spring, timing } from "pulse/src/value";
@@ -81,6 +84,8 @@ class FrameCount {
 
 extern function countFrames(frames: FrameCount): () => void from
 	"(f => { const raf = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = (cb) => { f.count += 1; return raf(cb); }; return () => { globalThis.requestAnimationFrame = raf; }; })(#)";
+
+extern function compositeFailures(): Promise<string> from "globalThis.neonCompositing()";
 
 extern function byText(text: string): HTMLElement from
 	"(t => [...document.body.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent === t).parentElement)(#)";
@@ -269,6 +274,8 @@ test "a View's opacity and translate run as WAAPI animations with no inline writ
 	assert at > 0 && at < 1000 && near(opacity(el), at / 1000, 0.02), "mid opacity " +
 		opacity(el).toString() + " at " + at.toString() + " ms";
 	assert near(translated(el), at / 10, 2), "mid translate " + computed(el, "translate");
+	const uncomposed = await compositeFailures();
+	assert uncomposed === "", "handed compositor tracks that did not compose: " + uncomposed;
 	await waitFor("the end", (): boolean => completed === 1, 10000);
 	assert opacity(el) === 1 && translated(el) === 100, computed(el, "opacity") +
 		" " +
@@ -279,6 +286,30 @@ test "a View's opacity and translate run as WAAPI animations with no inline writ
 		el.style.opacity + " " + el.style.translate;
 	el.style.opacity = "0.3";
 	assert opacity(el) === 0.3, "a later inline style shows: " + computed(el, "opacity");
+	player.dispose();
+	el.remove();
+}
+
+function routeOf(routes: TrackRoute[], property: string): TrackRoute {
+	for (const route of routes) {
+		if (route.property === property) { return route; }
+	}
+	throw new Error("no route for " + property);
+}
+
+test "a width track runs on the evaluator and reports its layout class, while opacity is handed" {
+	const node = mount();
+	const el = dom(node);
+	const doc = documentOf([ramp("box", "opacity", 1), ramp("box", "width", 100)]);
+	const player = browserPlayer(doc, [{ slot: "box", node }], [], motionOptions(frameClock()));
+	player.play();
+	await sleepAsync(200);
+	assert el.getAnimations().length === 1, "only opacity goes to WAAPI: " + el.getAnimations().length.toString();
+	assert computed(el, "width") !== "40px", "the evaluator writes width: " + computed(el, "width");
+	const routes = (player as BrowserMotionPlayer).routes();
+	const width = routeOf(routes, "width");
+	assert width.route === MotionRoute.Evaluator && width.reason.includes("layout"), "width route: " + width.reason;
+	assert routeOf(routes, "opacity").route === MotionRoute.EngineFollowing, "opacity is handed";
 	player.dispose();
 	el.remove();
 }
@@ -792,6 +823,8 @@ test "an element-bound spring runs as one WAAPI linear() animation with no style
 	await sleepAsync(200);
 	stop();
 	assert writes.count === 0, "style writes in flight: " + writes.count.toString();
+	const uncomposed = await compositeFailures();
+	assert uncomposed === "", "the handed spring did not compose: " + uncomposed;
 	assert translateX(el) > 5 && translateX(el) < 100, computed(el, "translate");
 	assert near(value.get(), translateX(el), 0.5), "the closed form tracks the browser: " +
 		value.get().toString() + " vs " + computed(el, "translate");
