@@ -32,7 +32,7 @@ const browser = await chromium.launch({
 });
 
 // Modes with no counterpart for a property are skipped: a spring has no raw WAAPI form here.
-const applicable = (mode, prop) => !(prop === "spring" && ["raw", "raf", "motion", "anime"].includes(mode)) &&
+const applicable = (mode, prop) => (mode !== "rawoklab" || prop === "backgroundColor") && !(prop === "spring" && ["raw", "raf", "motion", "anime"].includes(mode)) &&
 	!(["motion", "anime"].includes(mode) && !["translate", "width", "left"].includes(prop));
 
 async function run(n, mode, prop) {

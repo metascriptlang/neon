@@ -31,6 +31,9 @@ extern function makeField(count: int32): HTMLElement[] from
 extern function rawAnimate(el: HTMLElement, property: string, index: int32): void from
 	"((el, p, i) => { const f = { translate: ['0px 0px', '780px 0px'], opacity: ['0.2', '1'], width: ['6px', '60px'], left: ['0px', '780px'], backgroundColor: ['rgb(200, 50, 50)', 'rgb(50, 50, 200)'] }[p]; el.animate({ [p]: f }, { duration: 3000 + (i % 7), iterations: Infinity, direction: 'alternate', easing: 'linear' }); })(#, #, #)";
 
+extern function rawOklab(el: HTMLElement, index: int32): void from
+	"((el, i) => { el.animate({ backgroundColor: ['oklab(0.62 0.12 0.05)', 'oklab(0.45 -0.02 -0.2)'] }, { duration: 3000 + (i % 7), iterations: Infinity, direction: 'alternate', easing: 'linear' }); })(#, #)";
+
 extern function rafLoop(els: HTMLElement[], property: string): void from
 	"((els, p) => { const t0 = performance.now(); const loop = (now) => { const t = now - t0; for (let i = 0; i < els.length; i++) { const k = ((t + (i % 7)) % 6000) / 3000; const v = k < 1 ? k : 2 - k; const s = els[i].style; if (p === 'translate') s.translate = (v * 780) + 'px 0px'; else if (p === 'opacity') s.opacity = String(0.2 + v * 0.8); else if (p === 'width') s.width = (6 + v * 54) + 'px'; else if (p === 'left') s.left = (v * 780) + 'px'; else s.backgroundColor = 'rgb(' + (200 - v * 150) + ', 50, ' + (50 + v * 150) + ')'; } requestAnimationFrame(loop); }; requestAnimationFrame(loop); })(#, #)";
 
@@ -103,6 +106,8 @@ function start(): void {
 		libAnimate(mode, els, property);
 	} else if (mode === "raf") {
 		rafLoop(els, property);
+	} else if (mode === "rawoklab") {
+		for (let i = 0; i < els.length; i++) { rawOklab(els[i], i); }
 	} else if (mode === "raw") {
 		for (let i = 0; i < els.length; i++) { rawAnimate(els[i], property, i); }
 	} else if (property === "spring") {
