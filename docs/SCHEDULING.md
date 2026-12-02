@@ -117,7 +117,7 @@ label was too strong, just as "predicted presentation target" would be.
   proof of the same Neon contract. Per-element cleanup is separately pinned in
   §Measured; that does not close the layout-drain bound.
 - Android `bridge.c` `niSetTransform` / `niSetOpacity` still make separate JNI calls;
-  the batched writer below is intended, not shipped by this arc.
+  the batched writer below is not pursued (§Parity names what reopens it).
 - Windows `bridge.cpp` `niwFrame` / `reportScrolls` and `windows/ion.ms`
   `runNativeWindow` have sampler and controlled-clock queue pins in §Measured,
   not physical first-wheel latency proof. Indicator Step timestamps still use
@@ -181,7 +181,7 @@ Android has no public off-main View animation:
 Compose `graphicsLayer`, RN's native driver, Litho and Flutter all tick on main. So Android's
 target is paint-only on main: one batched JNI call of (view, prop, value) into
 `setTranslation`/`setScale`/`setRotation`/`setAlpha`, with no Style rebuild and no yoga.
-The batched JNI call is still owed; see the source-read gaps above.
+The batched JNI call is not pursued; §Parity names what reopens it.
 
 Rules learned from React Native and Motion:
 - **Begin time.** The mirror and the platform take one frame stamp.
@@ -231,8 +231,9 @@ This is a scoped consumer recommendation, not a workaround that closes the compi
 the benchmark. For capture, move, actor and cancellation rules, see recompiler
 `docs/LANG-PREFERENCE.md` §9; JS scheduling is not native thread execution.
 
-Still owed: remaining-host/real-load profiles, production offloads justified by measurements, and
-a long-task report (main held longer than a frame) naming its owner. `AsyncStorage.mergeItem`
+Not pursued (2026-12-02): remaining-host/real-load profiles, further production offloads, and
+a long-task report (main held longer than a frame) naming its owner. Reopen on a main-thread
+stall longer than a frame measured on a host in one of the candidates above. `AsyncStorage.mergeItem`
 must retain read/merge/write ordering if its CPU work moves; blindly submitting independent
 merges can lose updates. Its async surface alone proves neither offload nor safe concurrency.
 
@@ -278,7 +279,8 @@ write batching (Fabric batches because it crosses threads; reopen on a profile o
 frame), the browser layout bound (the browser bounds ResizeObserver loops), sokol, terminal and
 Windows indicator clocks (reopen on a visible stutter), input-latency measurement (both
 references' mechanism matched by source; reopen on a symptom), Void's Metal semaphore (Void
-owns it; reopen if a GPU-bound measurement on m1m shows input waiting).
+owns it; reopen if a GPU-bound measurement on m1m shows input waiting), the heavy-work
+remainder (§Heavy work, with its trigger).
 
 ## Measured
 
