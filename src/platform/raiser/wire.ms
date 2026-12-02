@@ -15,6 +15,21 @@ export const CAN_SCROLL_TO: int32 = 4;
 export const CAN_MEASURE_TEXT: int32 = 8;
 export const CAN_MEASURE_IN_WINDOW: int32 = 16;
 export const CAN_MEASURE_LAYOUT: int32 = 32;
+export const CAN_VOID_AREA: int32 = 64;
+
+export enum PropKind {
+	Number = 0,
+	Vec3 = 1,
+	Quat = 2,
+	Vec4 = 3,
+	Flag = 4,
+}
+
+export const MESH_HAS_UVS: int32 = 1;
+export const MESH_HAS_TANGENTS: int32 = 2;
+export const MESH_HAS_UV_B: int32 = 4;
+export const MESH_HAS_SKIN: int32 = 8;
+export const MESH_WIDE_INDICES: int32 = 16;
 
 export const MEASURE_ERRORS: MeasureError[] = [
 	MeasureError.NotMounted,

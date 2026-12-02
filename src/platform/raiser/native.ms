@@ -9,7 +9,7 @@ import {
 import { applyProjectConfig, ProjectOverlay } from "../../../../recompiler/src/compiler/options";
 import { builtNeonRoot } from "./here";
 import { ErrorSeverity } from "../../../../recompiler/src/module/graph";
-import { Host, HostNode, NeonNode, TextSpan, MeasureRect, MeasureError } from "../../render/hostTypes";
+import { Host, HostNode, NeonNode, TextSpan, MeasureRect, MeasureError, VoidArea } from "../../render/hostTypes";
 import { Style, emptyStyle, setStyleField } from "../../render/style";
 import { styleTable } from "../../macros/style/fields";
 import { NeonEvent } from "../../render/event";
@@ -21,9 +21,12 @@ import { flush } from "../../core/runtime";
 import { Dispose } from "../../core/types";
 import {
 	NO_NODE, NO_HANDLER, REGION, REGION_END, GENERATIONS, MEASURE_ERRORS,
-	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT,
-	handleAt, handleIndex, handleGeneration,
+	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT, CAN_VOID_AREA,
+	PropKind, handleAt, handleIndex, handleGeneration,
 } from "./wire";
+import {
+	GuestScene3D, sceneRegion, mountGuestScene, closeGuestScene, setNumbers, setText as setPropText, setMesh,
+} from "./scene3dHost";
 import { homeDir } from "std/os";
 import { realpath, exists } from "std/fs";
 
@@ -141,8 +144,13 @@ class BridgeRoot {
 	key: int32;
 	program: GuestProgram;
 	generation: int32;
-	slot: SlotHandle;
+	slot: SlotHandle | null;
 	host: Host;
+	region: HostNode | null = null;
+	outer: BridgeRoot | null = null;
+	subs: BridgeRoot[] = [];
+	area: VoidArea | null = null;
+	scene: GuestScene3D | null = null;
 	nodes: (HostNode | null)[] = [];
 	generations: int32[] = [];
 	idle: int32[] = [];
@@ -151,18 +159,23 @@ class BridgeRoot {
 	places: Map<int32, Place> = new Map<int32, Place>();
 	live: boolean = true;
 
-	constructor(key: int32, slot: SlotHandle) {
+	constructor(key: int32, program: GuestProgram, host: Host, slot: SlotHandle | null) {
 		this.key = key;
-		this.program = slot.program;
-		this.generation = slot.program.generation;
+		this.program = program;
+		this.generation = program.generation;
 		this.slot = slot;
-		this.host = slot.host;
+		this.host = host;
 		this.nodes.push(null);
 		this.generations.push(0);
-		this.nodes.push(slot.end);
+		this.nodes.push(slot === null ? null : (slot as SlotHandle).end);
 		this.generations.push(0);
-		this.handles.set(slot.end, REGION_END);
+		if (slot !== null) { this.handles.set((slot as SlotHandle).end, REGION_END); }
 	}
+}
+
+function endOf(r: BridgeRoot): HostNode | null {
+	const slot = r.slot;
+	return slot === null ? null : (slot as SlotHandle).end;
 }
 
 const bridgeRoots = new Map<int32, BridgeRoot>();
@@ -284,7 +297,9 @@ function rootOf(args: RaiserValue[]): BridgeRoot {
 }
 
 function regionParent(r: BridgeRoot): HostNode {
-	const parent = r.host.parentOf(r.slot.end);
+	const region = r.region;
+	if (region !== null) { return region as HostNode; }
+	const parent = r.host.parentOf(endOf(r) as HostNode);
 	if (parent === null) { throw new Error(`guest root ${r.key}: its slot is no longer in the tree`); }
 	return parent as HostNode;
 }
@@ -484,6 +499,7 @@ function capabilitiesOf(host: Host): int32 {
 	if (host.measureText !== null) { capabilities |= CAN_MEASURE_TEXT; }
 	if (inWindow !== null) { capabilities |= CAN_MEASURE_IN_WINDOW; }
 	if (inLayout !== null) { capabilities |= CAN_MEASURE_LAYOUT; }
+	if (host.voidArea !== null) { capabilities |= CAN_VOID_AREA; }
 	return capabilities;
 }
 
@@ -521,10 +537,62 @@ function measureTextOf(r: BridgeRoot, args: RaiserValue[]): RaiserValue {
 
 function firstChildOf(r: BridgeRoot, handle: int32): HostNode | null {
 	if (handle !== REGION) { return r.host.firstChild(nodeAt(r, handle)); }
-	let at = r.host.nextSibling(r.slot.start);
-	while (at !== null && at !== r.slot.end && !r.handles.has(at as HostNode)) { at = r.host.nextSibling(at as HostNode); }
+	const slot = r.slot;
+	if (slot === null) { return r.host.firstChild(regionParent(r)); }
+	let at = r.host.nextSibling((slot as SlotHandle).start);
+	while (at !== null && at !== endOf(r) && !r.handles.has(at as HostNode)) { at = r.host.nextSibling(at as HostNode); }
 	return at;
 }
+
+function openSub(r: BridgeRoot, host: Host, region: HostNode): BridgeRoot {
+	const sub = new BridgeRoot(nextKey, r.program, host, null);
+	nextKey += 1;
+	sub.region = region;
+	sub.outer = r;
+	r.subs.push(sub);
+	bridgeRoots.set(sub.key, sub);
+	return sub;
+}
+
+function closeSub(sub: BridgeRoot): void {
+	if (!sub.live) { return; }
+	sub.live = false;
+	for (const inner of sub.subs.slice(0)) { closeSub(inner); }
+	const outer = sub.outer;
+	if (outer !== null) {
+		const subs = (outer as BridgeRoot).subs;
+		subs.splice(subs.indexOf(sub), 1);
+	}
+	for (const feed of sub.feeds.values()) { feed.dispose(); }
+	sub.feeds.clear();
+	bridgeRoots.delete(sub.key);
+	const scene = sub.scene;
+	if (scene !== null) { closeGuestScene(scene as GuestScene3D); }
+	const area = sub.area;
+	if (area !== null) {
+		(area as VoidArea).hub.close();
+		(area as VoidArea).release();
+	}
+}
+
+function areaOf(r: BridgeRoot, call: string): VoidArea {
+	const area = r.area;
+	if (area === null) { throw new Error(`${call}: guest root ${r.key} is not a Void area`); }
+	return area as VoidArea;
+}
+
+function sceneNode(r: BridgeRoot, args: RaiserValue[], call: string): HostNode {
+	if (r.scene === null) { throw new Error(`${call}: guest root ${r.key} is not a Scene3D, so its nodes take no 3D props`); }
+	return nodeArg(r, args, 1);
+}
+
+function numbersOf(v: RaiserHostValue): number[] {
+	const out: number[] = [];
+	for (let i: int32 = 0; i < v.length(); i += 1) { out.push(unboxFloat(v.at(i).root)); }
+	return out;
+}
+
+const PROP_KINDS: PropKind[] = [PropKind.Number, PropKind.Vec3, PropKind.Quat, PropKind.Vec4, PropKind.Flag];
 
 function done(): RaiserValue {
 	return boxVoid();
@@ -553,6 +621,15 @@ const UI_SIGNATURES: Map<string, string> = new Map<string, string>([
 	["ui.measureText", "(int32, string, Style) => number[]"],
 	["ui.measure", "(int32, int32, int32) => number[]"],
 	["ui.place", "(int32, int32, string) => void"],
+	["ui.voidArea", "(int32, int32) => int32[]"],
+	["ui.areaFrame", "(int32) => void"],
+	["ui.areaImeRect", "(int32, int32, int32, int32, int32) => void"],
+	["ui.closeRoot", "(int32) => void"],
+	["ui.openScene", "(int32) => int32"],
+	["ui.mountScene", "(int32, int32, int32) => void"],
+	["ui.prop", "(int32, int32, string, int32, number[]) => void"],
+	["ui.propText", "(int32, int32, string, string) => void"],
+	["ui.propMesh", "(int32, int32, string, number[], number[], int32, number[]) => void"],
 ]);
 
 function implementUiRoutine(name: string, impl: (a: RaiserValue[]) => RaiserValue): void {
@@ -601,7 +678,7 @@ function implementUi(): void {
 		const r = rootOf(a);
 		const parent = unboxInt(a[1]) as int32;
 		if (parent === REGION) {
-			r.host.insertBefore(regionParent(r), nodeArg(r, a, 2), r.slot.end);
+			r.host.insertBefore(regionParent(r), nodeArg(r, a, 2), endOf(r));
 		} else {
 			r.host.append(nodeAt(r, parent), nodeArg(r, a, 2));
 		}
@@ -611,7 +688,7 @@ function implementUi(): void {
 		const r = rootOf(a);
 		const parent = unboxInt(a[1]) as int32;
 		const before = unboxInt(a[3]) as int32;
-		const at = before !== NO_NODE ? nodeAt(r, before) : parent === REGION ? r.slot.end : null;
+		const at = before !== NO_NODE ? nodeAt(r, before) : parent === REGION ? endOf(r) : null;
 		r.host.insertBefore(nodeAt(r, parent), nodeArg(r, a, 2), at);
 		return done();
 	});
@@ -663,6 +740,72 @@ function implementUi(): void {
 	implementUiRoutine("ui.measure", (a: RaiserValue[]): RaiserValue => measureOf(rootOf(a), a));
 	implementUiRoutine("ui.place", (a: RaiserValue[]): RaiserValue => {
 		declarePlace(rootOf(a), unboxInt(a[1]) as int32, unboxString(a[2]));
+		return done();
+	});
+	implementUiRoutine("ui.voidArea", (a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		const open = r.host.voidArea;
+		if (open === null) { throw new Error("the guest opened a Void on a host that has no Void area"); }
+		const area = open(nodeArg(r, a, 1));
+		const sub = openSub(r, area.host, area.root);
+		sub.area = area;
+		return boxValue(hostArray([
+			hostValue(boxInt(sub.key)),
+			hostValue(boxInt(area.hub.handle.pixelWidth())),
+			hostValue(boxInt(area.hub.handle.pixelHeight())),
+		]));
+	});
+	implementUiRoutine("ui.areaFrame", (a: RaiserValue[]): RaiserValue => {
+		areaOf(rootOf(a), "ui.areaFrame").hub.handle.requestFrame();
+		return done();
+	});
+	implementUiRoutine("ui.areaImeRect", (a: RaiserValue[]): RaiserValue => {
+		areaOf(rootOf(a), "ui.areaImeRect").hub.handle.setImeRect(
+			unboxInt(a[1]) as int32, unboxInt(a[2]) as int32, unboxInt(a[3]) as int32, unboxInt(a[4]) as int32,
+		);
+		return done();
+	});
+	implementUiRoutine("ui.closeRoot", (a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		if (r.outer === null) { throw new Error(`ui.closeRoot: guest root ${r.key} is a slot's root, which its slot closes`); }
+		closeSub(r);
+		return done();
+	});
+	implementUiRoutine("ui.openScene", (a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		areaOf(r, "Scene3D");
+		const scene = new GuestScene3D();
+		const sub = openSub(r, scene.host, sceneRegion(scene));
+		sub.scene = scene;
+		return boxInt(sub.key);
+	});
+	implementUiRoutine("ui.mountScene", (a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		const sub = bridgeRoots.get(unboxInt(a[1]) as int32);
+		if (sub === undefined || sub.outer !== r || sub.scene === null) {
+			throw new Error(`ui.mountScene: guest root ${unboxInt(a[1])} is not a Scene3D opened in Void area ${r.key}`);
+		}
+		mountGuestScene(sub.scene as GuestScene3D, areaOf(r, "ui.mountScene"), nodeArg(r, a, 2));
+		return done();
+	});
+	implementUiRoutine("ui.prop", (a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		const kind = unboxInt(a[3]) as int32;
+		if (kind < 0 || kind >= PROP_KINDS.length) { throw new Error(`ui.prop: ${kind} names no prop kind`); }
+		setNumbers(sceneNode(r, a, "ui.prop"), unboxString(a[2]), PROP_KINDS[kind], numbersOf(unboxValue(a[4])));
+		return done();
+	});
+	implementUiRoutine("ui.propText", (a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		setPropText(sceneNode(r, a, "ui.propText"), unboxString(a[2]), unboxString(a[3]));
+		return done();
+	});
+	implementUiRoutine("ui.propMesh", (a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		setMesh(
+			sceneNode(r, a, "ui.propMesh"), unboxString(a[2]), numbersOf(unboxValue(a[3])), numbersOf(unboxValue(a[4])),
+			unboxInt(a[5]) as int32, numbersOf(unboxValue(a[6])),
+		);
 		return done();
 	});
 }
@@ -799,8 +942,9 @@ function adopt(p: GuestProgram, path: string, ran: Result<int32, Diagnostic[]>):
 
 function regionNodes(r: BridgeRoot): HostNode[] {
 	const owned: HostNode[] = [];
-	let at = r.host.nextSibling(r.slot.start);
-	while (at !== null && at !== r.slot.end) {
+	const slot = r.slot;
+	let at = slot === null ? r.host.firstChild(regionParent(r)) : r.host.nextSibling((slot as SlotHandle).start);
+	while (at !== null && at !== endOf(r)) {
 		if (r.handles.has(at as HostNode)) { owned.push(at as HostNode); }
 		at = r.host.nextSibling(at as HostNode);
 	}
@@ -817,7 +961,8 @@ function retire(r: BridgeRoot, inGuest: boolean): void {
 		if (!got.ok) { failure = got.error; }
 	}
 	r.live = false;
-	const parent = r.host.parentOf(r.slot.end);
+	for (const sub of r.subs.slice(0)) { closeSub(sub); }
+	const parent = r.host.parentOf(endOf(r) as HostNode);
 	if (parent !== null) {
 		for (const node of regionNodes(r)) { removeFrom(r, parent as HostNode, node); }
 	}
@@ -880,7 +1025,7 @@ function mountSlot(slot: SlotHandle): string | null {
 		failSlot(slot, SlotOutcome.MissingView);
 		return selected.error;
 	}
-	const r = new BridgeRoot(nextKey, slot);
+	const r = new BridgeRoot(nextKey, p, slot.host, slot);
 	nextKey += 1;
 	bridgeRoots.set(r.key, r);
 	const args: RaiserHostValue[] = [hostValue(boxInt(r.key))];

@@ -1,0 +1,478 @@
+import { Accessor, Setter, accessor, createSignal } from "../../core/signal";
+import { getOwner } from "../../core/runtime";
+import { createRoot, runWithOwner } from "../../core/owner";
+import { onCleanup } from "../../core/cleanup";
+import { Computation, Dispose } from "../../core/types";
+import { Host, HostNode, NeonNode, VoidArea } from "../../render/hostTypes";
+import { NeonEvent } from "../../render/event";
+import { Style } from "../../render/style";
+import { place } from "../../render/reconcile";
+import { VoidSpace, getVoidScopeContext, getVoidAreaContext } from "../../render/voidScope";
+import { Vec3, Quat, vec3 } from "../../../../void/src/math/math3d";
+import { Vec4 } from "../../../../void/src/math/vec4";
+import { MeshData } from "../../../../void/src/void3d/meshData";
+import { Scene3D, Scene3DHandle } from "../../components/scene3d";
+import { Group } from "../../components/scene3d/group";
+import { Mesh } from "../../components/scene3d/mesh";
+import { Camera3D } from "../../components/scene3d/camera";
+import { DirectionalLight, PointLight } from "../../components/scene3d/light";
+import { Label3D } from "../../components/scene3d/label3d";
+import { PropKind, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
+
+const MARKER = "#marker";
+const SCENE = "scene";
+const TAGS: string[] = ["group", "mesh", "camera3d", "directionalLight", "pointLight", "label3d"];
+
+class Cell<T> {
+	read: Accessor<T>;
+	write: Setter<T>;
+
+	constructor(initial: T) {
+		const [read, write] = createSignal<T>(initial);
+		this.read = read;
+		this.write = write;
+	}
+}
+
+class PropBag {
+	numbers: Map<string, Cell<number>> = new Map<string, Cell<number>>();
+	vectors: Map<string, Cell<Vec3>> = new Map<string, Cell<Vec3>>();
+	quats: Map<string, Cell<Quat>> = new Map<string, Cell<Quat>>();
+	vec4s: Map<string, Cell<Vec4>> = new Map<string, Cell<Vec4>>();
+	flags: Map<string, Cell<boolean>> = new Map<string, Cell<boolean>>();
+	texts: Map<string, Cell<string>> = new Map<string, Cell<string>>();
+	meshes: Map<string, Cell<MeshData>> = new Map<string, Cell<MeshData>>();
+	given: string[] = [];
+	used: string[] = [];
+	mounted: boolean = false;
+
+	take(name: string): boolean {
+		if (this.given.indexOf(name) < 0) { return false; }
+		if (this.used.indexOf(name) < 0) { this.used.push(name); }
+		return true;
+	}
+
+	real(name: string): Accessor<float32> | null {
+		if (!this.take(name)) { return null; }
+		const cell = this.numbers.get(name) as Cell<number>;
+		return accessor((): float32 => cell.read() as float32);
+	}
+
+	whole(name: string): Accessor<int32> | null {
+		if (!this.take(name)) { return null; }
+		const cell = this.numbers.get(name) as Cell<number>;
+		return accessor((): int32 => cell.read() as int32);
+	}
+
+	bits(name: string): Accessor<uint32> | null {
+		if (!this.take(name)) { return null; }
+		const cell = this.numbers.get(name) as Cell<number>;
+		return accessor((): uint32 => cell.read() as uint32);
+	}
+
+	vector(name: string): Accessor<Vec3> | null {
+		return this.take(name) ? (this.vectors.get(name) as Cell<Vec3>).read : null;
+	}
+
+	quat(name: string): Accessor<Quat> | null {
+		return this.take(name) ? (this.quats.get(name) as Cell<Quat>).read : null;
+	}
+
+	vec4(name: string): Accessor<Vec4> | null {
+		return this.take(name) ? (this.vec4s.get(name) as Cell<Vec4>).read : null;
+	}
+
+	flag(name: string): Accessor<boolean> | null {
+		return this.take(name) ? (this.flags.get(name) as Cell<boolean>).read : null;
+	}
+
+	text(name: string): Accessor<string> | null {
+		return this.take(name) ? (this.texts.get(name) as Cell<string>).read : null;
+	}
+
+	mesh(name: string): Accessor<MeshData> | null {
+		return this.take(name) ? (this.meshes.get(name) as Cell<MeshData>).read : null;
+	}
+}
+
+function given(bag: PropBag, tag: string, name: string, known: boolean): boolean {
+	if (known) { return true; }
+	if (bag.mounted) {
+		throw new Error(`<${tag}> ${name}: the guest set it after the node mounted without it, and a prop is bound only when the node mounts`);
+	}
+	bag.given.push(name);
+	return false;
+}
+
+function setCell<T>(cells: Map<string, Cell<T>>, bag: PropBag, tag: string, name: string, value: T): void {
+	const cell = cells.get(name);
+	if (given(bag, tag, name, cell !== undefined)) {
+		(cell as Cell<T>).write(value);
+		return;
+	}
+	cells.set(name, new Cell<T>(value));
+}
+
+function arity(tag: string, name: string, values: number[], count: int32): void {
+	if (values.length !== count) {
+		throw new Error(`<${tag}> ${name}: the guest sent ${values.length} numbers where ${count} belong`);
+	}
+}
+
+class Inner {
+	host: Host;
+	node: HostNode;
+	owner: Computation | null;
+
+	constructor(host: Host, node: HostNode, owner: Computation | null) {
+		this.host = host;
+		this.node = node;
+		this.owner = owner;
+	}
+}
+
+class Proxy3D {
+	tag: string;
+	bag: PropBag = new PropBag();
+	parent: Proxy3D | null = null;
+	children: Proxy3D[] = [];
+	marker: HostNode | null = null;
+	inner: Inner | null = null;
+	dispose: Dispose | null = null;
+	freed: boolean = false;
+
+	constructor(tag: string) {
+		this.tag = tag;
+	}
+}
+
+function proxyOf(node: HostNode, op: string): Proxy3D {
+	const p = node as Proxy3D;
+	if (p.freed) { throw new Error(`Scene3D: ${op} on a guest node that was removed and freed`); }
+	return p;
+}
+
+export function setNumbers(node: HostNode, name: string, kind: PropKind, values: number[]): void {
+	const p = proxyOf(node, "a prop");
+	const bag = p.bag;
+	const tag = p.tag;
+	if (kind === PropKind.Number) {
+		arity(tag, name, values, 1);
+		setCell<number>(bag.numbers, bag, tag, name, values[0]);
+	} else if (kind === PropKind.Flag) {
+		arity(tag, name, values, 1);
+		setCell<boolean>(bag.flags, bag, tag, name, values[0] !== 0);
+	} else if (kind === PropKind.Vec3) {
+		arity(tag, name, values, 3);
+		setCell<Vec3>(bag.vectors, bag, tag, name, vec3(values[0] as float32, values[1] as float32, values[2] as float32));
+	} else if (kind === PropKind.Quat) {
+		arity(tag, name, values, 4);
+		setCell<Quat>(bag.quats, bag, tag, name, { x: values[0] as float32, y: values[1] as float32, z: values[2] as float32, w: values[3] as float32 });
+	} else {
+		arity(tag, name, values, 4);
+		setCell<Vec4>(bag.vec4s, bag, tag, name, { x: values[0] as float32, y: values[1] as float32, z: values[2] as float32, w: values[3] as float32 });
+	}
+}
+
+export function setText(node: HostNode, name: string, text: string): void {
+	const p = proxyOf(node, "a prop");
+	setCell<string>(p.bag.texts, p.bag, p.tag, name, text);
+}
+
+export function setMesh(node: HostNode, name: string, vertices: number[], indices: number[], flags: int32, bounds: number[]): void {
+	const p = proxyOf(node, "a prop");
+	arity(p.tag, name, bounds, 6);
+	let floats: Vec<float32> = [];
+	for (const v of vertices) { floats.push(v as float32); }
+	const wide = (flags & MESH_WIDE_INDICES) !== 0;
+	let narrow: Vec<uint16> = [];
+	let broad: Vec<uint32> = [];
+	for (const i of indices) {
+		if (wide) { broad.push(i as uint32); } else { narrow.push(i as uint16); }
+	}
+	const data: MeshData = {
+		vertices: floats,
+		indices: narrow,
+		wideIndices: wide ? broad : null,
+		bounds: {
+			min: vec3(bounds[0] as float32, bounds[1] as float32, bounds[2] as float32),
+			max: vec3(bounds[3] as float32, bounds[4] as float32, bounds[5] as float32),
+		},
+		hasUvs: (flags & MESH_HAS_UVS) !== 0,
+		hasTangents: (flags & MESH_HAS_TANGENTS) !== 0,
+		hasUvB: (flags & MESH_HAS_UV_B) !== 0,
+		hasSkin: (flags & MESH_HAS_SKIN) !== 0,
+	};
+	setCell<MeshData>(p.bag.meshes, p.bag, p.tag, name, data);
+}
+
+function childrenOf(p: Proxy3D): NeonNode {
+	return (host: Host, node: HostNode, before: HostNode | null): void => {
+		p.inner = new Inner(host, node, getOwner());
+		onCleanup((): void => {
+			p.inner = null;
+			for (const child of p.children) { forgetMount(child); }
+		});
+		for (const child of p.children.slice(0)) { mountChild(child); }
+	};
+}
+
+function forgetMount(p: Proxy3D): void {
+	p.marker = null;
+	p.dispose = null;
+}
+
+function checkUsed(p: Proxy3D): void {
+	const bag = p.bag;
+	for (const name of bag.given) {
+		if (bag.used.indexOf(name) < 0) { throw new Error(`<${p.tag}> has no prop ${name} on the native side`); }
+	}
+	bag.mounted = true;
+}
+
+function componentOf(p: Proxy3D): NeonNode {
+	const b = p.bag;
+	const children = childrenOf(p);
+	let made: NeonNode;
+	if (p.tag === "group") {
+		made = Group({
+			position: b.vector("position"), rotation: b.quat("rotation"), scale: b.vector("scale"),
+			visible: b.flag("visible"), pickable: b.flag("pickable"), layers: b.bits("layers"),
+			renderOrder: b.whole("renderOrder"), name: b.text("name"), children,
+		});
+	} else if (p.tag === "mesh") {
+		made = Mesh({
+			position: b.vector("position"), rotation: b.quat("rotation"), scale: b.vector("scale"),
+			visible: b.flag("visible"), pickable: b.flag("pickable"), layers: b.bits("layers"),
+			renderOrder: b.whole("renderOrder"), name: b.text("name"), children,
+			geometry: b.mesh("geometry"), castShadow: b.flag("castShadow"), receiveShadow: b.flag("receiveShadow"),
+		});
+	} else if (p.tag === "camera3d") {
+		made = Camera3D({
+			position: b.vector("position"), yaw: b.real("yaw"), pitch: b.real("pitch"),
+			nearPlane: b.real("nearPlane"), farPlane: b.real("farPlane"), active: b.flag("active"),
+			layers: b.bits("layers"), visible: b.flag("visible"), name: b.text("name"), children,
+		});
+	} else if (p.tag === "directionalLight") {
+		made = DirectionalLight({
+			position: b.vector("position"), rotation: b.quat("rotation"), scale: b.vector("scale"),
+			visible: b.flag("visible"), pickable: b.flag("pickable"), layers: b.bits("layers"),
+			renderOrder: b.whole("renderOrder"), name: b.text("name"), children,
+			color: b.vector("color"), intensity: b.real("intensity"),
+			castShadow: b.flag("castShadow"), shadowMapSize: b.whole("shadowMapSize"), shadowBias: b.real("shadowBias"),
+			shadowNormalBias: b.real("shadowNormalBias"), shadowRadius: b.real("shadowRadius"), shadowOpacity: b.real("shadowOpacity"),
+		});
+	} else if (p.tag === "pointLight") {
+		made = PointLight({
+			position: b.vector("position"), rotation: b.quat("rotation"), scale: b.vector("scale"),
+			visible: b.flag("visible"), pickable: b.flag("pickable"), layers: b.bits("layers"),
+			renderOrder: b.whole("renderOrder"), name: b.text("name"), children,
+			color: b.vector("color"), radius: b.real("radius"), intensity: b.real("intensity"),
+			castShadow: b.flag("castShadow"), shadowMapSize: b.whole("shadowMapSize"), shadowBias: b.real("shadowBias"),
+			shadowNormalBias: b.real("shadowNormalBias"), shadowRadius: b.real("shadowRadius"), shadowOpacity: b.real("shadowOpacity"),
+		});
+	} else {
+		const text = b.text("text");
+		if (text === null) { throw new Error("<label3d> needs text"); }
+		made = Label3D({
+			position: b.vector("position"), rotation: b.quat("rotation"), scale: b.vector("scale"),
+			visible: b.flag("visible"), pickable: b.flag("pickable"), layers: b.bits("layers"),
+			renderOrder: b.whole("renderOrder"), name: b.text("name"), children,
+			text: text as Accessor<string>, size: b.real("size"), outlineWidth: b.real("outlineWidth"),
+			pixelsPerUnit: b.real("pixelsPerUnit"), billboard: b.flag("billboard"),
+		});
+	}
+	checkUsed(p);
+	return made;
+}
+
+function nextMarker(p: Proxy3D): HostNode | null {
+	const siblings = (p.parent as Proxy3D).children;
+	for (let at = siblings.indexOf(p) + 1; at < siblings.length; at += 1) {
+		const marker = siblings[at].marker;
+		if (marker !== null) { return marker; }
+	}
+	return null;
+}
+
+function mountChild(p: Proxy3D): void {
+	const inner = (p.parent as Proxy3D).inner as Inner;
+	const marker = inner.host.createText("");
+	place(inner.host, inner.node, marker, nextMarker(p));
+	p.marker = marker;
+	if (p.tag === MARKER) { return; }
+	runWithOwner(inner.owner, (): void => {
+		createRoot((dispose: Dispose): void => {
+			p.dispose = dispose;
+			componentOf(p)(inner.host, inner.node, marker);
+		});
+	});
+}
+
+function unmount(p: Proxy3D): void {
+	const dispose = p.dispose;
+	p.dispose = null;
+	if (dispose !== null) { dispose(); }
+	const marker = p.marker;
+	p.marker = null;
+	const parent = p.parent;
+	if (marker === null || parent === null) { return; }
+	const inner = (parent as Proxy3D).inner;
+	if (inner !== null) { (inner as Inner).host.removeChild((inner as Inner).node, marker as HostNode); }
+}
+
+function detach(p: Proxy3D): void {
+	const parent = p.parent;
+	if (parent === null) { return; }
+	unmount(p);
+	const siblings = (parent as Proxy3D).children;
+	siblings.splice(siblings.indexOf(p), 1);
+	p.parent = null;
+}
+
+function free(p: Proxy3D): void {
+	p.freed = true;
+	for (const child of p.children) { free(child); }
+	p.children = [];
+}
+
+function no3D(op: string): Error {
+	return new Error(`Scene3D: ${op} does not belong in a 3D scene`);
+}
+
+export class GuestScene3D {
+	proxy: Proxy3D = new Proxy3D(SCENE);
+	host: Host;
+	dispose: Dispose | null = null;
+	handle: Scene3DHandle | null = null;
+
+	constructor() {
+		this.host = proxyHost();
+	}
+}
+
+const mounted: GuestScene3D[] = [];
+
+export function guestScenes(): Scene3DHandle[] {
+	const out: Scene3DHandle[] = [];
+	for (const scene of mounted) {
+		const handle = scene.handle;
+		if (handle !== null) { out.push(handle as Scene3DHandle); }
+	}
+	return out;
+}
+
+export function sceneRegion(scene: GuestScene3D): HostNode {
+	return scene.proxy as unknown as HostNode;
+}
+
+export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: HostNode): void {
+	if (scene.dispose !== null) { throw new Error("Scene3D: the guest mounted one scene twice"); }
+	const parent = area.host.parentOf(marker);
+	if (parent === null) { throw new Error("Scene3D: the guest's scene marker is not in its Void"); }
+	const b = scene.proxy.bag;
+	const view = Scene3D({
+		ambient: b.vector("ambient"), background: b.vec4("background"), hdr: b.flag("hdr"),
+		exposure: b.real("exposure"), outlineBlend: b.real("outlineBlend"),
+		ref: (handle: Scene3DHandle): void => { scene.handle = handle; },
+		children: childrenOf(scene.proxy),
+	});
+	checkUsed(scene.proxy);
+	area.hub.enter((): void => {
+		scene.dispose = createRoot((dispose: Dispose): Dispose => {
+			getVoidScopeContext().provider({
+				value: accessor((): VoidSpace => VoidSpace.Area),
+				children: getVoidAreaContext().provider({ value: accessor((): VoidArea | null => area), children: view }),
+			})(area.host, parent as HostNode, marker);
+			return dispose;
+		});
+	});
+	mounted.push(scene);
+}
+
+export function closeGuestScene(scene: GuestScene3D): void {
+	const at = mounted.indexOf(scene);
+	if (at >= 0) { mounted.splice(at, 1); }
+	const dispose = scene.dispose;
+	scene.dispose = null;
+	scene.handle = null;
+	if (dispose !== null) { dispose(); }
+	free(scene.proxy);
+}
+
+function proxyHost(): Host {
+	const put = (parent: HostNode, node: HostNode, before: HostNode | null): void => {
+		const p = proxyOf(parent, "insertBefore");
+		const n = proxyOf(node, "insertBefore");
+		for (let up: Proxy3D | null = p; up !== null; up = (up as Proxy3D).parent) {
+			if (up === n) { throw new Error("insertBefore: a node cannot be placed inside itself or its own descendant"); }
+		}
+		if (before !== null && proxyOf(before, "insertBefore") === n) { return; }
+		detach(n);
+		let at = p.children.length as int32;
+		if (before !== null) {
+			at = p.children.indexOf(proxyOf(before, "insertBefore")) as int32;
+			if (at < 0) { throw new Error("insertBefore: the reference node is not a child of the parent"); }
+		}
+		p.children.splice(at, 0, n);
+		n.parent = p;
+		if (p.inner !== null) { mountChild(n); }
+	};
+	return {
+		createElement: (tag: string): HostNode => {
+			if (tag === "view") { throw new Error("<View> belongs in <Void>, <Texture> or a 2D parent, not directly in <Scene3D>"); }
+			if (TAGS.indexOf(tag) < 0) { throw no3D("<" + tag + ">"); }
+			return new Proxy3D(tag) as unknown as HostNode;
+		},
+		createText: (s: string): HostNode => {
+			if (s !== "") { throw no3D("text \"" + s + "\""); }
+			return new Proxy3D(MARKER) as unknown as HostNode;
+		},
+		setText: (node: HostNode, s: string): void => {
+			proxyOf(node, "setText");
+			if (s !== "") { throw no3D("text \"" + s + "\""); }
+		},
+		setAttr: (node: HostNode, name: string, value: string): void => { throw no3D("attribute " + name); },
+		removeAttr: (node: HostNode, name: string): void => { throw no3D("attribute " + name); },
+		setStyle: (node: HostNode, style: Style): void => { throw no3D("style"); },
+		setStyleProp: null,
+		setStyleClass: null,
+		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+			throw new Error(`<${proxyOf(node, "addEvent").tag}> ${name}: a guest's 3D event handlers do not cross the bridge yet`);
+		},
+		append: (parent: HostNode, child: HostNode): void => { put(parent, child, null); },
+		insertBefore: put,
+		removeChild: (parent: HostNode, node: HostNode): void => {
+			const p = proxyOf(parent, "removeChild");
+			const n = proxyOf(node, "removeChild");
+			if (n.parent !== p) { throw new Error("removeChild: the node is not a child of the parent"); }
+			detach(n);
+			free(n);
+		},
+		parentOf: (node: HostNode): HostNode | null => {
+			const up = proxyOf(node, "parentOf").parent;
+			return up === null ? null : up as unknown as HostNode;
+		},
+		release: (node: HostNode): void => {
+			const n = proxyOf(node, "release");
+			if (n.parent !== null) { throw new Error("release: the node still has a parent, and removeChild frees an attached node"); }
+			free(n);
+		},
+		nextSibling: (node: HostNode): HostNode | null => {
+			const n = proxyOf(node, "nextSibling");
+			const up = n.parent;
+			if (up === null) { return null; }
+			const kids = (up as Proxy3D).children;
+			const at = kids.indexOf(n);
+			return at < 0 || at + 1 >= kids.length ? null : kids[at + 1] as unknown as HostNode;
+		},
+		firstChild: (node: HostNode): HostNode | null => {
+			const n = proxyOf(node, "firstChild");
+			return n.children.length === 0 ? null : n.children[0] as unknown as HostNode;
+		},
+		cloneNode: null,
+		voidArea: null,
+		scrollTo: null,
+		measureText: null,
+	};
+}

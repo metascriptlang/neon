@@ -1,6 +1,7 @@
 import {
-	Host, HostNode, NeonNode, TextSpan, TextMeasure, MeasureRect, MeasureError,
+	Host, HostNode, NeonNode, TextSpan, TextMeasure, MeasureRect, MeasureError, VoidArea,
 } from "../../render/hostTypes";
+import { createAreaHub } from "../../render/voidAreaHandle";
 import { spanParagraph } from "../../render/spanHost";
 import { hostElement } from "../../render/node";
 import { Style } from "../../render/style";
@@ -11,8 +12,8 @@ import { flush } from "../../core/runtime";
 import { Dispose } from "../../core/types";
 import {
 	NO_NODE, NO_HANDLER, REGION, REGION_END, MEASURE_ERRORS,
-	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT,
-	can, handleIndex,
+	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT, CAN_VOID_AREA,
+	PropKind, can, handleIndex,
 } from "./wire";
 
 extern function uiCapabilities(root: int32): int32 from "ui.capabilities";
@@ -38,6 +39,17 @@ extern function uiScrollTo(root: int32, node: int32, x: number, y: number, anima
 extern function uiMeasureText(root: int32, text: string, style: Style): number[] from "ui.measureText";
 extern function uiMeasure(root: int32, node: int32, ancestor: int32): number[] from "ui.measure";
 extern function uiPlace(root: int32, node: int32, name: string): void from "ui.place";
+extern function uiVoidArea(root: int32, node: int32): int32[] from "ui.voidArea";
+extern function uiAreaFrame(root: int32): void from "ui.areaFrame";
+extern function uiAreaImeRect(root: int32, x: int32, y: int32, width: int32, height: int32): void from "ui.areaImeRect";
+extern function uiCloseRoot(root: int32): void from "ui.closeRoot";
+extern function uiOpenScene(root: int32): int32 from "ui.openScene";
+extern function uiMountScene(root: int32, scene: int32, marker: int32): void from "ui.mountScene";
+extern function uiProp(root: int32, node: int32, name: string, kind: int32, values: number[]): void from "ui.prop";
+extern function uiPropText(root: int32, node: int32, name: string, text: string): void from "ui.propText";
+extern function uiPropMesh(
+	root: int32, node: int32, name: string, vertices: number[], indices: number[], flags: int32, bounds: number[],
+): void from "ui.propMesh";
 
 type Handler = (name: string, e: NeonEvent) => void;
 
@@ -185,7 +197,7 @@ function bridgeHost(r: GuestRoot): Host {
 		nextSibling: (node: HostNode): HostNode | null => remote(r, uiNextSibling(key, handleOf(node))),
 		firstChild: (node: HostNode): HostNode | null => remote(r, uiFirstChild(key, handleOf(node))),
 		cloneNode: null,
-		voidArea: null,
+		voidArea: can(capabilities, CAN_VOID_AREA) ? (node: HostNode): VoidArea => openArea(r, node) : null,
 		scrollTo: can(capabilities, CAN_SCROLL_TO) ? (node: HostNode, x: number, y: number, animated: boolean): void => {
 			uiScrollTo(key, handleOf(node), x, y, animated);
 		} : null,
@@ -204,6 +216,76 @@ function bridgeHost(r: GuestRoot): Host {
 			spanParagraph((target: HostNode, delivered: TextSpan[]): void => { deliver(r, target, delivered); }, node, kids, spans);
 		} : null,
 	};
+}
+
+function subRoot(key: int32): GuestRoot {
+	if (roots.has(key)) { throw new Error(`guest root ${key} is already open`); }
+	const sub = new GuestRoot(key);
+	roots.set(key, sub);
+	return sub;
+}
+
+function closeSub(sub: GuestRoot): void {
+	if (roots.get(sub.key) !== sub) { return; }
+	roots.delete(sub.key);
+	uiCloseRoot(sub.key);
+}
+
+function openArea(r: GuestRoot, node: HostNode): VoidArea {
+	const opened = uiVoidArea(r.key, handleOf(node));
+	const area = subRoot(opened[0] as int32);
+	const key = area.key;
+	return {
+		host: bridgeHost(area),
+		root: remote(area, REGION) as HostNode,
+		hub: createAreaHub({
+			initialPixelWidth: opened[1] as int32,
+			initialPixelHeight: opened[2] as int32,
+			requestFrame: (): void => { uiAreaFrame(key); },
+			setImeRect: (x: int32, y: int32, width: int32, height: int32): void => { uiAreaImeRect(key, x, y, width, height); },
+		}),
+		release: (): void => { closeSub(area); },
+	};
+}
+
+export class GuestScene {
+	root: GuestRoot;
+	host: Host;
+	region: HostNode;
+
+	constructor(root: GuestRoot) {
+		this.root = root;
+		this.host = bridgeHost(root);
+		this.region = remote(root, REGION) as HostNode;
+	}
+}
+
+export function openScene(marker: HostNode): GuestScene {
+	return new GuestScene(subRoot(uiOpenScene((marker as unknown as Remote).key)));
+}
+
+export function mountScene(scene: GuestScene, marker: HostNode): void {
+	const at = marker as unknown as Remote;
+	uiMountScene(at.key, scene.root.key, at.handle);
+}
+
+export function closeScene(scene: GuestScene): void {
+	closeSub(scene.root);
+}
+
+export function sendProp(node: HostNode, name: string, kind: PropKind, values: number[]): void {
+	const at = node as unknown as Remote;
+	uiProp(at.key, at.handle, name, kind as int32, values);
+}
+
+export function sendText(node: HostNode, name: string, text: string): void {
+	const at = node as unknown as Remote;
+	uiPropText(at.key, at.handle, name, text);
+}
+
+export function sendMesh(node: HostNode, name: string, vertices: number[], indices: number[], flags: int32, bounds: number[]): void {
+	const at = node as unknown as Remote;
+	uiPropMesh(at.key, at.handle, name, vertices, indices, flags, bounds);
 }
 
 export function mountGuest(key: int32, view: () => NeonNode): void {
