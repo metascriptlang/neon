@@ -5,3 +5,8 @@ out="$(mktemp -d "${TMPDIR:-/tmp}/neon-terminal.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
 msc build tests/terminal/app.ms --output="$out/app"
 python3 -I tests/terminal/pty.py "$out/app"
+if command -v tmux >/dev/null; then
+	bash tests/terminal/emulator.sh "$out/app"
+else
+	echo "SKIP the tmux emulator cross-check: tmux is not installed"
+fi
