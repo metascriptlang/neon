@@ -13,11 +13,13 @@ import { ComposedTrack, flatten } from "pulse/src/compose";
 import {
 	MotionDocument,
 	MotionKeyframe,
+	MotionTrack,
 	MotionValue,
 	ValueKind,
 	findClip,
 	validate,
 } from "pulse/src/document";
+import { sampleTrack } from "pulse/src/evaluate";
 import { MotionOptions } from "pulse/src/player";
 import { MotionRoute, TrackRoute as TrackReport } from "./route";
 
@@ -240,6 +242,44 @@ function segmentEasing(left: MotionKeyframe, right: MotionKeyframe): string {
 	return `cubic-bezier(${text.join(", ")})`;
 }
 
+const COLOUR_PROBES: float64[] = [0.25, 0.5, 0.75];
+const COLOUR_DEPTH: int32 = 6;
+const COLOUR_TOLERANCE = 0.5 / 255;
+
+function colourGap(from: MotionValue, to: MotionValue, u: float64, actual: MotionValue): float64 {
+	const a = from.color;
+	const b = to.color;
+	const c = actual.color;
+	return Math.max(
+		Math.max(Math.abs(a.r + u * (b.r - a.r) - c.r), Math.abs(a.g + u * (b.g - a.g) - c.g)),
+		Math.max(Math.abs(a.b + u * (b.b - a.b) - c.b), Math.abs(a.a + u * (b.a - a.a) - c.a)),
+	);
+}
+
+function bakeColour(
+	track: MotionTrack,
+	offset: (time: float64) => float64,
+	from: float64,
+	to: float64,
+	left: MotionValue,
+	right: MotionValue,
+	depth: int32,
+	out: OffsetKey[],
+): void {
+	let flat = true;
+	for (const u of COLOUR_PROBES) {
+		if (colourGap(left, right, u, sampleTrack(track, from + u * (to - from))) > COLOUR_TOLERANCE) {
+			flat = false;
+		}
+	}
+	if (flat || depth >= COLOUR_DEPTH) { return; }
+	const middle = (from + to) / 2;
+	const value = sampleTrack(track, middle);
+	bakeColour(track, offset, from, middle, left, value, depth + 1, out);
+	out.push({ offset: offset(middle), value, easing: "linear", linear: true });
+	bakeColour(track, offset, middle, to, value, right, depth + 1, out);
+}
+
 function segmentLinear(left: MotionKeyframe, right: MotionKeyframe): boolean {
 	return left.connectedRight && left.handles.rightX === left.handles.rightY &&
 		right.handles.leftX === right.handles.leftY;
@@ -274,14 +314,27 @@ function offsetKeys(
 	}
 	for (let i: int32 = 0; i < keys.length; i += 1) {
 		const inner = i + 1 < keys.length;
+		const baked = inner && keys[i].value.kind === ValueKind.Color && keys[i].connectedRight;
 		out.push(
 			{
 				offset: offset(keys[i].time),
 				value: keys[i].value,
-				easing: inner ? segmentEasing(keys[i], keys[i + 1]) : "linear",
-				linear: inner ? segmentLinear(keys[i], keys[i + 1]) : true,
+				easing: baked ? "linear" : inner ? segmentEasing(keys[i], keys[i + 1]) : "linear",
+				linear: baked || (inner ? segmentLinear(keys[i], keys[i + 1]) : true),
 			},
 		);
+		if (baked) {
+			bakeColour(
+				writer.track,
+				offset,
+				keys[i].time,
+				keys[i + 1].time,
+				keys[i].value,
+				keys[i + 1].value,
+				0,
+				out,
+			);
+		}
 	}
 	const last = keys[keys.length - 1];
 	if (offset(last.time) < 1) {

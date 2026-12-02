@@ -25,6 +25,7 @@ import {
 	MotionDocument,
 	MotionTrack,
 	MotionValue,
+	colorValue,
 	linearKeyframe,
 	numberValue,
 } from "pulse/src/document";
@@ -46,6 +47,7 @@ import {
 	motionElements,
 } from "../../src/motion/waapi";
 import { MotionRoute, TrackRoute } from "../../src/motion/route";
+import { interpolate } from "pulse/src/evaluate";
 import { MotionPolicy } from "pulse/src/policy";
 import { MotionShowcase } from "../../examples/motionShowcase/showcase";
 import { decay, spring, timing } from "pulse/src/value";
@@ -86,6 +88,9 @@ extern function countFrames(frames: FrameCount): () => void from
 	"(f => { const raf = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = (cb) => { f.count += 1; return raf(cb); }; return () => { globalThis.requestAnimationFrame = raf; }; })(#)";
 
 extern function compositeFailures(): Promise<string> from "globalThis.neonCompositing()";
+
+extern function computedChannels(el: HTMLElement): float64[] from
+	"(el => { const m = getComputedStyle(el).backgroundColor.match(/[\\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; })(#)";
 
 extern function byText(text: string): HTMLElement from
 	"(t => [...document.body.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent === t).parentElement)(#)";
@@ -312,6 +317,43 @@ test "a width track runs on the evaluator and reports its layout class, while op
 	assert routeOf(routes, "opacity").route === MotionRoute.EngineFollowing, "opacity is handed";
 	player.dispose();
 	el.remove();
+}
+
+function colourTrack(from: MotionValue, to: MotionValue): MotionTrack {
+	return {
+		slot: "box",
+		property: "backgroundColor",
+		kind: from.kind,
+		keyframes: [
+			{ ...linearKeyframe("a", 0, 0), value: from },
+			{ ...linearKeyframe("b", 1000, 1), value: to },
+		],
+	};
+}
+
+test "a handed backgroundColor shows Pulse's Oklab mix, so an interrupt at any progress starts from the shown colour" {
+	const pairs: MotionValue[][] = [
+		[colorValue(0.78, 0.2, 0.2, 1), colorValue(0.2, 0.2, 0.78, 1)],
+		[colorValue(0.78, 0.2, 0.2, 0.2), colorValue(0.2, 0.2, 0.78, 1)],
+		[colorValue(0.05, 0.9, 0.4, 1), colorValue(0.95, 0.1, 0.9, 1)],
+	];
+	for (const pair of pairs) {
+		const node = mount();
+		const el = dom(node);
+		const player = browserPlayer(documentOf([colourTrack(pair[0], pair[1])]), [{ slot: "box", node }], [], paused());
+		for (const progress of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+			player.seek(progress * 1000);
+			assert el.getAnimations().length === 1, "the colour track is handed to WAAPI";
+			const want = interpolate(pair[0], pair[1], progress).color;
+			const got = computedChannels(el);
+			assert Math.abs(got[0] - want.r * 255) <= 1.5 && Math.abs(got[1] - want.g * 255) <= 1.5 &&
+				Math.abs(got[2] - want.b * 255) <= 1.5 && Math.abs(got[3] - want.a) <= 0.01,
+				"at " + progress.toString() + " the browser shows " + got.join(",") + ", Pulse mixes " +
+				(want.r * 255).toString() + "," + (want.g * 255).toString() + "," + (want.b * 255).toString() + "," + want.a.toString();
+		}
+		player.dispose();
+		el.remove();
+	}
 }
 
 test "a seek reads the value at that time from the browser's animation" {
