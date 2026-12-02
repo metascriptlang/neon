@@ -102,9 +102,16 @@ static BOOL performNeonAccessibilityAction(UIView *view, NSString *name);
 	- (void)accessibilityIncrement { performNeonAccessibilityAction(self, @"increment"); } \
 	- (void)accessibilityDecrement { performNeonAccessibilityAction(self, @"decrement"); }
 
+static void rehandLayerTracks(UIView *v);
+
 @implementation NeonTouchView
 
 NEON_ACCESSIBILITY_ACTIONS
+
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	rehandLayerTracks(self);
+}
 
 // RN hitSlop: the touch target reaches past the bounds by the slop on each edge (within the
 // superview, which hit-tests first).
@@ -1597,13 +1604,50 @@ void niLayerWrite(void *view, int32_t property, const double *values, int64_t co
 
 static double g_heldMs = NAN;
 static NSMutableArray<NeonHeldLayerTrack *> *g_heldTracks;
+static char kNeonLayerTracksKey;
+
+static BOOL layerTrackHeld(NeonHeldLayerTrack *track) { return !isnan(track.heldOffset); }
 
 static CAKeyframeAnimation *heldLayerAnimation(NeonHeldLayerTrack *track) {
+	if (!layerTrackHeld(track)) return track.animation;
 	CAKeyframeAnimation *held = [track.animation copy];
 	held.speed = 0;
 	held.timeOffset = track.heldOffset;
 	held.beginTime = 0;
 	return held;
+}
+
+static NSMutableDictionary<NSString *, NeonHeldLayerTrack *> *layerTracksOf(UIView *v, BOOL create) {
+	NSMutableDictionary *tracks = objc_getAssociatedObject(v, &kNeonLayerTracksKey);
+	if (!tracks && create) {
+		tracks = [NSMutableDictionary dictionary];
+		objc_setAssociatedObject(v, &kNeonLayerTracksKey, tracks, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+	}
+	return tracks;
+}
+
+static CFTimeInterval layerTrackEnd(CAKeyframeAnimation *animation) {
+	float repeats = animation.repeatCount > 0 ? animation.repeatCount : 1;
+	double active = animation.duration * repeats * (animation.autoreverses ? 2 : 1);
+	return animation.beginTime + active / animation.speed;
+}
+
+// UIKit drops a layer's animations when its view leaves the window (observed on the simulator, 2026-12-02); re-add them
+// on return from the record niLayerAnimate keeps, as macOS does (macos/bridge.m rehandLayerTracks) and as Exact
+// re-applies a view's retained animation specs when it reappears (SvgScene.swift:674-678).
+static void rehandLayerTracks(UIView *v) {
+	NSMutableDictionary<NSString *, NeonHeldLayerTrack *> *tracks = layerTracksOf(v, NO);
+	if (!tracks.count || !v.window) return;
+	CALayer *layer = v.layer;
+	CFTimeInterval now = [layer convertTime:CACurrentMediaTime() fromLayer:nil];
+	for (NSString *key in tracks.allKeys) {
+		NeonHeldLayerTrack *track = tracks[key];
+		if (!layerTrackHeld(track) && now >= layerTrackEnd(track.animation)) {
+			[tracks removeObjectForKey:key];
+			continue;
+		}
+		if (![layer animationForKey:key]) [layer addAnimation:heldLayerAnimation(track) forKey:key];
+	}
 }
 
 static double heldOffsetAt(NeonHeldLayerTrack *track, double heldMs) {
@@ -1676,23 +1720,21 @@ void niLayerAnimate(void *view, int32_t property, const double *keyTimes, int64_
 	animation.fillMode = kCAFillModeBackwards;
 	animation.removedOnCompletion = YES;
 	forgetHeldTrack(layer, layerKey(property));
-	if (!held) {
-		[layer addAnimation:animation forKey:layerKey(property)];
-		return;
-	}
 	NeonHeldLayerTrack *track = [NeonHeldLayerTrack new];
 	track.animation = animation;
 	track.layer = layer;
 	track.key = layerKey(property);
-	track.motionBegin = animation.beginTime;
-	track.heldOffset = heldOffsetAt(track, g_heldMs);
+	track.motionBegin = held ? animation.beginTime : NAN;
+	track.heldOffset = held ? heldOffsetAt(track, g_heldMs) : NAN;
 	[layer addAnimation:heldLayerAnimation(track) forKey:track.key];
-	[g_heldTracks addObject:track];
+	layerTracksOf((__bridge UIView *)view, YES)[track.key] = track;
+	if (held) [g_heldTracks addObject:track];
 }
 
 void niLayerRemove(void *view, int32_t property) {
 	CALayer *layer = ((__bridge UIView *)view).layer;
 	forgetHeldTrack(layer, layerKey(property));
+	[layerTracksOf((__bridge UIView *)view, NO) removeObjectForKey:layerKey(property)];
 	[layer removeAnimationForKey:layerKey(property)];
 }
 
