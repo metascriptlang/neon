@@ -88,13 +88,18 @@ function termTag(tag: string): string {
 	return tag;
 }
 
-export function terminalHost(onChange: (() => void) | null = null): Host {
+export function terminalHost(
+	onChange: (() => void) | null = null,
+	onFocus: ((node: TerminalNode, focused: boolean) => void) | null = null,
+): Host {
 	const changed = (): void => {
 		if (onChange !== null) { onChange(); }
 	};
 	return {
 		createElement: (tag: string): HostNode => {
-			return createTerminalNode(termTag(tag)) as unknown as HostNode;
+			const n = createTerminalNode(termTag(tag));
+			n.kind = tag;
+			return n as unknown as HostNode;
 		},
 		createText: (s: string): HostNode => {
 			return createTerminalTextNode(s) as unknown as HostNode;
@@ -105,13 +110,16 @@ export function terminalHost(onChange: (() => void) | null = null): Host {
 			changed();
 		},
 		setAttr: (node: HostNode, name: string, value: string): void => {
-			applyAttr(node as unknown as TerminalNode, name, value);
+			const n = node as unknown as TerminalNode;
+			applyAttr(n, name, value);
+			if (name === "value") { n.propValue = value; }
 			changed();
 		},
 		removeAttr: (node: HostNode, name: string): void => {
 			const n = node as unknown as TerminalNode;
 			if (!n.attrs.has(name)) { return; }
 			n.attrs.delete(name);
+			if (name === "value") { n.propValue = null; }
 			const base = makeStyle();
 			match (name) {
 				"color" => { n.style.color = base.color; },
@@ -213,11 +221,17 @@ export function terminalHost(onChange: (() => void) | null = null): Host {
 		voidArea: null,
 		scrollTo: null,
 		measureText: (text: string, style: Style): TextMeasure => ({ width: cells(text), height: 1, ascender: 1, descender: 0 }),
+		focus: onFocus === null ? null : (node: HostNode, focused: boolean): void => {
+			(onFocus as (n: TerminalNode, focused: boolean) => void)(node as unknown as TerminalNode, focused);
+		},
 	};
 }
 
 export function fireTerminalEvent(node: TerminalNode, name: string): void {
-	const ev = neonEvent(eventType(name));
+	fireTerminalEventWith(node, name, neonEvent(eventType(name)));
+}
+
+export function fireTerminalEventWith(node: TerminalNode, name: string, ev: NeonEvent): void {
 	for (const e of node.events) {
 		if (e.name === name) { e.handler(ev); }
 	}

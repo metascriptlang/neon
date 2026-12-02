@@ -1,4 +1,4 @@
-import { TerminalNode, TerminalStyle } from "./types";
+import { TerminalNode, TerminalStyle, inputText, isFocusable, isTextInput } from "./types";
 
 const ESC = 0x1b;
 const RESET = "\x1b[0m";
@@ -6,6 +6,8 @@ const BOLD = "\x1b[1m";
 const DIM = "\x1b[2m";
 const ITALIC = "\x1b[3m";
 const UNDERLINE = "\x1b[4m";
+const INVERSE = "\x1b[7m";
+const SECRET_GLYPH = "\u2022";
 const BACKGROUND_OFFSET = 10;
 const MAX_GAP_HEIGHT = 1000;
 
@@ -170,9 +172,109 @@ function paintLines(text: string, width: int32, style: TerminalStyle): string[] 
 	return result;
 }
 
+export class HitRects {
+	nodes: TerminalNode[] = [];
+	private xs: int32[] = [];
+	private ys: int32[] = [];
+	private widths: int32[] = [];
+	private heights: int32[] = [];
+
+	add(node: TerminalNode, x: int32, y: int32, width: int32, height: int32): void {
+		this.nodes.push(node);
+		this.xs.push(x);
+		this.ys.push(y);
+		this.widths.push(width);
+		this.heights.push(height);
+	}
+
+	at(x: int32, y: int32): TerminalNode | null {
+		for (let i = 0; i < this.nodes.length; i += 1) {
+			if (x >= this.xs[i] && x < this.xs[i] + this.widths[i] && y >= this.ys[i] && y < this.ys[i] + this.heights[i]) {
+				return this.nodes[i];
+			}
+		}
+		return null;
+	}
+}
+
+function highlight(line: string): string {
+	return INVERSE + line.split(RESET).join(RESET + INVERSE) + RESET;
+}
+
+function dropLeadingCells(s: string, keep: int32): string {
+	let from = 0;
+	let have = cells(s);
+	while (have > keep && from < s.length) {
+		const cp = codePointAt(s, from);
+		have -= cellWidth(cp);
+		from += cp > 0xffff ? 2 : 1;
+	}
+	return s.slice(from, s.length);
+}
+
+function secret(s: string): string {
+	let glyphs = "";
+	let i = 0;
+	while (i < s.length) {
+		glyphs += SECRET_GLYPH;
+		i += codePointAt(s, i) > 0xffff ? 2 : 1;
+	}
+	return glyphs;
+}
+
+function paintField(line: string, caret: int32, node: TerminalNode, width: int32): string {
+	const base = stylePrefix(node.style) + (node.focused ? "" : UNDERLINE);
+	if (!node.focused) { return clip(base + line + RESET, width); }
+	const before = line.slice(0, caret);
+	const rest = line.slice(caret, line.length);
+	const unit = rest.length === 0 ? 0 : (codePointAt(rest, 0) > 0xffff ? 2 : 1);
+	const at = unit === 0 ? " " : rest.slice(0, unit);
+	const visible = dropLeadingCells(before, Math.max(width - cells(at), 0) as int32);
+	return clip(base + visible + INVERSE + at + RESET + base + rest.slice(unit, rest.length) + RESET, width);
+}
+
+function paintInput(node: TerminalNode, width: int32): string[] {
+	const text = inputText(node);
+	const holder = node.attrs.get("placeholder");
+	if (text === "" && !node.focused) {
+		return [clip(DIM + (holder === null ? "" : holder) + RESET, width)];
+	}
+	const shown = node.attrs.get("secureTextEntry") === "true" ? secret(text) : text;
+	const at = node.caret < 0 || node.caret > text.length ? text.length : node.caret;
+	const shownAt = shown.length === text.length ? at : secret(text.slice(0, at)).length;
+	if (text === "") {
+		return [clip(INVERSE + " " + RESET + DIM + (holder === null ? "" : holder) + RESET, width)];
+	}
+	if (node.kind !== "multilinetextinput") { return [paintField(shown, shownAt, node, width)]; }
+	const lines: string[] = [];
+	let start = 0;
+	const parts = shown.split("\n");
+	for (let i = 0; i < parts.length; i += 1) {
+		const end = start + parts[i].length;
+		const here = shownAt >= start && shownAt <= end;
+		lines.push(paintField(parts[i], here ? shownAt - start : -1, node, width));
+		start = end + 1;
+	}
+	return lines;
+}
+
 export function paintNode(node: TerminalNode, width: int32): string[] {
+	return paintAt(node, width, null, 0, 0);
+}
+
+function paintAt(node: TerminalNode, width: int32, hits: HitRects | null, x: int32, y: int32): string[] {
+	let lines = paintBox(node, width, hits, x, y);
+	if (node.focused && node.kind === "pressable") {
+		lines = lines.map((line: string): string => highlight(line));
+	}
+	if (hits !== null && isFocusable(node)) { hits.add(node, x, y, width, lines.length); }
+	return lines;
+}
+
+function paintBox(node: TerminalNode, width: int32, hits: HitRects | null, x: int32, y: int32): string[] {
 	if (node.style.hidden) { return []; }
 	if (node.isText) { return paintLines(node.text, width, node.style); }
+	if (isTextInput(node)) { return paintInput(node, width); }
 
 	match (node.tag) {
 		"text" => { return paintLines(node.text, width, node.style); },
@@ -191,19 +293,25 @@ export function paintNode(node: TerminalNode, width: int32): string[] {
 	const flexDirection = getAttr(node, "flexDirection", node.tag === "row" ? "row" : "column");
 	const innerWidth = Math.max(0, width - (hasBorder ? 2 : 0) - padding * 2) as int32;
 
-	if (flexDirection === "row") { return paintRow(node, innerWidth, hasBorder, padding); }
-	return paintColumn(node, innerWidth, hasBorder, padding);
+	const left = x + (hasBorder ? 1 : 0) + padding;
+	const top = y + (hasBorder ? 1 : 0) + padding;
+	if (flexDirection === "row") { return paintRow(node, innerWidth, hasBorder, padding, hits, left, top); }
+	return paintColumn(node, innerWidth, hasBorder, padding, hits, left, top);
 }
 
-function paintColumn(node: TerminalNode, innerWidth: int32, hasBorder: boolean, padding: int32): string[] {
+function paintColumn(
+	node: TerminalNode, innerWidth: int32, hasBorder: boolean, padding: int32, hits: HitRects | null, left: int32, top: int32
+): string[] {
 	const lines: string[] = [];
 	for (const child of node.children) {
-		for (const line of paintNode(child, innerWidth)) { lines.push(line); }
+		for (const line of paintAt(child, innerWidth, hits, left, top + lines.length)) { lines.push(line); }
 	}
 	return applyBoxDecoration(lines, node, innerWidth, hasBorder, padding);
 }
 
-function paintRow(node: TerminalNode, innerWidth: int32, hasBorder: boolean, padding: int32): string[] {
+function paintRow(
+	node: TerminalNode, innerWidth: int32, hasBorder: boolean, padding: int32, hits: HitRects | null, left: int32, top: int32
+): string[] {
 	const shown: TerminalNode[] = [];
 	for (const child of node.children) {
 		if (!child.style.hidden) { shown.push(child); }
@@ -214,7 +322,7 @@ function paintRow(node: TerminalNode, innerWidth: int32, hasBorder: boolean, pad
 	const blocks: string[][] = [];
 	let maxLines = 0;
 	for (const child of shown) {
-		const childLines = paintNode(child, childWidth);
+		const childLines = paintAt(child, childWidth, hits, left + blocks.length * childWidth, top);
 		blocks.push(childLines);
 		if (childLines.length > maxLines) { maxLines = childLines.length; }
 	}
@@ -260,6 +368,6 @@ function applyBoxDecoration(
 	return working;
 }
 
-export function paintTree(root: TerminalNode, width: int32): string[] {
-	return paintNode(root, width);
+export function paintTree(root: TerminalNode, width: int32, hits: HitRects | null = null): string[] {
+	return paintAt(root, width, hits, 0, 0);
 }

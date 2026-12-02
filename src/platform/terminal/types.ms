@@ -29,6 +29,11 @@ export class TerminalNode {
 	parent: TerminalNode | null = null;
 	freed: boolean = false;
 	style: TerminalStyle;
+	kind: string = "";
+	focused: boolean = false;
+	caret: int32 = -1;
+	propValue: string | null = null;
+	typed: string | null = null;
 
 	constructor(tag: string) {
 		this.tag = tag;
@@ -46,4 +51,21 @@ export function createTerminalTextNode(s: string): TerminalNode {
 	n.text = s;
 	n.isText = true;
 	return n;
+}
+
+export function isTextInput(n: TerminalNode): boolean {
+	return n.kind === "textinput" || n.kind === "multilinetextinput";
+}
+
+export function inputText(n: TerminalNode): string {
+	if (n.propValue !== null) { return n.propValue as string; }
+	if (n.typed !== null) { return n.typed as string; }
+	const initial = n.attrs.get("defaultValue");
+	return initial === null ? "" : initial;
+}
+
+export function isFocusable(n: TerminalNode): boolean {
+	if (n.style.hidden || n.attrs.get("focusable") === "false") { return false; }
+	if (n.kind === "pressable") { return true; }
+	return isTextInput(n) && n.attrs.get("editable") !== "false";
 }
