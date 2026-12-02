@@ -9,10 +9,13 @@ import { VoidSpace, useVoidSpace } from "../../render/voidScope";
 import { Vec3, Quat } from "../../../../void/src/math/math3d";
 import { Vec4 } from "../../../../void/src/math/vec4";
 import { MeshData } from "../../../../void/src/void3d/meshData";
-import { GuestScene, openScene, mountScene, closeScene, sendProp, sendText, sendMesh } from "./guest";
+import { Color } from "../../../../void/src/void2d/color";
+import { MaterialKind } from "../../../../void/src/void3d/materialKind";
+import { GuestScene, Pointer3DEvent, openScene, mountScene, closeScene, sendProp, sendText, sendMesh, addEvent3D } from "./guest";
 import { PropKind, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
 
 export { useFrame } from "../../render/voidClock";
+export { Pointer3DEvent } from "./guest";
 
 export interface TransformProps {
 	position?: Accessor<Vec3> | null;
@@ -29,6 +32,17 @@ export interface NodeProps extends TransformProps {
 	children?: NeonNode | null;
 }
 
+export interface PointerProps extends NodeProps {
+	onPress?: ((e: Pointer3DEvent) => void) | null;
+	onPressIn?: ((e: Pointer3DEvent) => void) | null;
+	onPressOut?: ((e: Pointer3DEvent) => void) | null;
+	onLongPress?: ((e: Pointer3DEvent) => void) | null;
+	onHoverIn?: ((e: Pointer3DEvent) => void) | null;
+	onHoverOut?: ((e: Pointer3DEvent) => void) | null;
+	onPointerMove?: ((e: Pointer3DEvent) => void) | null;
+	onWheel?: ((e: Pointer3DEvent) => void) | null;
+}
+
 export interface Scene3DProps {
 	ambient?: Accessor<Vec3> | null;
 	background?: Accessor<Vec4> | null;
@@ -38,8 +52,34 @@ export interface Scene3DProps {
 	children?: NeonNode | null;
 }
 
-export interface MeshProps extends NodeProps {
+export struct TextureRef {
+	path: string;
+}
+
+export struct GltfRef {
+	path: string;
+}
+
+export interface MaterialProps {
+	unlit?: Accessor<boolean> | null;
+	kind?: Accessor<MaterialKind> | null;
+	doubleSided?: Accessor<boolean> | null;
+	texture?: Accessor<TextureRef> | null;
+	color?: Accessor<Color> | null;
+	alphaKill?: Accessor<float32> | null;
+	metalness?: Accessor<float32> | null;
+	roughness?: Accessor<float32> | null;
+	emissive?: Accessor<Color> | null;
+	emissiveIntensity?: Accessor<float32> | null;
+}
+
+export interface GltfProps extends PointerProps {
+	data: Accessor<GltfRef>;
+}
+
+export interface MeshProps extends PointerProps {
 	geometry?: Accessor<MeshData> | null;
+	material?: Accessor<MaterialProps> | null;
 	castShadow?: Accessor<boolean> | null;
 	receiveShadow?: Accessor<boolean> | null;
 }
@@ -83,6 +123,8 @@ export interface PointLightProps extends NodeProps {
 export interface Label3DProps extends NodeProps {
 	text: Accessor<string>;
 	size?: Accessor<float32> | null;
+	color?: Accessor<Color> | null;
+	outlineColor?: Accessor<Color> | null;
 	outlineWidth?: Accessor<float32> | null;
 	pixelsPerUnit?: Accessor<float32> | null;
 	billboard?: Accessor<boolean> | null;
@@ -144,6 +186,20 @@ function quatProp(node: HostNode, name: string, read: Accessor<Quat> | null): vo
 
 function vec4Prop(node: HostNode, name: string, read: Accessor<Vec4> | null): void {
 	follow<Vec4>(node, name, PropKind.Vec4, read, (v: Vec4): number[] => [v.x, v.y, v.z, v.w]);
+}
+
+function colorProp(node: HostNode, name: string, read: Accessor<Color> | null): void {
+	follow<Color>(node, name, PropKind.Vec4, read, (c: Color): number[] => [c.r, c.g, c.b, c.a]);
+}
+
+function kindProp(node: HostNode, name: string, read: Accessor<MaterialKind> | null): void {
+	num<MaterialKind>(node, name, read, (kind: MaterialKind): number => (kind as int32) as number);
+}
+
+function textureProp(node: HostNode, name: string, read: Accessor<TextureRef> | null): void {
+	if (read === null) { return; }
+	const get = read as () => TextureRef;
+	textProp(node, name, accessor((): string => get().path));
 }
 
 function textProp(node: HostNode, name: string, read: Accessor<string> | null): void {
@@ -213,6 +269,21 @@ function nodeProps(node: HostNode, props: NodeProps): void {
 	textProp(node, "name", props.name);
 }
 
+function on(node: HostNode, name: string, handler: ((e: Pointer3DEvent) => void) | null): void {
+	if (handler !== null) { addEvent3D(node, name, handler as (e: Pointer3DEvent) => void); }
+}
+
+function pointerProps(node: HostNode, props: PointerProps): void {
+	on(node, "onPress", props.onPress);
+	on(node, "onPressIn", props.onPressIn);
+	on(node, "onPressOut", props.onPressOut);
+	on(node, "onLongPress", props.onLongPress);
+	on(node, "onHoverIn", props.onHoverIn);
+	on(node, "onHoverOut", props.onHoverOut);
+	on(node, "onPointerMove", props.onPointerMove);
+	on(node, "onWheel", props.onWheel);
+}
+
 function shadowProps(
 	node: HostNode, cast: Accessor<boolean> | null, mapSize: Accessor<int32> | null, bias: Accessor<float32> | null,
 	normalBias: Accessor<float32> | null, radius: Accessor<float32> | null, opacity: Accessor<float32> | null,
@@ -233,6 +304,34 @@ function element3D(tag: string, bind: (node: HostNode) => void, children: NeonNo
 		if (children !== null) { (children as NeonNode)(host, node, null); }
 		place(host, parent, node, before);
 	};
+}
+
+export function useTexture(path: string): Accessor<TextureRef> {
+	const texture: TextureRef = { path };
+	return accessor((): TextureRef => texture);
+}
+
+export function useGltf(path: string): GltfRef {
+	return { path };
+}
+
+export function createMaterial(props: MaterialProps): Accessor<MaterialProps> {
+	return accessor((): MaterialProps => props);
+}
+
+function materialProps(node: HostNode, read: Accessor<MaterialProps> | null): void {
+	if (read === null) { return; }
+	const props = untrack(read as () => MaterialProps);
+	flag(node, "material.unlit", props.unlit);
+	kindProp(node, "material.kind", props.kind);
+	flag(node, "material.doubleSided", props.doubleSided);
+	textureProp(node, "material.texture", props.texture);
+	colorProp(node, "material.color", props.color);
+	real(node, "material.alphaKill", props.alphaKill);
+	real(node, "material.metalness", props.metalness);
+	real(node, "material.roughness", props.roughness);
+	colorProp(node, "material.emissive", props.emissive);
+	real(node, "material.emissiveIntensity", props.emissiveIntensity);
 }
 
 export function Scene3D(props: Scene3DProps): NeonNode {
@@ -256,14 +355,19 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 	};
 }
 
-export function Group(props: NodeProps): NeonNode {
-	return element3D("group", (node: HostNode): void => { nodeProps(node, props); }, props.children);
+export function Group(props: PointerProps): NeonNode {
+	return element3D("group", (node: HostNode): void => {
+		nodeProps(node, props);
+		pointerProps(node, props);
+	}, props.children);
 }
 
 export function Mesh(props: MeshProps): NeonNode {
 	return element3D("mesh", (node: HostNode): void => {
 		nodeProps(node, props);
+		pointerProps(node, props);
 		meshProp(node, "geometry", props.geometry);
+		materialProps(node, props.material);
 		flag(node, "castShadow", props.castShadow);
 		flag(node, "receiveShadow", props.receiveShadow);
 	}, props.children);
@@ -307,8 +411,19 @@ export function Label3D(props: Label3DProps): NeonNode {
 		nodeProps(node, props);
 		textProp(node, "text", props.text);
 		real(node, "size", props.size);
+		colorProp(node, "color", props.color);
+		colorProp(node, "outlineColor", props.outlineColor);
 		real(node, "outlineWidth", props.outlineWidth);
 		real(node, "pixelsPerUnit", props.pixelsPerUnit);
 		flag(node, "billboard", props.billboard);
+	}, props.children);
+}
+
+export function Gltf(props: GltfProps): NeonNode {
+	const data = props.data;
+	return element3D("gltf", (node: HostNode): void => {
+		nodeProps(node, props);
+		pointerProps(node, props);
+		textProp(node, "src", accessor((): string => data().path));
 	}, props.children);
 }

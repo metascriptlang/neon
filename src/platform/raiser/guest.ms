@@ -2,6 +2,9 @@ import {
 	Host, HostNode, NeonNode, TextSpan, TextMeasure, MeasureRect, MeasureError, VoidArea,
 } from "../../render/hostTypes";
 import { createAreaHub } from "../../render/voidAreaHandle";
+import { Vec3 } from "../../../../void/src/math/math3d";
+import { Ray } from "../../../../void/src/void3d/ray";
+import { Uv } from "../../../../void/src/void3d/meshData";
 import { spanParagraph } from "../../render/spanHost";
 import { hostElement } from "../../render/node";
 import { Style } from "../../render/style";
@@ -51,7 +54,14 @@ extern function uiPropMesh(
 	root: int32, node: int32, name: string, vertices: number[], indices: number[], flags: int32, bounds: number[],
 ): void from "ui.propMesh";
 
-type Handler = (name: string, e: NeonEvent) => void;
+export interface Pointer3DEvent extends NeonEvent {
+	point: Vec3;
+	distance: float32;
+	ray: Ray;
+	uv: Uv | null;
+}
+
+type Handler = (name: string, e: Pointer3DEvent) => void;
 
 class Remote {
 	key: int32;
@@ -132,7 +142,11 @@ function dropFreed(r: GuestRoot, freed: int32[]): void {
 }
 
 function eventHandler(handler: (e: NeonEvent) => void): Handler {
-	return (name: string, e: NeonEvent): void => { handler(e); };
+	return (name: string, e: Pointer3DEvent): void => { handler(e); };
+}
+
+function touchHandler(touch: (name: string, e: NeonEvent) => void): Handler {
+	return (name: string, e: Pointer3DEvent): void => { touch(name, e); };
 }
 
 function addHandler(r: GuestRoot, node: HostNode, name: string, handler: (e: NeonEvent) => void): void {
@@ -159,7 +173,7 @@ function deliver(r: GuestRoot, node: HostNode, spans: TextSpan[]): void {
 		const press = span.onPress ?? null;
 		presses.push(press === null ? NO_HANDLER : keep(r, owned, eventHandler(press)));
 		const touch = span.onTouch ?? null;
-		touches.push(touch === null ? NO_HANDLER : keep(r, owned, touch));
+		touches.push(touch === null ? NO_HANDLER : keep(r, owned, touchHandler(touch as (name: string, e: NeonEvent) => void)));
 	}
 	if (owned.length > 0) { r.spanHandlers.set(handle, owned); }
 	uiSetSpans(r.key, handle, texts, styles, presses, touches);
@@ -310,7 +324,18 @@ export function mountGuest(key: int32, view: () => NeonNode): void {
 	}
 }
 
-export function raiserDispatch(key: int32, handler: int32, name: string, e: NeonEvent): boolean {
+export function addEvent3D(node: HostNode, name: string, handler: (e: Pointer3DEvent) => void): void {
+	const at = node as unknown as Remote;
+	const r = rootAt(at.key);
+	let owned = r.nodeHandlers.get(at.handle);
+	if (owned === undefined) {
+		owned = [];
+		r.nodeHandlers.set(at.handle, owned);
+	}
+	uiAddEvent(r.key, at.handle, name, keep(r, owned, (n: string, e: Pointer3DEvent): void => { handler(e); }));
+}
+
+export function raiserDispatch(key: int32, handler: int32, name: string, e: Pointer3DEvent): boolean {
 	const r = rootAt(key);
 	const run = handler >= 0 && handler < r.handlers.length ? r.handlers[handler] : null;
 	if (run === null) { throw new Error(`guest root ${key} holds no handler ${handler} for ${name}`); }

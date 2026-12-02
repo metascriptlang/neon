@@ -1,8 +1,9 @@
-import { Accessor, Setter, accessor, createSignal } from "../../core/signal";
+import { Accessor, Setter, accessor, createSignal, untrack } from "../../core/signal";
+import { createRenderEffect } from "../../core/effect";
 import { getOwner } from "../../core/runtime";
 import { createRoot, runWithOwner } from "../../core/owner";
 import { onCleanup } from "../../core/cleanup";
-import { Computation, Dispose } from "../../core/types";
+import { Cleanup, Computation, Dispose } from "../../core/types";
 import { Host, HostNode, NeonNode, VoidArea } from "../../render/hostTypes";
 import { NeonEvent } from "../../render/event";
 import { Style } from "../../render/style";
@@ -17,11 +18,18 @@ import { Mesh } from "../../components/scene3d/mesh";
 import { Camera3D } from "../../components/scene3d/camera";
 import { DirectionalLight, PointLight } from "../../components/scene3d/light";
 import { Label3D } from "../../components/scene3d/label3d";
+import { Gltf } from "../../components/scene3d/gltf";
+import { Pointer3DEvent } from "../../components/scene3d/pointer";
+import { createMaterial } from "../../components/scene3d/material";
+import { AssetRead, assetScope, useTexture, useGltf } from "../../components/scene3d/assets";
+import { MaterialKind } from "../../../../void/src/void3d/material";
+import { MaterialId } from "../../../../void/src/void3d/draw";
+import { Color } from "../../../../void/src/void2d/types";
 import { PropKind, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
 
 const MARKER = "#marker";
 const SCENE = "scene";
-const TAGS: string[] = ["group", "mesh", "camera3d", "directionalLight", "pointLight", "label3d"];
+const TAGS: string[] = ["group", "mesh", "camera3d", "directionalLight", "pointLight", "label3d", "gltf"];
 
 class Cell<T> {
 	read: Accessor<T>;
@@ -42,6 +50,7 @@ class PropBag {
 	flags: Map<string, Cell<boolean>> = new Map<string, Cell<boolean>>();
 	texts: Map<string, Cell<string>> = new Map<string, Cell<string>>();
 	meshes: Map<string, Cell<MeshData>> = new Map<string, Cell<MeshData>>();
+	handlers: Map<string, (e: Pointer3DEvent) => void> = new Map<string, (e: Pointer3DEvent) => void>();
 	given: string[] = [];
 	used: string[] = [];
 	mounted: boolean = false;
@@ -88,6 +97,26 @@ class PropBag {
 
 	text(name: string): Accessor<string> | null {
 		return this.take(name) ? (this.texts.get(name) as Cell<string>).read : null;
+	}
+
+	handler(name: string): ((e: Pointer3DEvent) => void) | null {
+		if (!this.take(name)) { return null; }
+		return this.handlers.get(name) as (e: Pointer3DEvent) => void;
+	}
+
+	color(name: string): Accessor<Color> | null {
+		if (!this.take(name)) { return null; }
+		const cell = this.vec4s.get(name) as Cell<Vec4>;
+		return accessor((): Color => {
+			const v = cell.read();
+			return { r: v.x, g: v.y, b: v.z, a: v.w };
+		});
+	}
+
+	kind(name: string): Accessor<MaterialKind> | null {
+		if (!this.take(name)) { return null; }
+		const cell = this.numbers.get(name) as Cell<number>;
+		return accessor((): MaterialKind => (cell.read() as int32) as MaterialKind);
 	}
 
 	mesh(name: string): Accessor<MeshData> | null {
@@ -174,6 +203,16 @@ export function setNumbers(node: HostNode, name: string, kind: PropKind, values:
 	}
 }
 
+export function setHandler(node: HostNode, name: string, handler: (e: Pointer3DEvent) => void): void {
+	const p = proxyOf(node, "addEvent");
+	if (p.tag === MARKER || p.tag === "camera3d" || p.tag === "directionalLight" || p.tag === "pointLight" || p.tag === "label3d") {
+		throw new Error(`<${p.tag}> ${name}: only a group, mesh or gltf takes 3D pointer events`);
+	}
+	if (p.bag.handlers.has(name)) { throw new Error(`<${p.tag}> ${name}: the guest added a second handler`); }
+	given(p.bag, p.tag, name, false);
+	p.bag.handlers.set(name, handler);
+}
+
 export function setText(node: HostNode, name: string, text: string): void {
 	const p = proxyOf(node, "a prop");
 	setCell<string>(p.bag.texts, p.bag, p.tag, name, text);
@@ -230,6 +269,39 @@ function checkUsed(p: Proxy3D): void {
 	bag.mounted = true;
 }
 
+function fixedPath(tag: string, name: string, read: Accessor<string>): string {
+	const first = untrack(read as () => string);
+	createRenderEffect<string>(
+		(prev: string | null): string => (read as () => string)(),
+		(path: string, prev: string | null): Cleanup | null => {
+			if (path !== first) { throw new Error(`<${tag}> ${name}: the guest changed the path from ${first} to ${path} after it loaded`); }
+			return null;
+		},
+	);
+	return first;
+}
+
+function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
+	const unlit = b.flag("material.unlit");
+	const kind = b.kind("material.kind");
+	const doubleSided = b.flag("material.doubleSided");
+	const texture = b.text("material.texture");
+	const color = b.color("material.color");
+	const alphaKill = b.real("material.alphaKill");
+	const metalness = b.real("material.metalness");
+	const roughness = b.real("material.roughness");
+	const emissive = b.color("material.emissive");
+	const emissiveIntensity = b.real("material.emissiveIntensity");
+	if (unlit === null && kind === null && doubleSided === null && texture === null && color === null && alphaKill === null
+		&& metalness === null && roughness === null && emissive === null && emissiveIntensity === null) {
+		return null;
+	}
+	return (): Accessor<MaterialId> => createMaterial({
+		unlit, kind, doubleSided, color, alphaKill, metalness, roughness, emissive, emissiveIntensity,
+		texture: texture === null ? null : useTexture(fixedPath("mesh", "material.texture", texture as Accessor<string>)),
+	});
+}
+
 function componentOf(p: Proxy3D): NeonNode {
 	const b = p.bag;
 	const children = childrenOf(p);
@@ -239,14 +311,65 @@ function componentOf(p: Proxy3D): NeonNode {
 			position: b.vector("position"), rotation: b.quat("rotation"), scale: b.vector("scale"),
 			visible: b.flag("visible"), pickable: b.flag("pickable"), layers: b.bits("layers"),
 			renderOrder: b.whole("renderOrder"), name: b.text("name"), children,
+			onPress: b.handler("onPress"), onPressIn: b.handler("onPressIn"), onPressOut: b.handler("onPressOut"),
+			onLongPress: b.handler("onLongPress"), onHoverIn: b.handler("onHoverIn"), onHoverOut: b.handler("onHoverOut"),
+			onPointerMove: b.handler("onPointerMove"), onWheel: b.handler("onWheel"),
 		});
 	} else if (p.tag === "mesh") {
-		made = Mesh({
-			position: b.vector("position"), rotation: b.quat("rotation"), scale: b.vector("scale"),
-			visible: b.flag("visible"), pickable: b.flag("pickable"), layers: b.bits("layers"),
-			renderOrder: b.whole("renderOrder"), name: b.text("name"), children,
-			geometry: b.mesh("geometry"), castShadow: b.flag("castShadow"), receiveShadow: b.flag("receiveShadow"),
-		});
+		const position = b.vector("position");
+		const rotation = b.quat("rotation");
+		const scale = b.vector("scale");
+		const visible = b.flag("visible");
+		const pickable = b.flag("pickable");
+		const layers = b.bits("layers");
+		const renderOrder = b.whole("renderOrder");
+		const name = b.text("name");
+		const geometry = b.mesh("geometry");
+		const castShadow = b.flag("castShadow");
+		const receiveShadow = b.flag("receiveShadow");
+		const material = materialOf(b);
+		const onPress = b.handler("onPress");
+		const onPressIn = b.handler("onPressIn");
+		const onPressOut = b.handler("onPressOut");
+		const onLongPress = b.handler("onLongPress");
+		const onHoverIn = b.handler("onHoverIn");
+		const onHoverOut = b.handler("onHoverOut");
+		const onPointerMove = b.handler("onPointerMove");
+		const onWheel = b.handler("onWheel");
+		made = (host: Host, parent: HostNode, before: HostNode | null): void => {
+			Mesh({
+				position, rotation, scale, visible, pickable, layers, renderOrder, name, children,
+				geometry, castShadow, receiveShadow, material: material === null ? null : (material as () => Accessor<MaterialId>)(),
+				onPress, onPressIn, onPressOut, onLongPress, onHoverIn, onHoverOut, onPointerMove, onWheel,
+			})(host, parent, before);
+		};
+	} else if (p.tag === "gltf") {
+		const position = b.vector("position");
+		const rotation = b.quat("rotation");
+		const scale = b.vector("scale");
+		const visible = b.flag("visible");
+		const pickable = b.flag("pickable");
+		const layers = b.bits("layers");
+		const renderOrder = b.whole("renderOrder");
+		const name = b.text("name");
+		const src = b.text("src");
+		const onPress = b.handler("onPress");
+		const onPressIn = b.handler("onPressIn");
+		const onPressOut = b.handler("onPressOut");
+		const onLongPress = b.handler("onLongPress");
+		const onHoverIn = b.handler("onHoverIn");
+		const onHoverOut = b.handler("onHoverOut");
+		const onPointerMove = b.handler("onPointerMove");
+		const onWheel = b.handler("onWheel");
+		if (src === null) { throw new Error("<gltf> needs data"); }
+		made = (host: Host, parent: HostNode, before: HostNode | null): void => {
+			const data = useGltf(fixedPath("gltf", "data", src as Accessor<string>));
+			Gltf({
+				position, rotation, scale, visible, pickable, layers, renderOrder, name, children,
+				data: accessor(() => data),
+				onPress, onPressIn, onPressOut, onLongPress, onHoverIn, onHoverOut, onPointerMove, onWheel,
+			})(host, parent, before);
+		};
 	} else if (p.tag === "camera3d") {
 		made = Camera3D({
 			position: b.vector("position"), yaw: b.real("yaw"), pitch: b.real("pitch"),
@@ -279,6 +402,7 @@ function componentOf(p: Proxy3D): NeonNode {
 			visible: b.flag("visible"), pickable: b.flag("pickable"), layers: b.bits("layers"),
 			renderOrder: b.whole("renderOrder"), name: b.text("name"), children,
 			text: text as Accessor<string>, size: b.real("size"), outlineWidth: b.real("outlineWidth"),
+			color: b.color("color"), outlineColor: b.color("outlineColor"),
 			pixelsPerUnit: b.real("pixelsPerUnit"), billboard: b.flag("billboard"),
 		});
 	}
@@ -343,11 +467,13 @@ function no3D(op: string): Error {
 export class GuestScene3D {
 	proxy: Proxy3D = new Proxy3D(SCENE);
 	host: Host;
+	read: AssetRead;
 	dispose: Dispose | null = null;
 	handle: Scene3DHandle | null = null;
 
-	constructor() {
+	constructor(read: AssetRead) {
 		this.host = proxyHost();
+		this.read = read;
 	}
 }
 
@@ -382,7 +508,10 @@ export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: Hos
 		scene.dispose = createRoot((dispose: Dispose): Dispose => {
 			getVoidScopeContext().provider({
 				value: accessor((): VoidSpace => VoidSpace.Area),
-				children: getVoidAreaContext().provider({ value: accessor((): VoidArea | null => area), children: view }),
+				children: getVoidAreaContext().provider({
+					value: accessor((): VoidArea | null => area),
+					children: assetScope.provider({ value: accessor((): AssetRead => scene.read), children: view }),
+				}),
 			})(area.host, parent as HostNode, marker);
 			return dispose;
 		});

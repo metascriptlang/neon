@@ -25,9 +25,12 @@ import {
 	PropKind, handleAt, handleIndex, handleGeneration,
 } from "./wire";
 import {
-	GuestScene3D, sceneRegion, mountGuestScene, closeGuestScene, setNumbers, setText as setPropText, setMesh,
+	GuestScene3D, sceneRegion, mountGuestScene, closeGuestScene, setNumbers, setText as setPropText, setMesh, setHandler,
 } from "./scene3dHost";
+import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { homeDir } from "std/os";
+import { readFileBytes } from "../../../../void/src/assets/imageFile";
+import { AssetRead } from "../../components/scene3d/assets";
 import { realpath, exists } from "std/fs";
 
 export {
@@ -39,6 +42,7 @@ const STYLE_TABLE: string[][] = styleTable();
 export class GuestProgram {
 	interp: Interpreter;
 	system: System | null;
+	root: string = ".";
 	generation: int32 = 0;
 	dispatch: Routine | null = null;
 	dispose: Routine | null = null;
@@ -397,13 +401,36 @@ function styleOf(v: RaiserHostValue): Style {
 	return style;
 }
 
-function eventValue(e: NeonEvent): RaiserHostValue {
+function vecValue(x: float32, y: float32, z: float32): RaiserHostValue {
+	return hostObject(["x", "y", "z"], [hostValue(boxFloat(x)), hostValue(boxFloat(y)), hostValue(boxFloat(z))]);
+}
+
+function hitValue(hit: Pointer3DEvent | null): RaiserHostValue[] {
+	if (hit === null) {
+		const origin = vecValue(0.0, 0.0, 0.0);
+		return [origin, hostValue(boxFloat(0)), hostObject(["origin", "direction"], [origin, origin]), hostValue(boxVoid())];
+	}
+	const h = hit as Pointer3DEvent;
+	const uv = h.uv;
+	return [
+		vecValue(h.point.x, h.point.y, h.point.z),
+		hostValue(boxFloat(h.distance)),
+		hostObject(["origin", "direction"], [
+			vecValue(h.ray.origin.x, h.ray.origin.y, h.ray.origin.z),
+			vecValue(h.ray.direction.x, h.ray.direction.y, h.ray.direction.z),
+		]),
+		uv === null ? hostValue(boxVoid()) : hostObject(["u", "v"], [hostValue(boxFloat(uv.u)), hostValue(boxFloat(uv.v))]),
+	];
+}
+
+function eventValue(e: NeonEvent, hit: Pointer3DEvent | null = null): RaiserHostValue {
+	const hitFields = hitValue(hit);
 	return hostObject(
 		[
 			"type", "timeStamp", "value", "x", "y", "width", "height", "contentWidth", "contentHeight", "key", "code",
 			"altKey", "ctrlKey", "metaKey", "shiftKey", "repeat", "isComposing", "scancode", "mods", "consumedMods",
 			"unshifted", "text", "imeHandled", "cursor", "button", "pressed", "pointerOrigin", "locationX", "locationY",
-			"deltaX", "deltaY", "deltaMode", "propagationStopped",
+			"deltaX", "deltaY", "deltaMode", "propagationStopped", "point", "distance", "ray", "uv",
 		],
 		[
 			hostString(e.type), hostValue(boxFloat(e.timeStamp)), hostString(e.value), hostValue(boxFloat(e.x)),
@@ -416,7 +443,7 @@ function eventValue(e: NeonEvent): RaiserHostValue {
 			hostValue(boxFloat(e.cursor)), hostValue(boxFloat(e.button)), hostValue(boxBool(e.pressed)),
 			hostValue(boxBool(e.pointerOrigin)), hostValue(boxFloat(e.locationX)), hostValue(boxFloat(e.locationY)),
 			hostValue(boxFloat(e.deltaX)), hostValue(boxFloat(e.deltaY)), hostValue(boxFloat(e.deltaMode)),
-			hostValue(boxBool(e.propagationStopped)),
+			hostValue(boxBool(e.propagationStopped)), hitFields[0], hitFields[1], hitFields[2], hitFields[3],
 		],
 	);
 }
@@ -425,7 +452,7 @@ function inert(r: BridgeRoot): boolean {
 	return r.generation !== r.program.generation || r.program.dispatch === null;
 }
 
-function deliverEvent(r: BridgeRoot, handler: int32, name: string, e: NeonEvent): void {
+function deliverEvent(r: BridgeRoot, handler: int32, name: string, e: NeonEvent, hit: Pointer3DEvent | null = null): void {
 	const p = r.program;
 	const dispatch = p.dispatch;
 	if (!r.live) {
@@ -436,7 +463,7 @@ function deliverEvent(r: BridgeRoot, handler: int32, name: string, e: NeonEvent)
 		p.onError(`guest root ${r.key} refused ${name}: it is inert, mounted by program generation ${r.generation} and replaced by generation ${p.generation}`);
 		return;
 	}
-	const got = invoke(p, dispatch, [hostValue(boxInt(r.key)), hostValue(boxInt(handler)), hostString(name), eventValue(e)]);
+	const got = invoke(p, dispatch, [hostValue(boxInt(r.key)), hostValue(boxInt(handler)), hostString(name), eventValue(e, hit)]);
 	announce(p);
 	if (!got.ok) {
 		p.onError(got.error);
@@ -575,6 +602,19 @@ function closeSub(sub: BridgeRoot): void {
 	}
 }
 
+function assetReader(p: GuestProgram): AssetRead {
+	return (path: string): Vec<uint8> => {
+		const full = path.startsWith("/") ? path : `${p.root}/${path}`;
+		const system = p.system;
+		if (system === null) { return readFileBytes(full); }
+		const got = (system as System).readFileBytes(full);
+		if (!got.ok) { throw new Error(`the guest's asset ${path} cannot be read: ${got.error.message}`); }
+		let bytes: Vec<uint8> = [];
+		for (const b of got.value) { bytes.push(b as uint8); }
+		return bytes;
+	};
+}
+
 function areaOf(r: BridgeRoot, call: string): VoidArea {
 	const area = r.area;
 	if (area === null) { throw new Error(`${call}: guest root ${r.key} is not a Void area`); }
@@ -671,7 +711,12 @@ function implementUi(): void {
 	implementUiRoutine("ui.addEvent", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const name = unboxString(a[2]);
-		r.host.addEvent(nodeArg(r, a, 1), name, eventTo(r, unboxInt(a[3]) as int32, name));
+		const handler = unboxInt(a[3]) as int32;
+		if (r.scene !== null) {
+			setHandler(nodeArg(r, a, 1), name, (e: Pointer3DEvent): void => { deliverEvent(r, handler, name, e, e); });
+			return done();
+		}
+		r.host.addEvent(nodeArg(r, a, 1), name, eventTo(r, handler, name));
 		return done();
 	});
 	implementUiRoutine("ui.append", (a: RaiserValue[]): RaiserValue => {
@@ -774,7 +819,7 @@ function implementUi(): void {
 	implementUiRoutine("ui.openScene", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		areaOf(r, "Scene3D");
-		const scene = new GuestScene3D();
+		const scene = new GuestScene3D(assetReader(r.program));
 		const sub = openSub(r, scene.host, sceneRegion(scene));
 		sub.scene = scene;
 		return boxInt(sub.key);
@@ -859,7 +904,9 @@ export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 	}
 	const configured = applyProjectConfig(made.value.opts, realpath(options.projectRoot), overlay);
 	if (!configured.ok) { return Result.err(configured.error); }
-	return Result.ok(new GuestProgram(made.value, options.system ?? null));
+	const p = new GuestProgram(made.value, options.system ?? null);
+	p.root = realpath(options.projectRoot);
+	return Result.ok(p);
 }
 
 export function loadGuest(p: GuestProgram, path: string): Result<int32, Diagnostic[]> {
