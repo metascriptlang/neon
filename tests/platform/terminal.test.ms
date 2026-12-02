@@ -195,7 +195,8 @@ test "the terminal host keeps the DOM attribute contract" {
 }
 
 test "terminalHost: removeAttr restores the style field it drove" {
-	const host = terminalHost();
+	let repaints = 0;
+	const host = terminalHost((): void => { repaints += 1; });
 	const node = host.createElement("text");
 	host.setAttr(node, "color", "red");
 	host.setAttr(node, "bg", "blue");
@@ -203,12 +204,12 @@ test "terminalHost: removeAttr restores the style field it drove" {
 	host.setAttr(node, "dim", "true");
 	host.setAttr(node, "italic", "true");
 	host.setAttr(node, "underline", "true");
-	tn(node).dirty = false;
+	const before = repaints;
 	for (const name of ["color", "bg", "bold", "dim", "italic", "underline"]) { host.removeAttr(node, name); }
 	const n = tn(node);
 	assert n.style.color === "" && n.style.bg === "", "colours back to unset";
 	assert !n.style.bold && !n.style.dim && !n.style.italic && !n.style.underline, "flags back to off";
-	assert n.dirty, "a removal repaints";
+	assert repaints > before, "a removal repaints";
 }
 
 test "paint: a box around accented and box-drawing text is sized in display cells" {
@@ -306,4 +307,33 @@ test "setStyle: transparent paints no colour and a non-colour fails loud" {
 
 test "setStyle: an hsl() colour paints the nearest ansi colour" {
 	assert paintedWith("hsl(240,100%,50%)") === "\x1b[34mx\x1b[0m", "hsl blue snaps to blue";
+}
+
+test "terminalHost: every mutation reports a change and a read or a create does not" {
+	let changes = 0;
+	const host = terminalHost((): void => { changes += 1; });
+	const parent = host.createElement("box");
+	const text = host.createText("a");
+	const other = host.createElement("box");
+	assert changes === 0, "creating a node changes nothing on screen";
+	host.append(parent, text);
+	assert changes === 1, "append";
+	host.insertBefore(parent, other, text);
+	assert changes === 2, "insertBefore";
+	host.setText(text, "b");
+	assert changes === 3, "setText";
+	host.setAttr(other, "color", "red");
+	assert changes === 4, "setAttr";
+	const st: Style = { color: "#cc0000" };
+	host.setStyle(other, st);
+	assert changes === 5, "setStyle";
+	host.removeAttr(other, "color");
+	assert changes === 6, "removeAttr";
+	host.removeChild(parent, other);
+	assert changes === 7, "removeChild";
+	host.parentOf(text);
+	host.nextSibling(text);
+	host.firstChild(parent);
+	host.removeAttr(text, "color");
+	assert changes === 7, "reads and a removal of what was never set report nothing";
 }
