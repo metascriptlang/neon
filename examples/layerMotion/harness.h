@@ -1,5 +1,7 @@
 #include <stdint.h>
 void motionSampleLater(void *view, double firstMs, double secondMs);
+void motionSampleNow(void *view);
+double motionMediaMs(void);
 void motionAddWallAnimation(void *view, double durationMs);
 void motionSampleWallLater(double firstMs, double secondMs);
 int32_t motionSamplesReady(void);

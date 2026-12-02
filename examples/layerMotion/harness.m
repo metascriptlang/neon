@@ -37,6 +37,10 @@ void motionSampleLater(void *view, double firstMs, double secondMs) {
 	sampleLayerLater([(__bridge id)view layer], firstMs, secondMs);
 }
 
+void motionSampleNow(void *view) { sample([(__bridge id)view layer], 0); }
+
+double motionMediaMs(void) { return CACurrentMediaTime() * 1000.0; }
+
 static CALayer *g_wallLayer;
 
 // A sublayer with its own plain CABasicAnimation: motion no Neon track owns, which keeps running on the wall.
