@@ -14,9 +14,9 @@ import { AnimatedValue, spring } from "pulse/src/value";
 import {
 	browserMotionPlayer,
 	elementValue,
-	frameClock,
 	motionElements,
 } from "../../src/motion/waapi";
+import { neonClock } from "../../src/motion/neon";
 import { HostNode } from "../../src/render/hostTypes";
 
 extern class HTMLElement {
@@ -107,7 +107,7 @@ function start(): void {
 				const value = elementValue(0, new MotionPolicy(), motionElements([{ slot: "e", node }]), "e", "translateX");
 				springLoop(value, 780);
 			} else {
-				const value = new AnimatedValue(0, frameClock(), new MotionPolicy());
+				const value = new AnimatedValue(0, neonClock(), new MotionPolicy());
 				const el = els[i];
 				value.subscribe((next: float64): void => { setTranslate(el, next); });
 				springLoop(value, 780);
@@ -118,7 +118,7 @@ function start(): void {
 		const kind = property === "backgroundColor" || property === "color" || property === "borderColor" ? ValueKind.Color : numberValue(0).kind;
 		for (let i = 0; i < els.length; i++) {
 			const options = {
-				...motionOptions(frameClock()),
+				...motionOptions(neonClock()),
 				repeat: -1,
 				yoyo: true,
 				composition: mode === "evaluator" ? Composition.Blend : Composition.Replace,
