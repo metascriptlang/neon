@@ -10,7 +10,7 @@ import { Host, NeonNode } from "../../src/render/hostTypes";
 import { View, Text } from "../../src/components/primitives";
 import {
 	useManualFrames, framePending, frameRequested, setFrameDriver, wallClockWake,
-	requestFrame, requestFrameAt, requestInputFrame, cancelFrame, frameClockIsWall, frameNow, onFrameDriverChange, ManualFrames,
+	requestFrame, requestFrameAt, requestInputFrame, subscribeFrame, cancelFrame, frameClockIsWall, frameNow, onFrameDriverChange, ManualFrames,
 } from "../../src/animation/frame";
 import { useFrame } from "../../src/render/voidClock";
 
@@ -479,5 +479,61 @@ test "onFrameDriverChange tells a listener after each swap, the new clock alread
 	off();
 	useManualFrames();
 	assert seen.length === 2, "unsubscribed";
+	setFrameDriver(null);
+}
+
+test "a frame subscription fires every frame in the order it joined, with no re-request, until it is cancelled" {
+	const clock = useManualFrames();
+	const order: string[] = [];
+	const first = subscribeFrame((time: number): void => { order.push("a" + time.toString()); });
+	subscribeFrame((time: number): void => { order.push("b" + time.toString()); });
+	clock.advance(16);
+	clock.advance(16);
+	assert order.join(",") === "a16,b16,a32,b32", order.join(",");
+	assert frameRequested(first) && framePending(), "a subscription stays requested between frames";
+	cancelFrame(first);
+	assert !frameRequested(first);
+	clock.advance(16);
+	assert order.join(",") === "a16,b16,a32,b32,b48", order.join(",");
+	setFrameDriver(null);
+}
+
+test "a subscription that cancels itself in its callback is not fired again, and a one-shot made meanwhile keeps its place" {
+	const clock = useManualFrames();
+	const order: string[] = [];
+	let id: int32 = 0;
+	let calls = 0;
+	id = subscribeFrame((time: number): void => {
+		calls += 1;
+		order.push("s");
+		if (calls === 2) {
+			cancelFrame(id);
+			requestFrame((later: number): void => { order.push("late"); });
+		}
+	});
+	subscribeFrame((time: number): void => { order.push("t"); });
+	clock.advance(16);
+	clock.advance(16);
+	clock.advance(16);
+	assert order.join(",") === "s,t,s,t,late,t", order.join(",");
+	setFrameDriver(null);
+}
+
+test "a one-shot made by a subscriber lands before that subscriber's own next turn, as a re-request would" {
+	const clock = useManualFrames();
+	const order: string[] = [];
+	let spawned = false;
+	subscribeFrame((time: number): void => { order.push("a"); });
+	subscribeFrame((time: number): void => {
+		order.push("b");
+		if (!spawned) {
+			spawned = true;
+			requestFrame((later: number): void => { order.push("n"); });
+		}
+	});
+	subscribeFrame((time: number): void => { order.push("c"); });
+	clock.advance(16);
+	clock.advance(16);
+	assert order.join(",") === "a,b,c,a,n,b,c", order.join(",");
 	setFrameDriver(null);
 }

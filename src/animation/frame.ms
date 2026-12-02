@@ -15,6 +15,7 @@ interface FrameRequest {
 	callback: (time: number) => void;
 	live: boolean;
 	due: number;
+	kept: boolean;
 }
 
 interface DeferredFrame {
@@ -139,8 +140,20 @@ function runFrame(target: number): void {
 	pending = [];
 	flush((): void => {
 		for (const request of due) {
-			requests.delete(request.id);
-			if (request.live) { request.callback(time); }
+			if (!request.live) { continue; }
+			if (!request.kept) {
+				requests.delete(request.id);
+				request.callback(time);
+				continue;
+			}
+			try {
+				request.callback(time);
+			} finally {
+				if (request.live) {
+					pending.push(request);
+					scheduleFrame();
+				}
+			}
 		}
 	});
 	drainJobs();
@@ -149,10 +162,10 @@ function runFrame(target: number): void {
 	}
 }
 
-function newRequest(callback: (time: number) => void): FrameRequest {
+function newRequest(callback: (time: number) => void, kept: boolean = false): FrameRequest {
 	const id = nextId;
 	nextId += 1;
-	const request: FrameRequest = { id, callback, live: true, due: Infinity };
+	const request: FrameRequest = { id, callback, live: true, due: Infinity, kept };
 	requests.set(id, request);
 	return request;
 }
@@ -168,8 +181,8 @@ function scheduleFrame(): void {
 	}
 }
 
-function enqueue(into: FrameRequest[], callback: (time: number) => void): int32 {
-	const request = newRequest(callback);
+function enqueue(into: FrameRequest[], callback: (time: number) => void, kept: boolean = false): int32 {
+	const request = newRequest(callback, kept);
 	into.push(request);
 	scheduleFrame();
 	return request.id;
@@ -212,6 +225,10 @@ function armWake(): void {
 
 export function requestFrame(callback: (time: number) => void): int32 {
 	return enqueue(pending, callback);
+}
+
+export function subscribeFrame(callback: (time: number) => void): int32 {
+	return enqueue(pending, callback, true);
 }
 
 export function requestFrameAt(time: number, callback: (time: number) => void): int32 {
