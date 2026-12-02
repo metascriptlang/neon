@@ -27,20 +27,32 @@ export class WakeClock {
 	private source: Clock;
 	private sleep: Sleep | null;
 	private callback: ((time: float64) => void) | null = null;
+	private kept: boolean = false;
 	private ticket: int32 = 0;
 	private frame: int32 = 0;
 	private wakeUp: (() => void) | null = null;
 	private deferredUntil: float64 = -1;
 	private latest: float64 = -Infinity;
+	private onFrame: (time: float64) => void = (time: float64): void => {
+		if (!this.kept) { this.frame = 0; }
+		this.fire(time, false);
+	};
+	private onWake: (time: float64) => void = (time: float64): void => {
+		this.wakeUp = null;
+		this.fire(time, false);
+	};
 
 	constructor(source: Clock, sleep: Sleep | null) {
 		this.source = source;
 		this.sleep = sleep;
 		this.clock = {
 			now: (): float64 => this.now(),
-			request: (callback: (time: float64) => void): int32 => this.request(callback),
+			request: (callback: (time: float64) => void): int32 => this.request(callback, false),
 			cancel: (id: int32): void => { if (id === this.ticket) { this.drop(); } },
 		};
+		if (source.subscribe !== null) {
+			this.clock.subscribe = (callback: (time: float64) => void): int32 => this.request(callback, true);
+		}
 	}
 
 	now(): float64 {
@@ -49,7 +61,7 @@ export class WakeClock {
 	}
 
 	flush(): void {
-		if (this.callback !== null) { this.fire(this.now()); }
+		if (this.callback !== null) { this.fire(this.now(), true); }
 	}
 
 	defer(ms: float64): void {
@@ -67,9 +79,10 @@ export class WakeClock {
 		this.schedule();
 	}
 
-	private request(callback: (time: float64) => void): int32 {
+	private request(callback: (time: float64) => void, kept: boolean): int32 {
 		this.drop();
 		this.callback = callback;
+		this.kept = kept;
 		this.ticket += 1;
 		this.schedule();
 		return this.ticket;
@@ -91,23 +104,26 @@ export class WakeClock {
 		const sleep = this.sleep;
 		const wait = sleep === null ? null : this.waitMs();
 		if (wait === null) {
-			this.frame = this.source.request((time: float64): void => {
-				this.frame = 0;
-				this.fire(time);
-			});
+			this.cancelSleep();
+			if (this.frame === 0) {
+				this.frame = this.kept ? (this.source.subscribe as (callback: (time: float64) => void) => int32)(this.onFrame)
+					: this.source.request(this.onFrame);
+			}
 			return;
 		}
-		this.wakeUp = (sleep as Sleep)(wait, (time: float64): void => {
-			this.wakeUp = null;
-			this.fire(time);
-		});
+		this.cancelFrame();
+		this.cancelSleep();
+		this.wakeUp = (sleep as Sleep)(wait, this.onWake);
 	}
 
-	private unschedule(): void {
+	private cancelFrame(): void {
 		if (this.frame !== 0) {
 			this.source.cancel(this.frame);
 			this.frame = 0;
 		}
+	}
+
+	private cancelSleep(): void {
 		const wakeUp = this.wakeUp;
 		if (wakeUp !== null) {
 			this.wakeUp = null;
@@ -115,19 +131,31 @@ export class WakeClock {
 		}
 	}
 
+	private unschedule(): void {
+		this.cancelFrame();
+		this.cancelSleep();
+	}
+
 	private drop(): void {
 		this.unschedule();
 		this.callback = null;
 	}
 
-	private fire(time: float64): void {
+	private fire(time: float64, renew: boolean): void {
 		this.latest = Math.max(this.latest, time);
 		const callback = this.callback;
-		this.drop();
-		if (callback !== null) {
+		if (callback === null) { return; }
+		if (!this.kept) {
+			this.drop();
 			fires += 1;
 			callback(this.latest);
+			return;
 		}
+		if (renew) { this.unschedule(); }
+		const ticket = this.ticket;
+		fires += 1;
+		callback(this.latest);
+		if (this.ticket === ticket && this.callback !== null) { this.schedule(); }
 	}
 }
 

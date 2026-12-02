@@ -53,6 +53,7 @@ class FrameStamp {
 				callback(time);
 			};
 		const requestAt = source.requestAt;
+		const subscribe = source.subscribe;
 		this.clock = {
 			now: (): float64 => {
 				this.at = source.now();
@@ -61,6 +62,8 @@ class FrameStamp {
 			},
 			request: (callback: (time: float64) => void): int32 => source.request(stamped(callback)),
 			cancel: (id: int32): void => source.cancel(id),
+			subscribe: subscribe === null ? null : (callback: (time: float64) => void): int32 =>
+				(subscribe as (callback: (time: float64) => void) => int32)(stamped(callback)),
 			requestAt: requestAt === null ? null : (time: float64, callback: (time: float64) => void): int32 =>
 				(requestAt as (time: float64, callback: (time: float64) => void) => int32)(time, stamped(callback)),
 		};
@@ -848,7 +851,6 @@ class NativeRuns {
 		this.doc = doc;
 		this.frames = new FrameStamp(options.clock);
 		this.wake = new WakeClock(this.frames.clock, deadlineSleep(this.frames.clock));
-		this.wake.wake = (): float64 | null => this.nextWake();
 		this.unwatch = elements.watch((): void => { this.wake.reschedule(); });
 		this.mirrors = new MirrorDemand((): void => { this.wake.reschedule(); }, (): void => { this.wake.flush(); });
 		this.options = { ...options, clock: this.wake.clock };
@@ -907,6 +909,9 @@ class NativeRuns {
 			for (let i: int32 = 0; i < planned.tracks.length; i += 1) {
 				this.bindings.push(this.bind(run, i));
 			}
+		}
+		if (this.base.includes(LayerRoute.Compositor)) {
+			this.wake.wake = (): float64 | null => this.nextWake();
 		}
 		runSets.push(this);
 	}

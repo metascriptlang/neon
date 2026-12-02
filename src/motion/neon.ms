@@ -1,4 +1,4 @@
-import { cancelFrame, frameNow, requestFrame, requestFrameAt } from "../animation/frame";
+import { cancelFrame, frameNow, requestFrame, requestFrameAt, subscribeFrame } from "../animation/frame";
 import { onCleanup } from "../core/cleanup";
 import { getObserver, getOwner } from "../core/runtime";
 import { Accessor, Setter, accessor, createSignal, untrack } from "../core/signal";
@@ -106,6 +106,7 @@ export function neonClock(): Clock {
 		request: (callback: (time: float64) => void): int32 => requestFrame(callback),
 		requestAt: (time: float64, callback: (time: float64) => void): int32 =>
 			requestFrameAt(time, callback),
+		subscribe: (callback: (time: float64) => void): int32 => subscribeFrame(callback),
 		cancel: (id: int32): void => { cancelFrame(id); },
 	};
 }
