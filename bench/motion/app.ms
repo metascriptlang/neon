@@ -34,6 +34,9 @@ extern function rawAnimate(el: HTMLElement, property: string, index: int32): voi
 extern function rafLoop(els: HTMLElement[], property: string): void from
 	"((els, p) => { const t0 = performance.now(); const loop = (now) => { const t = now - t0; for (let i = 0; i < els.length; i++) { const k = ((t + (i % 7)) % 6000) / 3000; const v = k < 1 ? k : 2 - k; const s = els[i].style; if (p === 'translate') s.translate = (v * 780) + 'px 0px'; else if (p === 'opacity') s.opacity = String(0.2 + v * 0.8); else if (p === 'width') s.width = (6 + v * 54) + 'px'; else if (p === 'left') s.left = (v * 780) + 'px'; else s.backgroundColor = 'rgb(' + (200 - v * 150) + ', 50, ' + (50 + v * 150) + ')'; } requestAnimationFrame(loop); }; requestAnimationFrame(loop); })(#, #)";
 
+extern function libAnimate(lib: string, els: HTMLElement[], property: string): void from
+	"((lib, els, p) => { const to = { translate: 780, width: 60, left: 780 }[p]; const from = { translate: 0, width: 6, left: 0 }[p]; if (lib === 'motion') { const key = p === 'translate' ? 'x' : p; const unit = p === 'translate' ? [from, to] : [from + 'px', to + 'px']; globalThis.__motion.animate(els, { [key]: unit }, { duration: 3, ease: 'linear', repeat: Infinity, repeatType: 'reverse', onUpdate: () => {} }); } else { const key = p === 'translate' ? 'translateX' : p; globalThis.anime.animate(els, { [key]: p === 'translate' ? [from, to] : [from + 'px', to + 'px'], duration: 3000, ease: 'linear', loop: true, alternate: true }); } })(#, #, #)";
+
 extern function ready(report: string): void from "(r => { globalThis.benchReady = r; })(#)";
 extern function rawPlayerBlock(): void from "(() => { globalThis.block = (ms) => { const e = performance.now() + ms; while (performance.now() < e) {} }; })()";
 
@@ -96,7 +99,9 @@ function start(): void {
 	const property = query("prop");
 	const els = makeField(count);
 	rawPlayerBlock();
-	if (mode === "raf") {
+	if (mode === "motion" || mode === "anime") {
+		libAnimate(mode, els, property);
+	} else if (mode === "raf") {
 		rafLoop(els, property);
 	} else if (mode === "raw") {
 		for (let i = 0; i < els.length; i++) { rawAnimate(els[i], property, i); }

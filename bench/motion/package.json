@@ -1,0 +1,9 @@
+{
+  "name": "neon-motion-bench",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "0.25.5",
+    "motion": "14.14.0"
+  }
+}

@@ -3,7 +3,8 @@
 //        [--props=translate,opacity,width,backgroundColor,spring] [--secs=3] [--headed] [--out=file.json]
 // The page is built first: msc build --target=js bench/motion/app.ms --output=out/bench-motion/app.js
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { compositing } from "../../tests/browser/compositing.mjs";
 
@@ -17,7 +18,11 @@ const headed = rest.includes("--headed");
 const outFile = flag("out", "");
 const page_html = "out/bench-motion/page.html";
 mkdirSync("out/bench-motion", { recursive: true });
-writeFileSync(page_html, `<!doctype html><meta charset="utf-8"><body><script src="app.js"></script></body>`);
+// Motion (bench/motion/package.json, pinned) and anime (the reference checkout's UMD bundle) are loaded for the motion and anime modes.
+const animeBundle = process.env.ANIME_BUNDLE ?? `${process.env.HOME}/projects/refs-animation/anime/dist/bundles/anime.umd.min.js`;
+execFileSync("bench/motion/node_modules/.bin/esbuild", ["bench/motion/libs.entry.js", "--bundle", "--format=iife", "--minify", "--outfile=out/bench-motion/motion.js", "--log-level=error"], { stdio: "inherit" });
+copyFileSync(animeBundle, "out/bench-motion/anime.js");
+writeFileSync(page_html, `<!doctype html><meta charset="utf-8"><body><script src="motion.js"></script><script src="anime.js"></script><script src="app.js"></script></body>`);
 
 const { chromium } = await import(pathToFileURL(playwrightPath).href);
 const browser = await chromium.launch({
@@ -27,7 +32,8 @@ const browser = await chromium.launch({
 });
 
 // Modes with no counterpart for a property are skipped: a spring has no raw WAAPI form here.
-const applicable = (mode, prop) => !(prop === "spring" && (mode === "raw" || mode === "raf"));
+const applicable = (mode, prop) => !(prop === "spring" && ["raw", "raf", "motion", "anime"].includes(mode)) &&
+	!(["motion", "anime"].includes(mode) && !["translate", "width", "left"].includes(prop));
 
 async function run(n, mode, prop) {
 	const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
