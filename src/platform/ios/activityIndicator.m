@@ -9,6 +9,11 @@
 @end
 
 @implementation NeonIndicator
+
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
+}
 - (void)neonApply {
 	if (self.neonAnimating) [self startAnimating];
 	else [self stopAnimating];

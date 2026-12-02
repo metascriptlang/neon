@@ -49,6 +49,11 @@ static void *kNeonItemStatus = &kNeonItemStatus;
 
 @implementation NeonVideoView
 
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
+}
+
 + (Class)layerClass { return AVPlayerLayer.class; }
 
 - (AVPlayerLayer *)playerLayer { return (AVPlayerLayer *)self.layer; }

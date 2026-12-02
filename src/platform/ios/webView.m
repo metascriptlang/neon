@@ -33,6 +33,11 @@ static NSString *jsonString(NSString *text) {
 
 @implementation NeonWebView
 
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
+}
+
 + (instancetype)neonWebView {
 	WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
 	configuration.allowsInlineMediaPlayback = YES;

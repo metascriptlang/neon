@@ -104,6 +104,11 @@ static BOOL performNeonAccessibilityAction(UIView *view, NSString *name);
 
 @implementation NeonTouchView
 
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
+}
+
 NEON_ACCESSIBILITY_ACTIONS
 
 // RN hitSlop: the touch target reaches past the bounds by the slop on each edge (within the
@@ -187,6 +192,11 @@ static UIFont *neonFont(NSString *family, CGFloat size, BOOL bold, BOOL italic) 
 @end
 
 @implementation NeonLabel
+
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
+}
 
 NEON_ACCESSIBILITY_ACTIONS
 
@@ -368,6 +378,7 @@ static void publishEnvironment(float keyboard, int dark) {
 
 - (void)didMoveToWindow {
 	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
 	if (self.window && self.neonAutoFocus) dispatch_async(dispatch_get_main_queue(), ^{ [self becomeFirstResponder]; });
 }
 
@@ -437,6 +448,11 @@ static UIImage *decodedImage(NSData *data) {
 }
 
 @implementation NeonImage
+
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
+}
 
 + (NSCache *)neonCache {
 	static NSCache *cache;
@@ -774,6 +790,11 @@ static void setInputProp(NeonInput *input, const char *name, const char *value) 
 
 @implementation NeonTextArea
 
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
+}
+
 - (instancetype)initWithFrame:(CGRect)frame {
 	self = [super initWithFrame:frame textContainer:nil];
 	if (self) {
@@ -1047,6 +1068,7 @@ static UIView *focusedInput(UIView *view) {
 
 - (void)didMoveToWindow {
 	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
 	if (!self.window) _isUserTriggeredScrolling = NO;
 }
 
@@ -1137,10 +1159,15 @@ static void setStatusBar(const char *name, const char *value) {
 @property (nonatomic, strong) UIWindow *window;
 @end
 
+static void neonCheckViewClasses(void);
+
 @implementation NeonAppDelegate
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
 	niLinkingLaunched(launchOptions);
+#ifndef NDEBUG
+	neonCheckViewClasses();
+#endif
 	self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
 	self.window.rootViewController = [[NeonVC alloc] init];
 	[self.window makeKeyAndVisible];
@@ -1628,7 +1655,7 @@ static CFTimeInterval layerTrackEnd(CAKeyframeAnimation *animation) {
 // UIKit drops a layer's animations when its view leaves the window (observed on the simulator, 2026-12-02); re-add them
 // on return from the record niLayerAnimate keeps, as macOS does (macos/bridge.m rehandLayerTracks) and as Exact
 // re-applies a view's retained animation specs when it reappears (SvgScene.swift:674-678).
-static void rehandLayerTracks(UIView *v) {
+void neonRehandLayerTracks(UIView *v) {
 	NSMutableDictionary<NSString *, NeonHeldLayerTrack *> *tracks = layerTracksOf(v, NO);
 	if (!tracks.count || !v.window) return;
 	CALayer *layer = v.layer;
@@ -1643,21 +1670,36 @@ static void rehandLayerTracks(UIView *v) {
 	}
 }
 
-// Every view the layer engine can hand a track to (any native node's view: Neon's own classes, UILabel, UIImageView,
-// UITextField, UIScrollView, a component's) re-adds its tracks from the one place all their didMoveToWindow chains end.
-@interface UIView (NeonLayerTracks)
-@end
-
-@implementation UIView (NeonLayerTracks)
-+ (void)load {
-	Method method = class_getInstanceMethod(UIView.class, @selector(didMoveToWindow));
-	IMP original = method_getImplementation(method);
-	method_setImplementation(method, imp_implementationWithBlock(^(UIView *view) {
-		((void (*)(id, SEL))original)(view, @selector(didMoveToWindow));
-		rehandLayerTracks(view);
-	}));
+// A view class that can be handed a track without its own didMoveToWindow loses the track when its view leaves the window:
+// at launch every class the host creates, the bridge's own and each NeonComponentView, must get that method from a Neon
+// class (its own override or a Neon superclass's), not from UIKit's; that the override calls neonRehandLayerTracks is not checked.
+static BOOL classDefinesDidMoveToWindow(Class cls) {
+	unsigned int count = 0;
+	Method *methods = class_copyMethodList(cls, &count);
+	BOOL found = NO;
+	for (unsigned int i = 0; i < count && !found; i++) found = method_getName(methods[i]) == @selector(didMoveToWindow);
+	free(methods);
+	return found;
 }
-@end
+
+static void neonCheckViewClasses(void) {
+	NSMutableArray<Class> *classes = [@[NeonTouchView.class, NeonLabel.class, NeonInput.class, NeonImage.class, NeonTextArea.class, NeonScrollView.class] mutableCopy];
+	unsigned int count = 0;
+	Class *all = objc_copyClassList(&count);
+	for (unsigned int i = 0; i < count; i++) {
+		if (class_conformsToProtocol(all[i], @protocol(NeonComponentView)) && [all[i] isSubclassOfClass:UIView.class]) [classes addObject:all[i]];
+	}
+	free(all);
+	for (Class cls in classes) {
+		Class definer = cls;
+		while (definer && !classDefinesDidMoveToWindow(definer)) definer = class_getSuperclass(definer);
+		if (!definer || strncmp(class_getName(definer), "Neon", 4) != 0) {
+			char message[160];
+			snprintf(message, sizeof message, "%s does not override didMoveToWindow to call neonRehandLayerTracks", class_getName(cls));
+			fail(message);
+		}
+	}
+}
 
 static double heldOffsetAt(NeonHeldLayerTrack *track, double heldMs) {
 	CAKeyframeAnimation *a = track.animation;

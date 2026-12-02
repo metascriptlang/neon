@@ -9,6 +9,11 @@
 @end
 
 @implementation NeonSwitch
+
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
+}
 - (instancetype)initWithFrame:(CGRect)frame {
 	self = [super initWithFrame:frame];
 	if (self) [self addTarget:self action:@selector(neonChanged) forControlEvents:UIControlEventValueChanged];

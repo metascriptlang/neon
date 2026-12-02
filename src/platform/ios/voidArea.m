@@ -22,6 +22,11 @@ static int g_touchChanged[MAX_AREA_TOUCHES];
 
 @implementation NeonVoidAreaView
 
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
+}
+
 + (Class)layerClass { return CAMetalLayer.class; }
 
 - (instancetype)initWithFrame:(CGRect)frame {

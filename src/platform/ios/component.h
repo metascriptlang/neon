@@ -26,5 +26,8 @@ NSHashTable<UIView *> *neonAccessoryInputs(void);
 NSString *neonInputAccessoryID(UIView *input);
 extern void (*neonApplyInputAccessory)(UIView *input);
 UIColor *neonCssColor(const char *css, UIColor *fallback);
+// Re-adds a view's handed layer tracks after it returns to a window: every host view class calls it from its didMoveToWindow
+// (UIKit drops a layer's animations when its view leaves the window), and neonCheckViewClasses names a class that does not.
+void neonRehandLayerTracks(UIView *view);
 
 #endif

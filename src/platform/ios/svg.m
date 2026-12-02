@@ -80,6 +80,11 @@ static CGAffineTransform svgViewBox(CGSize size, CGFloat vx, CGFloat vy, CGFloat
 }
 
 @implementation NeonSvgView
+
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
+}
 - (instancetype)initWithFrame:(CGRect)frame {
 	self = [super initWithFrame:frame];
 	if (self) {

@@ -136,6 +136,7 @@ static AVCaptureDevice *cameraFor(NSString *facing) {
 
 - (void)didMoveToWindow {
 	[super didMoveToWindow];
+	neonRehandLayerTracks(self);
 	[self neonUpdate];
 }
 
