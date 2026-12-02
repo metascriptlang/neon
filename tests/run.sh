@@ -81,6 +81,13 @@ Darwin)
 	;;
 *) echo "== desktop skip examples/voidWindow.ms, examples/voidDraw.ms, examples/voidInputs.ms, examples/voidCanvas.ms, examples/desktopAudio.ms and examples/windowsNative: Windows-only" ;;
 esac
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*) echo "== terminal pty skip: the Windows console is not wired" ;;
+*)
+	echo "== terminal pty (needs python3; tmux optional)"
+	bash tests/terminal/run.sh || fail=1
+	;;
+esac
 sh tests/ssrParity/run.sh || fail=1
 tests/browser/run.sh || fail=1
 sh tests/edge/run.sh || fail=1

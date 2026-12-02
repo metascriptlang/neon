@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+command -v python3 >/dev/null || { echo "tests/terminal needs python3 for its pty harness" >&2; exit 2; }
 out="$(mktemp -d "${TMPDIR:-/tmp}/neon-terminal.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
 msc build tests/terminal/app.ms --output="$out/app"

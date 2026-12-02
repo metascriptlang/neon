@@ -42,6 +42,7 @@ Two hosts render a narrower set:
 - **The full-window `<Void>` host** (`src/platform/void/host.ms`) draws View, Text, TextInput and ScrollView, and renders
   any other tag as an empty group, without an error.
 - **The terminal host** (`src/platform/terminal/host.ms`) maps View, Text, TextInput and Pressable to boxes. It drops layout styles except `display: "none"`, which hides the view and its descendants as in React Native.
+  `runTerminal(app)` (`src/platform/terminal/run.ms`) runs an app on a real terminal: the alternate screen, one synchronized write per 16 ms frame and nothing while idle, resize, and the terminal restored on every exit. It also reads the keyboard: Tab and Shift-Tab move focus, Enter and Space press a focused Pressable, a click presses the Pressable under the cell, a focused TextInput edits (typing, caret keys, paste), and Ctrl-C ends the app like SIGINT. `input: false` runs a display-only app. Proof: `bash tests/terminal/run.sh` (python3 pty harness, tmux check when installed).
 
 ## Desktop back input
 
