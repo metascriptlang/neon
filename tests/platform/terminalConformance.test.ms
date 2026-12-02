@@ -3,12 +3,9 @@ import { flush, getOwner } from "../../src/core/runtime";
 import { Computation } from "../../src/core/types";
 import { NeonNode } from "../../src/render/node";
 import { Host, HostNode } from "../../src/render/hostTypes";
-import { render } from "../../src/render/host";
 import { Text } from "../../src/components/primitives";
-import { TerminalNode, createTerminalNode } from "../../src/platform/terminal/types";
-import { terminalHost } from "../../src/platform/terminal/host";
-import { paintTree } from "../../src/platform/terminal/paint";
-import { ManualFrames, setFrameDriver, useManualFrames } from "../../src/animation/frame";
+import { TerminalRun, runTerminal } from "../../src/platform/terminal/run";
+import { setFrameDriver } from "../../src/animation/frame";
 import { MotionSignals, neonClock, useAnimatedValue, useMotion } from "../../src/motion/neon";
 import { Clock } from "pulse/src/clock";
 import { flatten } from "pulse/src/compose";
@@ -31,33 +28,38 @@ import { MotionPolicy } from "pulse/src/policy";
 import { Composition } from "pulse/src/target";
 import { AnimatedValue, AnimationSpec } from "pulse/src/value";
 import { CHANNEL, boundDocument, conformanceReport } from "../motion/conformanceBindings";
+import { FakeSurface, ManualTerminal } from "./terminalHarness";
 
-const SCREEN_WIDTH = 80;
+const SCREEN_COLUMNS = 80;
+const CHECKPOINT_RESOLUTION_MS = 1;
 
-// The terminal drops transform, so each conformance property is a line of text on the screen:
-// a read paints the tree and parses the line, the value as a terminal user sees it.
 class Stage {
-	frames: ManualFrames = useManualFrames();
+	terminal: ManualTerminal = new ManualTerminal();
+	fake: FakeSurface;
+	run: TerminalRun;
 	policy: MotionPolicy;
 	signals: MotionSignals = new MotionSignals();
 	names: string[] = [];
-	root: TerminalNode;
 	disposers: (() => void)[] = [];
 	owner: Computation | null = null;
 
 	constructor(properties: ConformanceProperty[], policy: MotionPolicy) {
 		this.policy = policy;
-		this.root = createTerminalNode("box");
-		const host = terminalHost();
+		this.fake = new FakeSurface(SCREEN_COLUMNS, properties.length + 1);
+		const lines: NeonNode[] = [];
 		for (const property of properties) {
 			this.names.push(property.name);
 			const read = this.signals.number(property.name, CHANNEL, property.initial);
 			const view = (): NeonNode => <Text>{read().toString()}</Text>;
-			const line: NeonNode = (h: Host, parent: HostNode, before: HostNode | null): void => {
-				view()(h, parent, before);
-			};
-			this.disposers.push(render(line, host, this.root as unknown as HostNode));
+			lines.push((h: Host, parent: HostNode, before: HostNode | null): void => { view()(h, parent, before); });
 		}
+		setFrameDriver(null);
+		this.run = runTerminal(
+			(h: Host, parent: HostNode, before: HostNode | null): void => {
+				for (const line of lines) { line(h, parent, before); }
+			},
+			{ surface: this.fake.surface(), clock: this.terminal.clock(), frameMs: CHECKPOINT_RESOLUTION_MS },
+		);
 		this.owner = createRoot((dispose: () => void): Computation | null => {
 			this.disposers.push(dispose);
 			return getOwner();
@@ -118,23 +120,22 @@ class Stage {
 	}
 
 	advanceTo(time: float64): void {
-		while (this.frames.time < time) {
-			this.frames.advance(Math.min(CONFORMANCE_FRAME_MS, time - this.frames.time));
+		while (this.terminal.time < time) {
+			this.terminal.advance(Math.min(CONFORMANCE_FRAME_MS, time - this.terminal.time));
 		}
 	}
 
 	read(property: string): float64 {
 		flush();
+		this.run.present();
 		const index = this.names.indexOf(property) as int32;
 		if (index < 0) { throw new Error("conformance terminal: unknown property " + property); }
-		const lines = paintTree(this.root, SCREEN_WIDTH);
-		if (index >= lines.length) { throw new Error("conformance terminal: " + property + " painted no line"); }
-		return parseFloat(lines[index]);
+		return parseFloat(this.fake.screen.text(index));
 	}
 
 	close(): void {
 		for (const dispose of this.disposers) { dispose(); }
-		setFrameDriver(null);
+		this.run.stop();
 	}
 }
 
@@ -170,7 +171,7 @@ class TerminalConformance {
 	}
 }
 
-test "the terminal host passes Pulse's conformance suite, a line of text per property" {
+test "a terminal app on its own frame clock passes Pulse's conformance suite, a line of text per property" {
 	const results = runConformance(new TerminalConformance().adapter, conformanceCases(), CONFORMANCE_GOLDEN);
 	const failures = conformanceReport("neon terminal", results);
 	assert results.length > 0;
