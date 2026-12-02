@@ -69,7 +69,6 @@ function detach(n: TerminalNode): void {
 
 function applyAttr(node: TerminalNode, name: string, value: string): void {
 	node.attrs.set(name, value);
-	node.dirty = true;
 	match (name) {
 		"color" => { node.style.color = value; },
 		"bg" => { node.style.bg = value; },
@@ -89,7 +88,10 @@ function termTag(tag: string): string {
 	return tag;
 }
 
-export function terminalHost(): Host {
+export function terminalHost(onChange: (() => void) | null = null): Host {
+	const changed = (): void => {
+		if (onChange !== null) { onChange(); }
+	};
 	return {
 		createElement: (tag: string): HostNode => {
 			return createTerminalNode(termTag(tag)) as unknown as HostNode;
@@ -100,10 +102,11 @@ export function terminalHost(): Host {
 		setText: (node: HostNode, s: string): void => {
 			const n = node as unknown as TerminalNode;
 			n.text = s;
-			n.dirty = true;
+			changed();
 		},
 		setAttr: (node: HostNode, name: string, value: string): void => {
 			applyAttr(node as unknown as TerminalNode, name, value);
+			changed();
 		},
 		removeAttr: (node: HostNode, name: string): void => {
 			const n = node as unknown as TerminalNode;
@@ -119,12 +122,12 @@ export function terminalHost(): Host {
 				"underline" => { n.style.underline = base.underline; },
 				_ => {},
 			};
-			n.dirty = true;
+			changed();
 		},
 		setStyle: (node: HostNode, style: Style): void => {
 			const n = node as unknown as TerminalNode;
 			n.style = asTerminalStyle(style);
-			n.dirty = true;
+			changed();
 		},
 		setStyleProp: null,
 		setStyleClass: null,
@@ -139,6 +142,7 @@ export function terminalHost(): Host {
 			detach(c);
 			c.parent = p;
 			p.children.push(c);
+			changed();
 		},
 		insertBefore: (parent: HostNode, node: HostNode, ref: HostNode | null): void => {
 			const p = parent as unknown as TerminalNode;
@@ -169,6 +173,7 @@ export function terminalHost(): Host {
 				p.children.push(shifted[j]);
 				j += 1;
 			}
+			changed();
 		},
 		removeChild: (parent: HostNode, node: HostNode): void => {
 			const p = parent as unknown as TerminalNode;
@@ -178,6 +183,7 @@ export function terminalHost(): Host {
 			p.children.splice(idx, 1);
 			n.parent = null;
 			n.freed = true;
+			changed();
 		},
 		parentOf: (node: HostNode): HostNode | null => {
 			const p = (node as unknown as TerminalNode).parent;

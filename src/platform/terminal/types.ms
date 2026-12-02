@@ -29,7 +29,6 @@ export class TerminalNode {
 	parent: TerminalNode | null = null;
 	freed: boolean = false;
 	style: TerminalStyle;
-	dirty: boolean = true;
 
 	constructor(tag: string) {
 		this.tag = tag;
