@@ -1,0 +1,122 @@
+import { render, mockHost, mockNode, HostNode } from "../../src/render/host";
+import { element } from "../../src/macros/ui/element";
+import { View, Void } from "../../src/components/primitives";
+import { createSignal } from "../../src/core/signal";
+import { flush } from "../../src/core/runtime";
+import { Scene3D, Scene3DHandle } from "../../src/components/scene3d";
+import {
+	GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString, hostValue, boxFloat,
+} from "../../src/platform/raiser/native";
+import { guestScenes } from "../../src/platform/raiser/scene3dHost";
+import { OrbitContent } from "./raiser/scene3dViews";
+import { vec3 } from "../../../void/src/math/math3d";
+import { Scene3D as VoidScene3D } from "../../../void/src/void3d/scene";
+
+const errors: string[] = [];
+let shared: GuestProgram | null = null;
+
+function program(): GuestProgram {
+	if (shared !== null) { return shared as GuestProgram; }
+	const opened = openGuest({ projectRoot: "." });
+	if (!opened.ok) { throw new Error(opened.error); }
+	const p = opened.value;
+	p.onError = (message: string): void => { errors.push(message); };
+	const loaded = loadGuest(p, "tests/platform/raiser/scene3d.ms");
+	if (!loaded.ok) { throw new Error(loaded.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n")); }
+	shared = p;
+	return p;
+}
+
+function setItems(p: GuestProgram, list: string): void {
+	const got = callGuest(p, "setItems", [hostString(list)]);
+	if (!got.ok) { throw new Error(`setItems: ${got.error}`); }
+	flush();
+}
+
+function setHeight(p: GuestProgram, y: number): void {
+	const got = callGuest(p, "setHeight", [hostValue(boxFloat(y))]);
+	if (!got.ok) { throw new Error(`setHeight: ${got.error}`); }
+	flush();
+}
+
+function describe(scene: VoidScene3D, row: int32): string {
+	let out = "";
+	for (const child of scene.nodes[row].children) {
+		const n = scene.nodes[child];
+		const at = n.local.position;
+		out = out + `${n.kind as int32}:${n.name}@${at.x.toFixed(1)},${at.y.toFixed(1)},${at.z.toFixed(1)}`;
+		if (n.children.length > 0) { out = out + "[" + describe(scene, child) + "]"; }
+		out = out + " ";
+	}
+	return out;
+}
+
+function described(handle: Scene3DHandle): string {
+	return describe(handle.scene, handle.scene.root);
+}
+
+function only(): Scene3DHandle {
+	const scenes = guestScenes();
+	if (scenes.length !== 1) { throw new Error(`${scenes.length} guest scenes are mounted, not one`); }
+	return scenes[0];
+}
+
+function compiled(list: string[], y: float32): string {
+	const [items, setItems] = createSignal<string[]>(list);
+	const [height, setHeight] = createSignal<float32>(y);
+	const refs: Scene3DHandle[] = [];
+	const dispose = render(element(<Void>
+		<Scene3D ambient={vec3(0.2, 0.2, 0.3)} ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
+			{OrbitContent(items, height)}
+		</Scene3D>
+	</Void>), mockHost(), mockNode("root") as unknown as HostNode);
+	const out = described(refs[0]);
+	dispose();
+	return out;
+}
+
+function bridged(p: GuestProgram): () => void {
+	return render(element(<View>
+		<GuestSlot program={p} view="orbit" args={[]} />
+	</View>), mockHost(), mockNode("root") as unknown as HostNode);
+}
+
+test "a guest Scene3D mounts the scene graph its compiled twin mounts" {
+	const p = program();
+	setItems(p, "a,b");
+	setHeight(p, 1.0);
+	const dispose = bridged(p);
+	flush();
+	assert errors.length === 0, errors.join("\n");
+	const want = compiled(["a", "b"], 1.0);
+	assert described(only()) === want, `bridged ${described(only())} compiled ${want}`;
+	dispose();
+}
+
+test "a guest signal moves its 3D node, and a For change adds and drops nodes in order" {
+	const p = program();
+	setItems(p, "a,b");
+	setHeight(p, 1.0);
+	const dispose = bridged(p);
+	flush();
+	setHeight(p, 2.5);
+	assert described(only()) === compiled(["a", "b"], 2.5), described(only());
+	setItems(p, "c,a");
+	assert described(only()) === compiled(["c", "a"], 2.5), described(only());
+	setItems(p, "");
+	assert described(only()) === compiled([], 2.5), described(only());
+	assert errors.length === 0, errors.join("\n");
+	dispose();
+}
+
+test "closing the guest's slot closes its scene" {
+	const p = program();
+	setItems(p, "a");
+	const dispose = bridged(p);
+	flush();
+	assert guestScenes().length === 1, "one scene while the slot is open";
+	dispose();
+	flush();
+	assert guestScenes().length === 0, `${guestScenes().length} scenes left after the slot closed`;
+	assert errors.length === 0, errors.join("\n");
+}
