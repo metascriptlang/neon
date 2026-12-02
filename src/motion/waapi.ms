@@ -932,30 +932,41 @@ when (js) {
 		retake: () => void;
 	}
 
-	let followers: ClockFollower[] = [];
+	const followers = new Set<ClockFollower>();
+	let pruneAt: int32 = 256;
 	let followId: int32 = 0;
 
+	function pruneFollowers(): ClockFollower[] {
+		const live: ClockFollower[] = [];
+		const dead: ClockFollower[] = [];
+		for (const follower of followers) {
+			if (follower.live()) { live.push(follower); } else { dead.push(follower); }
+		}
+		for (const follower of dead) { followers.delete(follower); }
+		pruneAt = Math.max(256, followers.size * 2) as int32;
+		return live;
+	}
+
 	function followClock(): void {
-		followers = followers.filter((follower: ClockFollower): boolean => follower.live());
-		if (followers.length === 0 || frameClockIsWall()) { return; }
-		for (const follower of followers.slice(0)) { follower.follow(); }
+		const live = pruneFollowers();
+		if (live.length === 0 || frameClockIsWall()) { return; }
+		for (const follower of live) { follower.follow(); }
 		followId = requestFrame((_: float64): void => followClock());
 	}
 
 	function armFollow(): void {
-		if (followers.length === 0 || frameClockIsWall() || (followId !== 0 && frameRequested(followId))) { return; }
+		if (followers.size === 0 || frameClockIsWall() || (followId !== 0 && frameRequested(followId))) { return; }
 		followId = requestFrame((_: float64): void => followClock());
 	}
 
 	function enroll(follower: ClockFollower): void {
-		followers = followers.filter((entry: ClockFollower): boolean => entry.live());
-		if (!followers.includes(follower)) { followers.push(follower); }
+		followers.add(follower);
+		if (followers.size > pruneAt) { pruneFollowers(); }
 		armFollow();
 	}
 
 	onFrameDriverChange((): void => {
-		followers = followers.filter((follower: ClockFollower): boolean => follower.live());
-		for (const follower of followers.slice(0)) { follower.retake(); }
+		for (const follower of pruneFollowers()) { follower.retake(); }
 		armFollow();
 	});
 	extern function liveNow(): float64 from "performance.now()";
