@@ -31,4 +31,5 @@ when (raiser) {
 	export { OrbitControls, OrbitControlsProps } from "./scene3d/orbitControls";
 	export { Decal, DecalProps, DecalNormalFade } from "./scene3d/decal";
 	export { Line, LineProps } from "./scene3d/line";
+	export { useTexture, useGltf, assetScope, AssetRead, TextureOptions } from "./scene3d/assets";
 }
