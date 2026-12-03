@@ -267,6 +267,17 @@ test "a guest Image with its own onError hears the failure, and the program repo
 	unmount();
 }
 
+test "a guest component body that reads a signal untracked fails its mount with STRICT_READ_UNTRACKED, as a native debug build does" {
+	const p = loaded(opened(), "untracked.ms");
+	const parent = mockNode("root");
+	const before = errors.length;
+	const slot = openSlot(p, "untracked", [], mockHost(), parent as unknown as HostNode, null, element(<Text>fallback</Text>));
+	assert slotStatus(slot).outcome === SlotOutcome.ViewThrew, shown(slot);
+	const reported = errors.slice(before).join(" | ");
+	assert reported.includes("[STRICT_READ_UNTRACKED]"), reported;
+	closeGuest(p);
+}
+
 test "a guest setTimeout fires through the pump with no frame" {
 	const p = program();
 	const root = mockNode("root");
