@@ -43,7 +43,19 @@ function Board(): NeonNode {
 	return element(<Gltf name={"board"} data={model} />);
 }
 
-export function OrbitContent(items: Accessor<string[]>, height: Accessor<float32>): NeonNode {
+export function GraphContent(items: Accessor<string[]>, height: Accessor<float32>): NeonNode {
+	return element(<>
+		<Camera3D position={vec3(0.0, 4.0, 9.0)} pitch={0.4} />
+		<DirectionalLight name={"sun"} rotation={eulerQuat(1.0, 2.4, 0.0)} castShadow={true} />
+		{For({ each: items, children: (item: string, index: Accessor<number>): NeonNode => element(
+			<Group name={item} position={vec3(index() as float32, height(), 0.0)}>
+				<Group name={item + "-arm"} position={vec3(0.0, 0.5, 0.0)} />
+			</Group>
+		) })}
+	</>);
+}
+
+export function DrawnContent(items: Accessor<string[]>, height: Accessor<float32>): NeonNode {
 	const box = cube();
 	const ground = floor();
 	return element(<>
@@ -60,16 +72,16 @@ export function OrbitContent(items: Accessor<string[]>, height: Accessor<float32
 	</>);
 }
 
-export function Orbit(items: Accessor<string[]>, height: Accessor<float32>): NeonNode {
-	return element(<Void>
-		<Scene3D ambient={vec3(0.2, 0.2, 0.3)}>{OrbitContent(items, height)}</Scene3D>
-	</Void>);
-}
-
 export function TableContent(): NeonNode {
 	return element(<>
 		<Camera3D position={vec3(0.0, 4.0, 9.0)} pitch={0.4} />
 		<Card />
 		<Board />
 	</>);
+}
+
+export function InScene(content: NeonNode): NeonNode {
+	return element(<Void>
+		<Scene3D ambient={vec3(0.2, 0.2, 0.3)}>{content}</Scene3D>
+	</Void>);
 }

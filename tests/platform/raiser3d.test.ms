@@ -8,7 +8,7 @@ import {
 	GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString, hostValue, boxFloat,
 } from "../../src/platform/raiser/native";
 import { guestScenes } from "../../src/platform/raiser/scene3dHost";
-import { OrbitContent } from "./raiser/scene3dViews";
+import { GraphContent } from "./raiser/scene3dViews";
 import { vec3 } from "../../../void/src/math/math3d";
 import { Scene3D as VoidScene3D } from "../../../void/src/void3d/scene";
 
@@ -67,7 +67,7 @@ function compiled(list: string[], y: float32): string {
 	const refs: Scene3DHandle[] = [];
 	const dispose = render(element(<Void>
 		<Scene3D ambient={vec3(0.2, 0.2, 0.3)} ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
-			{OrbitContent(items, height)}
+			{GraphContent(items, height)}
 		</Scene3D>
 	</Void>), mockHost(), mockNode("root") as unknown as HostNode);
 	const out = described(refs[0]);
@@ -101,6 +101,10 @@ test "a guest signal moves its 3D node, and a For change adds and drops nodes in
 	flush();
 	setHeight(p, 2.5);
 	assert described(only()) === compiled(["a", "b"], 2.5), described(only());
+	setItems(p, "a,b,c");
+	assert described(only()) === compiled(["a", "b", "c"], 2.5), described(only());
+	setItems(p, "a,c");
+	assert described(only()) === compiled(["a", "c"], 2.5), described(only());
 	setItems(p, "c,a");
 	assert described(only()) === compiled(["c", "a"], 2.5), described(only());
 	setItems(p, "");
