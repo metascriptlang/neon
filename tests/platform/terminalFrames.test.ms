@@ -213,7 +213,7 @@ test "a frame wake that fires early does not run the frame before its interval i
 	run.stop();
 }
 
-test "a screen is never written less than the interval after the last one, whatever each frame cost" {
+function screenTimes(frameCosts: number[], writeMs: number): number[] {
 	setFrameDriver(null);
 	const fake = new FakeSurface(20, 6);
 	const terminal = new ManualTerminal();
@@ -222,8 +222,11 @@ test "a screen is never written less than the interval after the last one, whate
 	const timed: TerminalSurface = {
 		size: real.size,
 		write: (chunk: string): void => {
-			if (chunk.indexOf(SYNC_BEGIN) >= 0) { stamps.push(terminal.time); }
 			real.write(chunk);
+			if (chunk.indexOf(SYNC_BEGIN) >= 0) {
+				stamps.push(terminal.time);
+				terminal.time += writeMs;
+			}
 		},
 		attach: real.attach,
 		readInput: real.readInput,
@@ -232,10 +235,9 @@ test "a screen is never written less than the interval after the last one, whate
 	};
 	const [count, setCount] = createSignal<int32>(0);
 	const run = runTerminal(<Text>{"n " + count().toString()}</Text>, { surface: timed, clock: terminal.clock(), input: false });
-	const costs = [7, 0, 9, 1, 0, 8];
 	let frame = 0;
 	const tick = (time: number): void => {
-		terminal.time += costs[frame % costs.length];
+		terminal.time += frameCosts[frame % frameCosts.length];
 		frame += 1;
 		setCount(frame);
 		flush();
@@ -243,9 +245,31 @@ test "a screen is never written less than the interval after the last one, whate
 	};
 	requestFrame(tick);
 	terminal.advance(3000);
-	assert stamps.length > 40, "the screens kept coming: " + stamps.length.toString();
-	let smallest: number = 1000000;
-	for (let i = 1; i < stamps.length; i += 1) { smallest = Math.min(smallest, stamps[i] - stamps[i - 1]); }
-	assert smallest >= FRAME_MS, "the closest two screens were " + smallest.toString() + " ms apart";
 	run.stop();
+	return stamps;
+}
+
+function gaps(stamps: number[]): [number, number] {
+	let smallest: number = 1000000;
+	let largest: number = 0;
+	for (let i = 1; i < stamps.length; i += 1) {
+		smallest = Math.min(smallest, stamps[i] - stamps[i - 1]);
+		largest = Math.max(largest, stamps[i] - stamps[i - 1]);
+	}
+	return [smallest, largest];
+}
+
+test "a screen is never written less than the interval after the last one, whatever each frame cost" {
+	const stamps = screenTimes([7, 0, 9, 1, 0, 8], 0);
+	assert stamps.length > 40, "the screens kept coming: " + stamps.length.toString();
+	const smallest = gaps(stamps)[0];
+	assert smallest >= FRAME_MS, "the closest two screens were " + smallest.toString() + " ms apart";
+}
+
+test "a screen that takes time to write still comes once per interval" {
+	const stamps = screenTimes([0], 5);
+	assert stamps.length > 40, "the screens kept coming: " + stamps.length.toString();
+	const [smallest, largest] = gaps(stamps);
+	assert smallest >= FRAME_MS, "the closest two screens were " + smallest.toString() + " ms apart";
+	assert largest <= FRAME_MS, "the write's own time pushed the next screen out to " + largest.toString() + " ms";
 }
