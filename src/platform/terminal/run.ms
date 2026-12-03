@@ -78,11 +78,12 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 	const presentNow = (): void => {
 		owed = false;
 		const size = surface.size();
+		const startedAt = clock.now();
 		const chunk = screen.draw(paintTree(root, size.columns), size.columns, size.rows);
 		paintedColumns = size.columns;
 		if (chunk !== "") {
 			surface.write(chunk);
-			lastPresent = clock.now();
+			lastPresent = startedAt;
 		}
 	};
 
@@ -125,10 +126,12 @@ export function runTerminal(app: NeonNode, options: TerminalOptions = {}): Termi
 		surface.crash(message);
 	};
 
-	// The cap is on what the terminal sees: two screens at least frameMs apart, measured from the write of one
-	// to the write of the next. A frame that starts on time but costs more than the one before it would otherwise
-	// write early, so its screen waits for the interval (herdr `can_render_now`, `src/app/runtime.rs:73-78`,
-	// compares `last_render_at + MIN_RENDER_INTERVAL` with the time of the render that follows).
+	// The cap is on what the terminal sees: two screens at least frameMs apart, measured from the start of one
+	// present to the start of the next. A frame that starts on time but costs more than the one before it would
+	// otherwise write early, so its screen waits for the interval; the present's own paint and write stay inside
+	// the interval, or a screen that costs 5 ms to write comes every 21 ms (herdr `can_render_now`,
+	// `src/app/runtime.rs:74-79`, compares `last_render_at + MIN_RENDER_INTERVAL` with the next render's time,
+	// and `src/server/headless.rs:599` records the `now` read before rendering).
 	const presentWhenDue = (): void => {
 		if (!live || !owed) { return; }
 		const due = lastPresent + frameMs;
