@@ -675,7 +675,14 @@ const UI_SIGNATURES: Map<string, string> = new Map<string, string>([
 function implementUiRoutine(name: string, impl: (a: RaiserValue[]) => RaiserValue): void {
 	const signature = UI_SIGNATURES.get(name);
 	if (signature === undefined) { throw new Error(`raiser bridge: ${name} has no signature in UI_SIGNATURES`); }
-	implementRoutine(name, impl, signature as string);
+	implementRoutine(name, (a: RaiserValue[]): RaiserValue => {
+		try {
+			return impl(a);
+		} catch (error) {
+			const message = error instanceof Error ? (error as Error).message : `${error}`;
+			throw new Error(`${name}: ${message}`);
+		}
+	}, signature as string);
 }
 
 function implementUi(): void {
