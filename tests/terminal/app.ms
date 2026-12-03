@@ -7,7 +7,7 @@ import { View, Text, TextInput, Pressable } from "../../src/components/primitive
 import { frameNow, requestFrame } from "../../src/animation/frame";
 import { useAnimatedValue } from "../../src/motion/neon";
 import { TerminalRun, runTerminal } from "../../src/platform/terminal/run";
-import { TerminalSurface, ttySurface } from "../../src/platform/terminal/tty";
+import { TerminalSize, TerminalSurface, ttySurface } from "../../src/platform/terminal/tty";
 import { timing } from "pulse/src/value";
 import { Easing } from "pulse/src/easing";
 
@@ -62,11 +62,15 @@ function main(): void {
 		meter(mode, stop)(h, parent, before);
 	};
 	const real = ttySurface();
+	let presentStarted: number = 0;
 	const stamped: TerminalSurface = {
-		size: real.size,
+		size: (): TerminalSize => {
+			presentStarted = performance.now();
+			return real.size();
+		},
 		write: (chunk: string): void => {
 			real.write(chunk);
-			if (chunk.indexOf("\x1b[?2026h") >= 0) { real.write("\x1b]2;present " + performance.now().toString() + "\x07"); }
+			if (chunk.indexOf("\x1b[?2026h") >= 0) { real.write("\x1b]2;present " + presentStarted.toString() + "\x07"); }
 		},
 		attach: real.attach,
 		readInput: real.readInput,
