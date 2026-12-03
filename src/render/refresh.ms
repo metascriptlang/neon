@@ -225,7 +225,7 @@ function instanceView(inst: Instance): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const outer = mounting;
 		mounting = inst;
-		inst.render()(host, parent, before);
+		untrack((): NeonNode => inst.render(), "a component body")(host, parent, before);
 		mounting = outer;
 		inst.saved = [];
 	};
