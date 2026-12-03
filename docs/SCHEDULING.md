@@ -112,6 +112,13 @@ label was too strong, just as "predicted presentation target" would be.
   frame flush (`drainJobs`, `src/animation/frameJobs.c` over the runtime's `msProcessCallbacks`;
   a no-op on JS, where the rAF microtask checkpoint already precedes paint). Pinned by the two
   "lands in that frame" cases in `tests/animation/frame.test.ms`, red on C before the drain.
+- A Raiser guest has no mid-frame drain either: its VM runs promise jobs only in a host turn
+  (`runDueTimers`) and refuses one from inside a running call. As on JS, the checkpoint comes
+  after the task instead: the bridge (`src/platform/raiser/native.ms` `invoke`) runs the guest's
+  queued jobs and due timers before each native-to-guest call returns, so the write lands before
+  the native side paints, but a job queued in one phase still runs after the later phases.
+  Pinned by the "promise job … lands before the native side paints" case in
+  `tests/platform/raiserBridge.test.ms`.
 - `src/platform/browser/dom.jms` `flushLayouts` and its shared ResizeObserver do not
   implement the native host's named eight-pass refusal. Browser loop handling is not
   proof of the same Neon contract. Per-element cleanup is separately pinned in
