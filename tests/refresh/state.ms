@@ -1,4 +1,4 @@
-import { createSignal, Accessor, accessor } from "../../src/core/signal";
+import { createSignal, Accessor, accessor, untrack } from "../../src/core/signal";
 import { NeonEvent } from "../../src/render/event";
 import {
 	HostNode,
@@ -166,7 +166,7 @@ function boardBodyV2(): NeonNode {
 
 function RowBroken(props: RowProps): NeonNode {
 	const [count, setCount] = createSignal(0);
-	if (count() >= 0) { throw new Error("row setup failed"); }
+	if (untrack((): number => count()) >= 0) { throw new Error("row setup failed"); }
 	const inc: (e: NeonEvent) => void = () => { setCount(count() + 1); };
 	return <div>
 		<p>{props.label() + ":" + count().toString()}</p>
