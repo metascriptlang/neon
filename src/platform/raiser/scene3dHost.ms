@@ -29,7 +29,7 @@ import { PropKind, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN
 
 const MARKER = "#marker";
 const SCENE = "scene";
-const TAGS: string[] = ["group", "mesh", "camera3d", "directionalLight", "pointLight", "label3d", "gltf"];
+const TAGS: string[] = ["holder", "group", "mesh", "camera3d", "directionalLight", "pointLight", "label3d", "gltf"];
 
 class Cell<T> {
 	read: Accessor<T>;
@@ -205,7 +205,7 @@ export function setNumbers(node: HostNode, name: string, kind: PropKind, values:
 
 export function setHandler(node: HostNode, name: string, handler: (e: Pointer3DEvent) => void): void {
 	const p = proxyOf(node, "addEvent");
-	if (p.tag === MARKER || p.tag === "camera3d" || p.tag === "directionalLight" || p.tag === "pointLight" || p.tag === "label3d") {
+	if (p.tag === MARKER || p.tag === "holder" || p.tag === "camera3d" || p.tag === "directionalLight" || p.tag === "pointLight" || p.tag === "label3d") {
 		throw new Error(`<${p.tag}> ${name}: only a group, mesh or gltf takes 3D pointer events`);
 	}
 	if (p.bag.handlers.has(name)) { throw new Error(`<${p.tag}> ${name}: the guest added a second handler`); }
@@ -306,7 +306,9 @@ function componentOf(p: Proxy3D): NeonNode {
 	const b = p.bag;
 	const children = childrenOf(p);
 	let made: NeonNode;
-	if (p.tag === "group") {
+	if (p.tag === "holder") {
+		made = Group({ visible: accessor<boolean>((): boolean => false), children });
+	} else if (p.tag === "group") {
 		made = Group({
 			position: b.vector("position"), rotation: b.quat("rotation"), scale: b.vector("scale"),
 			visible: b.flag("visible"), pickable: b.flag("pickable"), layers: b.bits("layers"),
