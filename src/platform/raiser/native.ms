@@ -218,24 +218,32 @@ function arm(p: GuestProgram): void {
 	}, delay);
 }
 
+function runDue(p: GuestProgram, failures: string[]): void {
+	let ran = runDueTimers(p.interp);
+	while (!ran.ok) {
+		failures.push(ran.error);
+		ran = runDueTimers(p.interp);
+	}
+}
+
 function pump(p: GuestProgram): void {
 	const failures: string[] = [];
-	guestCall(p, (): int32 => {
-		let ran = runDueTimers(p.interp);
-		while (!ran.ok) {
-			failures.push(ran.error);
-			ran = runDueTimers(p.interp);
-		}
-		return 0;
-	});
+	guestCall(p, (): int32 => { runDue(p, failures); return 0; });
 	arm(p);
 	announce(p);
 	for (const failure of failures) { p.onError(failure); }
 }
 
+// The promise jobs a call queued run before it returns, as a browser runs its microtasks after each task and before paint.
 function invoke(p: GuestProgram, routine: Routine, args: RaiserHostValue[]): Result<RaiserHostValue, string> {
-	const got = guestCall(p, (): Result<RaiserHostValue, string> => callRoutine(p.interp, routine, args));
+	const failures: string[] = [];
+	const got = guestCall(p, (): Result<RaiserHostValue, string> => {
+		const result = callRoutine(p.interp, routine, args);
+		runDue(p, failures);
+		return result;
+	});
 	arm(p);
+	for (const failure of failures) { p.onError(failure); }
 	return got;
 }
 

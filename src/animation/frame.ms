@@ -1,6 +1,6 @@
 import { flush } from "../core/runtime";
 
-when (!js) {
+when (!js && !raiser) {
 	import { neonFrameDrainJobs } from "./frameJobs.h";
 }
 
@@ -130,8 +130,12 @@ export function frameNow(): number {
 }
 
 function drainJobs(): void {
-	when (!js) {
-		while (neonFrameDrainJobs() !== (0 as int32)) { flush(); }
+	when (raiser) {
+		return;
+	} else {
+		when (!js) {
+			while (neonFrameDrainJobs() !== (0 as int32)) { flush(); }
+		}
 	}
 }
 
