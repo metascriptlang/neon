@@ -161,6 +161,7 @@ class BridgeRoot {
 	handles: Map<HostNode, int32> = new Map<HostNode, int32>();
 	feeds: Map<int32, SpanFeed> = new Map<int32, SpanFeed>();
 	places: Map<int32, Place> = new Map<int32, Place>();
+	guestHearsError: Set<HostNode> = new Set<HostNode>();
 	live: boolean = true;
 
 	constructor(key: int32, program: GuestProgram, host: Host, slot: SlotHandle | null) {
@@ -369,7 +370,10 @@ function forget(r: BridgeRoot, handle: int32): void {
 	}
 	const at = handleIndex(handle);
 	const node = r.nodes[at];
-	if (node !== null) { r.handles.delete(node as HostNode); }
+	if (node !== null) {
+		r.handles.delete(node as HostNode);
+		r.guestHearsError.delete(node as HostNode);
+	}
 	r.nodes[at] = null;
 	r.generations[at] = (r.generations[at] + 1) % GENERATIONS;
 	r.idle.push(at);
@@ -697,7 +701,14 @@ function implementUi(): void {
 	implementUiRoutine("ui.capabilities", (a: RaiserValue[]): RaiserValue => boxInt(capabilitiesOf(rootOf(a).host)));
 	implementUiRoutine("ui.createElement", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		return add(r, r.host.createElement(unboxString(a[1])));
+		const tag = unboxString(a[1]);
+		const node = r.host.createElement(tag);
+		if (tag === "image") {
+			r.host.addEvent(node, "onError", (e: NeonEvent): void => {
+				if (!r.guestHearsError.has(node)) { r.program.onError(`guest root ${r.key}: ${e.value}`); }
+			});
+		}
+		return add(r, node);
 	});
 	implementUiRoutine("ui.createText", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
@@ -731,7 +742,9 @@ function implementUi(): void {
 			setHandler(nodeArg(r, a, 1), name, (e: Pointer3DEvent): void => { deliverEvent(r, handler, name, e, e); });
 			return done();
 		}
-		r.host.addEvent(nodeArg(r, a, 1), name, eventTo(r, handler, name));
+		const node = nodeArg(r, a, 1);
+		if (name === "onError") { r.guestHearsError.add(node); }
+		r.host.addEvent(node, name, eventTo(r, handler, name));
 		return done();
 	});
 	implementUiRoutine("ui.append", (a: RaiserValue[]): RaiserValue => {
