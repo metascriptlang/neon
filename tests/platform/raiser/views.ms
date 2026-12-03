@@ -1,11 +1,29 @@
 import { View, Text, Pressable } from "../../../src/components/primitives";
+import { Image } from "../../../src/components/image";
 import { createSignal } from "../../../src/core/signal";
 import { onCleanup } from "../../../src/core/cleanup";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { NeonEvent } from "../../../src/render/event";
 import { element } from "../../../src/macros/ui/element";
+import { useAnimatedValue } from "../../../src/motion/neon";
 
 let cleanups: int32 = 0;
+let imageErrors: int32 = 0;
+
+const MISSING = "tests/platform/fixtures/missing.png";
+
+export function imageErrorCount(): int32 {
+	return imageErrors;
+}
+
+export function MissingImage(): NeonNode {
+	return element(<Image source={{ uri: MISSING }} style={{ width: 10, height: 10 }} />);
+}
+
+export function HeardImage(): NeonNode {
+	return element(<Image source={{ uri: MISSING }} style={{ width: 10, height: 10 }}
+		onError={(e: NeonEvent): void => { imageErrors += 1; }} />);
+}
 
 export function cleanupCount(): int32 {
 	return cleanups;
@@ -24,6 +42,16 @@ export function Card(title: string): NeonNode {
 				<Text>stop</Text>
 			</View>
 		</View>
+	);
+}
+
+export function Promised(): NeonNode {
+	const [opacity] = useAnimatedValue(1.0);
+	const [label, setLabel] = createSignal("waiting");
+	return element(
+		<Pressable onPress={(e: NeonEvent): void => { Promise.resolve(0).then((unused: int32): void => { setLabel("settled"); }); }}>
+			<Text>{`${label()} ${opacity()}`}</Text>
+		</Pressable>
 	);
 }
 

@@ -18,6 +18,7 @@ import {
 } from "../../src/platform/raiser/native";
 import { Card } from "./raiser/views";
 import { implementRoutine } from "../../../recompiler/src/embed/index";
+import { createVoidHost } from "../../src/platform/void/host";
 
 const errors: string[] = [];
 let shared: GuestProgram | null = null;
@@ -87,6 +88,12 @@ function shown(slot: SlotHandle): string {
 
 function cleanups(p: GuestProgram): int32 {
 	const got = callGuest(p, "cleanups", []);
+	if (!got.ok) { throw new Error(got.error); }
+	return unboxInt(got.value.root) as int32;
+}
+
+function imageErrors(p: GuestProgram): int32 {
+	const got = callGuest(p, "imageErrors", []);
 	if (!got.ok) { throw new Error(got.error); }
 	return unboxInt(got.value.root) as int32;
 }
@@ -223,6 +230,40 @@ test "two roots in one interpreter keep their own handlers" {
 	tap(find(root, "pressable", 0));
 	assert mockToString(find(root, "pressable", 0)).includes("<text>pressed 1</text>"), mockToString(root);
 	assert mockToString(find(root, "pressable", 1)).includes("<text>pressed 0</text>"), mockToString(root);
+	unmount();
+}
+
+test "a promise job a guest handler queues lands before the native side paints, and a guest may animate" {
+	const p = program();
+	const root = mockNode("root");
+	const unmount = render(element(<GuestSlot program={p} view="promised" />), mockHost(), root as unknown as HostNode);
+	assert mockToString(root).includes("<text>waiting 1</text>"), mockToString(root);
+	tap(find(root, "pressable", 0));
+	assert mockToString(root).includes("<text>settled 1</text>"), mockToString(root);
+	assert errors.length === 0, errors.join("\n");
+	unmount();
+}
+
+test "a guest Image that cannot be read is reported as the program's error, not thrown from the host's frame" {
+	const p = program();
+	const vh = createVoidHost();
+	const unmount = render(element(<GuestSlot program={p} view="missingImage" />), vh.host, vh.root as HostNode);
+	const before = errors.length;
+	vh.layout(200.0, 200.0, 1.0);
+	const reported = errors.slice(before);
+	assert reported.length === 1 && reported[0].includes(`Image source "tests/platform/fixtures/missing.png" cannot be read`), reported.join(" | ");
+	unmount();
+}
+
+test "a guest Image with its own onError hears the failure, and the program reports nothing" {
+	const p = program();
+	const vh = createVoidHost();
+	const unmount = render(element(<GuestSlot program={p} view="heardImage" />), vh.host, vh.root as HostNode);
+	const heard = imageErrors(p);
+	const before = errors.length;
+	vh.layout(200.0, 200.0, 1.0);
+	assert imageErrors(p) === heard + 1, "the guest's onError ran";
+	assert errors.length === before, errors.slice(before).join(" | ");
 	unmount();
 }
 
