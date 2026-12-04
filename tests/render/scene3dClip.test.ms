@@ -56,7 +56,7 @@ function setup(): GltfMaterialSetup {
 function localOf(handle: Scene3DHandle, name: string): Transform3D {
 	const found = handle.scene.findByName(handle.scene.rootId(), name);
 	if (!found.ok) { throw new Error("no node " + name); }
-	return handle.scene.nodes[found.value.index].local;
+	return handle.scene.locals[found.value.index];
 }
 
 function armX(handle: Scene3DHandle): float32 {

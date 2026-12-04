@@ -34,7 +34,7 @@ function sliding(target: string): VoidObjectAnimation {
 function xOf(handle: Scene3DHandle, name: string): float32 {
 	const found = handle.scene.findByName(handle.scene.rootId(), name);
 	if (!found.ok) { return -1000.0; }
-	return handle.scene.nodes[found.value.index].local.position.x;
+	return handle.scene.locals[found.value.index].position.x;
 }
 
 function near(a: float32, b: float32): boolean {

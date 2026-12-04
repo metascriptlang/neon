@@ -138,7 +138,7 @@ test "a press on a glTF mesh reaches the Gltf's onPress with the hit mesh" {
 	</Void>), mockHost(), root as unknown as HostNode);
 	const handle = handleOf(refs);
 	const layer = layerOf(root);
-	assert handle.scene.nodes[wrappers[0].index].flags.has(NodeFlag.Pickable), "the wrapper is pickable";
+	assert handle.scene.flags[wrappers[0].index].has(NodeFlag.Pickable), "the wrapper is pickable";
 	assert tap(layer, CENTER, CENTER), "the glTF mesh takes the press";
 	assert got.length === 1, "one press: " + got.length.toString();
 	assert got[0].type === "press" && !sameNode(got[0].node, wrappers[0]), "the event names the hit mesh node, not the wrapper";

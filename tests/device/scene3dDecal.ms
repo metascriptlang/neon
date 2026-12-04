@@ -126,7 +126,7 @@ function checkFirst(): boolean {
 	if (value(material, DECAL_CENTERED) !== 1.0 || value(material, DECAL_GAMMA_CORRECT) !== 0.0 ||
 		value(material, DECAL_AUTO_ALPHA) !== 1.0 || value(material, DECAL_TONE_MAPPED) !== 1.0) { fail("flags block"); return false; }
 	if (used.texture.index !== mapA.index) { fail("map is the material texture"); return false; }
-	if (handle.scene.nodes[(node as NodeId3D).index].local.scale.z !== 2.0) { fail("scale places the box"); return false; }
+	if (handle.scene.locals[(node as NodeId3D).index].scale.z !== 2.0) { fail("scale places the box"); return false; }
 	previous = material;
 	return true;
 }
@@ -162,7 +162,7 @@ function frame(): void {
 		previous = material;
 		setAt(vec3(0.0, 4.0, 0.0)); flush();
 	} else if (frames === 4) {
-		if (handle.scene.nodes[(node as NodeId3D).index].local.position.y !== 4.0) { fail("position moves the node"); return; }
+		if (handle.scene.locals[(node as NodeId3D).index].position.y !== 4.0) { fail("position moves the node"); return; }
 		setOn(false); flush();
 	} else {
 		if (handle.scene.isLive(node as NodeId3D) || context.hasMaterial(previous as MaterialId)) { fail("unmount removes the node and the material"); return; }

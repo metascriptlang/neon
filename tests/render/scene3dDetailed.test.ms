@@ -10,7 +10,7 @@ import { mockNode, mockHost, render } from "../../src/render/host";
 import { Void } from "../../src/components/primitives";
 import { Scene3D, Scene3DHandle, Group, Camera3D, Detailed } from "../../src/components/scene3d";
 import { SceneState, sceneScope, runBeforeRefresh } from "../../src/components/scene3d/core";
-import { NodeId3D, setVisible } from "../../../void/src/void3d/scene";
+import { NodeId3D, NodeFlag, setVisible } from "../../../void/src/void3d/scene";
 import { Vec3, vec3 } from "../../../void/src/math/math3d";
 
 function Capture(states: SceneState[]): NeonNode {
@@ -23,7 +23,8 @@ function Capture(states: SceneState[]): NeonNode {
 function shownLevels(handle: Scene3DHandle, levels: NodeId3D[]): string {
 	let out = "";
 	for (const level of levels) {
-		out += handle.scene.nodes[level.index].isVisible() ? "1" : "0";
+		const flags = handle.scene.flags[level.index];
+		out += flags.has(NodeFlag.Visible) && !flags.has(NodeFlag.Culled) ? "1" : "0";
 	}
 	return out;
 }

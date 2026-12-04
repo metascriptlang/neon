@@ -96,7 +96,7 @@ function rig(): Rig {
 }
 
 function positionOf(r: Rig): Vec3 {
-	return r.handle.scene.nodes[r.camera.index].local.position;
+	return r.handle.scene.locals[r.camera.index].position;
 }
 
 test "a left drag on empty space orbits the camera around the target at its distance" {

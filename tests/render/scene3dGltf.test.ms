@@ -56,9 +56,9 @@ test "Gltf keeps its wrapper and authored children while imported graphs replace
 		if (!old.ok || !authored.ok) { return; }
 		const oldId = old.value;
 		const authoredId = authored.value;
-		assert handle.scene.nodes[wrapper.index].local.position.x === 10.0;
-		assert handle.scene.nodes[oldId.index].local.position === vec3(2.0, 3.0, 4.0);
-		assert handle.scene.nodes[oldId.index].local.scale === vec3(2.0, 3.0, 4.0);
+		assert handle.scene.locals[wrapper.index].position.x === 10.0;
+		assert handle.scene.locals[oldId.index].position === vec3(2.0, 3.0, 4.0);
+		assert handle.scene.locals[oldId.index].scale === vec3(2.0, 3.0, 4.0);
 		let message = "";
 		try { setBadGraph(true); flush(); } catch (error) { message = error.message; }
 		finally { resetErrorHalt(); }
@@ -88,7 +88,7 @@ test "Gltf keeps its wrapper and authored children while imported graphs replace
 		assert handle.scene.isLive(authoredId) && wrappers.length === 1;
 		assert handle.scene.nodes[wrapper.index].children.length === 2;
 		assert handle.scene.nodes[wrapper.index].children[1] === authoredId.index;
-		assert handle.scene.nodes[wrapper.index].local.position.x === 20.0;
+		assert handle.scene.locals[wrapper.index].position.x === 20.0;
 	} finally { cleanup(); }
 	assert handle.scene.closed && !handle.scene.isLive(wrappers[0]);
 	setName("after-close"); setX(30.0);

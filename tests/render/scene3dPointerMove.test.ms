@@ -277,7 +277,7 @@ test "a pick follows the camera and refuses a camera without a world pose by nam
 }
 
 function cameraPosition(handle: Scene3DHandle, camera: NodeId3D): Vec3 {
-	return handle.scene.nodes[camera.index].local.position;
+	return handle.scene.locals[camera.index].position;
 }
 
 test "a mesh with only hover handlers does not block an orbit drag that starts on it" {

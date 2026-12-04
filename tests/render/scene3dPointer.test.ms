@@ -112,7 +112,7 @@ test "a press on a mesh reaches its onPress with the world hit, the ray and the 
 	</Void>), mockHost(), root as unknown as HostNode);
 	const handle = handleOf(refs);
 	const layer = layerOf(root);
-	assert handle.scene.nodes[nodes[0].index].flags.has(NodeFlag.Pickable), "a node with a pointer handler is pickable";
+	assert handle.scene.flags[nodes[0].index].has(NodeFlag.Pickable), "a node with a pointer handler is pickable";
 	assert tap(layer, CENTER, CENTER), "the mesh takes the press";
 	assert got.length === 1, "one press: " + got.length.toString();
 	const e = got[0];
@@ -368,7 +368,7 @@ test "a placed Node takes pointer handlers and gives its pickability back on unm
 	setShown(false);
 	flush();
 	const id = borrowed as NodeId3D;
-	assert !handle.scene.nodes[id.index].flags.has(NodeFlag.Pickable), "the borrowed node is not left pickable";
+	assert !handle.scene.flags[id.index].has(NodeFlag.Pickable), "the borrowed node is not left pickable";
 }
 
 test "a mesh on a layer the camera does not draw is not picked" {

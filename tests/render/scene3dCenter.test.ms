@@ -39,7 +39,7 @@ function seeded(value: Scene3DHandle, shape: MeshData): MeshId {
 
 function innerPosition(state: SceneState, container: NodeId3D): Vec3 {
 	const scene = state.handle.scene;
-	return scene.nodes[scene.nodes[container.index].children[0]].local.position;
+	return scene.locals[scene.nodes[container.index].children[0]].position;
 }
 
 test "Center offsets its content by the centre of its bounds, like drei Center" {

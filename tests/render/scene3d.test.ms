@@ -84,10 +84,10 @@ test "all five components mount real Void nodes without creating host elements" 
 	const handle: Scene3DHandle | null = refs.length === 0 ? null : refs[0];
 	if (handle === null) { throw new Error("fixture: handle ref did not mount"); }
 	assert handle.scene.nodeCount() === 6, "root, camera binding, group, mesh, mesh child and light";
-	assert handle.scene.nodes[groupId.index].parent === handle.scene.root, "group parent is scene root";
-	assert handle.scene.nodes[meshId.index].parent === groupId.index, "mesh parent is enclosing group";
-	assert handle.scene.nodes[lightId.index].parent === groupId.index, "light parent is enclosing group";
-	assert handle.scene.nodes[meshChild.index].parent === meshId.index, "mesh establishes a descendant parent";
+	assert handle.scene.parents[groupId.index] === handle.scene.root, "group parent is scene root";
+	assert handle.scene.parents[meshId.index] === groupId.index, "mesh parent is enclosing group";
+	assert handle.scene.parents[lightId.index] === groupId.index, "light parent is enclosing group";
+	assert handle.scene.parents[meshChild.index] === meshId.index, "mesh establishes a descendant parent";
 	assert handle.scene.nodes[meshId.index].kind === NodeKind.Mesh, "mesh is a real Void mesh node";
 	assert handle.scene.nodes[lightId.index].kind === NodeKind.Light, "light is a real Void light node";
 	assert handle.camera !== null, "active camera is selected";
@@ -151,7 +151,7 @@ test "rotation and scale carry nested offsets and individual props override tran
 	</Scene3D></Void>));
 	const handle: Scene3DHandle | null = refs.length === 0 ? null : refs[0];
 	if (handle === null) { throw new Error("fixture: handle ref did not mount"); }
-	assert nearVec(handle.scene.nodes[parent.index].local.position, 5.0, 0.0, 0.0), "position overrides full transform";
+	assert nearVec(handle.scene.locals[parent.index].position, 5.0, 0.0, 0.0), "position overrides full transform";
 	const firstSync = syncWorld(handle.scene);
 	const first = handle.scene.worldOf(child);
 	assert first.ok, "rotated child has world transform";
@@ -385,7 +385,7 @@ test "sibling scenes keep their context and parent trees separate" {
 	assert first.context.serial !== second.context.serial && first.scene.serial !== second.scene.serial, "each scene owns a distinct context and scene";
 	assert first.scene.isLive(firstNode) && !first.scene.isLive(secondNode), "first context cannot see second tree";
 	assert second.scene.isLive(secondNode) && !second.scene.isLive(firstNode), "second context cannot see first tree";
-	assert first.scene.nodes[firstNode.index].parent === first.scene.root && second.scene.nodes[secondNode.index].parent === second.scene.root, "each provider establishes its own root parent";
+	assert first.scene.parents[firstNode.index] === first.scene.root && second.scene.parents[secondNode.index] === second.scene.root, "each provider establishes its own root parent";
 	dispose();
 	assert first.context.closed && second.context.closed && first.scene.closed && second.scene.closed, "all sibling owners close";
 }

@@ -38,15 +38,15 @@ test "Group Mesh Light visibility pickability and names react through Void binde
 	const handle: Scene3DHandle | null = refs.length === 0 ? null : refs[0];
 	if (handle === null) { throw new Error("fixture: handle ref did not mount"); }
 	for (const id of nodes) {
-		assert !handle.scene.nodes[id.index].flags.has(NodeFlag.Visible);
-		assert handle.scene.nodes[id.index].flags.has(NodeFlag.Pickable);
+		assert !handle.scene.flags[id.index].has(NodeFlag.Visible);
+		assert handle.scene.flags[id.index].has(NodeFlag.Pickable);
 		assert handle.scene.nodes[id.index].name === "first";
 	}
 	setVisible(true); setPickable(false); setName("second");
 	flush();
 	for (const id of nodes) {
-		assert handle.scene.nodes[id.index].flags.has(NodeFlag.Visible);
-		assert !handle.scene.nodes[id.index].flags.has(NodeFlag.Pickable);
+		assert handle.scene.flags[id.index].has(NodeFlag.Visible);
+		assert !handle.scene.flags[id.index].has(NodeFlag.Pickable);
 		assert handle.scene.nodes[id.index].name === "second";
 	}
 	const released = releaseMesh(handle.context, mesh);
@@ -75,15 +75,15 @@ test "Omitted node flags preserve Void defaults and remount reads current values
 	</Void>), mockHost(), root as unknown as HostNode);
 	const handle: Scene3DHandle | null = refs.length === 0 ? null : refs[0];
 	if (handle === null) { throw new Error("fixture: handle ref did not mount"); }
-	assert handle.scene.nodes[nodes[0].index].flags.has(NodeFlag.Visible);
-	assert !handle.scene.nodes[nodes[0].index].flags.has(NodeFlag.Pickable);
+	assert handle.scene.flags[nodes[0].index].has(NodeFlag.Visible);
+	assert !handle.scene.flags[nodes[0].index].has(NodeFlag.Pickable);
 	assert handle.scene.nodes[nodes[0].index].name === "";
 	setShown(false);
 	flush();
 	setVisible(true); setName("after"); setShown(true);
 	flush();
 	assert !handle.scene.isLive(nodes[1]);
-	assert handle.scene.nodes[nodes[2].index].flags.has(NodeFlag.Visible);
+	assert handle.scene.flags[nodes[2].index].has(NodeFlag.Visible);
 	assert handle.scene.nodes[nodes[2].index].name === "after";
 	dispose(); setShown(false); setVisible(false); setName("late");
 	flush();

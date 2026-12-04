@@ -31,7 +31,7 @@ test "Node with one transform prop writes only that part and gives the borrowed 
 		</Scene3D>
 	</Void>), mockHost(), root as unknown as HostNode);
 	const scene = refs[0].scene;
-	const now = (): Transform3D => scene.nodes[kept.index].local;
+	const now = (): Transform3D => scene.locals[kept.index];
 	assert now().position.x == 9 && now().position.y == 8 && now().position.z == 7, "position is the one part written";
 	assert now().rotation.y == spun.y && now().rotation.w == spun.w, "rotation of the borrowed node is kept";
 	assert now().scale.x == 2 && now().scale.y == 3 && now().scale.z == 4, "scale of the borrowed node is kept";

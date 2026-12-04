@@ -26,7 +26,7 @@ function namesUnder(scene: VoidScene3D, row: int32): string {
 }
 
 function drawn(scene: VoidScene3D, id: NodeId3D): boolean {
-	for (let at = id.index; at != NO_NODE_3D; at = scene.nodes[at].parent) {
+	for (let at = id.index; at != NO_NODE_3D; at = scene.parents[at]) {
 		if (at == scene.root) { return true; }
 	}
 	return false;
@@ -138,10 +138,10 @@ test "content parked by Errored leaves the drawn scene and returns with the visi
 	assert namesUnder(scene, scene.root) === "mgcam", namesUnder(scene, scene.root);
 	assert ids.length === 3, "reset brought back the same nodes";
 	assert refresh(scene, items) === 1 && hasCamera(handle) && viewCamera(handle).ok;
-	assert scene.nodes[ids[0].index].flags.has(NodeFlag.Visible), "the shown mesh is visible again";
-	assert scene.nodes[ids[1].index].flags.has(NodeFlag.Visible), "a visibility change made while parked holds";
+	assert scene.flags[ids[0].index].has(NodeFlag.Visible), "the shown mesh is visible again";
+	assert scene.flags[ids[1].index].has(NodeFlag.Visible), "a visibility change made while parked holds";
 	setLit(false); flush();
-	assert !scene.nodes[ids[1].index].flags.has(NodeFlag.Visible);
+	assert !scene.flags[ids[1].index].has(NodeFlag.Visible);
 	dispose();
 	assert scene.closed && handle.context.closed;
 }
@@ -230,7 +230,7 @@ test "Node places an app-made node, mounts its children under it, and gives it b
 	assert namesUnder(scene, scene.root) === "sg", namesUnder(scene, scene.root);
 	assert namesUnder(scene, groups[0].index) === "kl", namesUnder(scene, groups[0].index);
 	assert namesUnder(scene, kept.index) === "kid";
-	assert !scene.nodes[kept.index].flags.has(NodeFlag.Visible), "Node binds NodeProps onto the node it places";
+	assert !scene.flags[kept.index].has(NodeFlag.Visible), "Node binds NodeProps onto the node it places";
 	setOn(false); flush();
 	assert scene.isLive(kept) && scene.isLive(loose), "Node does not free what it placed";
 	assert !scene.isLive(kids[0]), "what Neon mounted under it is freed";
