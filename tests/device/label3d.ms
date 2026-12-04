@@ -12,7 +12,7 @@ import { HostNode, MockNode, mockNode, mockHost, render, mockAreaHub } from "../
 import { AreaHub } from "../../src/render/voidAreaHandle";
 import { Void } from "../../src/components/primitives";
 import { Scene3D, Scene3DHandle, Camera3D, Label3D } from "../../src/components/scene3d";
-import { NodeId3D, Object3D, syncWorld } from "../../../void/src/void3d/scene";
+import { NodeId3D, syncWorld } from "../../../void/src/void3d/scene";
 import { Mat4, Vec3, vec3 } from "../../../void/src/math/math3d";
 import { rgba } from "../../../void/src/void2d/types";
 import { liveTextures, liveMaterials, liveMeshes } from "../../../void/src/void3d/draw";
@@ -53,10 +53,10 @@ function fail(message: string): void {
 	process.exit(1);
 }
 
-function labelOf(group: NodeId3D): Object3D {
+function labelOf(group: NodeId3D): int32 {
 	const row = handle.scene.nodes[group.index];
 	if (row.children.length !== 1) { fail("a Label3D group holds one label node, got " + row.children.length.toString()); }
-	return handle.scene.nodes[row.children[0]];
+	return row.children[0];
 }
 
 function near(a: float32, b: float32): boolean {
@@ -113,27 +113,27 @@ function frame(): void {
 	frames += 1;
 	if (frames === 1) {
 		expectLabels(2, "two mounted labels");
-		shortWidth = labelOf(flat[0]).local.scale.x;
+		shortWidth = handle.scene.locals[labelOf(flat[0])].scale.x;
 		if (!(shortWidth > 0.0)) { fail("label scale"); }
 		setText("Hello from Neon");
 		flush();
 	} else if (frames === 2) {
-		const wide = labelOf(flat[0]).local.scale.x;
+		const wide = handle.scene.locals[labelOf(flat[0])].scale.x;
 		if (!(wide > shortWidth * 2.0)) { fail("a longer text did not widen the quad: " + shortWidth.toString() + " -> " + wide.toString()); }
 		syncWorld(handle.scene);
 		const label = labelOf(faced[0]);
-		const world: Mat4 = label.world;
+		const world: Mat4 = handle.scene.worlds[label];
 		if (!near(world.m41, 1.0) || !near(world.m42, 0.5) || !near(world.m13, 0.0)) { fail("billboard pose before yaw"); }
 		setYaw(0.7);
 		flush();
 	} else if (frames === 3) {
 		syncWorld(handle.scene);
-		const world: Mat4 = labelOf(faced[0]).world;
+		const world: Mat4 = handle.scene.worlds[labelOf(faced[0])];
 		const across = Math.sqrt(world.m11 * world.m11 + world.m12 * world.m12 + world.m13 * world.m13) as float32;
 		if (!near(world.m13 / across, -Math.sin(0.7) as float32) && !near(world.m13 / across, Math.sin(0.7) as float32)) {
 			fail("billboard did not turn with the camera: m13 " + (world.m13 / across).toString());
 		}
-		const flatWorld: Mat4 = labelOf(flat[0]).world;
+		const flatWorld: Mat4 = handle.scene.worlds[labelOf(flat[0])];
 		if (!near(flatWorld.m13, 0.0)) { fail("a flat label turned with the camera"); }
 		let message = "";
 		try { setSize(0.0); flush(); } catch (error) { message = error.message; }
@@ -143,14 +143,14 @@ function frame(): void {
 		flush();
 	} else if (frames === 4) {
 		expectLabels(2, "after a size change");
-		const before = labelOf(flat[0]).local.scale.x;
+		const before = handle.scene.locals[labelOf(flat[0])].scale.x;
 		setPerUnit(50.0);
 		flush();
 		expectLabels(2, "pixelsPerUnit replacement released the old label");
 		if (flat.length !== 1) { fail("replacement called ref again"); }
 		shortWidth = before;
 	} else if (frames === 5) {
-		const wide = labelOf(flat[0]).local.scale.x;
+		const wide = handle.scene.locals[labelOf(flat[0])].scale.x;
 		if (!near(wide, shortWidth * 2.0)) { fail("half the pixels per unit doubles the width: " + shortWidth.toString() + " -> " + wide.toString()); }
 		setShown(false);
 		flush();
