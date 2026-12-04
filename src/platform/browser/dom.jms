@@ -241,6 +241,11 @@ extern class DomEvent {
 	extern stopPropagation(): void;
 }
 
+extern function droppedUrls(e: DomEvent): string[] from
+	"((e) => e.__neonDropped || (e.__neonDropped = Array.from((e.dataTransfer && e.dataTransfer.files) || [], (f) => URL.createObjectURL(f))))(#)";
+extern function localX(e: DomEvent, el: Node): number from "((e, el) => e.clientX - el.getBoundingClientRect().left)(#, #)";
+extern function localY(e: DomEvent, el: Node): number from "((e, el) => e.clientY - el.getBoundingClientRect().top)(#, #)";
+
 extern function pointerOrigin(e: DomEvent): boolean from
 	"((e) => typeof e.pointerType === 'string' && e.pointerType.length > 0)(#)";
 
@@ -1402,6 +1407,22 @@ export function domHost(): Host {
 					keep(el, (): void => { touchRoutes.delete(el); });
 				}
 				(touchRoutes.get(el) as DomTouchRoute[]).push({ type, handler });
+				return;
+			}
+			if (type === "drop") {
+				listen(el, "dragover", (de: DomEvent): void => { de.preventDefault(); }, false);
+				listen(el, "drop", (de: DomEvent): void => {
+					de.preventDefault();
+					const ev = neonEvent(type);
+					ev.timeStamp = de.timeStamp;
+					ev.x = de.clientX;
+					ev.y = de.clientY;
+					ev.locationX = localX(de, de.target);
+					ev.locationY = localY(de, de.target);
+					ev.files = droppedUrls(de);
+					handler(ev);
+					if (ev.propagationStopped) { de.stopPropagation(); }
+				}, false);
 				return;
 			}
 			if (type === "layout") {
