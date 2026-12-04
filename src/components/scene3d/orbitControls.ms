@@ -67,7 +67,7 @@ export function OrbitControls(props: OrbitControlsProps): NeonNode {
 
 			const worldPosition = (id: NodeId3D): Vec3 => {
 				syncWorld(scene);
-				return scene.nodes[id.index].world.position();
+				return scene.worlds[id.index].position();
 			};
 
 			const unscaled = (m: Mat4): Mat4 => {
@@ -84,10 +84,10 @@ export function OrbitControls(props: OrbitControlsProps): NeonNode {
 
 			const localPose = (id: NodeId3D, position: Vec3, rotation: Quat): Transform3D => {
 				const scale = vec3(1.0, 1.0, 1.0);
-				const parent = scene.nodes[id.index].parent;
+				const parent = scene.parents[id.index];
 				if (parent === NO_NODE_3D) { return { position, rotation, scale }; }
 				syncWorld(scene);
-				const inverse = scene.nodes[parent].world.inverseAffine();
+				const inverse = scene.worlds[parent].inverseAffine();
 				return { position: position * inverse, rotation: quatOfRotation(unscaled(rotation.toMatrix() * inverse)), scale };
 			};
 

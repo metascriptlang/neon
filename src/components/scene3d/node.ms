@@ -33,7 +33,7 @@ function nextSiblingOf(scene: VoidScene3D, row: int32, up: int32): NodeId3D | nu
 }
 
 function heldUnder(scene: VoidScene3D, row: int32, ancestor: int32): boolean {
-	for (let at = row; at != NO_NODE_3D; at = scene.nodes[at].parent) {
+	for (let at = row; at != NO_NODE_3D; at = scene.parents[at]) {
 		if (at == ancestor) { return true; }
 	}
 	return false;
@@ -49,10 +49,10 @@ export function Node(props: NodeElementProps): NeonNode {
 			const node = untrack(() => props.id());
 			if (!scene.isLive(node)) { throw new Error("Node: id names no live node of this Scene3D"); }
 			if (node.index == scene.root) { throw new Error("Node: the scene root cannot be placed under another node"); }
-			const up = scene.nodes[node.index].parent;
+			const up = scene.parents[node.index];
 			const origin: NodeId3D | null = up == NO_NODE_3D ? null : scene.nodeIdAt(up);
 			const after: NodeId3D | null = up == NO_NODE_3D ? null : nextSiblingOf(scene, node.index, up);
-			const initial = scene.nodes[node.index].local;
+			const initial = scene.locals[node.index];
 			const writesLocal = props.transform !== null || props.position !== null || props.rotation !== null || props.scale !== null;
 			const wrapper = new SceneNode3D(node);
 			const giveBack = (): void => {
@@ -64,7 +64,7 @@ export function Node(props: NodeElementProps): NeonNode {
 				const home = origin;
 				if (home !== null && scene.isLive(home) && !heldUnder(scene, home.index, node.index)) {
 					const next = after;
-					if (next !== null && scene.isLive(next) && scene.nodes[next.index].parent == home.index) {
+					if (next !== null && scene.isLive(next) && scene.parents[next.index] == home.index) {
 						insertBefore(scene, home, node, next);
 					} else {
 						attach(scene, home, node);

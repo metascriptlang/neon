@@ -3,7 +3,7 @@ import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { CameraView } from "../../../../void/src/void3d/camera";
-import { NodeId3D, addGroup, setVisible, worldOf } from "../../../../void/src/void3d/scene";
+import { NodeId3D, NodeFlag, addGroup, setVisible, worldOf } from "../../../../void/src/void3d/scene";
 import { MeshLod, MeshLodProjectedSize } from "../../../../void/src/void3d/meshLod";
 import { Mat4, Vec3, vec3, identity, position, length, determinant3x3 } from "../../../../void/src/math/math3d";
 import { NodeProps, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren, onBeforeRefresh, valueOr } from "./core";
@@ -81,7 +81,7 @@ export function Detailed(props: DetailedProps): NeonNode {
 				},
 			);
 			const show = (level: NodeId3D, shown: boolean): void => {
-				if (scene.nodes[level.index].isVisible() !== shown) { setVisible(scene, level, shown); }
+				if ((scene.flags[level.index].has(NodeFlag.Visible) && !scene.flags[level.index].has(NodeFlag.Culled)) !== shown) { setVisible(scene, level, shown); }
 			};
 			onBeforeRefresh(state, (view: CameraView): void => {
 				const children = scene.nodes[node.index].children;

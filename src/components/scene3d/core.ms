@@ -202,7 +202,7 @@ function placed(scene: VoidScene3D, n: SceneNode3D): boolean {
 }
 
 function holds(scene: VoidScene3D, row: int32, ancestor: int32): boolean {
-	for (let at = row; at != NO_NODE_3D; at = scene.nodes[at].parent) {
+	for (let at = row; at != NO_NODE_3D; at = scene.parents[at]) {
 		if (at == ancestor) { return true; }
 	}
 	return false;
@@ -245,7 +245,7 @@ function placeInVoid(scene: VoidScene3D, p: SceneNode3D, n: SceneNode3D, at: int
 	if (holds(scene, p.id.index, n.id.index)) { throw new Error("Scene3D: a node cannot be placed inside itself or its own descendant"); }
 	for (let i = at + 1; i < p.children.length; i++) {
 		const next = p.children[i];
-		if (placed(scene, next) && scene.nodes[next.id.index].parent == p.id.index) {
+		if (placed(scene, next) && scene.parents[next.id.index] == p.id.index) {
 			insertBefore(scene, p.id, n.id, next.id);
 			return;
 		}

@@ -120,7 +120,7 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 	// The entries on the path from a node to the root, nearest first.
 	const pathOf = (row: int32, into: PointerEntry[]): void => {
 		into.length = 0;
-		for (let at = row; at != NO_NODE_3D; at = scene.nodes[at].parent) {
+		for (let at = row; at != NO_NODE_3D; at = scene.parents[at]) {
 			if (at >= byRow.length) { continue; }
 			const entry = byRow[at];
 			if (entry !== null && scene.isLive((entry as PointerEntry).node)) { into.push(entry as PointerEntry); }
@@ -231,7 +231,7 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 
 	const under = (top: NodeId3D): boolean => {
 		if (aimed.mesh.scene !== top.scene) { return false; }
-		for (let at = aimed.mesh.index; at != NO_NODE_3D; at = scene.nodes[at].parent) {
+		for (let at = aimed.mesh.index; at != NO_NODE_3D; at = scene.parents[at]) {
 			if (at == top.index) { return true; }
 		}
 		return false;
@@ -414,7 +414,7 @@ export function bindPointer(state: SceneState, node: NodeId3D, props: PointerPro
 	}, cancelled);
 	const entry: PointerEntry = { node, events, hovers: props.onHoverIn !== null || props.onHoverOut !== null,
 		onMove: props.onPointerMove, onWheel: props.onWheel };
-	const wasPickable = scene.nodes[node.index].flags.has(NodeFlag.Pickable);
+	const wasPickable = scene.flags[node.index].has(NodeFlag.Pickable);
 	if (props.pickable === null) { setPickable(scene, node, true); }
 	pointer.add(entry);
 	onCleanup((): void => {
