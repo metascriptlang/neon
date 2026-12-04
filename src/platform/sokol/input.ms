@@ -9,11 +9,12 @@ import {
 	WindowArea,
 	deliverKey,
 	deliverPointer,
+	deliverDrop,
 	deliverText,
 	deliverFocus,
 	deliverPreedit,
 } from "../void/windowHost";
-import { AppEvent, AppEventType } from "../../../../void/src/host/window";
+import { AppEvent, AppEventType, droppedFiles } from "../../../../void/src/host/window";
 import { TouchGesture } from "./touch";
 
 export struct KeyName {
@@ -251,7 +252,8 @@ export function deliverAppEvent(s: SokolInput, e: AppEvent): void {
 		AppEventType.Unfocused => { deliverFocus(s.area, false); },
 		AppEventType.MouseEnter | AppEventType.Resized | AppEventType.Iconified | AppEventType.Restored |
 			AppEventType.Suspended | AppEventType.Resumed | AppEventType.QuitRequested |
-			AppEventType.ClipboardPasted | AppEventType.FilesDropped => {},
+			AppEventType.ClipboardPasted => {},
+		AppEventType.FilesDropped => { deliverDrop(s.area, e.mouseX as float64, e.mouseY as float64, droppedFiles()); },
 		AppEventType.TouchesBegan | AppEventType.TouchesMoved | AppEventType.TouchesEnded |
 			AppEventType.TouchesCancelled => { s.touch.deliver(e.type, e.touches, modsOf(e)); },
 		AppEventType.Invalid => { throw new Error("sokol input: an event of type INVALID reached the canvas"); },

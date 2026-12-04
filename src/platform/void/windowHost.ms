@@ -393,6 +393,11 @@ export function deliverFramePointer(a: WindowArea, e: AreaPointerEvent): void {
 	flush((): void => { dispatchPointer(a, e); });
 }
 
+export function deliverDrop(a: WindowArea, pixelX: float64, pixelY: float64, files: string[]): void {
+	drainInput(a);
+	flush((): void => { a.vh.drop((pixelX as float32) / a.scale, (pixelY as float32) / a.scale, files); });
+}
+
 function sameMods(x: AreaPointerEvent, y: AreaPointerEvent): boolean {
 	return (x.mods as uint16) === (y.mods as uint16);
 }

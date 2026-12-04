@@ -320,6 +320,7 @@ export interface VoidHost {
 	pointerMove: (x: float32, y: float32, button: int32, pressed: boolean, mods?: number) => boolean;
 	pointerUp: (x: float32, y: float32, button: int32, mods?: number) => boolean;
 	wheel: (x: float32, y: float32, dx: float32, dy: float32, deltaMode: number, mods?: number) => boolean;
+	drop: (x: float32, y: float32, files: string[]) => boolean;
 	pointerLeave: () => void;
 	setLayers: (paintOrder: () => AreaLayer[]) => void;
 	textInput: (text: string) => void;
@@ -477,6 +478,7 @@ const PRESS_HANDLERS = [
 	"onTouchStart", "onTouchMove", "onTouchEnd", "onTouchCancel",
 ];
 const HOVER_HANDLERS = ["onPointerMove", "onPointerEnter", "onPointerLeave"];
+const DROP_HANDLERS = ["onDrop"];
 const WHEEL_HANDLERS = ["onWheel"];
 const WHEEL_NOTCH_POINTS: float32 = 120.0;
 const TEXT_HANDLERS = ["onTextInput", "onKeyDown", "onKeyUp", "onPreedit"];
@@ -1932,6 +1934,16 @@ export function createVoidHostWith(
 		return holder !== null || handles(under, PRESS_HANDLERS);
 	};
 
+	// A drop goes to the node under the drop point and bubbles, as a press does; the window put the pointer there first.
+	const drop = (x: float32, y: float32, files: string[]): boolean => {
+		const under = deepestAt(tree, root, x, y, null);
+		if (!handles(under, DROP_HANDLERS)) { return false; }
+		const ev = pointerEvent("drop", x, y, 0 as int32, false);
+		ev.files = files;
+		pointerAt("onDrop", under, x, y, ev);
+		return true;
+	};
+
 	const pointerLeave = (): void => {
 		const x = lastX;
 		const y = lastY;
@@ -2339,7 +2351,7 @@ export function createVoidHostWith(
 	};
 
 	return {
-		host, root, tree, scene, clickAt, pointerDown, pointerMove, pointerUp, wheel, pointerLeave, textInput, keyDown, keyUp,
+		host, root, tree, scene, clickAt, pointerDown, pointerMove, pointerUp, wheel, drop, pointerLeave, textInput, keyDown, keyUp,
 		setLayers: (paintOrder: () => AreaLayer[]): void => { layerOrder = paintOrder; },
 		commitText: commit, composeText: compose, setWindowFocus, layout,
 		focus: (n: VoidNode | null): void => { focus(n); },
