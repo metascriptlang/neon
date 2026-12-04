@@ -8,7 +8,8 @@ import {
 	GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString, hostValue, boxFloat,
 } from "../../src/platform/raiser/native";
 import { guestScenes } from "../../src/platform/raiser/scene3dHost";
-import { GraphContent } from "./raiser/scene3dViews";
+import { GraphContent, TABLE_FOV_Y } from "./raiser/scene3dViews";
+import { ProjectionKind } from "../../../void/src/void3d/camera";
 import { vec3 } from "../../../void/src/math/math3d";
 import { Scene3D as VoidScene3D } from "../../../void/src/void3d/scene";
 
@@ -43,7 +44,7 @@ function describe(scene: VoidScene3D, row: int32): string {
 	let out = "";
 	for (const child of scene.nodes[row].children) {
 		const n = scene.nodes[child];
-		const at = n.local.position;
+		const at = scene.locals[child].position;
 		out = out + `${n.kind as int32}:${n.name}@${at.x.toFixed(1)},${at.y.toFixed(1)},${at.z.toFixed(1)}`;
 		if (n.children.length > 0) { out = out + "[" + describe(scene, child) + "]"; }
 		out = out + " ";
@@ -90,6 +91,10 @@ test "a guest Scene3D mounts the scene graph its compiled twin mounts" {
 	assert errors.length === 0, errors.join("\n");
 	const want = compiled(["a", "b"], 1.0);
 	assert described(only()) === want, `bridged ${described(only())} compiled ${want}`;
+	const cameras = only().scene.cameras;
+	assert cameras.length === 1, `${cameras.length} cameras`;
+	const projection = cameras[0].camera.projection;
+	assert projection.kind == ProjectionKind.Perspective && projection.fovY === TABLE_FOV_Y, "the guest camera keeps its 31-degree projection";
 	dispose();
 }
 

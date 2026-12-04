@@ -8,6 +8,7 @@ import {
 } from "../../../src/components/scene3d";
 import { rgba } from "../../../../void/src/void2d/color";
 import { MaterialKind } from "../../../../void/src/void3d/materialKind";
+import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/camera";
 import { vec3, eulerQuat } from "../../../../void/src/math/math3d";
 import { MeshData, addBox, addPlane } from "../../../../void/src/void3d/meshData";
 
@@ -43,9 +44,12 @@ function Board(): NeonNode {
 	return element(<Gltf name={"board"} data={model} />);
 }
 
+export const TABLE_FOV_Y: float32 = 0.54;
+
 export function GraphContent(items: Accessor<string[]>, height: Accessor<float32>): NeonNode {
 	return element(<>
-		<Camera3D position={vec3(0.0, 4.0, 9.0)} pitch={0.4} />
+		<Camera3D position={vec3(0.0, 4.0, 9.0)} pitch={0.4}
+			projection={accessor((): CameraProjection => ({ kind: ProjectionKind.Perspective, fovY: TABLE_FOV_Y }))} />
 		<DirectionalLight name={"sun"} rotation={eulerQuat(1.0, 2.4, 0.0)} castShadow={true} />
 		{For({ each: items, children: (item: string, index: Accessor<number>): NeonNode => element(
 			<Group name={item} position={vec3(index() as float32, height(), 0.0)}>
