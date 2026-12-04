@@ -44,6 +44,7 @@ export interface NeonEvent {
 	deltaX: number;        // onWheel, in the unit deltaMode names, with Ion's signs: dy > 0 is away from the user
 	deltaY: number;
 	deltaMode: number;     // onWheel: DOM_DELTA_PIXEL for layout points (a touch pan, a trackpad), DOM_DELTA_LINE for wheel notches
+	files: string[];       // onDrop: the dropped files, as paths on a desktop window and as blob: URLs in a browser
 	propagationStopped: boolean;
 }
 
@@ -56,7 +57,7 @@ export function neonEvent(type: string): NeonEvent {
 		altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, isComposing: false,
 		scancode: 0, mods: 0, consumedMods: 0, unshifted: 0, text: "", imeHandled: false, cursor: 0,
 		button: 0, pressed: false, pointerOrigin: false, locationX: 0, locationY: 0, deltaX: 0, deltaY: 0, deltaMode: DOM_DELTA_PIXEL,
-		propagationStopped: false,
+		files: [], propagationStopped: false,
 	};
 }
 

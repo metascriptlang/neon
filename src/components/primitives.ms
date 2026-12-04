@@ -312,6 +312,7 @@ export interface InteractiveProps extends HostProps {
 	onPointerMove?: ((e: NeonEvent) => void) | null;
 	onPointerUp?: ((e: NeonEvent) => void) | null;
 	onWheel?: ((e: NeonEvent) => void) | null;
+	onDrop?: ((e: NeonEvent) => void) | null;
 	onKeyDown?: ((e: NeonEvent) => void) | null;
 	onKeyUp?: ((e: NeonEvent) => void) | null;
 	onFocus?: ((e: NeonEvent) => void) | null;
@@ -331,6 +332,7 @@ function interactiveEvents(props: InteractiveProps, evts: VEvent[]): VEvent[] {
 	if (props.onPointerMove !== null) { evts.push(evt("onPointerMove", props.onPointerMove as (e: NeonEvent) => void)); }
 	if (props.onPointerUp !== null) { evts.push(evt("onPointerUp", props.onPointerUp as (e: NeonEvent) => void)); }
 	if (props.onWheel !== null) { evts.push(evt("onWheel", props.onWheel as (e: NeonEvent) => void)); }
+	if (props.onDrop !== null) { evts.push(evt("onDrop", props.onDrop as (e: NeonEvent) => void)); }
 	return evts;
 }
 
