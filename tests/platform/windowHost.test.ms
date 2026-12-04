@@ -27,6 +27,7 @@ import {
 	areaKeyEvent,
 	deliverKey,
 	deliverPointer,
+	deliverDrop,
 	deliverText,
 	deliverPreedit,
 	deliverFocus,
@@ -479,4 +480,20 @@ test "an overlay titleBar reaches Ion, and the standard one stays the default" {
 test "the titlebar inset and a window drag before runWindow opened its window name the call" {
 	assert thrown((): void => { windowTitleBarInset(); }) === "windowTitleBarInset() ran before runWindow opened its window", "no inset without a window";
 	assert thrown((): void => { startWindowDrag(); }) === "startWindowDrag() ran before runWindow opened its window", "no drag without a window";
+}
+
+test "files dropped on the window reach the View under the drop point, in layout points" {
+	const p = probe();
+	const log: string[] = [];
+	render(element(
+		<Void>
+			<View style={{ width: 200, height: 100 }}
+				onDrop={(e: NeonEvent): void => { log.push(`drop ${e.files.join(",")} at ${e.x},${e.y}`); }} />
+		</Void>
+	), windowHost(p.window), windowNode("window"));
+	const area = p.areas[0];
+	deliverResize(area, 400 as int32, 200 as int32, 2.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	deliverDrop(area, 40.0, 60.0, ["/tmp/x.png", "/tmp/y.png"]);
+	assert log.join("|") === "drop /tmp/x.png,/tmp/y.png at 20,30", log.join("|");
 }
