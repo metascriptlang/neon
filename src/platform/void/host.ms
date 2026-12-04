@@ -343,6 +343,7 @@ export interface VoidHost {
 	settle: (n: VoidNode) => VoidNode | null;
 	laidOut: () => boolean;
 	hitAt: (x: float32, y: float32) => VoidNode | null;
+	hitFrom: (top: VoidNode, x: float32, y: float32) => VoidNode | null;
 	outsideListener: (hit: VoidNode, top: VoidNode, x: float32, y: float32, typing: boolean) => VoidNode | null;
 	wheelReach: (hit: VoidNode, top: VoidNode, dx: float32, dy: float32, deltaMode: number) => WheelReach;
 	guarded: (top: VoidNode, cleanup: boolean, body: () => void) => string | null;
@@ -2380,6 +2381,7 @@ export function createVoidHostWith(
 		settle: (n: VoidNode): VoidNode | null => settled(n as HostNode),
 		laidOut: (): boolean => laidWidth >= 0.0,
 		hitAt: (x: float32, y: float32): VoidNode | null => deepestAt(tree, root, x, y, null),
+		hitFrom: (top: VoidNode, x: float32, y: float32): VoidNode | null => deepestAt(tree, top, x, y, null),
 		guarded: (top: VoidNode, cleanup: boolean, body: () => void): string | null => {
 			if (guardTop !== null) { return GUARD_NESTED; }
 			guardTop = top;
