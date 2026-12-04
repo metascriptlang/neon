@@ -442,7 +442,7 @@ function eventValue(e: NeonEvent, hit: Pointer3DEvent | null = null): RaiserHost
 			"type", "timeStamp", "value", "x", "y", "width", "height", "contentWidth", "contentHeight", "key", "code",
 			"altKey", "ctrlKey", "metaKey", "shiftKey", "repeat", "isComposing", "scancode", "mods", "consumedMods",
 			"unshifted", "text", "imeHandled", "cursor", "button", "pressed", "pointerOrigin", "locationX", "locationY",
-			"deltaX", "deltaY", "deltaMode", "propagationStopped", "point", "distance", "ray", "uv",
+			"deltaX", "deltaY", "deltaMode", "files", "propagationStopped", "point", "distance", "ray", "uv",
 		],
 		[
 			hostString(e.type), hostValue(boxFloat(e.timeStamp)), hostString(e.value), hostValue(boxFloat(e.x)),
@@ -455,7 +455,7 @@ function eventValue(e: NeonEvent, hit: Pointer3DEvent | null = null): RaiserHost
 			hostValue(boxFloat(e.cursor)), hostValue(boxFloat(e.button)), hostValue(boxBool(e.pressed)),
 			hostValue(boxBool(e.pointerOrigin)), hostValue(boxFloat(e.locationX)), hostValue(boxFloat(e.locationY)),
 			hostValue(boxFloat(e.deltaX)), hostValue(boxFloat(e.deltaY)), hostValue(boxFloat(e.deltaMode)),
-			hostValue(boxBool(e.propagationStopped)), hitFields[0], hitFields[1], hitFields[2], hitFields[3],
+			hostArray(e.files.map((f: string): RaiserHostValue => hostString(f))), hostValue(boxBool(e.propagationStopped)), hitFields[0], hitFields[1], hitFields[2], hitFields[3],
 		],
 	);
 }
