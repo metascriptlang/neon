@@ -11,6 +11,7 @@ import { Vec4 } from "../../../../void/src/math/vec4";
 import { MeshData } from "../../../../void/src/void3d/meshData";
 import { Color } from "../../../../void/src/void2d/color";
 import { MaterialKind } from "../../../../void/src/void3d/materialKind";
+import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/camera";
 import { GuestScene, Pointer3DEvent, openScene, mountScene, closeScene, sendProp, sendText, sendMesh, addEvent3D } from "./guest";
 import { PropKind, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
 
@@ -90,6 +91,7 @@ export interface Camera3DProps {
 	pitch?: Accessor<float32> | null;
 	nearPlane?: Accessor<float32> | null;
 	farPlane?: Accessor<float32> | null;
+	projection?: Accessor<CameraProjection> | null;
 	active?: Accessor<boolean> | null;
 	layers?: Accessor<uint32> | null;
 	visible?: Accessor<boolean> | null;
@@ -200,6 +202,13 @@ function textureProp(node: HostNode, name: string, read: Accessor<TextureRef> | 
 	if (read === null) { return; }
 	const get = read as () => TextureRef;
 	textProp(node, name, accessor((): string => get().path));
+}
+
+function projectionProp(node: HostNode, read: Accessor<CameraProjection> | null): void {
+	follow<CameraProjection>(node, "projection", PropKind.Vec4, read, (p: CameraProjection): number[] => {
+		if (p.kind == ProjectionKind.Perspective) { return [p.kind as number, p.fovY, 0, 0]; }
+		return [p.kind as number, p.worldPerTexel, p.snap ? 1 : 0, 0];
+	});
 }
 
 function textProp(node: HostNode, name: string, read: Accessor<string> | null): void {
@@ -380,6 +389,7 @@ export function Camera3D(props: Camera3DProps): NeonNode {
 		real(node, "pitch", props.pitch);
 		real(node, "nearPlane", props.nearPlane);
 		real(node, "farPlane", props.farPlane);
+		projectionProp(node, props.projection);
 		flag(node, "active", props.active);
 		bits(node, "layers", props.layers);
 		flag(node, "visible", props.visible);

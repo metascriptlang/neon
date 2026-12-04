@@ -16,6 +16,7 @@ import { Scene3D, Scene3DHandle } from "../../components/scene3d";
 import { Group } from "../../components/scene3d/group";
 import { Mesh } from "../../components/scene3d/mesh";
 import { Camera3D } from "../../components/scene3d/camera";
+import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/camera";
 import { DirectionalLight, PointLight } from "../../components/scene3d/light";
 import { Label3D } from "../../components/scene3d/label3d";
 import { Gltf } from "../../components/scene3d/gltf";
@@ -302,6 +303,17 @@ function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
 	});
 }
 
+function projectionOf(read: Accessor<Vec4> | null): Accessor<CameraProjection> | null {
+	if (read === null) { return null; }
+	const packed = read as Accessor<Vec4>;
+	return accessor((): CameraProjection => {
+		const v = packed();
+		if (v.x === (ProjectionKind.Perspective as number)) { return { kind: ProjectionKind.Perspective, fovY: v.y }; }
+		if (v.x === (ProjectionKind.Orthographic as number)) { return { kind: ProjectionKind.Orthographic, worldPerTexel: v.y, snap: v.z !== 0 }; }
+		throw new Error(`<camera3d> projection: kind ${v.x} is neither orthographic nor perspective`);
+	});
+}
+
 function componentOf(p: Proxy3D): NeonNode {
 	const b = p.bag;
 	const children = childrenOf(p);
@@ -375,7 +387,7 @@ function componentOf(p: Proxy3D): NeonNode {
 	} else if (p.tag === "camera3d") {
 		made = Camera3D({
 			position: b.vector("position"), yaw: b.real("yaw"), pitch: b.real("pitch"),
-			nearPlane: b.real("nearPlane"), farPlane: b.real("farPlane"), active: b.flag("active"),
+			nearPlane: b.real("nearPlane"), farPlane: b.real("farPlane"), projection: projectionOf(b.vec4("projection")), active: b.flag("active"),
 			layers: b.bits("layers"), visible: b.flag("visible"), name: b.text("name"), children,
 		});
 	} else if (p.tag === "directionalLight") {
