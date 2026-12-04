@@ -445,8 +445,8 @@ export class MotionSignals {
 	bindings: MotionBinding[] = [];
 	elements: MotionElements = new MotionElements();
 	playerBound: boolean = false;
-	private slots: OwnedSlot[] = [];
-	private styles: SlotStyle[] = [];
+	private slots: Map<string, OwnedSlot> = new Map<string, OwnedSlot>();
+	private styles: Map<string, SlotStyle[]> = new Map<string, SlotStyle[]>();
 
 	number(slot: string, property: string, initial: float64): Accessor<float64> {
 		let current = initial;
@@ -475,7 +475,7 @@ export class MotionSignals {
 			tick();
 			return shown();
 		});
-		this.styles.push(new SlotStyle(slot, property, (): string => "", (): float64 => tick()));
+		this.addStyle(new SlotStyle(slot, property, (): string => "", (): float64 => tick()));
 		return read;
 	}
 
@@ -483,9 +483,7 @@ export class MotionSignals {
 		requireKind(initial, ValueKind.Color, slot, property);
 		const [read, write] = createSignal<string>(cssColor(initial.color), { ownedWrite: true });
 		let current = initial;
-		this.styles.push(
-			new SlotStyle(slot, property, (): string => read(), (): float64 => 0),
-		);
+		this.addStyle(new SlotStyle(slot, property, (): string => read(), (): float64 => 0));
 		this.bind(
 			slot,
 			property,
@@ -558,17 +556,17 @@ export class MotionSignals {
 			holds(entry.property) ? untrack(entry.text) : entry.text();
 		const held: string[] = [];
 		const parts: string[] = [];
+		const entries = this.styles.get(slot) ?? [];
 		for (const property of TRANSFORM_ORDER) {
-			for (const entry of this.styles) {
-				if (entry.slot === slot && entry.property === property) {
+			for (const entry of entries) {
+				if (entry.property === property) {
 					parts.push(transformPart(property, value(entry)));
 					if (holds(property) && !held.includes("transform")) { held.push("transform"); }
 				}
 			}
 		}
 		if (parts.length > 0) { style.transform = parts.join(" "); }
-		for (const entry of this.styles) {
-			if (entry.slot !== slot) { continue; }
+		for (const entry of entries) {
 			match (entry.property) {
 				"opacity" => { style.opacity = value(entry); },
 				"width" => { style.width = value(entry); },
@@ -603,12 +601,20 @@ export class MotionSignals {
 	}
 
 	private ownedSlot(slot: string, ahead: boolean = false): OwnedSlot {
-		for (const owned of this.slots) {
-			if (owned.slot === slot) { return owned; }
-		}
+		const found = this.slots.get(slot);
+		if (found !== undefined) { return found; }
 		const owned = new OwnedSlot(slot, ahead);
-		this.slots.push(owned);
+		this.slots.set(slot, owned);
 		return owned;
+	}
+
+	private addStyle(entry: SlotStyle): void {
+		const entries = this.styles.get(entry.slot);
+		if (entries !== undefined) {
+			entries.push(entry);
+		} else {
+			this.styles.set(entry.slot, [entry]);
+		}
 	}
 
 	private bind(
