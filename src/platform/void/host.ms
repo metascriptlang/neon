@@ -1843,7 +1843,13 @@ export function createVoidHostWith(
 			return true;
 		}
 		const under = deepestAt(tree, root, x, y, null);
-		const focusTarget = deepestAt(tree, root, x, y, focusable);
+		let focusTarget: VoidNode | null = null;
+		for (const at of pathFrom(under)) {
+			if (focusable(at)) {
+				focusTarget = at;
+				break;
+			}
+		}
 		const span = under === null ? null : spanAt(under as VoidNode, x, y);
 		const spanPress = span !== null && (span as TextSpan).onPress !== null;
 		const takes = captured !== null || focusTarget !== null || spanPress || handles(under, PRESS_HANDLERS);
