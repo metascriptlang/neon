@@ -15,12 +15,19 @@ target, what a component returns, what `children` holds, and what a `For` row ca
 yields. There is no description tree and no walker: rendering a node is calling it.
 
 ```ts
-render(<App/>, host, parent)   // = createRoot(dispose => { node(host, parent, null); return dispose; })
+render(<App/>, host, parent)   // = createRoot(dispose => { node(host, parent, null); return dispose; }), plus the cleanup below
 ```
 
 `render` (`src/render/host.ms`) owns the mount in a root and returns its `Dispose`. That
 root is not a child of the owner that was current when `render` ran (Solid), so the
-only way to take a mount down is the dispose `render` handed back.
+only way to take a mount down is the dispose `render` handed back. The dispose ends the
+root, then removes the nodes the render mounted that are still in the container and
+leaves the container's other children, recorded as they are placed with nothing added to the
+mount (`TopLevel` in `src/render/reconcile.ms`): Solid's universal renderer
+(`packages/universal/src/universal.ts:576-614`, `defaultCleanupNodes` `:368-373`, solid-next
+`3b6f839ec`), not `@solidjs/web`'s `element.textContent = ""` (`packages/web/src/client.ts:437-441`),
+because one `render` serves every host and several renders may share a container
+(`tests/render/host.test.ms`, `tests/platform/raiserBridge.test.ms`).
 
 The shape is Svelte 5's: a fragment function that receives its anchor and inserts
 itself in front of it. It is what lets a node own zero, one or many host nodes — a
