@@ -61,15 +61,8 @@ function neonDocument(count: int32): MotionDocument {
 	};
 }
 
-// render()'s dispose ends the reactive owner but leaves the views attached (as Solid's client render does, which
-// also clears its container), so the field is detached through the host.
 function mountField(host: Host, parent: HostNode, views: NeonNode[]): () => void {
-	let node: HostNode | null = null;
-	const dispose = render(<View style={FIELD} ref={(handle: ViewHandle): void => { node = handle.node; }}>{views}</View>, host, parent);
-	return (): void => {
-		dispose();
-		host.removeChild(parent, node as HostNode);
-	};
+	return render(<View style={FIELD}>{views}</View>, host, parent);
 }
 
 // One run of one mode at one size: the views mount, the animation starts, and `stop` takes it all down.
