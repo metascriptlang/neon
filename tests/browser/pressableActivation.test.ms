@@ -254,12 +254,12 @@ test "DOM fully passive intrinsic owners release on root disposal after creation
 			semantic(child, "programmatic");
 			assert hits === 0, "live passive child owns activation";
 			(disposeInner as () => void)();
+			host.insertBefore(parent as unknown as HostNode, child as unknown as HostNode, null);
 			semantic(child, "programmatic");
-			assert hits === 1, "disposed passive child no longer blocks its live parent: " + (claiming ? "claim" : "create");
+			assert hits === 1, "a passive child left in place after its root is disposed no longer blocks its live parent: " + (claiming ? "claim" : "create");
 		} finally {
 			if (disposeInner !== null) { (disposeInner as () => void)(); }
 			disposeOuter();
-			host.removeChild(documentBody(), parent as unknown as HostNode);
 		}
 	}
 }
