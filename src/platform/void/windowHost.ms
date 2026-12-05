@@ -27,7 +27,7 @@ import { beginScreenPassWith, endPass, commit } from "../../../../void/src/gpu/d
 import { doorReadScreen } from "../../../../void/src/gpu/doorGpu.ms";
 import { Color, rgba } from "../../../../void/src/void2d/types";
 import { VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
-import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal } from "../../devtools/scope";
+import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput } from "../../devtools/scope";
 when (hcr || testBuild) {
 	import { DevNode, setDevDriver } from "../../devtools/driver";
 }
@@ -378,7 +378,16 @@ function dispatchKey(a: WindowArea, e: AreaKeyEvent, code: string): void {
 	if (printable(e.text) && !ev.ctrlKey && !ev.altKey && !ev.metaKey) { a.vh.commitText(e.text); }
 }
 
+function captureKind(e: AreaPointerEvent): CaptureKind | null {
+	if (e.kind === AreaPointerKind.Motion) { return CaptureKind.Move; }
+	if (e.kind === AreaPointerKind.Wheel) { return CaptureKind.Wheel; }
+	if (e.kind === AreaPointerKind.Button && e.button !== DESKTOP_BACK_BUTTON) { return e.pressed ? CaptureKind.Down : CaptureKind.Up; }
+	return null;
+}
+
 export function deliverPointer(a: WindowArea, e: AreaPointerEvent): void {
+	const kind = captureKind(e);
+	if (kind !== null && captureInput(a.vh, kind as CaptureKind, (e.pixelX as float32) / a.scale, (e.pixelY as float32) / a.scale)) { return; }
 	if (e.kind === AreaPointerKind.Motion || e.kind === AreaPointerKind.Wheel) {
 		a.hub.pointer(e);
 		queueContinuous(a, e);

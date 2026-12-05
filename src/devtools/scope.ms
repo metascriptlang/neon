@@ -302,6 +302,70 @@ export function scopeHitAt(scope: DevScope, x: float32, y: float32): Result<DevR
 	return Result.ok(new DevRef(scope, hit as VoidNode));
 }
 
+export enum CaptureKind { Down, Move, Up, Wheel }
+
+export type CaptureHandler = (kind: CaptureKind, x: float32, y: float32) => void;
+
+class InputCapture {
+	scope: DevScope;
+	handler: CaptureHandler;
+	live: boolean = true;
+
+	constructor(scope: DevScope, handler: CaptureHandler) {
+		this.scope = scope;
+		this.handler = handler;
+	}
+}
+
+const captures: InputCapture[] = [];
+// The owner of each area's held press: the capture that took its down, or null when the tree took it.
+const pressOwners: Map<VoidHost, InputCapture | null> = new Map<VoidHost, InputCapture | null>();
+
+// Physical pointer input over the scope goes to handler, in area layout points, before the area's hub, hit testing, hover,
+// focus or dispatch; the returned function removes it. A point whose topmost hit lies outside the scope stays with the tree.
+export function scopeCaptureInput(scope: DevScope, handler: CaptureHandler): () => void {
+	const capture = new InputCapture(scope, handler);
+	captures.push(capture);
+	return (): void => {
+		capture.live = false;
+		const at = captures.indexOf(capture);
+		if (at >= 0) { captures.splice(at, 1); }
+	};
+}
+
+function takes(capture: InputCapture, vh: VoidHost, x: float32, y: float32): boolean {
+	const scope = capture.scope;
+	const area = scope.area;
+	if (area === null || (area as DevArea).vh !== vh || scope.root.disposed || !vh.laidOut()) { return false; }
+	const hit = vh.hitAt(x, y);
+	if (hit !== null) { return inside(vh, hit as VoidNode, scope.root); }
+	const d = vh.describe(scope.root);
+	return x >= d.x && y >= d.y && x < d.x + d.w && y < d.y + d.h;
+}
+
+// Called by the window host for each physical pointer event; true when a capture took it and the tree must not see it.
+export function captureInput(vh: VoidHost, kind: CaptureKind, x: float32, y: float32): boolean {
+	if (pressOwners.has(vh)) {
+		const owner = pressOwners.get(vh) as InputCapture | null;
+		if (kind === CaptureKind.Up) { pressOwners.delete(vh); }
+		if (owner === null) { return false; }
+		const held = owner as InputCapture;
+		if (held.live) { held.handler(kind, x, y); }
+		return true;
+	}
+	let taker: InputCapture | null = null;
+	for (let i = captures.length - 1; i >= 0; i -= 1) {
+		if (takes(captures[i], vh, x, y)) {
+			taker = captures[i];
+			break;
+		}
+	}
+	if (kind === CaptureKind.Down) { pressOwners.set(vh, taker); }
+	if (taker === null) { return false; }
+	(taker as InputCapture).handler(kind, x, y);
+	return true;
+}
+
 export function scopePress(scope: DevScope, ref: DevRef): Result<void, DevActRefusal> {
 	const aimed = target(scope, ref);
 	if (!aimed.ok) { return Result.err(aimed.error); }
