@@ -83,6 +83,8 @@ test "a ref picked before its node was removed is refused, never confused with t
 	flush();
 	setCardShown(true);
 	flush();
+	const stale = scopeHitAt(scope, 10.0, 10.0);
+	assert !stale.ok && stale.error.reason === DevRefusal.NotLaidOut, "a tree changed since its frame is refused, not laid out by the pick";
 	area.vh.layout(area.logicalWidth(), area.logicalHeight());
 	const after = refOf(scopeHitAt(scope, 10.0, 10.0)) as DevRef;
 	assert after.node !== before.node && before.node.disposed, "the remount made a new node";
