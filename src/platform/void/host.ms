@@ -342,6 +342,7 @@ export interface VoidHost {
 	describe: (n: VoidNode) => DevNode;
 	settle: (n: VoidNode) => VoidNode | null;
 	laidOut: () => boolean;
+	layoutPending: () => boolean;
 	hitAt: (x: float32, y: float32) => VoidNode | null;
 	hitFrom: (top: VoidNode, x: float32, y: float32) => VoidNode | null;
 	outsideListener: (hit: VoidNode, top: VoidNode, x: float32, y: float32, typing: boolean) => VoidNode | null;
@@ -2380,6 +2381,7 @@ export function createVoidHostWith(
 		describe,
 		settle: (n: VoidNode): VoidNode | null => settled(n as HostNode),
 		laidOut: (): boolean => laidWidth >= 0.0,
+		layoutPending: (): boolean => laidWidth >= 0.0 && layoutStale,
 		hitAt: (x: float32, y: float32): VoidNode | null => deepestAt(tree, root, x, y, null),
 		hitFrom: (top: VoidNode, x: float32, y: float32): VoidNode | null => deepestAt(tree, top, x, y, null),
 		guarded: (top: VoidNode, cleanup: boolean, body: () => void): string | null => {

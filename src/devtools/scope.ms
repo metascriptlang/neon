@@ -286,16 +286,13 @@ function withNote(r: DevActRefusal, note: string): DevActRefusal {
 
 const NOT_AN_ERROR = "a handler threw a value that is not an Error (a thrown string is unreadable until .inbox/compiler/2026-11-13-a-caught-string-narrowed-by-typeof-emits-a-pointer-to-msstring-cast.md)";
 
-// The node a pointer at (x, y), in the area's layout points, would reach if the scope's root were on top; nothing is delivered.
+// The node a pointer at (x, y), in the area's layout points, would reach on the drawn frame if the scope's root were on top; nothing is delivered and nothing is laid out.
 export function scopeHitAt(scope: DevScope, x: float32, y: float32): Result<DevRef | null, DevActRefusal> {
 	const opened = openArea(scope);
 	if (!opened.ok) { return Result.err(opened.error); }
 	const vh = opened.value.vh;
 	if (!vh.laidOut()) { return Result.err(refusal(DevRefusal.NotLaidOut, "the area has not been laid out")); }
-	if (vh.settle(scope.root) === null) {
-		closeScope(scope);
-		return Result.err(refusal(DevRefusal.ScopeClosed, "the scope's root was removed"));
-	}
+	if (vh.layoutPending()) { return Result.err(refusal(DevRefusal.NotLaidOut, "the tree changed since the frame was drawn; pick again after the next frame")); }
 	const hit = vh.hitFrom(scope.root, x, y);
 	if (hit === null) { return Result.ok(null); }
 	if (scope.issued.indexOf(hit as VoidNode) < 0) { scope.issued.push(hit as VoidNode); }
