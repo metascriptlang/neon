@@ -130,6 +130,8 @@ export function registerDevArea(area: DevArea): () => void {
 		for (let i = scopes.length - 1; i >= 0; i -= 1) {
 			if (scopes[i].area === area) { closeScope(scopes[i]); }
 		}
+		presses.delete(area.vh);
+		hovers.delete(area.vh);
 	};
 }
 
@@ -153,6 +155,9 @@ export function openDevScope(host: Host, root: HostNode): Result<DevScope, DevSc
 }
 
 export function closeScope(scope: DevScope): void {
+	for (let i = captures.length - 1; i >= 0; i -= 1) {
+		if (captures[i].scope === scope) { dropCapture(captures[i]); }
+	}
 	scope.area = null;
 	scope.issued = [];
 	const at = scopes.indexOf(scope);
@@ -286,7 +291,8 @@ function withNote(r: DevActRefusal, note: string): DevActRefusal {
 
 const NOT_AN_ERROR = "a handler threw a value that is not an Error (a thrown string is unreadable until .inbox/compiler/2026-11-13-a-caught-string-narrowed-by-typeof-emits-a-pointer-to-msstring-cast.md)";
 
-// The node a pointer at (x, y), in the area's layout points, would reach on the drawn frame if the scope's root were on top; nothing is delivered and nothing is laid out.
+// The node a pointer at (x, y), in the area's layout points, would reach in the current layout if the scope's root were on top;
+// nothing is delivered and nothing is laid out, so a tree changed since its layout is refused.
 export function scopeHitAt(scope: DevScope, x: float32, y: float32): Result<DevRef | null, DevActRefusal> {
 	const opened = openArea(scope);
 	if (!opened.ok) { return Result.err(opened.error); }
@@ -299,7 +305,7 @@ export function scopeHitAt(scope: DevScope, x: float32, y: float32): Result<DevR
 	return Result.ok(new DevRef(scope, hit as VoidNode));
 }
 
-export enum CaptureKind { Down, Move, Up, Wheel }
+export enum CaptureKind { Down, Move, Up, Wheel, Leave }
 
 export type CaptureHandler = (kind: CaptureKind, x: float32, y: float32) => void;
 
@@ -314,20 +320,34 @@ class InputCapture {
 	}
 }
 
+// The press an area holds: the capture that took its down (null when the tree took it) and the button that began it.
+class HeldPress {
+	owner: InputCapture | null;
+	button: int32;
+
+	constructor(owner: InputCapture | null, button: int32) {
+		this.owner = owner;
+		this.button = button;
+	}
+}
+
 const captures: InputCapture[] = [];
-// The owner of each area's held press: the capture that took its down, or null when the tree took it.
-const pressOwners: Map<VoidHost, InputCapture | null> = new Map<VoidHost, InputCapture | null>();
+const presses: Map<VoidHost, HeldPress> = new Map<VoidHost, HeldPress>();
+// The capture that took an area's last move, which owns the pointer's leave.
+const hovers: Map<VoidHost, InputCapture> = new Map<VoidHost, InputCapture>();
 
 // Physical pointer input over the scope goes to handler, in area layout points, before the area's hub, hit testing, hover,
 // focus or dispatch; the returned function removes it. A point whose topmost hit lies outside the scope stays with the tree.
 export function scopeCaptureInput(scope: DevScope, handler: CaptureHandler): () => void {
 	const capture = new InputCapture(scope, handler);
 	captures.push(capture);
-	return (): void => {
-		capture.live = false;
-		const at = captures.indexOf(capture);
-		if (at >= 0) { captures.splice(at, 1); }
-	};
+	return (): void => { dropCapture(capture); };
+}
+
+function dropCapture(capture: InputCapture): void {
+	capture.live = false;
+	const at = captures.indexOf(capture);
+	if (at >= 0) { captures.splice(at, 1); }
 }
 
 function takes(capture: InputCapture, vh: VoidHost, x: float32, y: float32): boolean {
@@ -340,14 +360,29 @@ function takes(capture: InputCapture, vh: VoidHost, x: float32, y: float32): boo
 	return x >= d.x && y >= d.y && x < d.x + d.w && y < d.y + d.h;
 }
 
+function tell(capture: InputCapture, kind: CaptureKind, x: float32, y: float32): void {
+	if (capture.live) { capture.handler(kind, x, y); }
+}
+
 // Called by the window host for each physical pointer event; true when a capture took it and the tree must not see it.
-export function captureInput(vh: VoidHost, kind: CaptureKind, x: float32, y: float32): boolean {
-	if (pressOwners.has(vh)) {
-		const owner = pressOwners.get(vh) as InputCapture | null;
-		if (kind === CaptureKind.Up) { pressOwners.delete(vh); }
-		if (owner === null) { return false; }
-		const held = owner as InputCapture;
-		if (held.live) { held.handler(kind, x, y); }
+// A press stays with whoever took its down, through every button pressed meanwhile, until that button comes up, even when
+// the capture was removed or its scope closed in between.
+export function captureInput(vh: VoidHost, kind: CaptureKind, x: float32, y: float32, button: int32): boolean {
+	const held = presses.get(vh);
+	if (held !== undefined) {
+		const press = held as HeldPress;
+		if (kind === CaptureKind.Up && button === press.button) { presses.delete(vh); }
+		if (press.owner === null) { return false; }
+		const owner = press.owner as InputCapture;
+		if (kind === CaptureKind.Move) { hovers.set(vh, owner); }
+		tell(owner, kind, x, y);
+		return true;
+	}
+	if (kind === CaptureKind.Leave) {
+		const over = hovers.get(vh);
+		hovers.delete(vh);
+		if (over === undefined) { return false; }
+		tell(over as InputCapture, kind, x, y);
 		return true;
 	}
 	let taker: InputCapture | null = null;
@@ -357,9 +392,12 @@ export function captureInput(vh: VoidHost, kind: CaptureKind, x: float32, y: flo
 			break;
 		}
 	}
-	if (kind === CaptureKind.Down) { pressOwners.set(vh, taker); }
+	if (kind === CaptureKind.Down) { presses.set(vh, new HeldPress(taker, button)); }
+	if (kind === CaptureKind.Move) {
+		if (taker === null) { hovers.delete(vh); } else { hovers.set(vh, taker as InputCapture); }
+	}
 	if (taker === null) { return false; }
-	(taker as InputCapture).handler(kind, x, y);
+	tell(taker as InputCapture, kind, x, y);
 	return true;
 }
 

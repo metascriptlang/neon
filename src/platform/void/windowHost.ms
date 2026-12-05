@@ -382,12 +382,13 @@ function captureKind(e: AreaPointerEvent): CaptureKind | null {
 	if (e.kind === AreaPointerKind.Motion) { return CaptureKind.Move; }
 	if (e.kind === AreaPointerKind.Wheel) { return CaptureKind.Wheel; }
 	if (e.kind === AreaPointerKind.Button && e.button !== DESKTOP_BACK_BUTTON) { return e.pressed ? CaptureKind.Down : CaptureKind.Up; }
+	if (e.kind === AreaPointerKind.Leave) { return CaptureKind.Leave; }
 	return null;
 }
 
 export function deliverPointer(a: WindowArea, e: AreaPointerEvent): void {
 	const kind = captureKind(e);
-	if (kind !== null && captureInput(a.vh, kind as CaptureKind, (e.pixelX as float32) / a.scale, (e.pixelY as float32) / a.scale)) { return; }
+	if (kind !== null && captureInput(a.vh, kind as CaptureKind, (e.pixelX as float32) / a.scale, (e.pixelY as float32) / a.scale, e.button)) { return; }
 	if (e.kind === AreaPointerKind.Motion || e.kind === AreaPointerKind.Wheel) {
 		a.hub.pointer(e);
 		queueContinuous(a, e);
