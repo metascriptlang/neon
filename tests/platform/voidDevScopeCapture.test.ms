@@ -128,3 +128,17 @@ test "closing the scope expires its capture, and a captured pointer's leave goes
 	assert seen.length === 2, "the closed scope's capture heard nothing more: " + seen.join(" ");
 	assert log.indexOf("app press") >= 0, "the press reached the app: " + log.join("|");
 }
+
+test "a captured press ends only when its last button comes up, in either order" {
+	const log: string[] = [];
+	const [area, scope] = mounted(log);
+	const remove = scopeCaptureInput(scope, (kind: CaptureKind, x: float32, y: float32): void => {});
+	button(area, 20.0, 120.0, true);
+	button(area, 20.0, 120.0, true, 2 as int32);
+	remove();
+	button(area, 20.0, 120.0, false);
+	button(area, 20.0, 120.0, false, 2 as int32);
+	assert log.length === 0, "neither up reached the app: " + log.join("|");
+	tap(area, 20.0, 120.0);
+	assert log.indexOf("app press") >= 0, "the next press is the tree's: " + log.join("|");
+}
