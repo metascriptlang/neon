@@ -320,14 +320,14 @@ class InputCapture {
 	}
 }
 
-// The press an area holds: the capture that took its down (null when the tree took it) and the button that began it.
+// The press an area holds: the capture that took its first down (null when the tree took it) and every button still down.
 class HeldPress {
 	owner: InputCapture | null;
-	button: int32;
+	buttons: int32[];
 
 	constructor(owner: InputCapture | null, button: int32) {
 		this.owner = owner;
-		this.button = button;
+		this.buttons = [button];
 	}
 }
 
@@ -365,13 +365,18 @@ function tell(capture: InputCapture, kind: CaptureKind, x: float32, y: float32):
 }
 
 // Called by the window host for each physical pointer event; true when a capture took it and the tree must not see it.
-// A press stays with whoever took its down, through every button pressed meanwhile, until that button comes up, even when
-// the capture was removed or its scope closed in between.
+// A press stays with whoever took its first down, through every button pressed meanwhile, until the last of them comes up,
+// even when the capture was removed or its scope closed in between.
 export function captureInput(vh: VoidHost, kind: CaptureKind, x: float32, y: float32, button: int32): boolean {
 	const held = presses.get(vh);
 	if (held !== undefined) {
 		const press = held as HeldPress;
-		if (kind === CaptureKind.Up && button === press.button) { presses.delete(vh); }
+		if (kind === CaptureKind.Down && press.buttons.indexOf(button) < 0) { press.buttons.push(button); }
+		if (kind === CaptureKind.Up) {
+			const at = press.buttons.indexOf(button);
+			if (at >= 0) { press.buttons.splice(at, 1); }
+			if (press.buttons.length === 0) { presses.delete(vh); }
+		}
 		if (press.owner === null) { return false; }
 		const owner = press.owner as InputCapture;
 		if (kind === CaptureKind.Move) { hovers.set(vh, owner); }
