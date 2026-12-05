@@ -7,25 +7,48 @@ import { Style, StyleValue, emptyStyle, setStyleField } from "./style";
 import { Host, HostNode, NeonNode, VoidArea, TextMeasure } from "./hostTypes";
 import { NeonEvent, neonEvent, eventType } from "./event";
 import { createRoot } from "../core/owner";
-import { flush, resetErrorHalt } from "../core/runtime";
+import { flush, isServer, resetErrorHalt } from "../core/runtime";
 import { Dispose } from "../core/types";
+import { TopLevel, mountTopLevel, topLevelNodes } from "./reconcile";
 import { AreaHub, createAreaHub } from "./voidAreaHandle";
 
 export { Host, HostNode, NeonNode, VoidArea, TextMeasure } from "./hostTypes";
 export { bindText, writeAttr, bindAttr, bindStyleProp, applyStaticStyle, bindStyleAll, applyRef, setupRef, composeRefs } from "./bind";
 
+// A host frees the nodes it removes, so after the root's cleanups only the container's live children are read.
+function takeDown(host: Host, top: TopLevel, disposeRoot: Dispose, server: boolean): void {
+	const mounted = new Map<HostNode, boolean>();
+	for (const node of topLevelNodes(host, top)) { mounted.set(node, true); }
+	top.placed = [];
+	top.regions = [];
+	disposeRoot();
+	if (server || mounted.size === 0) { return; }
+	const still: HostNode[] = [];
+	let child = host.firstChild(top.parent);
+	while (child !== null) {
+		if (mounted.has(child as HostNode)) { still.push(child as HostNode); }
+		child = host.nextSibling(child as HostNode);
+	}
+	for (const node of still) { host.removeChild(top.parent, node); }
+}
+
 // @solidjs/web client.ts:395: a fresh mount in a debug build revives scheduling after an earlier uncaught error; a release build stays halted
+// @solidjs/universal universal.ts:576-614: the dispose ends the root, then removes what this render mounted that is still in the
+// container (defaultCleanupNodes :368-373) and leaves the container's other children
 export function render(node: NeonNode, host: Host, parent: HostNode, id: string | null = null): Dispose {
 	when (debug) { resetErrorHalt(); }
-	const dispose = createRoot((dispose) => {
+	const top = new TopLevel(parent);
+	const server = isServer();
+	const disposeRoot = createRoot((dispose) => {
 		try {
-			node(host, parent, null);
+			mountTopLevel(top, (): void => { node(host, parent, null); });
 			return dispose;
 		} catch (error) {
-			dispose();
+			takeDown(host, top, dispose, server);
 			throw error;
 		}
 	}, id);
+	const dispose = (): void => { takeDown(host, top, disposeRoot, server); };
 	try {
 		flush();
 	} catch (error) {

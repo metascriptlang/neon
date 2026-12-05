@@ -9,7 +9,7 @@ import { mapArray } from "../core/array";
 import { element } from "../macros/ui/element";
 import { Show } from "../macros/ui/flow";
 import { NeonNode, RowHome, regionNode, regionHome, builtRow, stageRow, settleStaged } from "../render/node";
-import { Row, makeRow, moveRow, reconcileArrays } from "../render/reconcile";
+import { Row, makeRow, moveRow, reconcileArrays, topRegion, firstMounted } from "../render/reconcile";
 import { regionAnchor, sealRegion } from "../render/claim";
 import { NeonEvent } from "../render/event";
 import { Host, HostNode } from "../render/hostTypes";
@@ -607,6 +607,7 @@ export function listEngine<T, D>(props: {
 		const anchor = regionAnchor(host, parent, before);
 		let shown: T[] = [];
 		let current: Row[] = [];
+		topRegion(parent, anchor, (): HostNode | null => firstMounted(current));
 		const home = regionHome(host, parent, anchor);
 		const alive = (item: T, row: Row): boolean => gridItems.has(item) && (gridItems.get(item) as GridItem).row === row;
 		createRenderEffect<T[]>(

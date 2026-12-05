@@ -6,7 +6,7 @@ import { getOwner, isServer } from "../core/runtime";
 import { Accessor, Signal, accessor, untrack } from "../core/signal";
 import { List, ListQueue, ListOp, ListOpKind, matchByIds } from "../core/list";
 import { Host, HostNode, NeonNode } from "./hostTypes";
-import { Row, makeRow, mountAt, moveRow, removeRow, reconcileArrays } from "./reconcile";
+import { Row, makeRow, mountAt, moveRow, removeRow, reconcileArrays, topRegion, firstMounted } from "./reconcile";
 import { RowHome, regionHome, buildHeld } from "./node";
 import { regionAnchor, regionParent, sealRegion, serverRegionStart, serverRegionEnd, skipRegionEffect } from "./claim";
 
@@ -325,6 +325,7 @@ export function listRegion<Item>(
 			steps: [],
 		};
 
+		topRegion(parent, anchor, (): HostNode | null => firstMounted(g.rows));
 		const q = list.attach();
 		onCleanup(() => {
 			list.detach(q);

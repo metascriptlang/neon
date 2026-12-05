@@ -42,10 +42,82 @@ export function rowOf(n: HostNode): Row {
 
 let activeRow: Row | null = null;
 
+class TopRegion {
+	anchor: HostNode;
+	first: () => HostNode | null;
+
+	constructor(anchor: HostNode, first: () => HostNode | null) {
+		this.anchor = anchor;
+		this.first = first;
+	}
+}
+
+// A region's rows sit before its anchor, so when a region comes first the render's nodes start at its first row.
+export class TopLevel {
+	parent: HostNode;
+	placed: HostNode[] = [];
+	regions: TopRegion[] = [];
+
+	constructor(parent: HostNode) {
+		this.parent = parent;
+	}
+}
+
+let activeTop: TopLevel | null = null;
+
+export function mountTopLevel(top: TopLevel, mount: () => void): void {
+	const row = activeRow;
+	const outer = activeTop;
+	activeRow = null;
+	activeTop = top;
+	try {
+		mount();
+	} finally {
+		activeRow = row;
+		activeTop = outer;
+	}
+}
+
+export function topRegion(parent: HostNode, anchor: HostNode, first: () => HostNode | null): void {
+	const t = activeTop;
+	if (activeRow === null && t !== null && t.parent === parent) { t.regions.push(new TopRegion(anchor, first)); }
+}
+
+export function firstMounted(rows: Row[]): HostNode | null {
+	for (const r of rows) {
+		if (r.start !== null && r.keep === null) { return r.start; }
+	}
+	return null;
+}
+
+// Read before the render's root is disposed: a cleanup may detach a node and cut the sibling walk.
+export function topLevelNodes(host: Host, top: TopLevel): HostNode[] {
+	const nodes: HostNode[] = [];
+	if (top.placed.length === 0) { return nodes; }
+	let node: HostNode | null = top.placed[0];
+	for (const region of top.regions) {
+		if (region.anchor !== top.placed[0]) { continue; }
+		const lead = region.first();
+		if (lead !== null && host.parentOf(lead as HostNode) === top.parent) { node = lead; }
+	}
+	const last = top.placed[top.placed.length - 1];
+	while (node !== null) {
+		nodes.push(node as HostNode);
+		if (node === last) { break; }
+		node = host.nextSibling(node as HostNode);
+	}
+	return nodes;
+}
+
 export function place(host: Host, parent: HostNode, node: HostNode, before: HostNode | null): void {
 	host.insertBefore(parent, node, before);
 	const r = activeRow;
-	if (r === null || r.parent !== parent) { return; }
+	if (r === null) {
+		const t = activeTop;
+		if (t !== null && t.parent === parent) { t.placed.push(node); }
+		return;
+	}
+	if (r.parent !== parent) { return; }
 	if (r.start === null) { r.start = node; }
 	r.end = node;
 }

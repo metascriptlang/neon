@@ -9,7 +9,7 @@ import { Cleanup } from "../core/types";
 import { Style } from "./style";
 import { NeonEvent } from "./event";
 import { Host, HostNode, NeonNode, RefFn } from "./hostTypes";
-import { Row, BUILT_IN_PLACE, makeRow, place, reconcileArrays, mountAt, removeRow } from "./reconcile";
+import { Row, BUILT_IN_PLACE, makeRow, place, reconcileArrays, mountAt, removeRow, topRegion, firstMounted } from "./reconcile";
 import { regionAnchor, regionParent, sealRegion, serverRegionStart, serverRegionEnd, unclaimed, claimMark, claimRewind, ClaimMark } from "./claim";
 import { getOwner, isServer } from "../core/runtime";
 import { bindText, bindAttr, bindStyleAll, applyRef } from "./bind";
@@ -244,6 +244,7 @@ export function regionNode(fn: RegionFn): NeonNode {
 		const anchor = regionAnchor(host, parent, before);
 		const home = regionHome(host, parent, anchor);
 		let current: Row[] = [];
+		topRegion(parent, anchor, (): HostNode | null => firstMounted(current));
 		let mounted = false;
 		let mounting = true;
 		const rows = fn(host, home);
