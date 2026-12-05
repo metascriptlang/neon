@@ -22,8 +22,11 @@ function paragraph(root: MockNode): MockNode {
 
 function served(tree: NeonNode): MockNode {
 	const root = mockNode("root");
-	const dispose = render(tree, mockHost(), root as unknown as HostNode, "");
+	const host = mockHost();
+	const dispose = render(tree, host, root as unknown as HostNode, "");
+	const sent = root.children.slice(0, root.children.length);
 	dispose();
+	for (const node of sent) { host.insertBefore(root as unknown as HostNode, node as unknown as HostNode, null); }
 	return root;
 }
 
@@ -181,10 +184,13 @@ const ServedHello = lazyModule("tests/render/hydrateRefusal/served", helloNow);
 
 async function servedLazy(): Promise<MockNode> {
 	const root = mockNode("root");
-	const dispose = render(lazyShell(ServedHello), mockHost(), root as unknown as HostNode, "");
+	const host = mockHost();
+	const dispose = render(lazyShell(ServedHello), host, root as unknown as HostNode, "");
 	let polls: int32 = 0;
 	while (!mockToString(root).includes("<p>") && polls < 500) { await sleepAsync(1); flush(); polls += 1; }
+	const sent = root.children.slice(0, root.children.length);
 	dispose();
+	for (const node of sent) { host.insertBefore(root as unknown as HostNode, node as unknown as HostNode, null); }
 	return root;
 }
 

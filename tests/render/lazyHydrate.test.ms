@@ -40,7 +40,11 @@ async function loaded(): Promise<(props: { label: string }) => NeonNode> {
 test "a lazy component whose module loaded before hydrate keeps the served node and renders once" {
 	const Page = await loaded();
 	const root = mockNode("root");
-	render(shell(Page), mockHost(), root as unknown as HostNode, "")();
+	const sentHost = mockHost();
+	const sentPage = render(shell(Page), sentHost, root as unknown as HostNode, "");
+	const sentNodes = root.children.slice(0, root.children.length);
+	sentPage();
+	for (const node of sentNodes) { sentHost.insertBefore(root as unknown as HostNode, node as unknown as HostNode, null); }
 	const sent = mockToString(root);
 	const served = paragraph(root);
 	assert sent === "<root><div><p>hello ssr</p></div></root>", sent;
@@ -68,10 +72,13 @@ const ServedLive = lazyModule("tests/render/lazyHydrate/served", liveNow);
 
 async function servedPage(): Promise<MockNode> {
 	const root = mockNode("root");
-	const dispose = render(shell(ServedLive), mockHost(), root as unknown as HostNode, "");
+	const host = mockHost();
+	const dispose = render(shell(ServedLive), host, root as unknown as HostNode, "");
 	let polls: int32 = 0;
 	while (!mockToString(root).includes("<p>") && polls < 500) { await sleepAsync(1); flush(); polls += 1; }
+	const sent = root.children.slice(0, root.children.length);
 	dispose();
+	for (const node of sent) { host.insertBefore(root as unknown as HostNode, node as unknown as HostNode, null); }
 	return root;
 }
 

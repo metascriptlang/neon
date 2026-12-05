@@ -42,7 +42,11 @@ test "a host with no head renders the rest of the tree" {
 test "hydrate reads the body from the page and mounts what Head holds fresh" {
 	const [title, _t] = createSignal("Docs");
 	const root = mockNode("root");
-	render(<Page title={title} />, mockHost(), root as unknown as HostNode, "")();
+	const sentHost = mockHost();
+	const sentPage = render(<Page title={title} />, sentHost, root as unknown as HostNode, "");
+	const sentNodes = root.children.slice(0, root.children.length);
+	sentPage();
+	for (const node of sentNodes) { sentHost.insertBefore(root as unknown as HostNode, node as unknown as HostNode, null); }
 	const before = mockToString(root);
 	const host = mockHost();
 	hydrate(<Page title={title} />, host, root as unknown as HostNode);

@@ -27,7 +27,11 @@ async function served(key: string): Promise<MockNode> {
 	await release(gate);
 	dispose();
 	const root = mockNode("root");
-	render(shell(Page), mockHost(), root as unknown as HostNode, "")();
+	const sentHost = mockHost();
+	const sentPage = render(shell(Page), sentHost, root as unknown as HostNode, "");
+	const sentNodes = root.children.slice(0, root.children.length);
+	sentPage();
+	for (const node of sentNodes) { sentHost.insertBefore(root as unknown as HostNode, node as unknown as HostNode, null); }
 	return root;
 }
 
