@@ -14,10 +14,10 @@ import { rgba } from "../../../void/src/void2d/types";
 import { addFont, registerFace, FontStyle } from "../../../void/src/void2d/font";
 import { frameEnd } from "../../../void/src/void2d/draw";
 import {
-	uiInstanceCount, uploaded, commandCount, commandField, uiInstanceField,
+	uiInstanceCount, uploaded, commandCount, commandField, uiInstanceField, uiInstanceWord,
 	CMD_KIND, CMD_PIPELINE, CMD_INSTANCE_OFFSET, CMD_INSTANCE_COUNT, CMD_EFFECT,
 } from "../../../void/src/void2d/displayList";
-import { REC_UI_FLOATS, REC_UI_PARAMS0, REC_UI_ORIGIN_SIZE } from "../../../void/src/void2d/instanceLayout";
+import { UI_WORDS, WORD_UI_PARAMS0, WORD_UI_ORIGIN_SIZE, WORD_UI_COLOR_FILL } from "../../../void/src/void2d/instanceLayout";
 
 const FONT_PATH = "../void/assets/font.ttf";
 const FAMILY = "Neon Retain Mono";
@@ -32,11 +32,14 @@ function capture(): string {
 		out += ` | k${commandField(i, CMD_KIND)} p${commandField(i, CMD_PIPELINE)} @${commandField(i, CMD_INSTANCE_OFFSET)}+${commandField(i, CMD_INSTANCE_COUNT)} e${commandField(i, CMD_EFFECT)}`;
 	}
 	for (let i: int32 = 0; i < uiInstanceCount(); i++) {
-		if (uiInstanceField(i, REC_UI_PARAMS0) === 4.0) { out += ` deco@${uiInstanceField(i, REC_UI_ORIGIN_SIZE)},${uiInstanceField(i, REC_UI_ORIGIN_SIZE + 1)}w${uiInstanceField(i, REC_UI_ORIGIN_SIZE + 2)}`; }
+		if (uiInstanceField(i, WORD_UI_PARAMS0) === 4.0) { out += ` deco@${uiInstanceField(i, WORD_UI_ORIGIN_SIZE)},${uiInstanceField(i, WORD_UI_ORIGIN_SIZE + 1)}w${uiInstanceField(i, WORD_UI_ORIGIN_SIZE + 2)}`; }
 	}
 	let sum = 0.0;
 	for (let i: int32 = 0; i < uiInstanceCount(); i++) {
-		for (let f: int32 = 0; f < REC_UI_FLOATS; f++) { sum += (uiInstanceField(i, f) as number) * ((i * 37 + f) % 11 + 1); }
+		for (let w: int32 = 0; w < UI_WORDS; w++) {
+			const value = w < WORD_UI_COLOR_FILL ? uiInstanceField(i, w) as number : uiInstanceWord(i, w) as number;
+			sum += value * ((i * 37 + w) % 11 + 1);
+		}
 	}
 	return out + ` sum=${Math.round(sum * 10)}`;
 }
