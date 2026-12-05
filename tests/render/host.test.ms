@@ -4,8 +4,9 @@ import { createEffect } from "../../src/core/effect";
 import { Cleanup } from "../../src/core/types";
 import { NeonNode, el, text, dynText } from "../../src/render/node";
 import { element } from "../../src/macros/ui/element";
-import { HostNode, MockNode, mockNode, mockHost, render, mockToString } from "../../src/render/host";
+import { Host, HostNode, MockNode, mockNode, mockHost, render, mockToString } from "../../src/render/host";
 import { flush } from "../../src/core/runtime";
+import { Show, For } from "../../src/macros/ui/flow";
 
 test "render builds tree and binds reactive text (push)" {
 	const [name, setName] = createSignal("world");
@@ -46,11 +47,12 @@ test "render owns the mount: its dispose runs cleanups once and stops every writ
 	assert mockToString(root) === "<root><p>b</p></root>", "live before dispose: " + mockToString(root);
 	assert probeEffectRuns === 2, "effect reran once: " + probeEffectRuns.toString();
 	assert probeCleanups === 0, "no cleanup while mounted";
+	const shown = root.children[0];
 	dispose();
 	assert probeCleanups === 1, "cleanup ran once: " + probeCleanups.toString();
 	setLabel("c");
 	flush();
-	assert mockToString(root) === "<root><p>b</p></root>", "no host write after dispose: " + mockToString(root);
+	assert mockToString(shown) === "<p>b</p>", "no host write after dispose: " + mockToString(shown);
 	assert probeEffectRuns === 2, "effect stopped: " + probeEffectRuns.toString();
 	dispose();
 	assert probeCleanups === 1, "second dispose is a no-op: " + probeCleanups.toString();
@@ -65,10 +67,11 @@ test "reactive attr: one effect per spot, upsert in place, dispose stops trackin
 	flush();
 	assert mockToString(root.children[0]) === "<p class=\"blue\">x</p>", "attr updated via effect";
 	assert root.children[0].attrs.length === 1, "upsert — no duplicate attr entries";
+	const shown = root.children[0];
 	dispose();
 	setCls("green");
 	flush();
-	assert mockToString(root.children[0]) === "<p class=\"blue\">x</p>", "no update after dispose";
+	assert mockToString(shown) === "<p class=\"blue\">x</p>", "no update after dispose";
 }
 
 test "null attr: static writes nothing, reactive removes then writes back on every mounted instance" {
@@ -112,4 +115,56 @@ test "render has mounted when it returns and a later write lands on flush()" {
 	assert mockToString(root.children[0]) === "<p>Hi world</p>", "the host waits for the drain";
 	flush();
 	assert mockToString(root.children[0]) === "<p>Hi neon</p>", "drained";
+}
+
+// universal.ts:576-614: render's dispose ends the root, then removes the nodes it mounted that are still in the container
+test "a disposed render takes the nodes it mounted out of the container, rows added after the mount too" {
+	const [on, setOn] = createSignal(false);
+	const [items, setItems] = createSignal<number[]>([1]);
+	const roots: MockNode[] = [mockNode("root"), mockNode("root"), mockNode("root"), mockNode("root")];
+	const disposes = [
+		render(element(<p>static</p>), mockHost(), roots[0] as unknown as HostNode),
+		render(element(<Show when={on()}><p>shown</p></Show>), mockHost(), roots[1] as unknown as HostNode),
+		render(element(<For each={items()}>{(n: number, i: Accessor<number>): NeonNode => element(<li>{n.toString()}</li>)}</For>), mockHost(), roots[2] as unknown as HostNode),
+		render(element(<div><Show when={on()}><p>inner</p></Show></div>), mockHost(), roots[3] as unknown as HostNode),
+	];
+	setOn(true);
+	setItems([1, 2, 3]);
+	flush();
+	assert mockToString(roots[1]).includes("<p>shown</p>") && mockToString(roots[2]).includes("<li>3</li>"), "rows came in after the mount";
+	for (let i = 0; i < disposes.length; i += 1) {
+		disposes[i]();
+		assert roots[i].children.length === 0, "render " + i.toString() + " left " + mockToString(roots[i]);
+	}
+	disposes[0]();
+	assert roots[0].children.length === 0, "a second dispose finds nothing to remove";
+}
+
+test "a disposed render leaves the nodes another render put in the same container" {
+	const host = mockHost();
+	const root: MockNode = mockNode("root");
+	const first = render(element(<p>first</p>), host, root as unknown as HostNode);
+	const second = render(element(<p>second</p>), host, root as unknown as HostNode);
+	first();
+	assert mockToString(root) === "<root><p>second</p></root>", "the second render's node stays: " + mockToString(root);
+	second();
+	assert root.children.length === 0, "and goes with its own dispose: " + mockToString(root);
+}
+
+test "a render whose mount throws leaves nothing it placed in the container" {
+	const host = mockHost();
+	const root: MockNode = mockNode("root");
+	host.insertBefore(root as unknown as HostNode, host.createElement("kept"), null);
+	const broken: NeonNode = (h: Host, p: HostNode, b: HostNode | null): void => {
+		el("p", [], [], text("half"))(h, p, b);
+		throw new Error("mount failed");
+	};
+	let message = "none";
+	try {
+		render(broken, host, root as unknown as HostNode);
+	} catch (e) {
+		message = (e as Error).message;
+	}
+	assert message === "mount failed", "the mount's error reaches the caller: " + message;
+	assert mockToString(root) === "<root><kept></kept></root>", "the half mount is gone and the container's own node stays: " + mockToString(root);
 }
