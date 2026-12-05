@@ -316,7 +316,6 @@ test "native nested scroll keeps its accepted responder lock until raw end" {
 	physical(source, 2, 46020.0);
 	assert hits === 0 && currentResponder() === null;
 	dispose();
-	native.host.removeChild(native.rootNode, handles[1].node);
 }
 
 test "native scroll termination request cannot grant across disposal or a new physical start" {
@@ -389,7 +388,6 @@ test "native scroll pressOut reentrancy cannot apply an old grant after disposal
 		physical(source, 1, base + 1020.0);
 		physical(source, 2, base + 1020.0);
 		(cleanup as () => void)();
-		native.host.removeChild(native.rootNode, handles[0].node);
 		assert hits === 0 && outs === (removing ? 1 : 2);
 		assert applied === (removing ? 0 : 1), `old/native scroll grants ${applied}`;
 	}

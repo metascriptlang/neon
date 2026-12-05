@@ -265,7 +265,6 @@ test "native release presses before raw end listeners run, as RN dispatches resp
 			physical(source, 2, 34520.0);
 			result += hits.toString() + "," + rawEnds.toString() + ";";
 			dispose();
-			native.host.removeChild(native.rootNode, wrappers[0].node);
 		}
 	}
 	assert result === "1,1;1,1;1,1;1,1;", result;
