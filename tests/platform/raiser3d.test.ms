@@ -11,6 +11,8 @@ import { guestScenes } from "../../src/platform/raiser/scene3dHost";
 import { GraphContent, TABLE_FOV_Y } from "./raiser/scene3dViews";
 import { ProjectionKind } from "../../../void/src/void3d/camera";
 import { vec3 } from "../../../void/src/math/math3d";
+import { AreaWindow, WindowArea, windowHost, windowNode, deliverResize } from "../../src/platform/void/windowHost";
+import { FontId, addFont } from "../../../void/src/void2d/font";
 import { Scene3D as VoidScene3D } from "../../../void/src/void3d/scene";
 
 const errors: string[] = [];
@@ -128,4 +130,39 @@ test "closing the guest's slot closes its scene" {
 	flush();
 	assert guestScenes().length === 0, `${guestScenes().length} scenes left after the slot closed`;
 	assert errors.length === 0, errors.join("\n");
+}
+
+function testWindow(areas: WindowArea[]): AreaWindow {
+	const font = addFont("../void/assets/font.ttf");
+	if (!font.ok) { throw new Error("the test font did not load from ../void/assets/font.ttf"); }
+	return {
+		name: "guest in a Void window",
+		font: font.value,
+		family: null,
+		pixelWidth: (): int32 => 640 as int32,
+		pixelHeight: (): int32 => 360 as int32,
+		requestFrame: (): void => {},
+		dirty: (): void => {},
+		setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32): void => {},
+		setCursor: null,
+		opened: (area: WindowArea): void => { areas.push(area); },
+		released: (area: WindowArea): void => {},
+	};
+}
+
+test "a guest's Void inside a Void window, as in an editor's HostPlace, opens a sub-area and mounts its scene" {
+	const p = program();
+	setItems(p, "a,b");
+	setHeight(p, 1.0);
+	const areas: WindowArea[] = [];
+	const dispose = render(element(<Void>
+		<View style={{ width: 400, height: 300 }}><GuestSlot program={p} view="orbit" args={[]} /></View>
+	</Void>), windowHost(testWindow(areas)), windowNode("window"));
+	deliverResize(areas[0], 640 as int32, 360 as int32, 1.0);
+	areas[0].vh.layout(areas[0].logicalWidth(), areas[0].logicalHeight());
+	flush();
+	assert errors.length === 0, errors.join("\n");
+	assert areas.length === 1, "the guest's Void opened no window area of its own";
+	assert described(only()) === compiled(["a", "b"], 1.0), described(only());
+	dispose();
 }

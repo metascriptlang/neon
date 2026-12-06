@@ -497,3 +497,68 @@ test "files dropped on the window reach the View under the drop point, in layout
 	deliverDrop(area, 40.0, 60.0, ["/tmp/x.png", "/tmp/y.png"]);
 	assert log.join("|") === "drop /tmp/x.png,/tmp/y.png at 20,30", log.join("|");
 }
+
+test "a Void inside a Void area opens a sub-area sized to its box, with its own resize and pointer, and closing it leaves the area open" {
+	const p = probe();
+	let handle: VoidAreaHandle | null = null;
+	const resizes: string[] = [];
+	const points: string[] = [];
+	const [shown, setShown] = createSignal(true);
+	render(element(
+		<Void>
+			<View style={{ paddingLeft: 20, paddingTop: 10, width: 400, height: 200 }}>
+				<Show when={shown()}>
+					<Void style={{ width: 100, height: 50 }} ref={(h: VoidAreaHandle): void => {
+						handle = h;
+						h.onResize((e: AreaResize): void => { resizes.push(`${e.pixelWidth}x${e.pixelHeight}@${e.scale}`); });
+						h.onPointer((e: AreaPointerEvent): void => { points.push(`${e.pixelX},${e.pixelY}`); });
+					}}>
+						<View style={{ flex: 1 }} />
+					</Void>
+				</Show>
+			</View>
+		</Void>
+	), windowHost(p.window), windowNode("window"));
+	const area = p.areas[0];
+	deliverResize(area, 800 as int32, 400 as int32, 2.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight(), area.scale);
+	assert p.areas.length === 1, "the nested Void opened no window area of its own";
+	const h = handle as VoidAreaHandle;
+	assert h.pixelWidth() === 200 && h.pixelHeight() === 100 && h.scale() === 2.0, `the sub-area is its box: ${h.pixelWidth()}x${h.pixelHeight()}@${h.scale()}`;
+	assert resizes.join(" ") === "200x100@2", resizes.join(" ");
+	deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: 60.0, pixelY: 40.0, button: 1 as int32, pressed: true, dx: 0.0, dy: 0.0 });
+	deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: 60.0, pixelY: 40.0, button: 1 as int32, pressed: false, dx: 0.0, dy: 0.0 });
+	deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: 600.0, pixelY: 300.0, button: 1 as int32, pressed: true, dx: 0.0, dy: 0.0 });
+	deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: 600.0, pixelY: 300.0, button: 1 as int32, pressed: false, dx: 0.0, dy: 0.0 });
+	assert points.join(" ") === "20,20 20,20", "pointer input inside the box arrives in its coordinates, and none from outside: " + points.join(" ");
+	setShown(false);
+	flush();
+	assert !area.vh.scene.isClosed(), "closing the sub-area left the enclosing area open";
+	assert area.hub.pointerListeners() === 0, "and it left no listener on the enclosing area";
+}
+
+test "two sub-areas side by side keep their own sizes and pointer input" {
+	const p = probe();
+	const handles: VoidAreaHandle[] = [];
+	const points: string[] = [];
+	const frame = (name: string, width: number): NeonNode => element(
+		<Void style={{ width, height: 50 }} ref={(h: VoidAreaHandle): void => {
+			handles.push(h);
+			h.onPointer((e: AreaPointerEvent): void => { points.push(`${name} ${e.pixelX},${e.pixelY}`); });
+		}}><View style={{ flex: 1 }} /></Void>);
+	render(element(
+		<Void>
+			<View style={{ flexDirection: "row", width: 400, height: 200 }}>
+				{frame("left", 100)}
+				{frame("right", 150)}
+			</View>
+		</Void>
+	), windowHost(p.window), windowNode("window"));
+	const area = p.areas[0];
+	deliverResize(area, 400 as int32, 200 as int32, 1.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight(), area.scale);
+	assert handles.length === 2 && handles[0].pixelWidth() === 100 && handles[1].pixelWidth() === 150, `${handles[0].pixelWidth()} ${handles[1].pixelWidth()}`;
+	deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: 130.0, pixelY: 10.0, button: 1 as int32, pressed: true, dx: 0.0, dy: 0.0 });
+	deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: 130.0, pixelY: 10.0, button: 1 as int32, pressed: false, dx: 0.0, dy: 0.0 });
+	assert points.join(" | ") === "right 30,10 | right 30,10", points.join(" | ");
+}
