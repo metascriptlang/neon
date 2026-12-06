@@ -8,8 +8,10 @@ import {
 	AreaKeyMod,
 	AreaPointerEvent,
 	AreaPointerKind,
+	AreaPreedit,
 	createAreaHub,
 	setEventMods,
+	Unsubscribe,
 } from "../../render/voidAreaHandle";
 import { Style, Cursor } from "../../render/style";
 import { publishScale } from "../../api/dimensions";
@@ -51,6 +53,53 @@ export interface WindowArea {
 	drawn: int32;
 	captures: AreaCapture[];
 	capturing: boolean;
+	subs: SubArea[];
+}
+
+// Listens on the enclosing area only while the sub-area has listeners of its own, so a sub-area nobody listens to adds
+// no listener to its parent (dev scopes read a parent's listener count).
+class Relay<T> {
+	count: int32 = 0;
+	stop: Unsubscribe | null = null;
+	add: (fn: (e: T) => void) => Unsubscribe;
+	subscribe: () => Unsubscribe;
+
+	constructor(add: (fn: (e: T) => void) => Unsubscribe, subscribe: () => Unsubscribe) {
+		this.add = add;
+		this.subscribe = subscribe;
+	}
+}
+
+function listen<T>(r: Relay<T>, fn: (e: T) => void): Unsubscribe {
+	const off = r.add(fn);
+	r.count += 1;
+	if (r.count === 1) { r.stop = r.subscribe(); }
+	let live = true;
+	return (): void => {
+		if (!live) { return; }
+		live = false;
+		off();
+		r.count -= 1;
+		if (r.count === 0) { drop(r); }
+	};
+}
+
+function drop<T>(r: Relay<T>): void {
+	const stop = r.stop;
+	r.stop = null;
+	if (stop !== null) { (stop as Unsubscribe)(); }
+}
+
+// A <Void> inside this area: it draws in the area's scene and tree, and its handle reports its own box.
+class SubArea {
+	node: VoidNode;
+	x: float32 = 0.0;
+	y: float32 = 0.0;
+	holds: boolean = false;
+
+	constructor(node: VoidNode) {
+		this.node = node;
+	}
 }
 
 
@@ -142,7 +191,9 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		drawn: 0 as int32,
 		captures: [],
 		capturing: false,
+		subs: [],
 	};
+	vh.host.voidArea = (node: HostNode): VoidArea => openSubArea(area, node);
 	w.opened(area);
 	const unregister = registerDevArea({
 		vh,
@@ -203,6 +254,95 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 			dropQueuedInput(area);
 			vh.scene.close();
 			w.released(area);
+		},
+	};
+}
+
+function openSubArea(a: WindowArea, node: HostNode): VoidArea {
+	const n = node as VoidNode;
+	const parent = a.hub;
+	let sub: SubArea | null = null;
+	const own = createAreaHub({
+		initialPixelWidth: 0 as int32,
+		initialPixelHeight: 0 as int32,
+		requestFrame: parent.handle.requestFrame,
+		setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32): void => {
+			const at = sub as SubArea;
+			parent.handle.setImeRect(pixelX + Math.round(at.x * a.scale) as int32, pixelY + Math.round(at.y * a.scale) as int32, pixelW, pixelH);
+		},
+		enter: parent.enter,
+	});
+	const s = new SubArea(n);
+	sub = s;
+	const pointers = new Relay<AreaPointerEvent>(own.handle.onPointer, (): Unsubscribe => parent.handle.onPointer((e: AreaPointerEvent): void => {
+		const x = e.pixelX - (s.x * a.scale) as float64;
+		const y = e.pixelY - (s.y * a.scale) as float64;
+		const inside = x >= 0.0 && y >= 0.0 && x < (own.handle.pixelWidth() as float64) && y < (own.handle.pixelHeight() as float64);
+		const press = e.kind === AreaPointerKind.Button;
+		if (press && e.pressed && inside) { s.holds = true; }
+		if (inside || s.holds) { own.pointer({ ...e, pixelX: x, pixelY: y }); }
+		if (press && !e.pressed) { s.holds = false; }
+	}));
+	const keys = new Relay<AreaKeyEvent>(own.handle.onKey, (): Unsubscribe => parent.handle.onKey(own.key));
+	const texts = new Relay<string>(own.handle.onText, (): Unsubscribe => parent.handle.onText(own.text));
+	const preedits = new Relay<AreaPreedit>(own.handle.onPreedit, (): Unsubscribe => parent.handle.onPreedit(own.preedit));
+	const focuses = new Relay<boolean>(own.handle.onFocus, (): Unsubscribe => parent.handle.onFocus(own.focus));
+	const hub: AreaHub = {
+		handle: {
+			pixelWidth: own.handle.pixelWidth,
+			pixelHeight: own.handle.pixelHeight,
+			scale: own.handle.scale,
+			onResize: own.handle.onResize,
+			requestFrame: own.handle.requestFrame,
+			onKey: (fn: (e: AreaKeyEvent) => void): Unsubscribe => listen<AreaKeyEvent>(keys, fn),
+			onText: (fn: (e: string) => void): Unsubscribe => listen<string>(texts, fn),
+			onPreedit: (fn: (e: AreaPreedit) => void): Unsubscribe => listen<AreaPreedit>(preedits, fn),
+			onPointer: (fn: (e: AreaPointerEvent) => void): Unsubscribe => listen<AreaPointerEvent>(pointers, fn),
+			onFocus: (fn: (e: boolean) => void): Unsubscribe => listen<boolean>(focuses, fn),
+			setImeRect: own.handle.setImeRect,
+		},
+		enter: own.enter,
+		addLayer: parent.addLayer,
+		layers: own.layers,
+		layoutLayers: own.layoutLayers,
+		prepareLayers: own.prepareLayers,
+		drawLayers: own.drawLayers,
+		key: own.key,
+		text: own.text,
+		preedit: own.preedit,
+		pointer: own.pointer,
+		pointerListeners: own.pointerListeners,
+		textListeners: own.textListeners,
+		focus: own.focus,
+		resize: own.resize,
+		close: own.close,
+	};
+	const measure = (): void => {
+		if (n.disposed) { return; }
+		const box = a.vh.describe(n);
+		s.x = box.x;
+		s.y = box.y;
+		const width = Math.round(box.w * a.scale) as int32;
+		const height = Math.round(box.h * a.scale) as int32;
+		const handle = own.handle;
+		if (width !== handle.pixelWidth() || height !== handle.pixelHeight() || a.scale !== handle.scale()) {
+			own.resize({ pixelWidth: width, pixelHeight: height, scale: a.scale });
+		}
+	};
+	a.vh.host.addEvent(node, "onLayout", (e: NeonEvent): void => { measure(); });
+	a.subs.push(s);
+	return {
+		host: a.vh.host,
+		root: node,
+		hub,
+		release: (): void => {
+			drop<AreaPointerEvent>(pointers);
+			drop<AreaKeyEvent>(keys);
+			drop<string>(texts);
+			drop<AreaPreedit>(preedits);
+			drop<boolean>(focuses);
+			const at = a.subs.indexOf(s);
+			if (at >= 0) { a.subs.splice(at, 1); }
 		},
 	};
 }
