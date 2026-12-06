@@ -33,7 +33,7 @@ export interface NeonEvent {
 	mods: number;          // modifier bit set as the window reports it; the four *Key flags are the portable reading
 	consumedMods: number;  // the modifiers that already shaped `key`/`text`
 	unshifted: number;     // the code point the key makes with no modifier, 0 when none
-	text: string;          // keydown: the text the key types; onTextInput: the committed text; onPreedit: the composing text
+	text: string;          // keydown: the text the key types; onTextInput: the committed text; onPreedit: the composing text; onDrop: the dropped text or URL when no file is dropped
 	imeHandled: boolean;   // keydown/keyup: the platform input method took the key; its text arrives as onTextInput/onPreedit
 	cursor: number;        // onPreedit: the caret inside `text`, in UTF-16 units
 	button: number;        // pointer events: the window's numbering, Ion's 1 left, 2 right, 3 middle; 0 when none is held

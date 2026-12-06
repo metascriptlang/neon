@@ -320,7 +320,7 @@ export interface VoidHost {
 	pointerMove: (x: float32, y: float32, button: int32, pressed: boolean, mods?: number) => boolean;
 	pointerUp: (x: float32, y: float32, button: int32, mods?: number) => boolean;
 	wheel: (x: float32, y: float32, dx: float32, dy: float32, deltaMode: number, mods?: number) => boolean;
-	drop: (x: float32, y: float32, files: string[]) => boolean;
+	drop: (x: float32, y: float32, files: string[], text: string) => boolean;
 	pointerLeave: () => void;
 	setLayers: (paintOrder: () => AreaLayer[]) => void;
 	textInput: (text: string) => void;
@@ -1943,11 +1943,12 @@ export function createVoidHostWith(
 	};
 
 	// A drop goes to the node under the drop point and bubbles, as a press does; the window put the pointer there first.
-	const drop = (x: float32, y: float32, files: string[]): boolean => {
+	const drop = (x: float32, y: float32, files: string[], text: string): boolean => {
 		const under = deepestAt(tree, root, x, y, null);
 		if (!handles(under, DROP_HANDLERS)) { return false; }
 		const ev = pointerEvent("drop", x, y, 0 as int32, false);
 		ev.files = files;
+		ev.text = text;
 		pointerAt("onDrop", under, x, y, ev);
 		return true;
 	};

@@ -494,7 +494,7 @@ test "files dropped on the window reach the View under the drop point, in layout
 	const area = p.areas[0];
 	deliverResize(area, 400 as int32, 200 as int32, 2.0);
 	area.vh.layout(area.logicalWidth(), area.logicalHeight());
-	deliverDrop(area, 40.0, 60.0, ["/tmp/x.png", "/tmp/y.png"]);
+	deliverDrop(area, 40.0, 60.0, ["/tmp/x.png", "/tmp/y.png"], "");
 	assert log.join("|") === "drop /tmp/x.png,/tmp/y.png at 20,30", log.join("|");
 }
 

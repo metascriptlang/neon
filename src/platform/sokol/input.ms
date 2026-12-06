@@ -253,7 +253,7 @@ export function deliverAppEvent(s: SokolInput, e: AppEvent): void {
 		AppEventType.MouseEnter | AppEventType.Resized | AppEventType.Iconified | AppEventType.Restored |
 			AppEventType.Suspended | AppEventType.Resumed | AppEventType.QuitRequested |
 			AppEventType.ClipboardPasted => {},
-		AppEventType.FilesDropped => { deliverDrop(s.area, e.mouseX as float64, e.mouseY as float64, droppedFiles()); },
+		AppEventType.FilesDropped => { deliverDrop(s.area, e.mouseX as float64, e.mouseY as float64, droppedFiles(), ""); },
 		AppEventType.TouchesBegan | AppEventType.TouchesMoved | AppEventType.TouchesEnded |
 			AppEventType.TouchesCancelled => { s.touch.deliver(e.type, e.touches, modsOf(e)); },
 		AppEventType.Invalid => { throw new Error("sokol input: an event of type INVALID reached the canvas"); },

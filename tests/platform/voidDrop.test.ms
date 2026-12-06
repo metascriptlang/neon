@@ -29,7 +29,7 @@ test "files dropped on a nested View reach it and then its ancestor, with both p
 		</View>
 	), vh.host, vh.root);
 	vh.layout(200.0, 100.0);
-	assert vh.drop(60.0, 30.0, FILES), "a listener heard the drop";
+	assert vh.drop(60.0, 30.0, FILES, ""), "a listener heard the drop";
 	assert log.join("|") === "inner drop [/tmp/a b.txt,/tmp/c.txt] at 60,30 local 10,10|outer drop [/tmp/a b.txt,/tmp/c.txt] at 60,30 local 10,10",
 		log.join("|");
 }
@@ -45,7 +45,18 @@ test "a drop listener that stops propagation keeps the drop from its ancestors, 
 		</View>
 	), vh.host, vh.root);
 	vh.layout(200.0, 100.0);
-	vh.drop(10.0, 10.0, FILES);
+	vh.drop(10.0, 10.0, FILES, "");
 	assert log.join("|") === "inner", log.join("|");
-	assert !vh.drop(10.0, 80.0, FILES), "below the listeners nothing hears it";
+	assert !vh.drop(10.0, 80.0, FILES, ""), "below the listeners nothing hears it";
+}
+
+test "a drop that carries text and no file reaches onDrop with the text and no files" {
+	const vh = host();
+	const log: string[] = [];
+	render(element(
+		<View style={{ width: 200, height: 100 }} onDrop={(e: NeonEvent): void => { log.push(`${e.files.length} [${e.text}]`); }} />
+	), vh.host, vh.root);
+	vh.layout(200.0, 100.0);
+	assert vh.drop(10.0, 10.0, [], "https://example.com/a b"), "the drop was heard";
+	assert log.join("|") === "0 [https://example.com/a b]", log.join("|");
 }
