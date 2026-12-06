@@ -9,7 +9,7 @@ import { Scene2D, Label } from "../../src/components/scene2d";
 import { NodeRef, Scene2D as VoidScene2D, isLive, textDirection, label, setTextStyle, setTextDirection } from "../../../void/src/void2d/node";
 import { create, add, close } from "../../../void/src/void2d/scene";
 import { addFont } from "../../../void/src/void2d/font";
-import { TextStyle, Align, TextErrorKind } from "../../../void/src/void2d/textLayout";
+import { TextStyle, Align } from "../../../void/src/void2d/textLayout";
 import { textLayout, xForIndex } from "../../../void/src/void2d/render";
 import { TextDirection } from "../../../void/src/void2d/textDirection";
 import { Color, rgba } from "../../../void/src/void2d/types";
@@ -66,30 +66,23 @@ test "Label direction reshapes real glyphs and caret queries like a direct Void 
 	</Scene2D></Void>), mockHost(), root as unknown as HostNode);
 	try {
 		const node = nodes[0];
-		when (voidBidi) {
-			const same = (): void => {
-				const actual = node.textLayout();
-				const expected = direct.textLayout();
-				assert actual.glyphs.length > 0 && actual.glyphs.length === expected.glyphs.length;
-				assert actual.width === expected.width && actual.height === expected.height;
-				for (let i = 0; i < actual.glyphs.length; i += 1) {
-					assert actual.glyphs[i].x === expected.glyphs[i].x && actual.glyphs[i].index === expected.glyphs[i].index;
-				}
-				for (let i = 0; i <= text.length; i += 1) { assert node.xForIndex(i) === direct.xForIndex(i); }
-			};
-			same();
-			const firstCaret = node.xForIndex(0);
-			setDirection(TextDirection.Rtl); flush(); direct.setTextDirection(TextDirection.Rtl);
-			same();
-			assert node.xForIndex(0) !== firstCaret;
-			setDirection(TextDirection.Auto); flush(); direct.setTextDirection(TextDirection.Auto);
-			same();
-		} else {
-			node.textLayout();
-			const row = node.scene.payloads[node.id.index];
-			assert labelTexts[row].textRefused;
-			assert labelTexts[row].textRefusal.kind === TextErrorKind.RightToLeftNeedsBidi;
-		}
+		const same = (): void => {
+			const actual = node.textLayout();
+			const expected = direct.textLayout();
+			assert actual.glyphs.length > 0 && actual.glyphs.length === expected.glyphs.length;
+			assert actual.width === expected.width && actual.height === expected.height;
+			for (let i = 0; i < actual.glyphs.length; i += 1) {
+				assert actual.glyphs[i].x === expected.glyphs[i].x && actual.glyphs[i].index === expected.glyphs[i].index;
+			}
+			for (let i = 0; i <= text.length; i += 1) { assert node.xForIndex(i) === direct.xForIndex(i); }
+		};
+		same();
+		const firstCaret = node.xForIndex(0);
+		setDirection(TextDirection.Rtl); flush(); direct.setTextDirection(TextDirection.Rtl);
+		same();
+		assert node.xForIndex(0) !== firstCaret;
+		setDirection(TextDirection.Auto); flush(); direct.setTextDirection(TextDirection.Auto);
+		same();
 	} finally { dispose(); directScene.close(); }
 	assert !nodes[0].isLive();
 }
