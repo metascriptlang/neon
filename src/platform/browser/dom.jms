@@ -243,6 +243,8 @@ extern class DomEvent {
 
 extern function droppedUrls(e: DomEvent): string[] from
 	"((e) => e.__neonDropped || (e.__neonDropped = Array.from((e.dataTransfer && e.dataTransfer.files) || [], (f) => URL.createObjectURL(f))))(#)";
+extern function droppedText(e: DomEvent): string from
+	"((e) => e.dataTransfer && e.dataTransfer.files.length === 0 ? (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '') : '')(#)";
 extern function localX(e: DomEvent, el: Node): number from "((e, el) => e.clientX - el.getBoundingClientRect().left)(#, #)";
 extern function localY(e: DomEvent, el: Node): number from "((e, el) => e.clientY - el.getBoundingClientRect().top)(#, #)";
 
@@ -1420,6 +1422,7 @@ export function domHost(): Host {
 					ev.locationX = localX(de, de.target);
 					ev.locationY = localY(de, de.target);
 					ev.files = droppedUrls(de);
+					ev.text = droppedText(de);
 					handler(ev);
 					if (ev.propagationStopped) { de.stopPropagation(); }
 				}, false);

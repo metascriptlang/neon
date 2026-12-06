@@ -27,3 +27,19 @@ test "files dropped on a nested View reach it and then its ancestor, as blob URL
 	assert log.length === 2 && log[0].startsWith("inner 2 true true") && log[1].startsWith("outer 2 true true"), log.join(" | ");
 	dispose();
 }
+
+test "a dropped link with no file reaches onDrop as text" {
+	const seen: string[] = [];
+	const dispose = render(element(
+		<View nativeID="target" style={{ width: 200, height: 100 }} onDrop={(e: NeonEvent): void => { seen.push(`${e.files.length} [${e.text}]`); }} />
+	), domHost(), documentBody());
+	js(`(() => {
+		const dt = new DataTransfer();
+		dt.setData("text/uri-list", "https://example.com/page");
+		const target = document.getElementById("target");
+		const r = target.getBoundingClientRect();
+		target.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, clientX: r.left + 5, clientY: r.top + 5, bubbles: true, cancelable: true }));
+	})()`);
+	assert seen.join("|") === "0 [https://example.com/page]", seen.join("|");
+	dispose();
+}
