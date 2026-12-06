@@ -1,8 +1,8 @@
 import {
 	createWindow, requestX11, windowContentXid, defaultOptions, runLoop, windowRoot, windowDevice, commit, setImeRect,
 	setFramePolicy, requestFrame, FrameOnDemand, pixelWidth, pixelHeight, show,
-	onPointer, onKey, onText, onImePreedit, onFocus, onResize, onFrame,
-	PointerEvent, PointerKind, DeltaMode, KeyEvent, KeyAction, Window, WindowOptions, keyName, setTitle,
+	onPointer, onKey, onText, onImePreedit, onFocus, onResize, onFrame, onDrop,
+	PointerEvent, DropEvent, PointerKind, DeltaMode, KeyEvent, KeyAction, Window, WindowOptions, keyName, setTitle,
 	setOptionAsAlt as ionSetOptionAsAlt, OptionAsAltNeither, OptionAsAltLeft, OptionAsAltRight, OptionAsAltBoth,
 	setCursor, CursorArrow, CursorHand, CursorIbeam, CursorCross, CursorResizeH, CursorResizeV,
 	titleBarInset, TitleBarInset, startWindowDrag as ionStartWindowDrag, TitleBarStandard, TitleBarOverlay,
@@ -39,6 +39,7 @@ import {
 	windowNode,
 	deliverKey,
 	deliverPointer,
+	deliverDrop,
 	deliverText,
 	deliverPreedit,
 	deliverFocus,
@@ -334,6 +335,10 @@ function wireInput(): void {
 	onPointer((e: PointerEvent): void => {
 		const a = areaOfWindow(e.window);
 		if (a !== null) { deliverPointer(a.area, areaPointer(e)); }
+	});
+	onDrop((e: DropEvent): void => {
+		const a = areaOfWindow(e.window);
+		if (a !== null) { deliverDrop(a.area, e.x, e.y, e.paths, e.text); }
 	});
 	onKey((e: KeyEvent): void => {
 		when (voidProfiler) { voidProfileInput(); }
