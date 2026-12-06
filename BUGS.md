@@ -26,6 +26,26 @@ names the card and the site, and nothing is worked around in `src/`. Rows closed
 2026-09-20 were dropped with §2 — they are in this file's history at `git show c00bd2b:BUGS.md`,
 and the invariants that outlived them were moved to the head of the test that pins each one.
 
+- **OPEN 2026-12-07 — the gate's known reds on main.** Each file red on main `640481da` in the
+  full gate on rtx (2026-12-05) and again on main `10127c37` with msc `b0f951fdd31`, one file at a
+  time on d87 (`run-remote.sh --cores 4 -- msc test <file>`), so a land can tell a new red from these:
+  - `tests/api/apis`, `tests/navigation/containerHistory`, `tests/platform/desktopBack`: build stops at
+    `internal: holderType: generic instance 'RouteSeed<…>' has no body`; card
+    `~/metascript/.inbox/compiler/2026-12-07-holdertype-generic-instance-has-no-body-crashes-neon-navigation.md`.
+    On rtx `desktopBack` also lacks the X11 and libnotify headers.
+  - `tests/render/flatList`: `Wrong number of type arguments to 'createSignal': expected 0, got 1`
+    (`:989`), the PARKED row below.
+  - `tests/render/scene3dSpotLight`, `scene3dSkin`, `scene3dLook`, `scene3dCamera`, `scene3dDecal`,
+    `scene3dLine`: Neon's scene3d tests against Void's current void3d; errors and repro in
+    `~/metascript/.inbox/neon/2026-12-07-scene3d-reds-on-main.md`.
+  - `tests/platform/ionSystemFace` (`text presentation: 0` on d87; red on rtx too):
+    `~/metascript/.inbox/neon/2026-11-12-ionsystemface-red-on-windows.md`.
+  - `tests/platform/voidFont` "a fallback family the host cannot find … is refused by name"
+    (`missing fallback: ` empty), on rtx and d87. Not traced.
+  - `tests/macros/spreadMapRejected.ms --target=js`: refused as `<div> has no attribute 'size'`, not
+    with the spread message, because std's `Map` declares its storage as public fields;
+    `~/metascript/.inbox/neon/2026-11-08-spread-map-rejected-under-msc-c8fd1b12765.md`.
+
 - **OPEN 2026-11-12 — iOS: the Counter's first Text draws under the status bar.** `examples/ios`
   (`examples/components/counter.ms`) on an iPhone 17 Pro simulator: the title "Neon Counter" is hidden behind
   the status bar, only fragments of its glyphs show between the clock and the indicators, while "0", the buttons
@@ -337,6 +357,9 @@ and the invariants that outlived them were moved to the head of the test that pi
   `~/metascript/.inbox/compiler/2026-10-11-destructured-local-in-attribute-arrow-read-by-nested-macro.md`.
   `bash tests/ios/run.sh` stops at `build-flatlist` on it (`examples/components/bigList.ms:117`, msc
   `807d96ef7`, 2026-10-20), after the counter and list apps generate and build.
+  The type-argument half is now card
+  `~/metascript/.inbox/compiler/2026-11-01-explicit-type-argument-in-a-jsx-attribute-arrow-is-refused.md`
+  (open; red again on msc `b0f951fdd31`, 2026-12-07).
   Parked at those two files.
 
 - **PARKED 2026-09-21 — `setX(v)` with a local `number` is silently dropped on native.** Not Neon's: a
