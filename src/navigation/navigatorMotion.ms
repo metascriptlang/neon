@@ -62,6 +62,7 @@ export class NavigatorMotion<P> {
 	core: NavigatorCore<P>;
 	stacked: boolean;
 	motions: Map<string, ScreenMotion> = new Map<string, ScreenMotion>();
+	disposed: boolean = false;
 	plan: Accessor<MotionPlan<P>>;
 	lowestVisible: Accessor<int32>;
 
@@ -143,6 +144,7 @@ export class NavigatorMotion<P> {
 		motion.animated.animate(
 			timing(0, { duration, easing: Easing.in(Easing.cubic) }),
 			(finished: boolean): void => {
+				if (this.disposed) { return; }
 				motion.moving.set(false);
 				if (finished) { motion.exited.set(true); }
 			},
@@ -226,6 +228,7 @@ export function createNavigatorMotion<P>(
 ): NavigatorMotion<P> {
 	const motion = new NavigatorMotion<P>(core, stacked);
 	onCleanup((): void => {
+		motion.disposed = true;
 		for (const screen of motion.motions.values()) {
 			if (!screen.animated.disposed) { screen.animated.dispose(); }
 		}
