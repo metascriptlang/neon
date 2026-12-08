@@ -12,7 +12,7 @@ import { TrackRoute } from "./route";
 import { settlePlayer, settleValue } from "./settle";
 import { ViewHandle } from "../components/primitives";
 import { HostNode } from "../render/hostTypes";
-import { ClaimMark, Style, StyleClaim, StyleValue } from "../render/style";
+import { ClaimMark, Style, StyleClaim, StyleValue, readsFollowed } from "../render/style";
 import { MotionElements } from "./waapi";
 import { Demand, Watch, WatchedTarget } from "./demand";
 
@@ -383,6 +383,7 @@ class OwnedSlot {
 			field,
 			read: readField(field),
 			settle: (won: boolean): void => { elements.yieldField(slot, field, !won); },
+			follow: null,
 		};
 		nextClaim += 1;
 		this.claims.push(claim);
@@ -423,6 +424,42 @@ function transformPart(property: string, value: float64): string {
 		? "px"
 		: property === "rotate" ? "deg" : "";
 	return property + "(" + value.toString() + unit + ")";
+}
+
+const COLOR_PROPERTIES: string[] = ["backgroundColor", "color", "borderColor"];
+
+function followedClaim(field: string, entries: SlotStyle[]): StyleClaim {
+	const claim: StyleClaim = {
+		id: nextClaim,
+		field,
+		read: readField(field),
+		settle: (won: boolean): void => {},
+		follow: field === "transform" ? followTransform(entries) : followEntry(field, entries),
+	};
+	nextClaim += 1;
+	return claim;
+}
+
+function followTransform(entries: SlotStyle[]): () => StyleValue {
+	return (): StyleValue => {
+		const parts: string[] = [];
+		for (const property of TRANSFORM_ORDER) {
+			for (const entry of entries) {
+				if (entry.property === property) { parts.push(transformPart(property, entry.number())); }
+			}
+		}
+		return parts.join(" ");
+	};
+}
+
+function followEntry(field: string, entries: SlotStyle[]): () => StyleValue {
+	let found: SlotStyle | null = null;
+	for (const entry of entries) {
+		if (entry.property === field) { found = entry; }
+	}
+	if (found === null) { throw new Error("motion: no style entry for the followed field " + field); }
+	const entry = found as SlotStyle;
+	return COLOR_PROPERTIES.includes(field) ? (): StyleValue => entry.text() : (): StyleValue => entry.number();
 }
 
 function requireKind(value: MotionValue, kind: ValueKind, slot: string, property: string): void {
@@ -550,18 +587,25 @@ export class MotionSignals {
 		const claiming = owned.owned() && motion !== null;
 		const holds = (property: string): boolean =>
 			claiming && (motion as ElementMotion).carries(property);
-		const value = (entry: SlotStyle): float64 =>
-			holds(entry.property) ? untrack(entry.number) : entry.number();
-		const text = (entry: SlotStyle): string =>
-			holds(entry.property) ? untrack(entry.text) : entry.text();
-		const held: string[] = [];
-		const parts: string[] = [];
 		const entries = this.styles.get(slot) ?? [];
+		const followable = readsFollowed();
+		const transformHeld = entries.some((entry: SlotStyle): boolean =>
+			TRANSFORM_ORDER.includes(entry.property) && holds(entry.property));
+		const untracked = (property: string): boolean =>
+			holds(property) || (followable && (!TRANSFORM_ORDER.includes(property) || !transformHeld));
+		const value = (entry: SlotStyle): float64 =>
+			untracked(entry.property) ? untrack(entry.number) : entry.number();
+		const text = (entry: SlotStyle): string =>
+			untracked(entry.property) ? untrack(entry.text) : entry.text();
+		const held: string[] = [];
+		const followed: string[] = [];
+		const parts: string[] = [];
 		for (const property of TRANSFORM_ORDER) {
 			for (const entry of entries) {
 				if (entry.property === property) {
 					parts.push(transformPart(property, value(entry)));
 					if (holds(property) && !held.includes("transform")) { held.push("transform"); }
+					if (!transformHeld && followable && !followed.includes("transform")) { followed.push("transform"); }
 				}
 			}
 		}
@@ -582,12 +626,18 @@ export class MotionSignals {
 				_ => { continue; },
 			};
 			if (holds(entry.property)) { held.push(entry.property); }
+			else if (followable && !followed.includes(entry.property)) { followed.push(entry.property); }
 		}
-		if (held.length > 0) {
-			style.claims = held.map((field: string): ClaimMark => {
+		if (held.length > 0 || followed.length > 0) {
+			const marks = held.map((field: string): ClaimMark => {
 				const claim = owned.claim(field, this.elements);
 				return { claim, value: claim.read(style), won: true };
 			});
+			for (const field of followed) {
+				const claim = followedClaim(field, entries);
+				marks.push({ claim, value: claim.read(style), won: true });
+			}
+			style.claims = marks;
 		}
 		return style;
 	}

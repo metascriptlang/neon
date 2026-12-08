@@ -5,7 +5,7 @@ import { getOwner, isServer, asServer } from "../core/runtime";
 import { runWithOwner } from "../core/owner";
 import { NotReadyError } from "../core/types";
 import { Hole, ServerContext, ServerMarks, serverContext, withServerContext } from "../core/serverContext";
-import { Style, StyleValue, setStyleField, emptyStyle, settleClaims } from "./style";
+import { ClaimMark, Style, StyleValue, setStyleField, emptyStyle, settleClaims, collectFollows, followedMarks } from "./style";
 import { Host, HostNode } from "./hostTypes";
 
 // A dynamic spot re-runs whenever a source signal changes, but a derived expression
@@ -159,29 +159,56 @@ export function applyStaticStyle(host: Host, node: HostNode, s: Style): void {
 }
 
 // One effect re-applying the whole style (reactive variant selection, layered
-// calls — any style EXPRESSION that reads a signal). Per-property precision is
-// impossible here: which fields the result carries is only known per run, and
-// a field can fall back to an earlier layer when deselected, so the effect
-// hands the fresh merge to setStyle each time. A sheet entry on a host with a
-// stylesheet goes through its class instead, so a rule the inline style would
-// outrank (a breakpoint's) still applies; switching between the two channels
-// clears the one left behind.
+// calls: any style EXPRESSION that reads a signal). Which fields the result
+// carries is only known per run, and a field can fall back to an earlier layer
+// when deselected, so the effect hands the fresh merge to setStyle each time. A
+// field whose live value is a claim with an accessor (motion) is not read
+// tracked by the expression: after the merge, one child effect per claim that
+// still wins writes just that key through setStyleProp, and dies with the next
+// run of this effect. A host without setStyleProp reads everything tracked and
+// rewrites the whole style. A sheet entry on a host with a stylesheet goes
+// through its class instead, so a rule the inline style would outrank (a
+// breakpoint's) still applies; switching between the two channels clears the
+// one left behind.
 export function bindStyleAll(host: Host, node: HostNode, get: () => Style): void {
 	if (isServer()) { applyStaticStyle(host, node, untrack(get)); return; }
 	followStyleAll(host, node, get);
 }
 
+function followClaim(setProp: (node: HostNode, name: string, value: StyleValue) => void, node: HostNode, mark: ClaimMark): void {
+	const field = mark.claim.field;
+	const follow = mark.claim.follow as () => StyleValue;
+	let written: StyleValue = mark.value;
+	createRenderEffect<StyleValue>(
+		(last: StyleValue): StyleValue => follow(),
+		(v: StyleValue, before: StyleValue): Cleanup | null => {
+			if (v === written) { return null; }
+			written = v;
+			setProp(node, field, v);
+			return null;
+		},
+		{ transparent: true },
+	);
+}
+
 function followStyleAll(host: Host, node: HostNode, get: () => Style): void {
 	const setCls = host.setStyleClass;
+	const setProp = host.setStyleProp;
 	let classed = false;
 	let inlined = false;
 	createRenderEffect<Style>(
 		(last: Style | null): Style => {
-			const s = get();
-			if (s.media === null || (s.cssId !== null && setCls !== null)) { return s; }
-			const resolved = mediaResolve(s);
-			resolved.claims = s.claims;
-			return resolved;
+			const s = setProp === null ? get() : collectFollows(get);
+			const viaClass = s.cssId !== null && setCls !== null;
+			const out = s.media === null || viaClass ? s : mediaResolve(s);
+			out.claims = s.claims;
+			if (setProp === null) { return out; }
+			const marks = followedMarks(out);
+			if (viaClass && marks.length > 0) {
+				throw new Error("a style that carries a sheet class also carries followed claims, which a class cannot apply per key");
+			}
+			for (const mark of marks) { followClaim(setProp, node, mark); }
+			return out;
 		},
 		(s: Style, before: Style | null): Cleanup | null => {
 			const id = s.cssId;

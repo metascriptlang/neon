@@ -45,6 +45,7 @@ export interface StyleClaim {
 	field: string;
 	read: (style: Style) => StyleValue;
 	settle: (won: boolean) => void;
+	follow: (() => StyleValue) | null;
 }
 
 export interface ClaimMark {
@@ -137,7 +138,7 @@ export function claimed(style: Style, field: string): boolean {
 	const marks = style.claims;
 	if (marks === null) { return false; }
 	for (const mark of marks as ClaimMark[]) {
-		if (mark.claim.field === field && holds(style, mark)) { return true; }
+		if (mark.claim.follow === null && mark.claim.field === field && holds(style, mark)) { return true; }
 	}
 	return false;
 }
@@ -145,7 +146,9 @@ export function claimed(style: Style, field: string): boolean {
 export function settleClaims(style: Style): void {
 	const marks = style.claims;
 	if (marks === null) { return; }
-	for (const mark of marks as ClaimMark[]) { mark.claim.settle(holds(style, mark)); }
+	for (const mark of marks as ClaimMark[]) {
+		if (mark.claim.follow === null) { mark.claim.settle(holds(style, mark)); }
+	}
 }
 
 export function claimedFields(style: Style): string[] {
@@ -153,7 +156,7 @@ export function claimedFields(style: Style): string[] {
 	const out: string[] = [];
 	if (marks === null) { return out; }
 	for (const mark of marks as ClaimMark[]) {
-		if (holds(style, mark)) { out.push(mark.claim.field); }
+		if (mark.claim.follow === null && holds(style, mark)) { out.push(mark.claim.field); }
 	}
 	return out;
 }
@@ -164,4 +167,30 @@ export function unclaimedStyle(style: Style): Style {
 	const copy = mergeStyle(style, {});
 	for (const field of fields) { setStyleField(copy, field, null); }
 	return copy;
+}
+
+export function followedMarks(style: Style): ClaimMark[] {
+	const marks = style.claims;
+	const out: ClaimMark[] = [];
+	if (marks === null) { return out; }
+	for (const mark of marks as ClaimMark[]) {
+		if (mark.claim.follow !== null && holds(style, mark)) { out.push(mark); }
+	}
+	return out;
+}
+
+let followsOpen = false;
+
+export function readsFollowed(): boolean {
+	return followsOpen;
+}
+
+export function collectFollows(get: () => Style): Style {
+	const prev = followsOpen;
+	followsOpen = true;
+	try {
+		return get();
+	} finally {
+		followsOpen = prev;
+	}
 }
