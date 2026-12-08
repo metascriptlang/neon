@@ -403,7 +403,10 @@ runtime object (`rt`), pseudo-states beyond variants, animation (Nim had `Animat
 > the new whole-style channel (`bindStyleAll` → one effect calling `host.setStyle`): per-property
 > precision is impossible when a deselected field must fall back to an earlier layer. A static
 > selection pays that same effect once and never re-fires — the §6 false-positive trade, by design,
-> and it means a called style reaches the host at MOUNT, inside that effect.
+> and it means a called style reaches the host at MOUNT, inside that effect. The exception is a
+> field the motion signals own (`signals.style(slot)`): on a host with `setStyleProp` the layer is read
+> untracked, and after each merge one child effect per animated key that still wins writes just that
+> key per frame; the next run of the whole-style effect disposes them.
 >
 > The `pressed() && "on"` spelling in §2 is blocked by a C codegen bug (`boolean && string` emits a
 > bool-cast of the string, the handover card); use the ternary form until it closes. Wiring the reactive
