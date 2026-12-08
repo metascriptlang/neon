@@ -641,6 +641,74 @@ function messages(r: Result<int32, Diagnostic[]>): string {
 	return r.ok ? "" : r.error.map((d) => d.message).join("\n");
 }
 
+function writeReaders(counterText: string, label: string): void {
+	mkdir("out");
+	mkdir(HOT_DIR);
+	written(`${HOT_DIR}/build.ms`, `const config = { globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`);
+	written(`${HOT_DIR}/app.ms`, `import { mountGuest } from "${neonPath("src/platform/raiser/guest")}";
+import { onRefreshDone, RefreshDone } from "${neonPath("src/render/refresh")}";
+import { NeonNode } from "${neonPath("src/render/hostTypes")}";
+import { View, Text } from "${neonPath("src/components/primitives")}";
+import { Counter, LABEL } from "./view";
+
+export { raiserDispatch, raiserDispose } from "${neonPath("src/platform/raiser/guest")}";
+
+let remounted: int32 = 0;
+onRefreshDone((r: RefreshDone): void => { remounted += r.summary.rebuilt + r.summary.remounted; });
+export function takeRemounted(): int32 { const n = remounted; remounted = 0; return n; }
+
+function App(): NeonNode {
+	return <View><Text>{LABEL}</Text><Counter /></View>;
+}
+
+export function counter(root: int32): void {
+	mountGuest(root, (): NeonNode => <App />);
+}
+`);
+	written(`${HOT_DIR}/view.ms`, `import { NeonNode } from "${neonPath("src/render/hostTypes")}";
+import { Text } from "${neonPath("src/components/primitives")}";
+
+export const LABEL: string = "${label}";
+
+export function Counter(): NeonNode {
+	return <Text>${counterText}</Text>;
+}
+`);
+}
+
+test "an edit inside an imported component remounts that component alone, and an edit to a value its importer reads remounts the importer" {
+	errors.length = 0;
+	writeReaders("count v1", "label v1");
+	const editor = hotOpened();
+	const phone = hotOpened();
+	const first = loadSavedGuest(phone, hotBytes(editor));
+	assert first.ok, messages(first);
+	const root = mockNode("root");
+	const unmount = render(element(<GuestSlot program={phone} view="counter" args={[]} />), mockHost(), root as unknown as HostNode);
+	const remounts = (): int32 => {
+		const got = callGuest(phone, "takeRemounted", []);
+		if (!got.ok) { throw new Error(got.error); }
+		return unboxInt(got.value.root) as int32;
+	};
+	remounts();
+	writeReaders("count v2", "label v1");
+	const inside = refreshSavedGuest(phone, hotBytes(editor));
+	assert inside.ok, messages(inside);
+	assert mockToString(root).includes("count v2"), mockToString(root);
+	const insideRemounts = remounts();
+	assert insideRemounts === 1, `only Counter rebuilds, not App that renders it: ${insideRemounts}`;
+	writeReaders("count v2", "label v2");
+	const value = refreshSavedGuest(phone, hotBytes(editor));
+	assert value.ok, messages(value);
+	assert mockToString(root).includes("label v2"), mockToString(root);
+	const valueRemounts = remounts();
+	assert valueRemounts === 1, `App, which reads LABEL, rebuilds: ${valueRemounts}`;
+	assert errors.length === 0, errors.join("\n");
+	unmount();
+	closeGuest(editor);
+	closeGuest(phone);
+}
+
 test "a saved guest reloaded in place shows the edited text and keeps a component's state; a layout change is refused by name" {
 	errors.length = 0;
 	writeHot("v1", "a: int32 = 1;");
