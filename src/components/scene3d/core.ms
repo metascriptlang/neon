@@ -69,7 +69,6 @@ export interface SharedTexture {
 	wrap: Wrap;
 	read: (path: string) => Vec<uint8>;
 	texture: TextureId;
-	users: int32;
 }
 
 export interface SceneState {
