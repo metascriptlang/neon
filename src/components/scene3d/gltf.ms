@@ -4,7 +4,8 @@ import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import {
-	Scene3D as VoidScene3D, NodeId3D, NO_NODE_ID, Transform3D, addGroup, remove, insertBefore, findByName,
+	Scene3D as VoidScene3D, NodeId3D, NO_NODE_ID, Transform3D, SceneMorph, addGroup, remove, insertBefore, findByName,
+	setMorphWeights,
 } from "../../../../void/src/void3d/scene";
 import { GltfData, GltfDiagnostic, describe, validateGltfGraph } from "../../../../void/src/void3d/gltf";
 import {
@@ -18,6 +19,13 @@ import { mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren
 export interface GltfGraph {
 	root: Accessor<NodeId3D>;
 	find: (name: string) => NodeId3D | null;
+	morph: (name: string) => GltfMorph;
+}
+
+// The morph targets of one named node of a Gltf; it follows the node across reloads.
+export interface GltfMorph {
+	targets: () => int32;
+	setWeights: (weights: number[]) => void;
 }
 
 export interface GltfProps extends PointerProps {
@@ -31,6 +39,7 @@ export interface GltfMount {
 	data: GltfData;
 	root: NodeId3D;
 	nodes: Vec<NodeId3D>;
+	morphs: Vec<SceneMorph | null>;
 }
 
 export interface GltfScope {
@@ -60,7 +69,7 @@ function mountGraph(scene: VoidScene3D, parent: NodeId3D, data: GltfData, assets
 		remove(scene, staging);
 		throw sceneFailure("addGltfBoundNodes", mounted.error, data);
 	}
-	return { data: data, root: staging, nodes: mounted.value.nodes };
+	return { data: data, root: staging, nodes: mounted.value.nodes, morphs: mounted.value.morphs };
 }
 
 function ownedGraph(scene: VoidScene3D, parent: NodeId3D, data: GltfData, setup: GltfMaterialSetup): GltfMount {
@@ -75,6 +84,46 @@ function borrowedGraph(scene: VoidScene3D, parent: NodeId3D, data: GltfData, ass
 	if (assets.closed) { throw new Error("Gltf: borrowed assets were closed by their owner"); }
 	if (assets.context !== scene.context) { throw new Error("Gltf: borrowed assets belong to another Scene3D context"); }
 	return mountGraph(scene, parent, data, assets);
+}
+
+function morphOf(scene: VoidScene3D, mount: GltfMount | null, name: string): SceneMorph {
+	if (mount === null) { throw new Error(`Gltf: morph("${name}") before the graph mounted`); }
+	const found = scene.findByName((mount as GltfMount).root, name);
+	if (!found.ok) { throw new Error(`Gltf: morph("${name}"): the graph has no node of that name`); }
+	const nodes = (mount as GltfMount).nodes;
+	for (let i = 0; i < nodes.length; i++) {
+		if (nodes[i] != found.value) { continue; }
+		const morph = (mount as GltfMount).morphs[i];
+		if (morph === null) { throw new Error(`Gltf: morph("${name}"): the node's mesh has no morph targets`); }
+		return morph as SceneMorph;
+	}
+	throw new Error(`Gltf: morph("${name}"): the node is not one the glTF file declares`);
+}
+
+function graphMorph(scene: VoidScene3D, mount: Accessor<GltfMount | null>, name: string, invalidate: () => void): GltfMorph {
+	let at: GltfMount | null = mount();
+	let morph = morphOf(scene, at, name);
+	const current = (): SceneMorph => {
+		const now = mount();
+		if (now !== at) {
+			morph = morphOf(scene, now, name);
+			at = now;
+		}
+		return morph;
+	};
+	return {
+		targets: (): int32 => current().geometry.data.targetCount,
+		setWeights: (weights: number[]): void => {
+			const target = current();
+			let values: Vec<float32> = [];
+			for (const w of weights) { values.push(w as float32); }
+			const published = setMorphWeights(target, values);
+			if (!published.ok) {
+				throw new Error(`Gltf: morph("${name}").setWeights: ${published.error} (${weights.length} weights for ${target.geometry.data.targetCount} targets)`);
+			}
+			invalidate();
+		},
+	};
 }
 
 function plainSetup(): GltfMaterialSetup {
@@ -137,6 +186,7 @@ export function Gltf(props: GltfProps): NeonNode {
 						const found = scene.findByName(from, name);
 						return found.ok ? found.value : null;
 					},
+					morph: (name: string): GltfMorph => graphMorph(scene, mount, name, scope.state.invalidate),
 				});
 			}
 			const provided: GltfScope = { mount };

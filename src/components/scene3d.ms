@@ -13,7 +13,7 @@ when (raiser) {
 	export { Mesh } from "./scene3d/mesh";
 	export { createMaterial, MaterialProps } from "./scene3d/material";
 	export { Camera3D } from "./scene3d/camera";
-	export { GltfProps, GltfGraph, gltfData } from "./scene3d/gltf";
+	export { GltfProps, GltfGraph, GltfMorph, gltfData } from "./scene3d/gltf";
 	export { ObjectAnimation, MeshFrameAnimation } from "./scene3d/animation";
 	export { GltfMount, GltfScope, gltfScope } from "./scene3d/gltf";
 	export { Clip, ClipHandle } from "./scene3d/animation";
