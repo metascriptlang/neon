@@ -46,8 +46,10 @@ and the invariants that outlived them were moved to the head of the test that pi
     ("0 guest scenes are mounted, not one", then "a 8 byte access … is not aligned"), `renderTexture` (does not build:
     `Scene2D.context` drift, like `tests/platform/voidRetain`), `voidLayerOrder` (prints neither PASS nor FAIL). Not traced.
   - `tests/macros/spreadMapRejected.ms --target=js`: refused as `<div> has no attribute 'size'`, not
-    with the spread message, because std's `Map` declares its storage as public fields;
-    `~/metascript/.inbox/neon/2026-11-08-spread-map-rejected-under-msc-c8fd1b12765.md`.
+    with the spread message, because std's `Map` declares its storage as public fields. Parked on
+    `~/metascript/.inbox/compiler/2026-12-08-std-map-set-storage-is-public-fields.md` and, for the
+    macro to skip a private field as TypeScript's spread does,
+    `~/metascript/.inbox/compiler/2026-12-08-macro-type-object-has-no-field-visibility.md`.
 
 - **OPEN 2026-11-12 — iOS: the Counter's first Text draws under the status bar.** `examples/ios`
   (`examples/components/counter.ms`) on an iPhone 17 Pro simulator: the title "Neon Counter" is hidden behind
