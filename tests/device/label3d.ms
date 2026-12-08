@@ -7,7 +7,8 @@ import { readFileBytes } from "std/fs";
 import { accessor, createSignal } from "../../src/core/signal";
 import { flush, resetErrorHalt } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
-import { Show } from "../../src/macros/ui/flow";
+import { Show, For } from "../../src/macros/ui/flow";
+import { NeonNode } from "../../src/render/hostTypes";
 import { HostNode, MockNode, mockNode, mockHost, render, mockAreaHub } from "../../src/render/host";
 import { AreaHub } from "../../src/render/voidAreaHandle";
 import { Void } from "../../src/components/primitives";
@@ -46,6 +47,10 @@ const [size, setSize] = createSignal<float32>(16.0);
 const [perUnit, setPerUnit] = createSignal<float32>(100.0);
 const [shown, setShown] = createSignal(true);
 const [yaw, setYaw] = createSignal<float32>(0.0);
+const [many, setMany] = createSignal(false);
+const MANY_LABELS: int32 = 120;
+const manyIds: number[] = [];
+for (let i = 0; i < MANY_LABELS; i += 1) { manyIds.push(i as number); }
 const FONT_PATH = "../void/assets/font.ttf";
 
 function fail(message: string): void {
@@ -84,6 +89,8 @@ function init(): void {
 			<Label3D text="faced" billboard={true} position={vec3(1.0, 0.5, 0.0)}
 				ref={(node: NodeId3D): void => { faced.push(node); }} />
 		</>) })}
+		{Show({ when: accessor(() => many()), children: element(<For each={manyIds}>{(i: number): NeonNode =>
+			<Label3D text={"stat " + i.toString()} position={vec3(0.0, -1.0, -(i as float32) * 0.1)} />}</For>) })}
 	</Scene3D></Void>), mockHost(), root as unknown as HostNode);
 	hub = mockAreaHub(root.children[0]);
 }
@@ -160,6 +167,13 @@ function frame(): void {
 		flush();
 		expectLabels(2, "remounted labels");
 		if (flat.length !== 2 || faced.length !== 2 || handle.scene.isLive(flat[0])) { fail("remount identity"); }
+		setMany(true);
+		flush();
+		expectLabels(2 + MANY_LABELS, "more labels than a 4096-float uniform pool held");
+	} else if (frames === 7) {
+		setMany(false);
+		flush();
+		expectLabels(2, "the many labels released");
 	} else if (frames === 8) {
 		const dispose = cleanup;
 		if (dispose !== null) { dispose(); }
@@ -169,7 +183,7 @@ function frame(): void {
 			fail("terminal GPU resource reclamation: images " + liveImages().toString() + "/" + baseImages.toString() +
 				" views " + liveViews().toString() + "/" + baseViews.toString());
 		}
-		console.log("PASS Label3D device: redraw rescale, billboard, refusal, replacement, remount, closed GPU resources");
+		console.log("PASS Label3D device: redraw rescale, billboard, refusal, replacement, remount, " + MANY_LABELS.toString() + " labels in one scene, closed GPU resources");
 		process.exit(0);
 	}
 }
