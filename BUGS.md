@@ -50,6 +50,22 @@ and the invariants that outlived them were moved to the head of the test that pi
     `~/metascript/.inbox/compiler/2026-12-08-std-map-set-storage-is-public-fields.md` and, for the
     macro to skip a private field as TypeScript's spread does,
     `~/metascript/.inbox/compiler/2026-12-08-macro-type-object-has-no-field-visibility.md`.
+  - Also red on main `0f4c4ea2` and identical on `wt/animation-android` `07b0e31c`, rtx, msc
+    `e3c1f01c8c6e`, 2026-12-09 (`run-remote.sh --host rtx --ab -- msc test [--target=js] <file>`):
+    `tests/apps/motionShowcase --target=js` ("the cards enter staggered …", `staggered: 0.0533… 0`,
+    108 passed, 1 failed); `tests/platform/ionStorage --target=js` (`Cannot resolve module 'std/os'`);
+    `tests/render/scene3dBorrow --target=js` (`requireBrowserBackend`: no `-d:webgpu`/`-d:webgl2`);
+    `tests/platform/windowsLayerCurve --target=js` (`wlcBuild is not defined`);
+    `tests/platform/voidRetain` (`Scene2D` has no `context`, `viewInit`) and
+    `tests/render/scene2dLabelStyle` (`TextErrorKind` has no `RightToLeftNeedsBidi`), Neon against
+    Void's current main; `tests/platform/raiser3d`; the refresh lane's
+    `tests/refresh/state.ms#Row|RowProps did not mount: row setup failed` (6 lines). Not traced.
+  - Seen once, not reproduced: the terminal pty lane's "resize leaves the app idle afterwards: 30
+    bytes after the repaints" in the full gate on rtx (2026-12-09), then green 3 of 3 on main and 3
+    of 3 on the branch alone on rtx. In the same gate about 40 scene3d/scene2d/raiser files stopped
+    at `compile failed for …/void/src/void3d/pick.ms` and the refresh lane at `Cannot resolve module
+    'pulse/src/…'`: the host's sibling checkouts at that moment; `tests/render/scene3d` and the
+    refresh lane ran without either an hour later on both trees.
 
 - **OPEN 2026-11-12 — iOS: the Counter's first Text draws under the status bar.** `examples/ios`
   (`examples/components/counter.ms`) on an iPhone 17 Pro simulator: the title "Neon Counter" is hidden behind
