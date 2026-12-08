@@ -1,7 +1,7 @@
 import { accessor, createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
-import { Show } from "../../src/macros/ui/flow";
+import { Show, For } from "../../src/macros/ui/flow";
 import { Host, HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { NeonNode } from "../../src/render/hostTypes";
 import { Void } from "../../src/components/primitives";
@@ -9,6 +9,7 @@ import { Scene3D, Scene3DHandle, Gltf, useTexture, useGltf, assetScope, AssetRea
 import { readFileBytes } from "../../../void/src/assets/imageFile";
 import { releaseTexture } from "../../../void/src/void3d/draw";
 import { TextureId, NO_TEXTURE } from "../../../void/src/void3d/texture";
+import { FilterMode } from "../../../void/src/gpu/state";
 import { gfxSetup } from "../../../void/src/host/gpu";
 import { beginScreenPass } from "../../../void/src/gpu/target";
 import { endPass, commit } from "../../../void/src/gpu/door";
@@ -25,6 +26,12 @@ let frames: int32 = 0;
 let tile = NO_TEXTURE;
 const seen: string[] = [];
 const [shown, setShown] = createSignal(true);
+const [many, setMany] = createSignal(false);
+const SHARERS: number[] = [0, 1, 2, 3, 4];
+const shared: TextureId[] = [];
+let nearest = NO_TEXTURE;
+let baseTextures: int32 = 0;
+let tileReads: int32 = 0;
 
 function fail(message: string): void {
 	console.log("FAIL scene3dAssets device:", message);
@@ -38,6 +45,17 @@ const read: AssetRead = (path: string): Vec<uint8> => {
 
 const Tile: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => { tile = useTexture(TILE)(); };
 
+const SharedTile: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => { shared.push(useTexture(TILE)()); };
+const NearestTile: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+	nearest = useTexture(TILE, { filter: FilterMode.Nearest })();
+};
+
+function readsOf(path: string): int32 {
+	let n = 0 as int32;
+	for (const p of seen) { if (p === path) { n += 1; } }
+	return n;
+}
+
 const Board: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
 	const data = useGltf(GLB);
 	element(<Gltf data={data} />)(host, parent, before);
@@ -49,6 +67,10 @@ function init(): void {
 		{assetScope.provider({ value: accessor((): AssetRead => read), children: element(<>
 			{Show({ when: accessor((): boolean => shown()), children: Tile })}
 			{Board}
+			{Show({ when: accessor((): boolean => many()), children: element(<>
+				<For each={SHARERS}>{(i: number): NeonNode => SharedTile}</For>
+				{NearestTile}
+			</>) })}
 		</>) })}
 	</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
 }
@@ -66,14 +88,27 @@ function frame(): void {
 		setShown(false);
 		flush();
 		if (releaseTexture(context, held).ok) { fail("hiding the tile left its texture alive"); return; }
+		baseTextures = context.liveTextures();
+		tileReads = readsOf(TILE);
+		setMany(true);
+		flush();
+		if (readsOf(TILE) !== tileReads + 2) { fail(`five users of one path and one with its own filter read the file ${readsOf(TILE) - tileReads} times, want 2`); return; }
+		if (context.liveTextures() !== baseTextures + 2) { fail(`they hold ${context.liveTextures() - baseTextures} textures, want 2`); return; }
+		for (const id of shared) { if (id != shared[0]) { fail("users of one path got different textures"); return; } }
+		if (nearest == shared[0]) { fail("a different filter shared the linear texture"); return; }
+	}
+	if (frames === 2) {
+		setMany(false);
+		flush();
+		if (context.liveTextures() !== baseTextures) { fail(`unmounting every user left ${context.liveTextures() - baseTextures} textures`); return; }
 	}
 	beginScreenPass({ x: 0.02, y: 0.04, z: 0.1, w: 1.0 });
 	endPass(); commit();
 	frames += 1;
-	if (frames === 3) {
+	if (frames === 4) {
 		const dispose = cleanup;
 		if (dispose !== null) { dispose(); }
-		console.log("PASS scene3dAssets device: useTexture uploads the 8x8 tile and releases it with its owner; useGltf mounts the board; both read through assetScope");
+		console.log("PASS scene3dAssets device: useTexture uploads the 8x8 tile and releases it with its owner; users of one path and options share one decode and texture, released with the last; useGltf mounts the board; both read through assetScope");
 		process.exit(0);
 	}
 }
