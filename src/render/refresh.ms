@@ -152,12 +152,19 @@ function within(owner: Computation, ancestor: Computation): boolean {
 
 function documentOrder(inst: Instance, below: Instance[]): Instance[] {
 	if (below.length < 2) { return below; }
+	const byAnchor = new Map<HostNode, Instance[]>();
+	for (const other of below) {
+		const at = byAnchor.get(other.anchor);
+		if (at === undefined) { byAnchor.set(other.anchor, [other]); } else { at.push(other); }
+	}
 	const ordered: Instance[] = [];
 	const open: HostNode[] = [];
 	let node = inst.host.firstChild(inst.parent);
-	while (node !== null) {
-		for (const other of below) {
-			if (other.anchor === node) { ordered.push(other); }
+	while (node !== null && ordered.length < below.length) {
+		const here = byAnchor.get(node);
+		if (here !== undefined) {
+			for (const other of here) { ordered.push(other); }
+			byAnchor.delete(node);
 		}
 		const child = inst.host.firstChild(node);
 		if (child !== null) {
@@ -170,7 +177,7 @@ function documentOrder(inst: Instance, below: Instance[]): Instance[] {
 		node = next;
 	}
 	for (const other of below) {
-		if (ordered.indexOf(other) < 0) { ordered.push(other); }
+		if (byAnchor.has(other.anchor)) { ordered.push(other); }
 	}
 	return ordered;
 }
