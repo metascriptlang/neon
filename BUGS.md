@@ -29,9 +29,9 @@ and the invariants that outlived them were moved to the head of the test that pi
 - **OPEN 2026-12-07 — the gate's known reds on main.** Each file red on main `640481da` in the
   full gate on rtx (2026-12-05) and again on main `10127c37` with msc `b0f951fdd31`, one file at a
   time on d87 (`run-remote.sh --cores 4 -- msc test <file>`), so a land can tell a new red from these:
-  - `tests/api/apis`, `tests/navigation/containerHistory`, `tests/platform/desktopBack`: build stops at
-    `internal: holderType: generic instance 'RouteSeed<…>' has no body`; card
-    `~/metascript/.inbox/compiler/2026-12-07-holdertype-generic-instance-has-no-body-crashes-neon-navigation.md`.
+  - `tests/api/apis` "Platform names the compile-time OS and selects its entry, then native, then default" (823/824)
+    and `tests/platform/desktopBack` "a keydown handler that stops propagation keeps the chord from going back"
+    (834/835), on rtx with msc `7fd2d75948d` once the holderType crash was fixed (2026-12-08). Not traced.
     On rtx `desktopBack` also lacks the X11 and libnotify headers.
   - `tests/render/flatList`: `Wrong number of type arguments to 'createSignal': expected 0, got 1`
     (`:989`), the PARKED row below.
