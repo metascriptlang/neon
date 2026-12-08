@@ -29,6 +29,11 @@ mount (`TopLevel` in `src/render/reconcile.ms`): Solid's universal renderer
 because one `render` serves every host and several renders may share a container
 (`tests/render/host.test.ms`, `tests/platform/raiserBridge.test.ms`).
 
+Two other shapes were tried and dropped. Mounting the render as a `Row` (a region with its own
+markers) added start and empty markers to every mount, which changed the SSR markup and the
+hydration ids. Diffing the container's children before and after the mount, then removing the
+difference at dispose, removes the nodes of a later `render` into the same container.
+
 The shape is Svelte 5's: a fragment function that receives its anchor and inserts
 itself in front of it. It is what lets a node own zero, one or many host nodes — a
 component, a fragment, a region — without the caller knowing which.
