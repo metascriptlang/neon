@@ -33,6 +33,7 @@ when (android) {
 }
 
 extern function voidRun(w: int32, h: int32, init: () => void, frame: () => void): void;
+extern function voidRunConfigured(w: int32, h: int32, sampleCount: int32, highDpi: int32, init: () => void, frame: () => void): void;
 extern function msRunOnce(timeoutMs: int32): boolean;
 
 when (emcc || (windows && !voidGlCore)) {
@@ -56,10 +57,12 @@ export interface CanvasOptions {
 	fontFamily: string | null;
 	fontBytes: uint8[] | null;
 	defaultFontBytes: uint8[] | null;
+	// MSAA samples of the canvas's swapchain; null keeps the host's own default (4 on the web, 1 in the macOS window).
+	samples: int32 | null;
 }
 
 export function canvasOptions(width: number, height: number): CanvasOptions {
-	return { width, height, font: "assets/font.ttf", fontFamily: null, fontBytes: null, defaultFontBytes: null };
+	return { width, height, font: "assets/font.ttf", fontFamily: null, fontBytes: null, defaultFontBytes: null, samples: null };
 }
 
 interface Canvas {
@@ -182,7 +185,11 @@ export function runCanvas(opts: CanvasOptions, app: () => NeonNode): int32 {
 	}
 	const family = opts.fontFamily !== null ? opts.fontFamily as string : opts.font;
 	_canvas = { app, font: font.value, family, area: null, input: null, owed: true, dispose: null, frameFires: [] };
-	voidRun(opts.width as int32, opts.height as int32, initCanvas, frameCanvas);
+	if (opts.samples === null) {
+		voidRun(opts.width as int32, opts.height as int32, initCanvas, frameCanvas);
+	} else {
+		voidRunConfigured(opts.width as int32, opts.height as int32, opts.samples as int32, 1, initCanvas, frameCanvas);
+	}
 	const c = running();
 	if (c.dispose !== null) { (c.dispose as () => void)(); }
 	return 0;
