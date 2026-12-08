@@ -108,6 +108,7 @@ const tmplInstances = new Map<string, Instance[]>();
 const slotTypes = new Map<string, string>();
 const pending = new Map<string, SavedState[][]>();
 const moduleSigs = new Map<string, string>();
+const exportSigs = new Map<string, string>();
 let mounting: Instance | null = null;
 const importers = new Map<string, string[]>();
 
@@ -553,11 +554,25 @@ export function refreshModuleEval(
 // A reload runs the after-reload handler of every module, changed or not, as nimhcr does (lib/nimhcr.nim
 // recursiveExecuteHandlers); a handler asks whether its own module changed, as nimhcr's hasModuleChanged lets it.
 // Only a module whose code changed refreshes its components and remounts the readers of its exports.
-export function refreshAfterReload(moduleFile: string, moduleSig: string, moduleKey: string, components: boolean): void {
+// A change confined to component bodies leaves the module's importers mounted, as Solid's patchComponents
+// accepts the update at the module (packages/solid/src/refresh/index.ts).
+export function refreshAfterReload(
+	moduleFile: string,
+	moduleSig: string,
+	moduleKey: string,
+	components: boolean,
+	exportsSig: string,
+): void {
 	if (moduleSigs.get(moduleFile) === moduleSig) { return; }
 	moduleSigs.set(moduleFile, moduleSig);
 	if (components) { refreshModule(moduleFile); }
+	if (exportSigs.get(moduleFile) === exportsSig) { return; }
+	exportSigs.set(moduleFile, exportsSig);
 	refreshDependency(moduleKey);
+}
+
+export function refreshExportsSeen(moduleFile: string, exportsSig: string): void {
+	if (!exportSigs.has(moduleFile)) { exportSigs.set(moduleFile, exportsSig); }
 }
 
 export function refreshModuleSeen(moduleFile: string, moduleSig: string): void {
@@ -624,5 +639,6 @@ export function refreshReset(): void {
 	slotTypes.clear();
 	pending.clear();
 	moduleSigs.clear();
+	exportSigs.clear();
 	importers.clear();
 }

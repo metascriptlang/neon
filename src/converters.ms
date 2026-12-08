@@ -111,6 +111,7 @@ when (refresh || hcr) {
 		refreshComponent0,
 		refreshAfterReload,
 		refreshDependency,
+		refreshExportsSeen,
 		refreshImports,
 		refreshKeep,
 		refreshModule,

@@ -227,6 +227,13 @@ export macro refreshPass(mod: Node): Node {
 	}
 	if (compAt.length == 0 && !reloadsInPlace()) return mod;
 
+	let exportRoots: Node[] = [];
+	for (let i = 0; i < stmts.length; i += 1) {
+		if (compAt.indexOf(i as int32) < 0) exportRoots.push(stmts[i]);
+	}
+	const exportsJob = jobRoots.length as int32;
+	jobRoots.push(exportRoots);
+
 	let jobSig: string[] = [];
 	let jobNames: string[][] = [];
 	let jobTags: string[][] = [];
@@ -691,6 +698,16 @@ export macro refreshPass(mod: Node): Node {
 				],
 			} });
 		}
+		out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
+			kind: NodeKind.CallExpr,
+			line: ML,
+			column: MC,
+			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshExportsSeen" },
+			arguments: [
+				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: file },
+				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[exportsJob] },
+			],
+		} });
 		if (!components) {
 			out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
 				kind: NodeKind.CallExpr,
@@ -713,6 +730,7 @@ export macro refreshPass(mod: Node): Node {
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[0] },
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: moduleKey(file) },
 				{ kind: NodeKind.BooleanLiteral, line: ML, column: MC, boolValue: components },
+				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[exportsJob] },
 			],
 		} }];
 		out.push({
