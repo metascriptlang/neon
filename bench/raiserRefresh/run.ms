@@ -8,6 +8,7 @@ import { Dispose } from "../../src/core/types";
 import { GuestProgram, GuestSlot, openGuest, saveGuest, loadSavedGuest, refreshSavedGuest, callGuest } from "../../src/platform/raiser/native";
 import { writeFile, mkdir, realpath } from "std/fs";
 import { argv } from "std/process";
+import { unboxFloat, unboxInt } from "../../../recompiler/src/embed/index";
 
 const DIR = "out/raiserRefreshBench";
 
@@ -91,10 +92,16 @@ function bytesOf(editor: GuestProgram): Uint8Array {
 	return saved.value;
 }
 
-function guestNumber(p: GuestProgram, name: string): number {
-	const got = callGuest(p, name, []);
-	if (!got.ok) { throw new Error(`${name}: ${got.error}`); }
-	return parseFloat(got.value.text());
+function guestMs(p: GuestProgram): number {
+	const got = callGuest(p, "takeRefreshMs", []);
+	if (!got.ok) { throw new Error(`takeRefreshMs: ${got.error}`); }
+	return unboxFloat(got.value.root);
+}
+
+function guestRefreshed(p: GuestProgram): int32 {
+	const got = callGuest(p, "takeRefreshed", []);
+	if (!got.ok) { throw new Error(`takeRefreshed: ${got.error}`); }
+	return unboxInt(got.value.root) as int32;
 }
 
 function opened(): GuestProgram {
@@ -114,13 +121,13 @@ function edit(phone: GuestProgram, editor: GuestProgram, what: string, appLabel:
 	const t0 = performance.now();
 	const bytes = bytesOf(editor);
 	const t1 = performance.now();
-	guestNumber(phone, "takeRefreshMs");
+	guestMs(phone);
 	const swapped = refreshSavedGuest(phone, bytes);
 	if (!swapped.ok) { throw new Error(swapped.error.map((d) => d.message).join("\n")); }
 	flush();
 	const t2 = performance.now();
-	const inGuest = guestNumber(phone, "takeRefreshMs");
-	const instances = guestNumber(phone, "takeRefreshed");
+	const inGuest = guestMs(phone);
+	const instances = guestRefreshed(phone);
 	console.log(`edit ${what}: compile ${(t1 - t0).toFixed(0)} ms · refreshSavedGuest ${(t2 - t1).toFixed(1)} ms · Neon Refresh ${inGuest.toFixed(1)} ms · instances ${instances}`);
 }
 
