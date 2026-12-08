@@ -151,7 +151,7 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 				invalidate();
 			};
 			const state: SceneState = {
-				handle: handle, defaultMaterial: null, cameras: [], geometries: [], invalidate: invalidate, beforeRefresh: [],
+				handle: handle, defaultMaterial: null, cameras: [], geometries: [], textures: [], invalidate: invalidate, beforeRefresh: [],
 				shadowMaterials: [null, null, null, null], shadowOf: shadowOf,
 			};
 			if (hdr) { setToneMode(renderer.core, ToneMode.Filmic); }

@@ -10,7 +10,8 @@ import { NeonEvent } from "../../render/event";
 import { Style } from "../../render/style";
 import { place } from "../../render/reconcile";
 import { Vec3, Quat, vec3 } from "../../../../void/src/math/math3d";
-import { RenderState } from "../../../../void/src/gpu/state";
+import { RenderState, FilterMode, Wrap } from "../../../../void/src/gpu/state";
+import { TextureId } from "../../../../void/src/void3d/texture";
 import { Program, MATERIAL_UNIFORM_SLOT, MATERIAL_UNIFORM_LENGTH, MATERIAL_COLOR } from "../../../../void/src/void3d/gpu3d";
 import { Material, Phase, UniformBlock } from "../../../../void/src/void3d/material";
 import { MeshId } from "../../../../void/src/void3d/draw";
@@ -62,11 +63,21 @@ export interface SharedGeometry {
 	users: int32;
 }
 
+export interface SharedTexture {
+	path: string;
+	filter: FilterMode;
+	wrap: Wrap;
+	read: (path: string) => Vec<uint8>;
+	texture: TextureId;
+	users: int32;
+}
+
 export interface SceneState {
 	handle: Scene3DHandle;
 	defaultMaterial: MaterialId | null;
 	cameras: CameraEntry[];
 	geometries: SharedGeometry[];
+	textures: SharedTexture[];
 	invalidate: () => void;
 	limbo?: NodeId3D | null;
 	shadowMaterials: Vec<MaterialId | null>;
