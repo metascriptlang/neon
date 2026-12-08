@@ -7,7 +7,7 @@ import { NeonNode } from "../../src/render/hostTypes";
 import { Void } from "../../src/components/primitives";
 import { Scene3D, Scene3DHandle, Gltf, useTexture, useGltf, assetScope, AssetRead } from "../../src/components/scene3d";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
-import { releaseTexture } from "../../../void/src/void3d/draw";
+import { hasTexture } from "../../../void/src/void3d/draw";
 import { TextureId, NO_TEXTURE } from "../../../void/src/void3d/texture";
 import { FilterMode } from "../../../void/src/gpu/state";
 import { gfxSetup } from "../../../void/src/host/gpu";
@@ -87,20 +87,27 @@ function frame(): void {
 		const held: TextureId = tile;
 		setShown(false);
 		flush();
-		if (releaseTexture(context, held).ok) { fail("hiding the tile left its texture alive"); return; }
-		baseTextures = context.liveTextures();
+		if (!context.hasTexture(held)) { fail("hiding the tile released the scene's texture"); return; }
 		tileReads = readsOf(TILE);
+		setShown(true);
+		flush();
+		if (readsOf(TILE) !== tileReads) { fail("showing the tile again read its file again"); return; }
+		if (tile != held) { fail("showing the tile again uploaded another texture"); return; }
+		baseTextures = context.liveTextures();
 		setMany(true);
 		flush();
-		if (readsOf(TILE) !== tileReads + 2) { fail(`five users of one path and one with its own filter read the file ${readsOf(TILE) - tileReads} times, want 2`); return; }
-		if (context.liveTextures() !== baseTextures + 2) { fail(`they hold ${context.liveTextures() - baseTextures} textures, want 2`); return; }
+		if (readsOf(TILE) !== tileReads + 1) { fail(`five more users of the shown path and one with its own filter read the file ${readsOf(TILE) - tileReads} times, want 1`); return; }
+		if (context.liveTextures() !== baseTextures + 1) { fail(`they added ${context.liveTextures() - baseTextures} textures, want 1`); return; }
 		for (const id of shared) { if (id != shared[0]) { fail("users of one path got different textures"); return; } }
+		if (shared[0] != tile) { fail("the new users of the path got another texture than the tile's"); return; }
 		if (nearest == shared[0]) { fail("a different filter shared the linear texture"); return; }
 	}
 	if (frames === 2) {
 		setMany(false);
 		flush();
-		if (context.liveTextures() !== baseTextures) { fail(`unmounting every user left ${context.liveTextures() - baseTextures} textures`); return; }
+		setShown(false);
+		flush();
+		if (context.liveTextures() !== baseTextures + 1) { fail(`the scene keeps ${context.liveTextures() - baseTextures} textures past their users, want 1 beside the tile's`); return; }
 	}
 	beginScreenPass({ x: 0.02, y: 0.04, z: 0.1, w: 1.0 });
 	endPass(); commit();
@@ -108,7 +115,7 @@ function frame(): void {
 	if (frames === 4) {
 		const dispose = cleanup;
 		if (dispose !== null) { dispose(); }
-		console.log("PASS scene3dAssets device: useTexture uploads the 8x8 tile and releases it with its owner; users of one path and options share one decode and texture, released with the last; useGltf mounts the board; both read through assetScope");
+		console.log("PASS scene3dAssets device: useTexture uploads the 8x8 tile; users of one path and options share one decode and texture, kept until the scene unmounts and released then; useGltf mounts the board; both read through assetScope");
 		process.exit(0);
 	}
 }
