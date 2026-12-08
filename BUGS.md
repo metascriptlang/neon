@@ -119,10 +119,6 @@ and the invariants that outlived them were moved to the head of the test that pi
   onto neon-ui's controls in 4857e536. Not traced. The steps after it (the accessibility value, hidden and
   adjustable checks of `wt/rn-components`) do not run until it is green.
 
-- **OPEN 2026-10-16 — touches do not reach the sokol canvas.** `src/platform/sokol/input.ms`
-  `deliverAppEvent` takes the four `Touches*` events and does nothing with them, so a phone browser cannot
-  press, scroll or focus the canvas once events arrive.
-
 - **OPEN 2026-10-15 — `<For key>` keeps showing the old item when a new object arrives under the same key.**
   `<For each={rows()} key={(r: Keyed): number => r.id}>{row}</For>` over `[{id:1,label:"a"},{id:2,label:"b"}]`,
   then `setRows([{id:2,label:"b2"},{id:1,label:"a2"}])`, prints `<ul><li>b</li><li>a</li></ul>`:
