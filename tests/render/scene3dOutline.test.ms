@@ -11,7 +11,7 @@ import { ForwardOutlineSettings, defaults } from "../../../void/src/void3d/forwa
 import { reserveUniforms, releaseUniforms } from "../../../void/src/void3d/draw";
 import { UniformBlock } from "../../../void/src/void3d/material";
 import { MATERIAL_UNIFORM_SLOT } from "../../../void/src/void3d/gpu3d";
-import { freeRanges } from "../../../void/src/void3d/uniformPool";
+import { freeRanges, GROWING_POOL_LIMIT } from "../../../void/src/void3d/uniformPool";
 
 function invalid(blend: float32, settings: ForwardOutlineSettings): string {
 	let message = "";
@@ -104,10 +104,11 @@ test "outline capacity refusal reaches Errored and reset retries the same scene 
 		}
 	};
 	try {
+		const room = (): int32 => GROWING_POOL_LIMIT - context.uniforms.used;
 		fill(4);
-		while (context.uniforms.values.length - context.uniforms.used >= 8) { fill(8); }
-		const remaining = context.uniforms.values.length - context.uniforms.used;
-		if (remaining > 0) { fill(remaining as int32); }
+		while (room() >= 65536 + 64) { fill(65536); }
+		while (room() >= 8) { fill(8); }
+		if (room() > 0) { fill(room()); }
 		const used = context.uniforms.used;
 		setBlend(0.5); flush();
 		assert errors.length === 1 && errors[0].toString().includes("Scene3D: outlineBlend needs additional uniform capacity");

@@ -21,11 +21,11 @@ import {
 import { BloomSettings } from "../../../../void/src/void3d/bloom";
 import { DirShadowMap, ShadowSamplingKind, closeDirShadow } from "../../../../void/src/void3d/dirShadowMap";
 import { ForwardOutlineSettings, defaults, valid, FORWARD_OUTLINE_BLOCKS } from "../../../../void/src/void3d/forwardOutline";
-import { fits } from "../../../../void/src/void3d/uniformPool";
+import { fits, GROWING_POOL_LIMIT } from "../../../../void/src/void3d/uniformPool";
 import { PixelFormat, contextGeneration, formatRenderable } from "../../../../void/src/gpu/door";
 import { Scene3D as VoidScene3D, NodeId3D, NO_NODE_ID, closeScene, setAmbient, refresh, collectLights } from "../../../../void/src/void3d/scene";
 import { resolve, writeCameraBlock } from "../../../../void/src/void3d/camera";
-import { Scene3DHandle, SceneState, LightShadow, LightSlot, SCENE_UNIFORM_CAPACITY, mountOwned, mountSceneChildren, viewCamera, valueOr } from "./core";
+import { Scene3DHandle, SceneState, LightShadow, LightSlot, SCENE_UNIFORM_INITIAL, mountOwned, mountSceneChildren, viewCamera, valueOr } from "./core";
 import { runBeforeRefresh } from "./core";
 import { useVoidClock } from "../../render/voidClock";
 import { NeonEvent } from "../../render/event";
@@ -74,7 +74,7 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 			if (opened === null) { throw new Error("Scene3D: the Void area did not provide its frame"); }
 			const anchor = layerAnchor(opened as VoidArea, host, parent, before);
 			const area = (opened as VoidArea).hub;
-			const context = DrawContext.withUniformCapacity(SCENE_UNIFORM_CAPACITY);
+			const context = DrawContext.withGrowingUniforms(SCENE_UNIFORM_INITIAL);
 			const scene = VoidScene3D.create(context);
 			const hdr = props.hdr === null ? false : untrack(props.hdr as () => boolean);
 			if (props.bloom !== null && !hdr) {
@@ -239,7 +239,7 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 						}
 						if (!settings.valid()) { throw new Error("Scene3D: invalid outlineSettings"); }
 						if (blend > 0.0 && renderer.outline === null && !context.uniforms.fits(FORWARD_OUTLINE_BLOCKS).ok) {
-							throw new Error("Scene3D: outlineBlend needs additional uniform capacity");
+							throw new Error(`Scene3D: outlineBlend needs additional uniform capacity (the scene's uniform pool has ${context.uniforms.used} of ${GROWING_POOL_LIMIT} floats reserved)`);
 						}
 						setOutlineSettings(renderer, settings);
 						setOutlineBlend(renderer, blend);

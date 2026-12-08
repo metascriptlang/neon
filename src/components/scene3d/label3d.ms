@@ -14,8 +14,9 @@ import { Anchor, ANCHOR_CENTER } from "../../../../void/src/void3d/billboard";
 import { CameraBasis, CameraView } from "../../../../void/src/void3d/camera";
 import { NodeId3D, Transform3D, addGroup, setLocal, worldOf } from "../../../../void/src/void3d/scene";
 import {
-	WorldLabel, WorldLabelStyle, plainStyle, setLabelText, setLabelOutline, refreshLabel, faceCamera, closeLabel,
+	WorldLabel, WorldLabelError, WorldLabelStyle, plainStyle, setLabelText, setLabelOutline, refreshLabel, faceCamera, closeLabel,
 } from "../../../../void/src/void3d/worldLabel";
+import { GROWING_POOL_LIMIT } from "../../../../void/src/void3d/uniformPool";
 import {
 	NodeProps, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren, onBeforeRefresh, valueOr,
 } from "./core";
@@ -106,7 +107,12 @@ export function Label3D(props: Label3DProps): NeonNode {
 						const made = WorldLabel.create(scene, node, props.text(), {
 							...WorldLabelStyle.plainStyle(value[0]), fontSize: size, color: colorOf(props), anchor: value[1],
 						});
-						if (!made.ok) { throw new Error("Label3D: WorldLabel.create failed: " + made.error.toString()); }
+						if (!made.ok) {
+							const pool = made.error === WorldLabelError.Uniforms
+								? ` (the scene's uniform pool has ${state.handle.context.uniforms.used} of ${GROWING_POOL_LIMIT} floats reserved)`
+								: "";
+							throw new Error("Label3D: WorldLabel.create failed: " + made.error.toString() + pool);
+						}
 						const next = made.value;
 						try {
 							styleLabel(next, props.textStyle === null ? null : (props.textStyle as () => TextStyle)(), size, font);
