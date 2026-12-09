@@ -42,6 +42,9 @@ and the invariants that outlived them were moved to the head of the test that pi
     `~/metascript/.inbox/neon/2026-11-12-ionsystemface-red-on-windows.md`.
   - `tests/platform/voidFont` "a fallback family the host cannot find … is refused by name"
     (`missing fallback: ` empty), on rtx and d87. Not traced.
+  - Device programs on this Mac, identical on main `17c29519` with msc `e3c1f01c8c6e` (2026-12-09): `tests/device/raiserTable`
+    ("0 guest scenes are mounted, not one", then "a 8 byte access … is not aligned"), `renderTexture` (does not build:
+    `Scene2D.context` drift, like `tests/platform/voidRetain`), `voidLayerOrder` (prints neither PASS nor FAIL). Not traced.
   - `tests/macros/spreadMapRejected.ms --target=js`: refused as `<div> has no attribute 'size'`, not
     with the spread message, because std's `Map` declares its storage as public fields;
     `~/metascript/.inbox/neon/2026-11-08-spread-map-rejected-under-msc-c8fd1b12765.md`.
