@@ -1,3 +1,4 @@
+import { DirShadowMap, ShadowSamplingKind } from "../../../void/src/void3d/dirShadowMap";
 import { render, mockHost, mockNode, HostNode } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
 import { View, Void } from "../../src/components/primitives";
@@ -97,6 +98,9 @@ test "a guest Scene3D mounts the scene graph its compiled twin mounts" {
 	assert cameras.length === 1, `${cameras.length} cameras`;
 	const projection = cameras[0].camera.projection;
 	assert projection.kind == ProjectionKind.Perspective && projection.fovY === TABLE_FOV_Y, "the guest camera keeps its 31-degree projection";
+	const sun = only().renderer.core.shadow;
+	assert sun !== null && (sun as DirShadowMap).samplingKind == ShadowSamplingKind.Pcf5 && (sun as DirShadowMap).pcfScale === 1.0,
+		"the guest sun keeps its five-tap filter";
 	dispose();
 }
 
