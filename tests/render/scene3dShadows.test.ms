@@ -129,3 +129,26 @@ test "shadow props are refused on a light without castShadow and out of range, f
 		<SpotLight angle={QUARTER} penumbra={0.5} distance={8.0} castShadow={true} shadowMapSize={0} />
 	</Scene3D>)).includes("Light: invalid shadow settings");
 }
+
+test "a sun picks Godot's five-tap filter one texel apart, Pcf stays the default, and Pcf5 off the sun or beside shadowRadius is refused by name" {
+	const refs: Scene3DHandle[] = [];
+	const [filter, setFilter] = createSignal<ShadowSamplingKind>(ShadowSamplingKind.Pcf5);
+	const root = mockNode("root");
+	const dispose = render(element(<Void><Scene3D ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
+		<DirectionalLight castShadow={true} shadowFilter={filter()} />
+	</Scene3D></Void>), mockHost(), root as unknown as HostNode);
+	try {
+		const sun = held(refs[0].renderer.core.shadow);
+		assert sun.samplingKind === ShadowSamplingKind.Pcf5 && approx(sun.pcfScale, 1.0);
+		setFilter(ShadowSamplingKind.Pcf); flush();
+		assert sun.samplingKind === ShadowSamplingKind.Pcf && approx(sun.pcfScale, 1.0);
+	} finally { dispose(); resetErrorHalt(); }
+	assert refused((): NeonNode => element(<Scene3D>
+		<SpotLight angle={QUARTER} penumbra={0.5} distance={8.0} castShadow={true} shadowFilter={ShadowSamplingKind.Pcf5} />
+	</Scene3D>)).includes("Light: shadowFilter Pcf5 samples a sun map only, not a Spot light's");
+	assert refused((): NeonNode => element(<Scene3D>
+		<DirectionalLight castShadow={true} shadowFilter={ShadowSamplingKind.Pcf5} shadowRadius={3.0} />
+	</Scene3D>)).includes("Light: shadowRadius is Pcf's spread; Pcf5 samples one texel apart");
+	assert refused((): NeonNode => element(<Scene3D><DirectionalLight shadowFilter={ShadowSamplingKind.Pcf} /></Scene3D>))
+		.includes("need castShadow");
+}
