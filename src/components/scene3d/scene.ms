@@ -146,8 +146,8 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 				held.bias = settings.bias;
 				held.normalBias = settings.normalBias;
 				held.opacity = settings.opacity;
-				held.samplingKind = ShadowSamplingKind.Pcf;
-				held.pcfScale = settings.radius;
+				held.samplingKind = settings.filter;
+				held.pcfScale = settings.filter === ShadowSamplingKind.Pcf5 ? 1.0 : settings.radius;
 				markChanged(renderer.core);
 				invalidate();
 			};

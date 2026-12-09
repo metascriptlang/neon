@@ -11,6 +11,7 @@ import { Style } from "../../render/style";
 import { place } from "../../render/reconcile";
 import { Vec3, Quat, vec3 } from "../../../../void/src/math/math3d";
 import { RenderState, FilterMode, Wrap } from "../../../../void/src/gpu/state";
+import { ShadowSamplingKind } from "../../../../void/src/void3d/dirShadowMap";
 import { TextureId } from "../../../../void/src/void3d/texture";
 import { Program, MATERIAL_UNIFORM_SLOT, MATERIAL_UNIFORM_LENGTH, MATERIAL_COLOR } from "../../../../void/src/void3d/gpu3d";
 import { Material, Phase, UniformBlock } from "../../../../void/src/void3d/material";
@@ -44,6 +45,7 @@ export interface LightShadow {
 	normalBias: float32;
 	radius: float32;
 	opacity: float32;
+	filter: ShadowSamplingKind;
 }
 
 export enum LightSlot {

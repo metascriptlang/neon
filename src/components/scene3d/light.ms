@@ -15,7 +15,7 @@ import {
 import {
 	NodeProps, LightShadow, LightSlot, SceneState, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren, valueOr,
 } from "./core";
-import { DEFAULT_SHADOW_BIAS } from "../../../../void/src/void3d/dirShadowMap";
+import { DEFAULT_SHADOW_BIAS, ShadowSamplingKind } from "../../../../void/src/void3d/dirShadowMap";
 
 export interface LightProps extends NodeProps {
 	kind: Accessor<LightKind>;
@@ -30,6 +30,7 @@ export interface LightProps extends NodeProps {
 	shadowNormalBias?: Accessor<float32> | null;
 	shadowRadius?: Accessor<float32> | null;
 	shadowOpacity?: Accessor<float32> | null;
+	shadowFilter?: Accessor<ShadowSamplingKind> | null;
 }
 
 const DEFAULT_SHADOW_MAP_SIZE: int32 = 512;
@@ -106,8 +107,8 @@ export function Light(props: LightProps): NeonNode {
 		if (!shaped(kind) && props.shape !== null) { throw new Error("Light: shape needs a Spot, Rectangle or Capsule kind, not " + name); }
 		if (props.cookie !== null && kind !== LightKind.Spot) { throw new Error("Light: cookie needs a Spot light, not " + name + " (LightError.UncookableLight)"); }
 		if (props.castShadow === null && (props.shadowMapSize !== null || props.shadowBias !== null || props.shadowNormalBias !== null ||
-			props.shadowRadius !== null || props.shadowOpacity !== null)) {
-			throw new Error("Light: shadowMapSize, shadowBias, shadowNormalBias, shadowRadius and shadowOpacity need castShadow");
+			props.shadowRadius !== null || props.shadowOpacity !== null || props.shadowFilter !== null)) {
+			throw new Error("Light: shadowMapSize, shadowBias, shadowNormalBias, shadowRadius, shadowOpacity and shadowFilter need castShadow");
 		}
 		mountOwned((): void => {
 			const state = scope.state;
@@ -172,12 +173,21 @@ export function Light(props: LightProps): NeonNode {
 						normalBias: valueOr<float32>(props.shadowNormalBias, 0.0),
 						radius: valueOr<float32>(props.shadowRadius, DEFAULT_SHADOW_RADIUS),
 						opacity: valueOr<float32>(props.shadowOpacity, 1.0),
+						filter: valueOr<ShadowSamplingKind>(props.shadowFilter, ShadowSamplingKind.Pcf),
 					} : null,
 					(value: LightShadow | null, prev: LightShadow | null | null): Cleanup | null => {
 						if (kind !== LightKind.Directional && (value !== null) !== light.shadows) {
 							throw new Error("Light: castShadow is fixed at mount on a " + name + " light; Void has no light-shadows binder");
 						}
 						if (value !== null && !validShadow(value as LightShadow)) { throw new Error("Light: invalid shadow settings"); }
+						if (value !== null && (value as LightShadow).filter === ShadowSamplingKind.Pcf5) {
+							if (kind !== LightKind.Directional) {
+								throw new Error("Light: shadowFilter Pcf5 samples a sun map only, not a " + name + " light's; it takes None or Pcf");
+							}
+							if (props.shadowRadius !== null) {
+								throw new Error("Light: shadowRadius is Pcf's spread; Pcf5 samples one texel apart, as Godot's SHADOW_MODE_PCF_5");
+							}
+						}
 						state.shadowOf(node, slot, value);
 						return null;
 					},
@@ -197,6 +207,7 @@ export interface DirectionalLightProps extends NodeProps {
 	shadowNormalBias?: Accessor<float32> | null;
 	shadowRadius?: Accessor<float32> | null;
 	shadowOpacity?: Accessor<float32> | null;
+	shadowFilter?: Accessor<ShadowSamplingKind> | null;
 }
 
 export interface PointLightProps extends NodeProps {
@@ -209,6 +220,7 @@ export interface PointLightProps extends NodeProps {
 	shadowNormalBias?: Accessor<float32> | null;
 	shadowRadius?: Accessor<float32> | null;
 	shadowOpacity?: Accessor<float32> | null;
+	shadowFilter?: Accessor<ShadowSamplingKind> | null;
 }
 
 export interface SpotLightProps extends NodeProps {
@@ -224,6 +236,7 @@ export interface SpotLightProps extends NodeProps {
 	shadowNormalBias?: Accessor<float32> | null;
 	shadowRadius?: Accessor<float32> | null;
 	shadowOpacity?: Accessor<float32> | null;
+	shadowFilter?: Accessor<ShadowSamplingKind> | null;
 }
 
 export function DirectionalLight(props: DirectionalLightProps): NeonNode {
@@ -232,6 +245,7 @@ export function DirectionalLight(props: DirectionalLightProps): NeonNode {
 		shape: null, cookie: null,
 		castShadow: props.castShadow, shadowMapSize: props.shadowMapSize, shadowBias: props.shadowBias,
 		shadowNormalBias: props.shadowNormalBias, shadowRadius: props.shadowRadius, shadowOpacity: props.shadowOpacity,
+		shadowFilter: props.shadowFilter,
 		position: props.position, rotation: props.rotation, scale: props.scale, transform: props.transform,
 		visible: props.visible, pickable: props.pickable, layers: props.layers, renderOrder: props.renderOrder,
 		name: props.name, ref: props.ref, children: props.children,
@@ -244,6 +258,7 @@ export function PointLight(props: PointLightProps): NeonNode {
 		shape: null, cookie: null,
 		castShadow: props.castShadow, shadowMapSize: props.shadowMapSize, shadowBias: props.shadowBias,
 		shadowNormalBias: props.shadowNormalBias, shadowRadius: props.shadowRadius, shadowOpacity: props.shadowOpacity,
+		shadowFilter: props.shadowFilter,
 		position: props.position, rotation: props.rotation, scale: props.scale, transform: props.transform,
 		visible: props.visible, pickable: props.pickable, layers: props.layers, renderOrder: props.renderOrder,
 		name: props.name, ref: props.ref, children: props.children,
@@ -260,6 +275,7 @@ export function SpotLight(props: SpotLightProps): NeonNode {
 		cookie: props.map,
 		castShadow: props.castShadow, shadowMapSize: props.shadowMapSize, shadowBias: props.shadowBias,
 		shadowNormalBias: props.shadowNormalBias, shadowRadius: props.shadowRadius, shadowOpacity: props.shadowOpacity,
+		shadowFilter: props.shadowFilter,
 		position: props.position, rotation: props.rotation, scale: props.scale, transform: props.transform,
 		visible: props.visible, pickable: props.pickable, layers: props.layers, renderOrder: props.renderOrder,
 		name: props.name, ref: props.ref, children: props.children,
