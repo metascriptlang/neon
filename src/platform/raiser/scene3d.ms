@@ -11,6 +11,7 @@ import { Vec4 } from "../../../../void/src/math/vec4";
 import { MeshData } from "../../../../void/src/void3d/meshData";
 import { Color } from "../../../../void/src/void2d/color";
 import { MaterialKind } from "../../../../void/src/void3d/materialKind";
+import { ShadowSamplingKind } from "../../../../void/src/void3d/shadowSamplingKind";
 import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/camera";
 import { GuestScene, Pointer3DEvent, openScene, mountScene, closeScene, sendProp, sendText, sendMesh, addEvent3D } from "./guest";
 import { PropKind, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
@@ -108,6 +109,7 @@ export interface DirectionalLightProps extends NodeProps {
 	shadowNormalBias?: Accessor<float32> | null;
 	shadowRadius?: Accessor<float32> | null;
 	shadowOpacity?: Accessor<float32> | null;
+	shadowFilter?: Accessor<ShadowSamplingKind> | null;
 }
 
 export interface PointLightProps extends NodeProps {
@@ -120,6 +122,7 @@ export interface PointLightProps extends NodeProps {
 	shadowNormalBias?: Accessor<float32> | null;
 	shadowRadius?: Accessor<float32> | null;
 	shadowOpacity?: Accessor<float32> | null;
+	shadowFilter?: Accessor<ShadowSamplingKind> | null;
 }
 
 export interface Label3DProps extends NodeProps {
@@ -296,6 +299,7 @@ function pointerProps(node: HostNode, props: PointerProps): void {
 function shadowProps(
 	node: HostNode, cast: Accessor<boolean> | null, mapSize: Accessor<int32> | null, bias: Accessor<float32> | null,
 	normalBias: Accessor<float32> | null, radius: Accessor<float32> | null, opacity: Accessor<float32> | null,
+	filter: Accessor<ShadowSamplingKind> | null,
 ): void {
 	flag(node, "castShadow", cast);
 	whole(node, "shadowMapSize", mapSize);
@@ -303,6 +307,10 @@ function shadowProps(
 	real(node, "shadowNormalBias", normalBias);
 	real(node, "shadowRadius", radius);
 	real(node, "shadowOpacity", opacity);
+	if (filter !== null) {
+		const read = filter as Accessor<ShadowSamplingKind>;
+		whole(node, "shadowFilter", accessor((): int32 => read() as int32));
+	}
 }
 
 function element3D(tag: string, bind: (node: HostNode) => void, children: NeonNode | null): NeonNode {
@@ -400,7 +408,7 @@ export function Camera3D(props: Camera3DProps): NeonNode {
 export function DirectionalLight(props: DirectionalLightProps): NeonNode {
 	return element3D("directionalLight", (node: HostNode): void => {
 		nodeProps(node, props);
-		shadowProps(node, props.castShadow, props.shadowMapSize, props.shadowBias, props.shadowNormalBias, props.shadowRadius, props.shadowOpacity);
+		shadowProps(node, props.castShadow, props.shadowMapSize, props.shadowBias, props.shadowNormalBias, props.shadowRadius, props.shadowOpacity, props.shadowFilter);
 		vec3Prop(node, "color", props.color);
 		real(node, "intensity", props.intensity);
 	}, props.children);
@@ -409,7 +417,7 @@ export function DirectionalLight(props: DirectionalLightProps): NeonNode {
 export function PointLight(props: PointLightProps): NeonNode {
 	return element3D("pointLight", (node: HostNode): void => {
 		nodeProps(node, props);
-		shadowProps(node, props.castShadow, props.shadowMapSize, props.shadowBias, props.shadowNormalBias, props.shadowRadius, props.shadowOpacity);
+		shadowProps(node, props.castShadow, props.shadowMapSize, props.shadowBias, props.shadowNormalBias, props.shadowRadius, props.shadowOpacity, props.shadowFilter);
 		vec3Prop(node, "color", props.color);
 		real(node, "radius", props.radius);
 		real(node, "intensity", props.intensity);

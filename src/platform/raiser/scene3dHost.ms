@@ -17,6 +17,7 @@ import { Group } from "../../components/scene3d/group";
 import { Mesh } from "../../components/scene3d/mesh";
 import { Camera3D } from "../../components/scene3d/camera";
 import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/camera";
+import { ShadowSamplingKind } from "../../../../void/src/void3d/dirShadowMap";
 import { DirectionalLight, PointLight } from "../../components/scene3d/light";
 import { Label3D } from "../../components/scene3d/label3d";
 import { Gltf } from "../../components/scene3d/gltf";
@@ -303,6 +304,18 @@ function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
 	});
 }
 
+function filterOf(read: Accessor<int32> | null): Accessor<ShadowSamplingKind> | null {
+	if (read === null) { return null; }
+	const packed = read as Accessor<int32>;
+	return accessor((): ShadowSamplingKind => {
+		const v = packed();
+		if (v === (ShadowSamplingKind.None as int32)) { return ShadowSamplingKind.None; }
+		if (v === (ShadowSamplingKind.Pcf as int32)) { return ShadowSamplingKind.Pcf; }
+		if (v === (ShadowSamplingKind.Pcf5 as int32)) { return ShadowSamplingKind.Pcf5; }
+		throw new Error(`shadowFilter: ${v} is not a ShadowSamplingKind (None, Pcf, Pcf5)`);
+	});
+}
+
 function projectionOf(read: Accessor<Vec4> | null): Accessor<CameraProjection> | null {
 	if (read === null) { return null; }
 	const packed = read as Accessor<Vec4>;
@@ -398,6 +411,7 @@ function componentOf(p: Proxy3D): NeonNode {
 			color: b.vector("color"), intensity: b.real("intensity"),
 			castShadow: b.flag("castShadow"), shadowMapSize: b.whole("shadowMapSize"), shadowBias: b.real("shadowBias"),
 			shadowNormalBias: b.real("shadowNormalBias"), shadowRadius: b.real("shadowRadius"), shadowOpacity: b.real("shadowOpacity"),
+			shadowFilter: filterOf(b.whole("shadowFilter")),
 		});
 	} else if (p.tag === "pointLight") {
 		made = PointLight({
@@ -407,6 +421,7 @@ function componentOf(p: Proxy3D): NeonNode {
 			color: b.vector("color"), radius: b.real("radius"), intensity: b.real("intensity"),
 			castShadow: b.flag("castShadow"), shadowMapSize: b.whole("shadowMapSize"), shadowBias: b.real("shadowBias"),
 			shadowNormalBias: b.real("shadowNormalBias"), shadowRadius: b.real("shadowRadius"), shadowOpacity: b.real("shadowOpacity"),
+			shadowFilter: filterOf(b.whole("shadowFilter")),
 		});
 	} else {
 		const text = b.text("text");
