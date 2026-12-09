@@ -157,7 +157,7 @@ test "a directional Light casts through one DirShadowMap whose settings follow i
 
 test "shadow props are refused by name without castShadow and out of range" {
 	assert refused((): NeonNode => element(<Scene3D><Light kind={LightKind.Directional} shadowMapSize={1024} /></Scene3D>))
-		.includes("Light: shadowMapSize, shadowBias, shadowNormalBias, shadowRadius and shadowOpacity need castShadow");
+		.includes("Light: shadowMapSize, shadowBias, shadowNormalBias, shadowRadius, shadowOpacity and shadowFilter need castShadow");
 	assert refused((): NeonNode => element(<Scene3D><Light kind={LightKind.Directional} castShadow={true} shadowMapSize={0} /></Scene3D>))
 		.includes("Light: invalid shadow settings");
 	assert refused((): NeonNode => element(<Scene3D><Light kind={LightKind.Directional} castShadow={true} shadowOpacity={2.0} /></Scene3D>))
