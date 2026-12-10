@@ -7,7 +7,7 @@ import {
 const FIXTURE = "tests/platform/raiser/clock.ms";
 const errors: string[] = [];
 
-function opened(): GuestProgram {
+function load(): GuestProgram {
 	const made = openGuest({ projectRoot: "." });
 	if (!made.ok) { throw new Error(made.error); }
 	const p = made.value;
@@ -15,6 +15,21 @@ function opened(): GuestProgram {
 	const loaded = loadGuest(p, FIXTURE);
 	if (!loaded.ok) { throw new Error(loaded.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n")); }
 	return p;
+}
+
+const programs: GuestProgram[] = [];
+
+function shared(index: int32): GuestProgram {
+	while (programs.length <= index) { programs.push(load()); }
+	const p = programs[index];
+	releaseGuestClock(p);
+	const cleared = callGuest(p, "reset", []);
+	if (!cleared.ok) { throw new Error(`reset: ${cleared.error}`); }
+	return p;
+}
+
+function opened(): GuestProgram {
+	return shared(0);
 }
 
 function call(p: GuestProgram, name: string, arg: number): void {
@@ -50,7 +65,7 @@ function times(at: number, offsets: number[]): string {
 
 test "a held program's 1000 ms interval fires at 1000, 2000 and 3000 of a 3500 ms advance and its date moves 3500 ms, while another program keeps the wall" {
 	const p = opened();
-	const q = opened();
+	const q = shared(1);
 	const at = held(p);
 	call(p, "startInterval", 1000);
 	call(q, "startInterval", 1000);

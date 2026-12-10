@@ -3,9 +3,16 @@ import { requestFrame } from "../../../src/animation/frame";
 export { raiserDispatch, raiserDispose, raiserFrame } from "../../../src/platform/raiser/guest";
 
 let log: number[] = [];
+let intervals: number[] = [];
 
 export function startInterval(ms: number): void {
-	setInterval((): void => { log.push(performance.now()); }, ms);
+	intervals.push(setInterval((): void => { log.push(performance.now()); }, ms));
+}
+
+export function reset(): void {
+	for (const id of intervals) { clearInterval(id); }
+	intervals = [];
+	log = [];
 }
 
 export function startFrames(count: number): void {
