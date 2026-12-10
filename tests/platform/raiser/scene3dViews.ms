@@ -107,3 +107,7 @@ export function ShadowContent(red: Accessor<float32>): NeonNode {
 	const shadow = describedMaterial(accessor((): MaterialDescription => shadowDescription(red())));
 	return element(<Mesh name={"shadow"} geometry={floor()} material={shadow()} />);
 }
+
+export function BareContent(): NeonNode {
+	return element(<Mesh name={"bare"} geometry={floor()} />);
+}

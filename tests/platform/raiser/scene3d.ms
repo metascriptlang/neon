@@ -2,7 +2,7 @@ import { createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { GraphContent, DrawnContent, TableContent, ShadowContent, InScene } from "./scene3dViews";
+import { GraphContent, DrawnContent, TableContent, ShadowContent, BareContent, InScene } from "./scene3dViews";
 import { element } from "../../../src/macros/ui/element";
 import { View, Void } from "../../../src/components/primitives";
 import { useContext } from "../../../src/render/context";
@@ -75,4 +75,8 @@ export function takeAreaLog(): string {
 	const out = areaLog.join(" | ");
 	areaLog = [];
 	return out;
+}
+
+export function bare(root: int32): void {
+	mountGuest(root, (): NeonNode => InScene(BareContent()));
 }

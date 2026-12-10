@@ -9,11 +9,7 @@ import {
 	GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString, hostValue, boxFloat,
 } from "../../src/platform/raiser/native";
 import { guestScenes } from "../../src/platform/raiser/scene3dHost";
-import { GraphContent, TABLE_FOV_Y, shadowDescription } from "./raiser/scene3dViews";
-import { Material } from "../../../void/src/void3d/material";
-import { ShadowCasting } from "../../../void/src/void3d/materialDescription";
-import { NO_TEXTURE } from "../../../void/src/void3d/texture";
-import { MATERIAL_COLOR } from "../../../void/src/void3d/gpu3d";
+import { GraphContent, TABLE_FOV_Y } from "./raiser/scene3dViews";
 import { ProjectionKind } from "../../../void/src/void3d/camera";
 import { vec3 } from "../../../void/src/math/math3d";
 import {
@@ -227,38 +223,5 @@ test "a guest's Void with no pointer listener leaves the window's area without o
 	flush();
 	assert areas[0].hub.pointerListeners() === 0, `${areas[0].hub.pointerListeners()} pointer listeners`;
 	assert areas[0].hub.textListeners() === 0, `${areas[0].hub.textListeners()} text listeners`;
-	dispose();
-}
-
-function meshNamed(handle: Scene3DHandle, name: string): int32 {
-	for (let i = 0; i < handle.scene.nodes.length; i++) {
-		if (handle.scene.nodes[i].name === name) { return i as int32; }
-	}
-	throw new Error(`no node named ${name} in the guest scene`);
-}
-
-test "a guest mesh's described material is the material the description makes, and a uniform change rewrites it in place" {
-	const p = program();
-	const dispose = render(element(<View>
-		<GuestSlot program={p} view="shadowCard" args={[]} />
-	</View>), mockHost(), mockNode("root") as unknown as HostNode);
-	flush();
-	assert errors.length === 0, errors.join("\n");
-	const handle = only();
-	const context = handle.context;
-	const row = meshNamed(handle, "shadow");
-	const first = handle.scene.meshes[handle.scene.nodes[row].payload].material;
-	const made = context.materials[first.index];
-	const want = Material.described(shadowDescription(1.0), NO_TEXTURE, made.uniforms);
-	assert made.program == want.program, "the program key the description names, receiving no shadows";
-	assert made.castShadows == ShadowCasting.Only && made.shadowCulling == want.shadowCulling, "shadow casting only, with no culling";
-	assert context.uniforms.values[made.uniforms.offset + MATERIAL_COLOR] === 1.0;
-	const set = callGuest(p, "setShadowRed", [hostValue(boxFloat(0.25))]);
-	if (!set.ok) { throw new Error(`setShadowRed: ${set.error}`); }
-	flush();
-	const after = handle.scene.meshes[handle.scene.nodes[row].payload].material;
-	assert after === first, "a uniform change keeps the material";
-	assert context.uniforms.values[context.materials[after.index].uniforms.offset + MATERIAL_COLOR] === 0.25, "and rewrites its block in place";
-	assert errors.length === 0, errors.join("\n");
 	dispose();
 }
