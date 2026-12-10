@@ -2156,8 +2156,10 @@ export function createVoidHostWith(
 		return false;
 	};
 
+	let lastFired: VoidNode[] = [];
 	const fireLayoutsFiredAny = (): boolean => {
 		let fired = false;
+		lastFired = [];
 		for (const e of events.slice(0)) {
 			if (scene.isClosed()) { return fired; }
 			if (e.name !== "onLayout" || e.node.disposed || !attached(e.node)) { continue; }
@@ -2173,6 +2175,7 @@ export function createVoidHostWith(
 			ev.height = now.h;
 			e.handler(ev);
 			fired = true;
+			lastFired.push(n);
 		}
 		return fired;
 	};
@@ -2206,7 +2209,15 @@ export function createVoidHostWith(
 			sceneChangePending = false;
 			if (settled) { return; }
 		}
-		throw new Error(`void host: onLayout handlers still change the layout after ${LAYOUT_PASSES} passes in one frame; a handler that sets what it measures must settle`);
+		const refusal = `void host: onLayout handlers still change the layout after ${LAYOUT_PASSES} passes in one frame; a handler that sets what it measures must settle`;
+		let unheard = lastFired.length === 0;
+		for (const n of lastFired) {
+			if (n.disposed) { continue; }
+			const e = neonEvent("error");
+			e.value = refusal;
+			if (!fire(n, "onError", e)) { unheard = true; }
+		}
+		if (unheard) { throw new Error(refusal); }
 	};
 
 	let laidWidth: float32 = -1.0;

@@ -162,6 +162,7 @@ class BridgeRoot {
 	feeds: Map<int32, SpanFeed> = new Map<int32, SpanFeed>();
 	places: Map<int32, Place> = new Map<int32, Place>();
 	guestHearsError: Set<HostNode> = new Set<HostNode>();
+	errorsRouted: Set<HostNode> = new Set<HostNode>();
 	live: boolean = true;
 
 	constructor(key: int32, program: GuestProgram, host: Host, slot: SlotHandle | null) {
@@ -373,6 +374,7 @@ function forget(r: BridgeRoot, handle: int32): void {
 	if (node !== null) {
 		r.handles.delete(node as HostNode);
 		r.guestHearsError.delete(node as HostNode);
+		r.errorsRouted.delete(node as HostNode);
 	}
 	r.nodes[at] = null;
 	r.generations[at] = (r.generations[at] + 1) % GENERATIONS;
@@ -697,17 +699,21 @@ function implementUiRoutine(name: string, impl: (a: RaiserValue[]) => RaiserValu
 	}, signature as string);
 }
 
+function routeErrors(r: BridgeRoot, node: HostNode): void {
+	if (r.errorsRouted.has(node)) { return; }
+	r.errorsRouted.add(node);
+	r.host.addEvent(node, "onError", (e: NeonEvent): void => {
+		if (!r.guestHearsError.has(node)) { r.program.onError(`guest root ${r.key}: ${e.value}`); }
+	});
+}
+
 function implementUi(): void {
 	implementUiRoutine("ui.capabilities", (a: RaiserValue[]): RaiserValue => boxInt(capabilitiesOf(rootOf(a).host)));
 	implementUiRoutine("ui.createElement", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const tag = unboxString(a[1]);
 		const node = r.host.createElement(tag);
-		if (tag === "image") {
-			r.host.addEvent(node, "onError", (e: NeonEvent): void => {
-				if (!r.guestHearsError.has(node)) { r.program.onError(`guest root ${r.key}: ${e.value}`); }
-			});
-		}
+		if (tag === "image") { routeErrors(r, node); }
 		return add(r, node);
 	});
 	implementUiRoutine("ui.createText", (a: RaiserValue[]): RaiserValue => {
@@ -744,6 +750,7 @@ function implementUi(): void {
 		}
 		const node = nodeArg(r, a, 1);
 		if (name === "onError") { r.guestHearsError.add(node); }
+		if (name === "onLayout") { routeErrors(r, node); }
 		r.host.addEvent(node, name, eventTo(r, handler, name));
 		return done();
 	});
