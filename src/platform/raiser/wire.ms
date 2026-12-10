@@ -1,4 +1,8 @@
 import { MeasureError } from "../../render/hostTypes";
+import { NeonEvent, neonEvent } from "../../render/event";
+import {
+	AreaResize, AreaPointerEvent, AreaPointerKind, AreaKeyEvent, AreaKeyAction, AreaKeyMod, AreaPreedit,
+} from "../../render/voidAreaHandle";
 
 export const NO_NODE: int32 = -1;
 export const NO_HANDLER: int32 = -1;
@@ -52,4 +56,99 @@ export function handleIndex(handle: int32): int32 {
 
 export function handleGeneration(handle: int32): int32 {
 	return handle >> INDEX_BITS;
+}
+
+export const AREA_RESIZE = "area.resize";
+export const AREA_FOCUS = "area.focus";
+export const AREA_POINTER = "area.pointer";
+export const AREA_KEY = "area.key";
+export const AREA_TEXT = "area.text";
+export const AREA_PREEDIT = "area.preedit";
+
+export function areaResizeEvent(e: AreaResize): NeonEvent {
+	const ev = neonEvent(AREA_RESIZE);
+	ev.width = e.pixelWidth;
+	ev.height = e.pixelHeight;
+	ev.deltaX = e.scale;
+	return ev;
+}
+
+export function areaResizeOf(ev: NeonEvent): AreaResize {
+	return { pixelWidth: ev.width as int32, pixelHeight: ev.height as int32, scale: ev.deltaX as float32 };
+}
+
+export function areaFocusEvent(focused: boolean): NeonEvent {
+	const ev = neonEvent(AREA_FOCUS);
+	ev.pressed = focused;
+	return ev;
+}
+
+export function areaPointerEvent(e: AreaPointerEvent): NeonEvent {
+	const ev = neonEvent(AREA_POINTER);
+	ev.cursor = e.kind as int32;
+	ev.locationX = e.pixelX;
+	ev.locationY = e.pixelY;
+	ev.button = e.button;
+	ev.pressed = e.pressed;
+	ev.deltaX = e.dx;
+	ev.deltaY = e.dy;
+	ev.deltaMode = e.deltaMode;
+	ev.mods = (e.mods as uint16) as number;
+	return ev;
+}
+
+export function areaPointerOf(ev: NeonEvent): AreaPointerEvent {
+	return {
+		kind: pointerKindOf(ev.cursor as int32), pixelX: ev.locationX, pixelY: ev.locationY, button: ev.button as int32,
+		pressed: ev.pressed, dx: ev.deltaX, dy: ev.deltaY, deltaMode: ev.deltaMode, mods: ((ev.mods as uint16) as BitSet<AreaKeyMod>),
+	};
+}
+
+function pointerKindOf(n: int32): AreaPointerKind {
+	if (n === (AreaPointerKind.Button as int32)) { return AreaPointerKind.Button; }
+	if (n === (AreaPointerKind.Motion as int32)) { return AreaPointerKind.Motion; }
+	if (n === (AreaPointerKind.Wheel as int32)) { return AreaPointerKind.Wheel; }
+	if (n === (AreaPointerKind.Leave as int32)) { return AreaPointerKind.Leave; }
+	throw new Error(`area.pointer: ${n} is not an AreaPointerKind`);
+}
+
+export function areaKeyEvent(e: AreaKeyEvent): NeonEvent {
+	const ev = neonEvent(AREA_KEY);
+	ev.cursor = e.action as int32;
+	ev.x = e.key;
+	ev.scancode = e.scancode;
+	ev.mods = (e.mods as uint16) as number;
+	ev.consumedMods = (e.consumedMods as uint16) as number;
+	ev.unshifted = e.unshifted;
+	ev.text = e.text;
+	ev.imeHandled = e.imeHandled;
+	return ev;
+}
+
+export function areaKeyOf(ev: NeonEvent): AreaKeyEvent {
+	return {
+		action: keyActionOf(ev.cursor as int32), key: ev.x as int32, scancode: ev.scancode as int32,
+		mods: ((ev.mods as uint16) as BitSet<AreaKeyMod>), consumedMods: ((ev.consumedMods as uint16) as BitSet<AreaKeyMod>),
+		unshifted: ev.unshifted as int32, text: ev.text, imeHandled: ev.imeHandled,
+	};
+}
+
+function keyActionOf(n: int32): AreaKeyAction {
+	if (n === (AreaKeyAction.Release as int32)) { return AreaKeyAction.Release; }
+	if (n === (AreaKeyAction.Press as int32)) { return AreaKeyAction.Press; }
+	if (n === (AreaKeyAction.Repeat as int32)) { return AreaKeyAction.Repeat; }
+	throw new Error(`area.key: ${n} is not an AreaKeyAction`);
+}
+
+export function areaTextEvent(text: string): NeonEvent {
+	const ev = neonEvent(AREA_TEXT);
+	ev.text = text;
+	return ev;
+}
+
+export function areaPreeditEvent(e: AreaPreedit): NeonEvent {
+	const ev = neonEvent(AREA_PREEDIT);
+	ev.text = e.text;
+	ev.cursor = e.cursor;
+	return ev;
 }

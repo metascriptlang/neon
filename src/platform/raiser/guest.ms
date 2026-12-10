@@ -1,7 +1,9 @@
 import {
 	Host, HostNode, NeonNode, TextSpan, TextMeasure, MeasureRect, MeasureError, VoidArea,
 } from "../../render/hostTypes";
-import { createAreaHub } from "../../render/voidAreaHandle";
+import {
+	AreaHub, AreaKeyEvent, AreaPointerEvent, AreaPreedit, Unsubscribe, createAreaHub,
+} from "../../render/voidAreaHandle";
 import { Vec3 } from "../../../../void/src/math/math3d";
 import { Ray } from "../../../../void/src/void3d/ray";
 import { Uv } from "../../../../void/src/void3d/meshData";
@@ -17,6 +19,8 @@ import {
 	NO_NODE, NO_HANDLER, REGION, REGION_END, MEASURE_ERRORS,
 	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT, CAN_VOID_AREA,
 	PropKind, can, handleIndex,
+	AREA_RESIZE, AREA_FOCUS, AREA_POINTER, AREA_KEY, AREA_TEXT, AREA_PREEDIT,
+	areaResizeOf, areaPointerOf, areaKeyOf,
 } from "./wire";
 
 extern function uiCapabilities(root: int32): int32 from "ui.capabilities";
@@ -42,8 +46,10 @@ extern function uiScrollTo(root: int32, node: int32, x: number, y: number, anima
 extern function uiMeasureText(root: int32, text: string, style: Style): number[] from "ui.measureText";
 extern function uiMeasure(root: int32, node: int32, ancestor: int32): number[] from "ui.measure";
 extern function uiPlace(root: int32, node: int32, name: string): void from "ui.place";
-extern function uiVoidArea(root: int32, node: int32): int32[] from "ui.voidArea";
+extern function uiVoidArea(root: int32, node: int32): number[] from "ui.voidArea";
 extern function uiAreaFrame(root: int32): void from "ui.areaFrame";
+extern function uiAreaListen(root: int32, kind: string, handler: int32): void from "ui.areaListen";
+extern function uiAreaUnlisten(root: int32, kind: string): void from "ui.areaUnlisten";
 extern function uiAreaImeRect(root: int32, x: int32, y: int32, width: int32, height: int32): void from "ui.areaImeRect";
 extern function uiCloseRoot(root: int32): void from "ui.closeRoot";
 extern function uiOpenScene(root: int32): int32 from "ui.openScene";
@@ -249,17 +255,74 @@ function openArea(r: GuestRoot, node: HostNode): VoidArea {
 	const opened = uiVoidArea(r.key, handleOf(node));
 	const area = subRoot(opened[0] as int32);
 	const key = area.key;
+	const hub = createAreaHub({
+		initialPixelWidth: opened[1] as int32,
+		initialPixelHeight: opened[2] as int32,
+		requestFrame: (): void => { uiAreaFrame(key); },
+		setImeRect: (x: int32, y: int32, width: int32, height: int32): void => { uiAreaImeRect(key, x, y, width, height); },
+	});
+	const owned: int32[] = [];
+	const id = keep(area, owned, (name: string, e: Pointer3DEvent): void => { deliverArea(hub, name, e); });
+	uiAreaListen(key, AREA_RESIZE, id);
+	uiAreaListen(key, AREA_FOCUS, id);
+	hub.resize({ pixelWidth: opened[1] as int32, pixelHeight: opened[2] as int32, scale: opened[3] as float32 });
+	const pointers = new AreaFeed(key, AREA_POINTER, id);
+	const keys = new AreaFeed(key, AREA_KEY, id);
+	const texts = new AreaFeed(key, AREA_TEXT, id);
+	const preedits = new AreaFeed(key, AREA_PREEDIT, id);
+	const inner = hub.handle;
+	const fed: AreaHub = {
+		...hub,
+		handle: {
+			...inner,
+			onPointer: (fn: (e: AreaPointerEvent) => void): Unsubscribe => pointers.hold(inner.onPointer(fn)),
+			onKey: (fn: (e: AreaKeyEvent) => void): Unsubscribe => keys.hold(inner.onKey(fn)),
+			onText: (fn: (text: string) => void): Unsubscribe => texts.hold(inner.onText(fn)),
+			onPreedit: (fn: (e: AreaPreedit) => void): Unsubscribe => preedits.hold(inner.onPreedit(fn)),
+		},
+	};
 	return {
 		host: bridgeHost(area),
 		root: remote(area, REGION) as HostNode,
-		hub: createAreaHub({
-			initialPixelWidth: opened[1] as int32,
-			initialPixelHeight: opened[2] as int32,
-			requestFrame: (): void => { uiAreaFrame(key); },
-			setImeRect: (x: int32, y: int32, width: int32, height: int32): void => { uiAreaImeRect(key, x, y, width, height); },
-		}),
+		hub: fed,
 		release: (): void => { closeSub(area); },
 	};
+}
+
+class AreaFeed {
+	key: int32;
+	kind: string;
+	handler: int32;
+	held: int32 = 0;
+
+	constructor(key: int32, kind: string, handler: int32) {
+		this.key = key;
+		this.kind = kind;
+		this.handler = handler;
+	}
+}
+
+function hold(this feed: AreaFeed, off: Unsubscribe): Unsubscribe {
+	if (feed.held === 0) { uiAreaListen(feed.key, feed.kind, feed.handler); }
+	feed.held += 1;
+	let live = true;
+	return (): void => {
+		if (!live) { return; }
+		live = false;
+		off();
+		feed.held -= 1;
+		if (feed.held === 0 && roots.has(feed.key)) { uiAreaUnlisten(feed.key, feed.kind); }
+	};
+}
+
+function deliverArea(hub: AreaHub, name: string, e: Pointer3DEvent): void {
+	if (name === AREA_RESIZE) { hub.resize(areaResizeOf(e)); return; }
+	if (name === AREA_FOCUS) { hub.focus(e.pressed); return; }
+	if (name === AREA_POINTER) { hub.pointer(areaPointerOf(e)); return; }
+	if (name === AREA_KEY) { hub.key(areaKeyOf(e)); return; }
+	if (name === AREA_TEXT) { hub.text(e.text); return; }
+	if (name === AREA_PREEDIT) { hub.preedit({ text: e.text, cursor: e.cursor as int32 }); return; }
+	throw new Error(`a guest Void area heard ${name}, which is no area event`);
 }
 
 export class GuestScene {

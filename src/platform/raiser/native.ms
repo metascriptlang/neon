@@ -23,7 +23,12 @@ import {
 	NO_NODE, NO_HANDLER, REGION, REGION_END, GENERATIONS, MEASURE_ERRORS,
 	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT, CAN_VOID_AREA,
 	PropKind, handleAt, handleIndex, handleGeneration,
+	AREA_RESIZE, AREA_FOCUS, AREA_POINTER, AREA_KEY, AREA_TEXT, AREA_PREEDIT,
+	areaResizeEvent, areaFocusEvent, areaPointerEvent, areaKeyEvent, areaTextEvent, areaPreeditEvent,
 } from "./wire";
+import {
+	AreaResize, AreaPointerEvent, AreaKeyEvent, AreaPreedit, Unsubscribe,
+} from "../../render/voidAreaHandle";
 import {
 	GuestScene3D, sceneRegion, mountGuestScene, closeGuestScene, setNumbers, setText as setPropText, setMesh, setHandler,
 } from "./scene3dHost";
@@ -163,6 +168,7 @@ class BridgeRoot {
 	places: Map<int32, Place> = new Map<int32, Place>();
 	guestHearsError: Set<HostNode> = new Set<HostNode>();
 	errorsRouted: Set<HostNode> = new Set<HostNode>();
+	areaFeeds: Map<string, Unsubscribe> = new Map<string, Unsubscribe>();
 	live: boolean = true;
 
 	constructor(key: int32, program: GuestProgram, host: Host, slot: SlotHandle | null) {
@@ -609,6 +615,8 @@ function closeSub(sub: BridgeRoot): void {
 	bridgeRoots.delete(sub.key);
 	const scene = sub.scene;
 	if (scene !== null) { closeGuestScene(scene as GuestScene3D); }
+	for (const off of sub.areaFeeds.values()) { off(); }
+	sub.areaFeeds.clear();
 	const area = sub.area;
 	if (area !== null) {
 		(area as VoidArea).hub.close();
@@ -627,6 +635,29 @@ function assetReader(p: GuestProgram): AssetRead {
 		for (const b of got.value) { bytes.push(b as uint8); }
 		return bytes;
 	};
+}
+
+function listenArea(r: BridgeRoot, kind: string, handler: int32): void {
+	const handle = areaOf(r, "ui.areaListen").hub.handle;
+	if (r.areaFeeds.has(kind)) { throw new Error(`ui.areaListen: guest root ${r.key} already listens for ${kind}`); }
+	const send = (e: NeonEvent): void => { deliverEvent(r, handler, kind, e); };
+	let off: Unsubscribe;
+	if (kind === AREA_RESIZE) {
+		off = handle.onResize((e: AreaResize): void => { send(areaResizeEvent(e)); });
+	} else if (kind === AREA_FOCUS) {
+		off = handle.onFocus((focused: boolean): void => { send(areaFocusEvent(focused)); });
+	} else if (kind === AREA_POINTER) {
+		off = handle.onPointer((e: AreaPointerEvent): void => { send(areaPointerEvent(e)); });
+	} else if (kind === AREA_KEY) {
+		off = handle.onKey((e: AreaKeyEvent): void => { send(areaKeyEvent(e)); });
+	} else if (kind === AREA_TEXT) {
+		off = handle.onText((text: string): void => { send(areaTextEvent(text)); });
+	} else if (kind === AREA_PREEDIT) {
+		off = handle.onPreedit((e: AreaPreedit): void => { send(areaPreeditEvent(e)); });
+	} else {
+		throw new Error(`ui.areaListen: ${kind} is no area event`);
+	}
+	r.areaFeeds.set(kind, off);
 }
 
 function areaOf(r: BridgeRoot, call: string): VoidArea {
@@ -675,8 +706,10 @@ const UI_SIGNATURES: Map<string, string> = new Map<string, string>([
 	["ui.measureText", "(int32, string, Style) => number[]"],
 	["ui.measure", "(int32, int32, int32) => number[]"],
 	["ui.place", "(int32, int32, string) => void"],
-	["ui.voidArea", "(int32, int32) => int32[]"],
+	["ui.voidArea", "(int32, int32) => number[]"],
 	["ui.areaFrame", "(int32) => void"],
+	["ui.areaListen", "(int32, string, int32) => void"],
+	["ui.areaUnlisten", "(int32, string) => void"],
 	["ui.areaImeRect", "(int32, int32, int32, int32, int32) => void"],
 	["ui.closeRoot", "(int32) => void"],
 	["ui.openScene", "(int32) => int32"],
@@ -830,10 +863,24 @@ function implementUi(): void {
 		const sub = openSub(r, area.host, area.root);
 		sub.area = area;
 		return boxValue(hostArray([
-			hostValue(boxInt(sub.key)),
-			hostValue(boxInt(area.hub.handle.pixelWidth())),
-			hostValue(boxInt(area.hub.handle.pixelHeight())),
+			hostValue(boxFloat(sub.key)),
+			hostValue(boxFloat(area.hub.handle.pixelWidth())),
+			hostValue(boxFloat(area.hub.handle.pixelHeight())),
+			hostValue(boxFloat(area.hub.handle.scale())),
 		]));
+	});
+	implementUiRoutine("ui.areaListen", (a: RaiserValue[]): RaiserValue => {
+		listenArea(rootOf(a), unboxString(a[1]), unboxInt(a[2]) as int32);
+		return done();
+	});
+	implementUiRoutine("ui.areaUnlisten", (a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		const kind = unboxString(a[1]);
+		const off = r.areaFeeds.get(kind);
+		if (off === undefined) { throw new Error(`ui.areaUnlisten: guest root ${r.key} does not listen for ${kind}`); }
+		r.areaFeeds.delete(kind);
+		off();
+		return done();
 	});
 	implementUiRoutine("ui.areaFrame", (a: RaiserValue[]): RaiserValue => {
 		areaOf(rootOf(a), "ui.areaFrame").hub.handle.requestFrame();
