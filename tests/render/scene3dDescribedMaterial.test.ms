@@ -14,7 +14,7 @@ import { DrawContext, MaterialId, NO_MESH, releaseMesh } from "../../../void/src
 import { MaterialKind } from "../../../void/src/void3d/materialKind";
 import { Program } from "../../../void/src/void3d/program";
 import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../void/src/void3d/materialDescription";
-import { MATERIAL_COLOR } from "../../../void/src/void3d/gpu3d";
+import { MATERIAL_COLOR, MATERIAL_ALPHA_KILL } from "../../../void/src/void3d/materialBlock";
 import { added, litShape } from "../../../void/src/test/drawHelpers";
 
 function uniformAt(context: DrawContext, material: MaterialId, at: int32): float32 {
@@ -25,6 +25,7 @@ function uniformAt(context: DrawContext, material: MaterialId, at: int32): float
 function cardShadow(red: float32, kind: MaterialKind): MaterialDescription {
 	let uniforms = whiteMaterialBlock();
 	uniforms[MATERIAL_COLOR] = red;
+	if (kind == MaterialKind.AlphaKill) { uniforms[MATERIAL_ALPHA_KILL] = 0.5; }
 	return {
 		...MaterialDescription.of(Program.Lit, kind), uniforms,
 		castShadows: ShadowCasting.Only, receiveShadows: false, shadowCulling: ShadowCulling.None,
