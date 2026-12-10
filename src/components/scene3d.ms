@@ -4,6 +4,7 @@ when (raiser) {
 		useTexture, useGltf, createMaterial, describedMaterial, TextureRef, GltfRef, MaterialProps, GltfProps, Pointer3DEvent, PointerProps,
 		Scene3DProps, NodeProps, TransformProps, MeshProps, Camera3DProps, DirectionalLightProps, PointLightProps, Label3DProps,
 	} from "../platform/raiser/scene3d";
+	export { whiteMaterialBlock } from "./scene3d/materialBlock";
 } else {
 	export { Scene3DHandle, viewCamera } from "./scene3d/core";
 	export { Scene3D } from "./scene3d/scene";
@@ -13,6 +14,7 @@ when (raiser) {
 	export { Mesh } from "./scene3d/mesh";
 	export { createMaterial, MaterialProps } from "./scene3d/material";
 	export { describedMaterial } from "./scene3d/describedMaterial";
+	export { whiteMaterialBlock } from "./scene3d/materialBlock";
 	export { Camera3D } from "./scene3d/camera";
 	export { GltfProps, GltfGraph, GltfMorph, gltfData } from "./scene3d/gltf";
 	export { ObjectAnimation, MeshFrameAnimation } from "./scene3d/animation";

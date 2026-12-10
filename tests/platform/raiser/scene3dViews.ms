@@ -4,8 +4,9 @@ import { element } from "../../../src/macros/ui/element";
 import { For } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
-	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial,
+	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, whiteMaterialBlock,
 } from "../../../src/components/scene3d";
+import { MATERIAL_COLOR } from "../../../../void/src/void3d/materialBlock";
 import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
 import { Program } from "../../../../void/src/void3d/program";
 import { rgba } from "../../../../void/src/void2d/color";
@@ -94,9 +95,10 @@ export function InScene(content: NeonNode): NeonNode {
 }
 
 export function shadowDescription(red: float32): MaterialDescription {
+	let uniforms = whiteMaterialBlock();
+	uniforms[MATERIAL_COLOR] = red;
 	return {
-		...MaterialDescription.of(Program.Lit, MaterialKind.Opaque),
-		uniforms: [0.0, 0.0, 0.0, 0.0, red, 1.0, 1.0, 1.0],
+		...MaterialDescription.of(Program.Lit, MaterialKind.Opaque), uniforms,
 		castShadows: ShadowCasting.Only, receiveShadows: false, shadowCulling: ShadowCulling.None,
 	};
 }

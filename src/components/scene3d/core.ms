@@ -13,7 +13,7 @@ import { Vec3, Quat, vec3 } from "../../../../void/src/math/math3d";
 import { RenderState, FilterMode, Wrap } from "../../../../void/src/gpu/state";
 import { ShadowSamplingKind } from "../../../../void/src/void3d/dirShadowMap";
 import { TextureId } from "../../../../void/src/void3d/texture";
-import { Program, MATERIAL_UNIFORM_SLOT, MATERIAL_UNIFORM_LENGTH, MATERIAL_COLOR } from "../../../../void/src/void3d/gpu3d";
+import { Program, MATERIAL_UNIFORM_SLOT } from "../../../../void/src/void3d/gpu3d";
 import { Material, Phase, UniformBlock } from "../../../../void/src/void3d/material";
 import { MeshId } from "../../../../void/src/void3d/draw";
 import { DrawContext, MaterialId, addMaterial, reserveUniforms, writeUniforms, releaseUniforms } from "../../../../void/src/void3d/draw";
@@ -437,11 +437,7 @@ export function useSceneNode(): NodeId3D {
 	return requireScene("useSceneNode").parent;
 }
 
-export function whiteMaterialBlock(length: int32 = MATERIAL_UNIFORM_LENGTH): Vec<float32> {
-	let values: Vec<float32> = new Array(length);
-	for (let i: int32 = 0; i < 4; i += 1) { values[MATERIAL_COLOR + i] = 1.0; }
-	return values;
-}
+export { whiteMaterialBlock } from "./materialBlock";
 
 export function addUniformMaterial(
 	context: DrawContext, prefix: string, values: Vec<float32>, material: (block: UniformBlock) => Material,
