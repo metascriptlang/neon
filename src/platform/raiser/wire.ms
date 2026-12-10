@@ -27,7 +27,10 @@ export enum PropKind {
 	Quat = 2,
 	Vec4 = 3,
 	Flag = 4,
+	List = 5,
 }
+
+export const DESCRIPTION_HEAD: int32 = 8;
 
 export const MESH_HAS_UVS: int32 = 1;
 export const MESH_HAS_TANGENTS: int32 = 2;

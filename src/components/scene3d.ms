@@ -1,7 +1,7 @@
 when (raiser) {
 	export {
 		Scene3D, Group, Mesh, Camera3D, DirectionalLight, PointLight, Label3D, Gltf, useFrame,
-		useTexture, useGltf, createMaterial, TextureRef, GltfRef, MaterialProps, GltfProps, Pointer3DEvent, PointerProps,
+		useTexture, useGltf, createMaterial, describedMaterial, TextureRef, GltfRef, MaterialProps, GltfProps, Pointer3DEvent, PointerProps,
 		Scene3DProps, NodeProps, TransformProps, MeshProps, Camera3DProps, DirectionalLightProps, PointLightProps, Label3DProps,
 	} from "../platform/raiser/scene3d";
 } else {
@@ -12,6 +12,7 @@ when (raiser) {
 	export { Light, DirectionalLight, PointLight, SpotLight, DirectionalLightProps, PointLightProps, SpotLightProps } from "./scene3d/light";
 	export { Mesh } from "./scene3d/mesh";
 	export { createMaterial, MaterialProps } from "./scene3d/material";
+	export { describedMaterial } from "./scene3d/describedMaterial";
 	export { Camera3D } from "./scene3d/camera";
 	export { GltfProps, GltfGraph, GltfMorph, gltfData } from "./scene3d/gltf";
 	export { ObjectAnimation, MeshFrameAnimation } from "./scene3d/animation";

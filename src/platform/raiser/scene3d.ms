@@ -11,10 +11,11 @@ import { Vec4 } from "../../../../void/src/math/vec4";
 import { MeshData } from "../../../../void/src/void3d/meshData";
 import { Color } from "../../../../void/src/void2d/color";
 import { MaterialKind } from "../../../../void/src/void3d/materialKind";
+import { MaterialDescription } from "../../../../void/src/void3d/materialDescription";
 import { ShadowSamplingKind } from "../../../../void/src/void3d/shadowSamplingKind";
 import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/camera";
 import { GuestScene, Pointer3DEvent, openScene, mountScene, closeScene, sendProp, sendText, sendMesh, addEvent3D } from "./guest";
-import { PropKind, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
+import { PropKind, DESCRIPTION_HEAD, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
 
 export { useFrame } from "../../render/voidClock";
 export { Pointer3DEvent } from "./guest";
@@ -73,6 +74,7 @@ export interface MaterialProps {
 	roughness?: Accessor<float32> | null;
 	emissive?: Accessor<Color> | null;
 	emissiveIntensity?: Accessor<float32> | null;
+	description?: Accessor<MaterialDescription> | null;
 }
 
 export interface GltfProps extends PointerProps {
@@ -336,9 +338,38 @@ export function createMaterial(props: MaterialProps): Accessor<MaterialProps> {
 	return accessor((): MaterialProps => props);
 }
 
+export function describedMaterial(description: Accessor<MaterialDescription>): Accessor<MaterialProps> {
+	const props: MaterialProps = { description };
+	return accessor((): MaterialProps => props);
+}
+
+function packDescription(d: MaterialDescription): number[] {
+	const out: number[] = [
+		(d.program as int32) as number, (d.kind as int32) as number, (d.filter as int32) as number, (d.wrap as int32) as number,
+		(d.castShadows as int32) as number, d.receiveShadows ? 1 : 0, d.staticShadows ? 1 : 0, (d.shadowCulling as int32) as number,
+	];
+	if (out.length !== DESCRIPTION_HEAD) { throw new Error("describedMaterial: the description head and the wire disagree"); }
+	for (const u of d.uniforms) { out.push(u as number); }
+	return out;
+}
+
+function descriptionProps(node: HostNode, read: Accessor<MaterialDescription>): void {
+	const get = read as () => MaterialDescription;
+	follow<MaterialDescription>(node, "material.description", PropKind.List, read, packDescription);
+	textProp(node, "material.description.texture", accessor((): string => {
+		const path = get().texture;
+		if (path === "") { throw new Error("describedMaterial: texture is an empty path; give a path or null"); }
+		return path === null ? "" : path as string;
+	}));
+}
+
 function materialProps(node: HostNode, read: Accessor<MaterialProps> | null): void {
 	if (read === null) { return; }
 	const props = untrack(read as () => MaterialProps);
+	if (props.description !== null) {
+		descriptionProps(node, props.description as Accessor<MaterialDescription>);
+		return;
+	}
 	flag(node, "material.unlit", props.unlit);
 	kindProp(node, "material.kind", props.kind);
 	flag(node, "material.doubleSided", props.doubleSided);

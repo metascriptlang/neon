@@ -23,11 +23,15 @@ import { Label3D } from "../../components/scene3d/label3d";
 import { Gltf } from "../../components/scene3d/gltf";
 import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { createMaterial } from "../../components/scene3d/material";
+import { describedMaterial } from "../../components/scene3d/describedMaterial";
+import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
+import { Program } from "../../../../void/src/void3d/program";
 import { AssetRead, assetScope, useTexture, useGltf } from "../../components/scene3d/assets";
 import { MaterialKind } from "../../../../void/src/void3d/material";
 import { MaterialId } from "../../../../void/src/void3d/draw";
 import { Color } from "../../../../void/src/void2d/types";
-import { PropKind, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
+import { PropKind, DESCRIPTION_HEAD, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
+import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 
 const MARKER = "#marker";
 const SCENE = "scene";
@@ -52,6 +56,7 @@ class PropBag {
 	flags: Map<string, Cell<boolean>> = new Map<string, Cell<boolean>>();
 	texts: Map<string, Cell<string>> = new Map<string, Cell<string>>();
 	meshes: Map<string, Cell<MeshData>> = new Map<string, Cell<MeshData>>();
+	lists: Map<string, Cell<number[]>> = new Map<string, Cell<number[]>>();
 	handlers: Map<string, (e: Pointer3DEvent) => void> = new Map<string, (e: Pointer3DEvent) => void>();
 	given: string[] = [];
 	used: string[] = [];
@@ -119,6 +124,10 @@ class PropBag {
 		if (!this.take(name)) { return null; }
 		const cell = this.numbers.get(name) as Cell<number>;
 		return accessor((): MaterialKind => (cell.read() as int32) as MaterialKind);
+	}
+
+	list(name: string): Accessor<number[]> | null {
+		return this.take(name) ? (this.lists.get(name) as Cell<number[]>).read : null;
 	}
 
 	mesh(name: string): Accessor<MeshData> | null {
@@ -196,6 +205,8 @@ export function setNumbers(node: HostNode, name: string, kind: PropKind, values:
 	} else if (kind === PropKind.Vec3) {
 		arity(tag, name, values, 3);
 		setCell<Vec3>(bag.vectors, bag, tag, name, vec3(values[0] as float32, values[1] as float32, values[2] as float32));
+	} else if (kind === PropKind.List) {
+		setCell<number[]>(bag.lists, bag, tag, name, values);
 	} else if (kind === PropKind.Quat) {
 		arity(tag, name, values, 4);
 		setCell<Quat>(bag.quats, bag, tag, name, { x: values[0] as float32, y: values[1] as float32, z: values[2] as float32, w: values[3] as float32 });
@@ -283,7 +294,28 @@ function fixedPath(tag: string, name: string, read: Accessor<string>): string {
 	return first;
 }
 
+function descriptionOf(packed: number[], texture: string): MaterialDescription {
+	if (packed.length < DESCRIPTION_HEAD) {
+		throw new Error(`<mesh> material.description: the guest sent ${packed.length} numbers, fewer than its ${DESCRIPTION_HEAD}-number head`);
+	}
+	let uniforms: Vec<float32> = [];
+	for (let i = DESCRIPTION_HEAD; i < packed.length; i++) { uniforms.push(packed[i] as float32); }
+	return {
+		program: (packed[0] as int32) as Program, kind: (packed[1] as int32) as MaterialKind,
+		texture: texture === "" ? null : texture,
+		filter: (packed[2] as int32) as FilterMode, wrap: (packed[3] as int32) as Wrap,
+		uniforms, castShadows: (packed[4] as int32) as ShadowCasting, receiveShadows: packed[5] !== 0,
+		staticShadows: packed[6] !== 0, shadowCulling: (packed[7] as int32) as ShadowCulling,
+	};
+}
+
 function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
+	const described = b.list("material.description");
+	if (described !== null) {
+		const packed = described as Accessor<number[]>;
+		const texture = b.text("material.description.texture") as Accessor<string>;
+		return (): Accessor<MaterialId> => describedMaterial(accessor((): MaterialDescription => descriptionOf(packed(), texture())));
+	}
 	const unlit = b.flag("material.unlit");
 	const kind = b.kind("material.kind");
 	const doubleSided = b.flag("material.doubleSided");
