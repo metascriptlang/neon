@@ -14,7 +14,9 @@ import { Style } from "../../render/style";
 import { NeonEvent } from "../../render/event";
 import { Accessor } from "../../core/signal";
 import { createRoot } from "../../core/owner";
-import { flush } from "../../core/runtime";
+import { flush, getOwner } from "../../core/runtime";
+import { createContext, useContext } from "../../render/context";
+import { FaceRequest } from "../../render/fontFace";
 import { Dispose } from "../../core/types";
 import {
 	NO_NODE, NO_HANDLER, REGION, REGION_END, MEASURE_ERRORS,
@@ -27,6 +29,8 @@ import {
 extern function uiCapabilities(root: int32): int32 from "ui.capabilities";
 extern function uiCreateElement(root: int32, tag: string): int32 from "ui.createElement";
 extern function clockFrameHeld(): boolean from "clock.frameHeld";
+extern function uiDeclareFaces(root: int32, parent: int32, families: string[], weights: int32[], italics: boolean[], srcs: string[]): int32 from "ui.declareFaces";
+extern function uiCreateScoped(root: int32, tag: string, scope: int32): int32 from "ui.createScoped";
 extern function uiCreateText(root: int32, s: string): int32 from "ui.createText";
 extern function uiSetText(root: int32, node: int32, s: string): void from "ui.setText";
 extern function uiSetAttr(root: int32, node: int32, name: string, value: string): void from "ui.setAttr";
@@ -196,7 +200,10 @@ function bridgeHost(r: GuestRoot): Host {
 	const key = r.key;
 	const capabilities = uiCapabilities(key);
 	return {
-		createElement: (tag: string): HostNode => remote(r, uiCreateElement(key, tag)) as HostNode,
+		createElement: (tag: string): HostNode => {
+			const scope = tag === "text" && getOwner() !== null ? useContext(guestFaceScope) : 0;
+			return remote(r, scope === 0 ? uiCreateElement(key, tag) : uiCreateScoped(key, tag, scope)) as HostNode;
+		},
 		createText: (s: string): HostNode => remote(r, uiCreateText(key, s)) as HostNode,
 		setText: (node: HostNode, s: string): void => { uiSetText(key, handleOf(node), s); },
 		setAttr: (node: HostNode, name: string, value: string): void => { uiSetAttr(key, handleOf(node), name, value); },
@@ -365,6 +372,23 @@ export function sendText(node: HostNode, name: string, text: string): void {
 export function sendMesh(node: HostNode, name: string, vertices: number[], indices: number[], flags: int32, bounds: number[]): void {
 	const at = node as unknown as Remote;
 	uiPropMesh(at.key, at.handle, name, vertices, indices, flags, bounds);
+}
+
+export const guestFaceScope = createContext<int32>(0);
+
+export function declareGuestFaces(parent: HostNode, requests: FaceRequest[], outer: int32): int32 {
+	const at = parent as unknown as Remote;
+	const families: string[] = [];
+	const weights: int32[] = [];
+	const italics: boolean[] = [];
+	const srcs: string[] = [];
+	for (const request of requests) {
+		families.push(request.family);
+		weights.push(request.weight);
+		italics.push(request.italic);
+		srcs.push(request.src);
+	}
+	return uiDeclareFaces(at.key, outer, families, weights, italics, srcs);
 }
 
 const GUEST_FRAME_MS = 16;

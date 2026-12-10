@@ -37,6 +37,8 @@ import { homeDir } from "std/os";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, assetScope } from "../../render/assetScope";
 import { setContext } from "../../render/context";
+import { FontFaceScope, fontFaceScope, declareFaces } from "../../render/fontFaceScope";
+import { FaceRequest, checkedFace } from "../../render/fontFace";
 import { realpath, exists } from "std/fs";
 
 export {
@@ -176,6 +178,8 @@ class BridgeRoot {
 	places: Map<int32, Place> = new Map<int32, Place>();
 	guestHearsError: Set<HostNode> = new Set<HostNode>();
 	errorsRouted: Set<HostNode> = new Set<HostNode>();
+	faceScopes: Map<int32, FontFaceScope> = new Map<int32, FontFaceScope>();
+	nextFaceScope: int32 = 1;
 	areaFeeds: Map<string, Unsubscribe> = new Map<string, Unsubscribe>();
 	live: boolean = true;
 
@@ -696,6 +700,8 @@ const UI_SIGNATURES: Map<string, string> = new Map<string, string>([
 	["ui.capabilities", "(int32) => int32"],
 	["ui.createElement", "(int32, string) => int32"],
 	["clock.frameHeld", "() => boolean"],
+	["ui.declareFaces", "(int32, int32, string[], int32[], boolean[], string[]) => int32"],
+	["ui.createScoped", "(int32, string, int32) => int32"],
 	["ui.createText", "(int32, string) => int32"],
 	["ui.setText", "(int32, int32, string) => void"],
 	["ui.setAttr", "(int32, int32, string, string) => void"],
@@ -769,7 +775,42 @@ function implementUi(): void {
 		const r = rootOf(a);
 		const tag = unboxString(a[1]);
 		const node = tag === "image" ? withGuestAssets(r, (): HostNode => r.host.createElement(tag)) : r.host.createElement(tag);
-		if (tag === "image") { routeErrors(r, node); }
+		if (tag === "image" || tag === "text") { routeErrors(r, node); }
+		return add(r, node);
+	});
+	implementUiRoutine("ui.declareFaces", (a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		const outer = unboxInt(a[1]) as int32;
+		const parent = outer === 0 ? null : r.faceScopes.get(outer);
+		if (parent === undefined) { throw new Error(`face scope ${outer} is not declared in guest root ${r.key}`); }
+		const families = unboxValue(a[2]);
+		const weights = unboxValue(a[3]);
+		const italics = unboxValue(a[4]);
+		const srcs = unboxValue(a[5]);
+		const requests: FaceRequest[] = [];
+		for (let i: int32 = 0; i < families.length(); i += 1) {
+			requests.push(checkedFace(requests, {
+				family: families.at(i).text(), weight: unboxInt(weights.at(i).root) as int32,
+				italic: unboxBool(italics.at(i).root), src: srcs.at(i).text(),
+			}));
+		}
+		const scope = declareFaces(assetReader(r.program), requests, parent as FontFaceScope | null);
+		const key = r.nextFaceScope;
+		r.nextFaceScope = key + 1;
+		r.faceScopes.set(key, scope);
+		return boxInt(key);
+	});
+	implementUiRoutine("ui.createScoped", (a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		const tag = unboxString(a[1]);
+		const key = unboxInt(a[2]) as int32;
+		const scope = r.faceScopes.get(key);
+		if (scope === undefined) { throw new Error(`face scope ${key} is not declared in guest root ${r.key}`); }
+		const node = runWithOwner(createOwner(), (): HostNode => {
+			setContext(fontFaceScope, scope as FontFaceScope);
+			return r.host.createElement(tag);
+		});
+		routeErrors(r, node);
 		return add(r, node);
 	});
 	implementUiRoutine("ui.createText", (a: RaiserValue[]): RaiserValue => {

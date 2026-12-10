@@ -1191,7 +1191,13 @@ export function createVoidHostWith(
 				waiting.splice(i, 1);
 			} else if (attached(n)) {
 				waiting.splice(i, 1);
-				refreshParagraph(n);
+				try {
+					refreshParagraph(n);
+				} catch (error) {
+					const e = neonEvent("error");
+					e.value = error.message;
+					if (!fire(n, "onError", e)) { throw error; }
+				}
 			}
 		}
 	};
