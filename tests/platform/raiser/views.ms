@@ -20,6 +20,11 @@ export function MissingImage(): NeonNode {
 	return element(<Image source={{ uri: MISSING }} style={{ width: 10, height: 10 }} />);
 }
 
+export function LoopingLayout(): NeonNode {
+	const [w, setW] = createSignal<number>(100);
+	return element(<View style={{ width: w(), height: 10 }} onLayout={(e: NeonEvent): void => { setW(e.width === 100 ? 200 : 100); }} />);
+}
+
 export function HeardImage(): NeonNode {
 	return element(<Image source={{ uri: MISSING }} style={{ width: 10, height: 10 }}
 		onError={(e: NeonEvent): void => { imageErrors += 1; }} />);
