@@ -319,6 +319,8 @@ function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
 	const unlit = b.flag("material.unlit");
 	const kind = b.kind("material.kind");
 	const doubleSided = b.flag("material.doubleSided");
+	const castShadow = b.flag("material.castShadow");
+	const receiveShadow = b.flag("material.receiveShadow");
 	const texture = b.text("material.texture");
 	const color = b.color("material.color");
 	const alphaKill = b.real("material.alphaKill");
@@ -326,12 +328,12 @@ function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
 	const roughness = b.real("material.roughness");
 	const emissive = b.color("material.emissive");
 	const emissiveIntensity = b.real("material.emissiveIntensity");
-	if (unlit === null && kind === null && doubleSided === null && texture === null && color === null && alphaKill === null
+	if (unlit === null && kind === null && doubleSided === null && castShadow === null && receiveShadow === null && texture === null && color === null && alphaKill === null
 		&& metalness === null && roughness === null && emissive === null && emissiveIntensity === null) {
 		return null;
 	}
 	return (): Accessor<MaterialId> => createMaterial({
-		unlit, kind, doubleSided, color, alphaKill, metalness, roughness, emissive, emissiveIntensity,
+		unlit, kind, doubleSided, castShadow, receiveShadow, color, alphaKill, metalness, roughness, emissive, emissiveIntensity,
 		texture: texture === null ? null : useTexture(fixedPath("mesh", "material.texture", texture as Accessor<string>)),
 	});
 }

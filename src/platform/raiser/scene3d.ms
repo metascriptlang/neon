@@ -67,6 +67,8 @@ export interface MaterialProps {
 	unlit?: Accessor<boolean> | null;
 	kind?: Accessor<MaterialKind> | null;
 	doubleSided?: Accessor<boolean> | null;
+	castShadow?: Accessor<boolean> | null;
+	receiveShadow?: Accessor<boolean> | null;
 	texture?: Accessor<TextureRef> | null;
 	color?: Accessor<Color> | null;
 	alphaKill?: Accessor<float32> | null;
@@ -373,6 +375,8 @@ function materialProps(node: HostNode, read: Accessor<MaterialProps> | null): vo
 	flag(node, "material.unlit", props.unlit);
 	kindProp(node, "material.kind", props.kind);
 	flag(node, "material.doubleSided", props.doubleSided);
+	flag(node, "material.castShadow", props.castShadow);
+	flag(node, "material.receiveShadow", props.receiveShadow);
 	textureProp(node, "material.texture", props.texture);
 	colorProp(node, "material.color", props.color);
 	real(node, "material.alphaKill", props.alphaKill);
