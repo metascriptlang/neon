@@ -42,8 +42,8 @@ and the invariants that outlived them were moved to the head of the test that pi
     `~/metascript/.inbox/neon/2026-11-12-ionsystemface-red-on-windows.md`.
   - `tests/platform/voidFont` "a fallback family the host cannot find … is refused by name"
     (`missing fallback: ` empty), on rtx and d87. Not traced.
-  - `tests/platform/raiserMesh` (both cases): any guest `<Mesh geometry>` fails with "internal: a 8 byte access … is not aligned";
-    compiler card `~/metascript/.inbox/compiler/2026-12-11-raiser-guest-mesh-prop-extern-unaligned-8-byte-access.md`.
+  - `tests/device/raiserMesh` (a guest Mesh and its described material, on thread 0): "a 8 byte access … is not aligned" until the
+    installed msc carries the fix of `~/metascript/.inbox/compiler/2026-12-11-raiser-guest-mesh-prop-extern-unaligned-8-byte-access.md`.
   - Device programs on this Mac, identical on main `17c29519` with msc `e3c1f01c8c6e` (2026-12-09): `tests/device/raiserTable`
     ("0 guest scenes are mounted, not one", then "a 8 byte access … is not aligned"), `renderTexture` (does not build:
     `Scene2D.context` drift, like `tests/platform/voidRetain`), `voidLayerOrder` (prints neither PASS nor FAIL). Not traced.

@@ -1,0 +1,89 @@
+// A Raiser guest's Mesh and its described material in a guest Scene3D, on the GPU, on thread 0.
+//   msc build tests/device/raiserMesh.ms --output=out/raiserMesh && out/raiserMesh   (from the Neon checkout, beside ../void)
+// Exits 0 once a guest mesh mounts with the material its MaterialDescription makes, and a uniform change rewrites it in place.
+
+import { element } from "../../src/macros/ui/element";
+import { render, mockHost, mockNode, HostNode } from "../../src/render/host";
+import { View } from "../../src/components/primitives";
+import { flush } from "../../src/core/runtime";
+import { Scene3DHandle } from "../../src/components/scene3d";
+import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostValue, boxFloat } from "../../src/platform/raiser/native";
+import { guestScenes } from "../../src/platform/raiser/scene3dHost";
+import { shadowDescription } from "../platform/raiser/scene3dViews";
+import { Material } from "../../../void/src/void3d/material";
+import { ShadowCasting } from "../../../void/src/void3d/materialDescription";
+import { NO_TEXTURE } from "../../../void/src/void3d/texture";
+import { MATERIAL_COLOR } from "../../../void/src/void3d/materialBlock";
+import { gfxSetup } from "../../../void/src/host/gpu";
+
+@include("../../../void/src/host/bridge.h");
+extern function voidRun(w: int32, h: int32, init: () => void, frame: () => void): void;
+
+const errors: string[] = [];
+
+function fail(message: string): void {
+	console.log("FAIL raiserMesh device:", message);
+	process.exit(1);
+}
+
+function program(): GuestProgram {
+	const opened = openGuest({ projectRoot: "." });
+	if (!opened.ok) { throw new Error(opened.error); }
+	const p = opened.value;
+	p.onError = (message: string): void => { errors.push(message); };
+	const loaded = loadGuest(p, "tests/platform/raiser/scene3d.ms");
+	if (!loaded.ok) { throw new Error(loaded.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n")); }
+	return p;
+}
+
+function only(): Scene3DHandle {
+	const scenes = guestScenes();
+	if (scenes.length !== 1) { throw new Error(`${scenes.length} guest scenes are mounted, not one`); }
+	return scenes[0];
+}
+
+function meshNamed(handle: Scene3DHandle, name: string): int32 {
+	for (let i = 0; i < handle.scene.nodes.length; i++) {
+		if (handle.scene.nodes[i].name === name) { return i as int32; }
+	}
+	throw new Error(`no node named ${name} in the guest scene`);
+}
+
+function check(): void {
+	const p = program();
+	const bare = render(element(<View><GuestSlot program={p} view="bare" args={[]} /></View>), mockHost(), mockNode("bare") as unknown as HostNode);
+	flush();
+	if (errors.length > 0) { fail(`a bare guest Mesh: ${errors.join(" | ")}`); }
+	meshNamed(only(), "bare");
+	bare();
+	const dispose = render(element(<View><GuestSlot program={p} view="shadowCard" args={[]} /></View>), mockHost(), mockNode("root") as unknown as HostNode);
+	flush();
+	if (errors.length > 0) { fail(`a described material: ${errors.join(" | ")}`); }
+	const handle = only();
+	const context = handle.context;
+	const row = meshNamed(handle, "shadow");
+	const first = handle.scene.meshes[handle.scene.nodes[row].payload].material;
+	const made = context.materials[first.index];
+	const want = Material.described(shadowDescription(1.0), NO_TEXTURE, made.uniforms);
+	if (made.program != want.program) { fail("the material's program key is not the one the description names"); }
+	if (made.castShadows != ShadowCasting.Only || made.shadowCulling != want.shadowCulling) { fail("the material's shadow casting is not the description's"); }
+	if (context.uniforms.values[made.uniforms.offset + MATERIAL_COLOR] !== 1.0) { fail("the material's colour is not the description's"); }
+	const set = callGuest(p, "setShadowRed", [hostValue(boxFloat(0.25))]);
+	if (!set.ok) { throw new Error(`setShadowRed: ${set.error}`); }
+	flush();
+	const after = handle.scene.meshes[handle.scene.nodes[row].payload].material;
+	if (after !== first) { fail("a uniform change made a new material"); }
+	if (context.uniforms.values[context.materials[after.index].uniforms.offset + MATERIAL_COLOR] !== 0.25) { fail("a uniform change did not rewrite the block in place"); }
+	dispose();
+}
+
+function init(): void {
+	gfxSetup();
+	try { check(); } catch (error) { fail(error.message); }
+	console.log("PASS raiserMesh device: a guest Mesh mounts, and its described material is made and rewritten in place");
+	process.exit(0);
+}
+
+function frame(): void {}
+
+voidRun(320, 240, init, frame);
