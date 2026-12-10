@@ -1,7 +1,7 @@
 import {
 	createInterpreter, evalModule, selectRoutine, callRoutine, implementRoutine, saveProgram, loadProgram,
 	reloadProgram, reloadProgramInPlace,
-	runDueTimers, nextTimerDelayMs, dropPendingWork, unboxValue, boxValue,
+	runDueTimers, nextTimerDelayMs, dropPendingWork, pendingHostPromises, unboxValue, boxValue,
 	Interpreter, Routine, Diagnostic, System, RaiserValue, RaiserValueKind, RaiserHostValue,
 	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxFloat, unboxString, unboxBool,
 	hostValue, hostString, hostObject, hostArray,
@@ -56,6 +56,13 @@ export class GuestProgram {
 	places: Place[] = [];
 	wake: number = -1;
 	running: boolean = false;
+	origin: number = performance.now();
+	lastNow: number = 0;
+	held: boolean = false;
+	heldNow: number = 0;
+	heldAt: number = 0;
+	epoch: number = 0;
+	frameWanted: boolean = false;
 	closed: boolean = false;
 	onError: (message: string) => void = (message: string): void => { throw new Error(message); };
 	onPlace: (name: string, host: Host, node: HostNode) => void = (name: string, host: Host, node: HostNode): void => {};
@@ -218,7 +225,7 @@ function disarm(p: GuestProgram): void {
 
 function arm(p: GuestProgram): void {
 	disarm(p);
-	if (p.closed) { return; }
+	if (p.closed || p.held) { return; }
 	const delay = nextTimerDelayMs(p.interp);
 	if (delay < 0) { return; }
 	p.wake = setTimeout((): void => {
@@ -688,6 +695,7 @@ function done(): RaiserValue {
 const UI_SIGNATURES: Map<string, string> = new Map<string, string>([
 	["ui.capabilities", "(int32) => int32"],
 	["ui.createElement", "(int32, string) => int32"],
+	["clock.frameHeld", "() => boolean"],
 	["ui.createText", "(int32, string) => int32"],
 	["ui.setText", "(int32, int32, string) => void"],
 	["ui.setAttr", "(int32, int32, string, string) => void"],
@@ -750,6 +758,12 @@ function routeErrors(r: BridgeRoot, node: HostNode): void {
 }
 
 function implementUi(): void {
+	implementUiRoutine("clock.frameHeld", (a: RaiserValue[]): RaiserValue => {
+		const p = calling;
+		if (p === null || !(p as GuestProgram).held) { return boxBool(false); }
+		(p as GuestProgram).frameWanted = true;
+		return boxBool(true);
+	});
 	implementUiRoutine("ui.capabilities", (a: RaiserValue[]): RaiserValue => boxInt(capabilitiesOf(rootOf(a).host)));
 	implementUiRoutine("ui.createElement", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
@@ -976,6 +990,123 @@ function refreshOverlay(neonRoot: string): ProjectOverlay {
 	};
 }
 
+// A guest's performance.now() counts from the program's creation, as a page's counts from its time origin. Under a
+// hold it is the held time, and its date moves with it from the epoch the holder names.
+function nowOf(p: GuestProgram): number {
+	if (p.held) { return p.heldNow; }
+	p.lastNow = Math.max(p.lastNow, performance.now() - p.origin);
+	return p.lastNow;
+}
+
+function supplyClock(p: GuestProgram): void {
+	implementRoutine(p.interp, "msPerformanceNow", (a: RaiserValue[]): RaiserValue => boxFloat(nowOf(p)), "() => number");
+	implementRoutine(p.interp, "msTimeNow", (a: RaiserValue[]): RaiserValue =>
+		boxFloat(p.held ? p.epoch + (p.heldNow - p.heldAt) : Date.now()), "() => number");
+}
+
+const FIRE_LIMIT: int32 = 4096;
+
+export interface GuestAdvance {
+	nowMs: number;
+	fired: int32;
+	frames: int32;
+	stoppedFor: string | null;
+}
+
+export interface GuestClock {
+	held: boolean;
+	nowMs: number;
+	heldAtMs: number | null;
+}
+
+// The held time is a whole millisecond, so a timer armed under the hold, whose delay the VM keeps in whole
+// milliseconds, falls due exactly where nextTimerDelayMs says.
+export function holdGuestClock(p: GuestProgram, epochMs: number): Result<void, string> {
+	refuseClosed(p, "holdGuestClock");
+	if (p.running) { return Result.err("holdGuestClock: the program is running or loading; hold its clock between calls"); }
+	if (p.held) { return Result.err("holdGuestClock: the program's clock is already held"); }
+	if (select(p, "raiserFrame") === null) {
+		return Result.err("holdGuestClock: the program does not re-export raiserFrame from neon's src/platform/raiser/guest, so its frames cannot be presented on the held clock");
+	}
+	const now = Math.ceil(nowOf(p));
+	p.held = true;
+	p.heldNow = now;
+	p.heldAt = now;
+	p.epoch = epochMs;
+	disarm(p);
+	return Result.ok(null);
+}
+
+function frameAfter(p: GuestProgram, time: number): number {
+	let k = Math.floor((time - p.heldAt) * 60 / 1000);
+	let at = p.heldAt + k * 1000 / 60;
+	while (at <= time) {
+		k = k + 1;
+		at = p.heldAt + k * 1000 / 60;
+	}
+	return at;
+}
+
+export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAdvance, string> {
+	refuseClosed(p, "advanceGuestClock");
+	if (!p.held) { return Result.err("advanceGuestClock: the program's clock is not held; holdGuestClock first"); }
+	if (!Number.isFinite(toMs)) { return Result.err(`advanceGuestClock: ${toMs} is not a finite time`); }
+	if (toMs < p.heldNow) { return Result.err(`advanceGuestClock: ${toMs} is before the held time ${p.heldNow}; a held clock never runs backwards`); }
+	if (p.running) { return Result.err("advanceGuestClock: the program is running; advance its clock between calls"); }
+	const failures: string[] = [];
+	let fired: int32 = 0;
+	let frames: int32 = 0;
+	let stoppedFor: string | null = null;
+	let refused: string | null = null;
+	while (true) {
+		const delay = nextTimerDelayMs(p.interp);
+		const timerAt = delay < 0 ? Infinity : p.heldNow + delay;
+		const frameAt = p.frameWanted ? frameAfter(p, p.heldNow) : Infinity;
+		const at = Math.min(timerAt, frameAt);
+		if (at > toMs) { break; }
+		if (fired + frames >= FIRE_LIMIT) {
+			refused = `advanceGuestClock: ${FIRE_LIMIT} firings in one advance; the clock stays at ${p.heldNow}, its last firing`;
+			break;
+		}
+		p.heldNow = at;
+		const before = pendingHostPromises(p.interp);
+		if (timerAt <= frameAt) {
+			guestCall(p, (): int32 => { runDue(p, failures); return 0; });
+			fired = fired + 1;
+		} else {
+			p.frameWanted = false;
+			const presented = callGuest(p, "raiserFrame", [hostValue(boxFloat(at))]);
+			if (!presented.ok) { failures.push(presented.error); }
+			frames = frames + 1;
+		}
+		if (pendingHostPromises(p.interp) > before) {
+			stoppedFor = "request";
+			break;
+		}
+	}
+	if (refused === null && stoppedFor === null) { p.heldNow = toMs; }
+	announce(p);
+	for (const failure of failures) { p.onError(failure); }
+	if (refused !== null) { return Result.err(refused as string); }
+	return Result.ok({ nowMs: p.heldNow, fired, frames, stoppedFor });
+}
+
+export function releaseGuestClock(p: GuestProgram): void {
+	if (!p.held) { return; }
+	p.held = false;
+	p.lastNow = Math.max(p.lastNow, p.heldNow);
+	if (p.frameWanted && !p.closed) {
+		p.frameWanted = false;
+		const presented = callGuest(p, "raiserFrame", [hostValue(boxFloat(nowOf(p)))]);
+		if (!presented.ok) { p.onError(presented.error); }
+	}
+	if (!p.closed) { arm(p); }
+}
+
+export function guestClockOf(p: GuestProgram): GuestClock {
+	return { held: p.held, nowMs: nowOf(p), heldAtMs: p.held ? p.heldAt : null };
+}
+
 export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 	if (!registered) {
 		implementUi();
@@ -997,11 +1128,13 @@ export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 	if (!configured.ok) { return Result.err(configured.error); }
 	const p = new GuestProgram(made.value, options.system ?? null);
 	p.root = realpath(options.projectRoot);
+	supplyClock(p);
 	return Result.ok(p);
 }
 
 export function loadGuest(p: GuestProgram, path: string): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "loadGuest");
+	if (p.held) { return Result.err([guestError(path, "the program's clock is held; releaseGuestClock before reloading it")]); }
 	const ran = guestCall(p, (): Result<int32, Diagnostic[]> => {
 		const evaluated = evalModule(p.interp, path);
 		return evaluated.ok ? Result.ok(0) : Result.err(evaluated.error);
@@ -1024,10 +1157,12 @@ const SAVED_PROGRAM = "saved program";
 // missing or declared differently) fails with the runtime's message.
 export function loadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "loadSavedGuest");
+	if (p.held) { return Result.err([guestError(SAVED_PROGRAM, "the program's clock is held; releaseGuestClock before reloading it")]); }
 	const ran = guestCall(p, (): Result<int32, Diagnostic[]> => {
 		const loaded = loadProgram(bytes, p.system);
 		if (!loaded.ok) { return Result.err([guestError(SAVED_PROGRAM, loaded.error.message)]); }
 		p.interp = loaded.value;
+		supplyClock(p);
 		return Result.ok(0);
 	});
 	return adopt(p, SAVED_PROGRAM, ran);
@@ -1037,6 +1172,7 @@ export function loadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32
 // A refusal (a changed library chunk needs a restart) leaves the running guest and its tree as they were.
 export function reloadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "reloadSavedGuest");
+	if (p.held) { return Result.err([guestError(SAVED_PROGRAM, "the program's clock is held; releaseGuestClock before reloading it")]); }
 	const ran = guestCall(p, () => reloadProgram(p.interp, bytes));
 	if (!ran.ok) { return Result.err([guestError(SAVED_PROGRAM, ran.error.message)]); }
 	return adopt(p, SAVED_PROGRAM, Result.ok(0));
@@ -1048,6 +1184,7 @@ export function reloadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int
 // leaves the running guest and its tree as they were.
 export function refreshSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "refreshSavedGuest");
+	if (p.held) { return Result.err([guestError(SAVED_PROGRAM, "the program's clock is held; releaseGuestClock before reloading it")]); }
 	const ran = guestCall(p, () => reloadProgramInPlace(p.interp, bytes));
 	arm(p);
 	if (!ran.ok) { return Result.err([guestError(SAVED_PROGRAM, ran.error.message)]); }

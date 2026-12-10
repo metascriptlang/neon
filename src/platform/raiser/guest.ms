@@ -1,3 +1,4 @@
+import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
 import {
 	Host, HostNode, NeonNode, TextSpan, TextMeasure, MeasureRect, MeasureError, VoidArea,
 } from "../../render/hostTypes";
@@ -25,6 +26,7 @@ import {
 
 extern function uiCapabilities(root: int32): int32 from "ui.capabilities";
 extern function uiCreateElement(root: int32, tag: string): int32 from "ui.createElement";
+extern function clockFrameHeld(): boolean from "clock.frameHeld";
 extern function uiCreateText(root: int32, s: string): int32 from "ui.createText";
 extern function uiSetText(root: int32, node: int32, s: string): void from "ui.setText";
 extern function uiSetAttr(root: int32, node: int32, name: string, value: string): void from "ui.setAttr";
@@ -363,6 +365,29 @@ export function sendText(node: HostNode, name: string, text: string): void {
 export function sendMesh(node: HostNode, name: string, vertices: number[], indices: number[], flags: int32, bounds: number[]): void {
 	const at = node as unknown as Remote;
 	uiPropMesh(at.key, at.handle, name, vertices, indices, flags, bounds);
+}
+
+const GUEST_FRAME_MS = 16;
+let heldFrame: ((target: number) => void) | null = null;
+
+if (!frameDriverChosen()) {
+	installFrameDriver({
+		now: (): number => performance.now(),
+		schedule: (fire: (target: number) => void): void => {
+			if (clockFrameHeld()) {
+				heldFrame = fire;
+				return;
+			}
+			setTimeout((): void => { fire(performance.now()); }, GUEST_FRAME_MS);
+		},
+		wakeAt: wallClockWake,
+	});
+}
+
+export function raiserFrame(time: number): void {
+	const fire = heldFrame;
+	heldFrame = null;
+	if (fire !== null) { (fire as (target: number) => void)(time); }
 }
 
 export function mountGuest(key: int32, view: () => NeonNode): void {
