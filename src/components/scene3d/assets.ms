@@ -1,6 +1,6 @@
 import { Accessor, accessor } from "../../core/signal";
-import { createContext, useContext } from "../../render/context";
-import { readFileBytes } from "../../../../void/src/assets/imageFile";
+import { useContext } from "../../render/context";
+import { AssetRead, assetScope } from "../../render/assetScope";
 import { decodeImage } from "../../../../void/src/assets/image";
 import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 import { TextureId } from "../../../../void/src/void3d/texture";
@@ -9,9 +9,7 @@ import { GltfData, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
 import { SceneState, requireScene } from "./core";
 import { gltfData } from "./gltf";
 
-export type AssetRead = (path: string) => Vec<uint8>;
-
-export const assetScope = createContext<AssetRead>((path: string): Vec<uint8> => readFileBytes(path));
+export { AssetRead, assetScope } from "../../render/assetScope";
 
 export interface TextureOptions {
 	filter?: FilterMode | null;

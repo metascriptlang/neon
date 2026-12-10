@@ -19,6 +19,8 @@ import { tile, whiteTile } from "../../../../void/src/void2d/types";
 import { ObjectFit, imageStyle } from "../../../../void/src/void2d/imageStyle";
 import { decodeImage } from "../../../../void/src/assets/image";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
+import { AssetRead, assetScope } from "../../render/assetScope";
+import { useContext } from "../../render/context";
 import { TextRun, TextLayout, UnderlineStyle, Align as TextAlign, Truncate, layoutRuns } from "../../../../void/src/void2d/textLayout";
 import { BoxStyle, BoxShadow, CornerRadii, BorderWidths } from "../../../../void/src/void2d/boxStyle";
 import { hitTest, xForIndex, lineBoxAt, indexAt } from "../../../../void/src/void2d/render";
@@ -85,6 +87,7 @@ export class VoidNode {
 	scrollEnabled: boolean = true;
 	image: Texture | null = null;
 	imageSource: string = "";
+	readAsset: AssetRead | null = null;
 
 	constructor(ref: NodeRef, raw: boolean = false) {
 		this.ref = ref;
@@ -1285,7 +1288,8 @@ export function createVoidHostWith(
 		const path = imagePath(uri);
 		let bytes: Vec<uint8> = [];
 		try {
-			bytes = readFileBytes(path);
+			const read = n.readAsset;
+			bytes = read === null ? readFileBytes(path) : (read as AssetRead)(path);
 		} catch (error) {
 			n.ref.setVisible(false);
 			settle(n, uri, `void host: Image source "${uri}" cannot be read: ${error.message}`);
@@ -1348,6 +1352,7 @@ export function createVoidHostWith(
 				scrollers.push(n);
 			} else if (tag === "image") {
 				n = new VoidNode(scene.sprite(whiteTile(0.0, 0.0)));
+				if (getOwner() !== null) { n.readAsset = useContext(assetScope); }
 				n.ref.setVisible(false);
 				n.ref.setImageStyle(imageStyle(SQUARE, false, ObjectFit.Cover));
 				images.push(n);

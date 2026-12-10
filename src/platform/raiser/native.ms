@@ -15,9 +15,9 @@ import { styleTable } from "../../macros/style/fields";
 import { NeonEvent } from "../../render/event";
 import { Row, place, makeRow, mountApart, removeRow } from "../../render/reconcile";
 import { createSignal, Setter } from "../../core/signal";
-import { createRoot } from "../../core/owner";
+import { createRoot, runWithOwner } from "../../core/owner";
 import { onCleanup } from "../../core/cleanup";
-import { flush } from "../../core/runtime";
+import { flush, createOwner } from "../../core/runtime";
 import { Dispose } from "../../core/types";
 import {
 	NO_NODE, NO_HANDLER, REGION, REGION_END, GENERATIONS, MEASURE_ERRORS,
@@ -35,7 +35,8 @@ import {
 import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { homeDir } from "std/os";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
-import { AssetRead } from "../../components/scene3d/assets";
+import { AssetRead, assetScope } from "../../render/assetScope";
+import { setContext } from "../../render/context";
 import { realpath, exists } from "std/fs";
 
 export {
@@ -732,6 +733,14 @@ function implementUiRoutine(name: string, impl: (a: RaiserValue[]) => RaiserValu
 	}, signature as string);
 }
 
+function withGuestAssets(r: BridgeRoot, make: () => HostNode): HostNode {
+	const scope = createOwner();
+	return runWithOwner(scope, (): HostNode => {
+		setContext(assetScope, assetReader(r.program));
+		return make();
+	});
+}
+
 function routeErrors(r: BridgeRoot, node: HostNode): void {
 	if (r.errorsRouted.has(node)) { return; }
 	r.errorsRouted.add(node);
@@ -745,7 +754,7 @@ function implementUi(): void {
 	implementUiRoutine("ui.createElement", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const tag = unboxString(a[1]);
-		const node = r.host.createElement(tag);
+		const node = tag === "image" ? withGuestAssets(r, (): HostNode => r.host.createElement(tag)) : r.host.createElement(tag);
 		if (tag === "image") { routeErrors(r, node); }
 		return add(r, node);
 	});
