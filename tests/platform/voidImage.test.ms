@@ -5,6 +5,8 @@ import { NeonEvent } from "../../src/render/event";
 import { View } from "../../src/components/primitives";
 import { Image } from "../../src/components/image";
 import { createVoidHost } from "../../src/platform/void/host";
+import { accessor } from "../../src/core/signal";
+import { AssetRead, assetScope } from "../../src/components/scene3d/assets";
 
 const MISSING = "tests/platform/fixtures/missing.png";
 
@@ -51,4 +53,22 @@ test "a resizeMode outside React Native's set, a blur and a source on a View are
 	const view = vh.host.createElement("view");
 	assert refusal((): void => { vh.host.setAttr(view, "source", "a.png"); }) ===
 		"void host: source belongs on an Image, not a <view>";
+}
+
+test "an Image reads its file through the assetScope it mounts under, as useTexture does" {
+	const vh = createVoidHost();
+	const asked: string[] = [];
+	const read: AssetRead = (path: string): Vec<uint8> => {
+		asked.push(path);
+		throw new Error("the scope refuses it");
+	};
+	const heard: string[] = [];
+	const dispose = render(assetScope.provider({ value: accessor((): AssetRead => read), children: element(
+		<Image source={{ uri: MISSING }} style={{ width: 100, height: 100 }}
+			onError={(e: NeonEvent): void => { heard.push(e.value); }} />
+	) }), vh.host, vh.root as HostNode);
+	vh.layout(200.0, 200.0, 1.0);
+	assert asked.join(",") === MISSING, asked.join(",");
+	assert heard.length === 1 && heard[0].includes("the scope refuses it"), heard.join(" | ");
+	dispose();
 }
