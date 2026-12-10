@@ -20,6 +20,8 @@ import { ObjectFit, imageStyle } from "../../../../void/src/void2d/imageStyle";
 import { decodeImage } from "../../../../void/src/assets/image";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, assetScope } from "../../render/assetScope";
+import { FontFaceScope, fontFaceScope } from "../../render/fontFaces";
+import { familyFont, scopedFamilies, realizeFaces } from "./fontFaces";
 import { useContext } from "../../render/context";
 import { TextRun, TextLayout, UnderlineStyle, Align as TextAlign, Truncate, layoutRuns } from "../../../../void/src/void2d/textLayout";
 import { BoxStyle, BoxShadow, CornerRadii, BorderWidths } from "../../../../void/src/void2d/boxStyle";
@@ -88,6 +90,7 @@ export class VoidNode {
 	image: Texture | null = null;
 	imageSource: string = "";
 	readAsset: AssetRead | null = null;
+	faces: FontFaceScope | null = null;
 
 	constructor(ref: NodeRef, raw: boolean = false) {
 		this.ref = ref;
@@ -823,31 +826,7 @@ interface ResolvedFont {
 	id: FontId;
 }
 
-function familyName(families: string, part: string): string {
-	const name = part.trim();
-	const quote = name.length > 0 ? name.charAt(0) : "";
-	if (quote === "\"" || quote === "'") {
-		if (name.length < 2 || name.charAt(name.length - 1) !== quote) {
-			throw new Error(`void host: fontFamily "${families}" has an unclosed quote in ${name}`);
-		}
-		return name.substring(1, name.length - 1);
-	}
-	if (name.length === 0) { throw new Error(`void host: fontFamily "${families}" names an empty family`); }
-	return name;
-}
-
-export function familyFont(
-	families: string,
-	weight: int32,
-	italic: boolean,
-	sizeAdjust: SizeAdjust = SizeAdjust.None,
-): Result<FontId, FontError> {
-	const names: string[] = [];
-	for (const part of families.split(",")) { names.push(familyName(families, part)); }
-	return resolveFont({
-		family: names[0], weight, style: italic ? FaceStyle.Italic : FaceStyle.Normal, features: [], fallbacks: names.slice(1), sizeAdjust,
-	});
-}
+export { familyFont } from "./fontFaces";
 
 export function createVoidHost(): VoidHost {
 	return createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
@@ -1090,7 +1069,7 @@ export function createVoidHostWith(
 
 	const resolved: ResolvedFont[] = [];
 
-	const fontOf = (own: Style, base: Style): FontId => {
+	const fontOf = (own: Style, base: Style, faces: FontFaceScope | null): FontId => {
 		const named = own.fontFamily !== null ? own.fontFamily : base.fontFamily;
 		const weight = weightOf(own.fontWeight !== null ? own.fontWeight : base.fontWeight);
 		const slant = own.fontStyle !== null ? own.fontStyle : base.fontStyle;
@@ -1104,17 +1083,18 @@ export function createVoidHostWith(
 			throw new Error(`void host: a Text asks for weight ${weight}${italic ? " italic" : ""}${adjusted} and names no fontFamily, and this host has no default family`);
 		}
 		const family = fam as string;
+		const scoped = scopedFamilies(faces, family);
 		for (const r of resolved) {
-			if (r.weight === weight && r.italic === italic && r.sizeAdjust === sizeAdjust && r.family === family) { return r.id; }
+			if (r.weight === weight && r.italic === italic && r.sizeAdjust === sizeAdjust && r.family === scoped) { return r.id; }
 		}
-		const got = familyFont(family, weight, italic, sizeAdjust);
+		const got = familyFont(scoped, weight, italic, sizeAdjust);
 		if (!got.ok && got.error === FontError.NoFallbackFamily) {
 			throw new Error(`void host: a fallback family in fontFamily "${family}" has no registered face; register its files with registerFace`);
 		}
 		if (!got.ok) {
 			throw new Error(`void host: font family "${family}" has no registered face (${got.error.toString()}); register its files with registerFace`);
 		}
-		resolved.push({ family, weight, italic, sizeAdjust, id: got.value });
+		resolved.push({ family: scoped, weight, italic, sizeAdjust, id: got.value });
 		return got.value;
 	};
 
@@ -1179,14 +1159,14 @@ export function createVoidHostWith(
 		}
 		const baseColor = colorOr(base.color, WHITE);
 		const none: Style = {};
-		const baseFont = fontOf(none, base);
+		const baseFont = fontOf(none, base, root.faces);
 		if (label.textStyle().font !== baseFont) { label.setFont(baseFont); }
 		label.setText(text);
 		if (styled || decorated(base)) {
 			const runs: TextRun[] = [];
 			for (const s of spans) {
 				const own: Style = s.style !== null ? s.style as Style : none;
-				runs.push(spanRun(s.text, own, base, s.style !== null ? fontOf(own, base) : baseFont, baseColor));
+				runs.push(spanRun(s.text, own, base, s.style !== null ? fontOf(own, base, root.faces) : baseFont, baseColor));
 			}
 			label.setColor(WHITE);
 			label.setTextRuns(runs);
@@ -1361,6 +1341,8 @@ export function createVoidHostWith(
 				if (tag === "text") {
 					n.isText = true;
 					if (getOwner() !== null) {
+						n.faces = useContext(fontFaceScope);
+						realizeFaces(n.faces);
 						const text = n;
 						onCleanup((): void => {
 							const spans = tree.spansOf(text);
@@ -1625,7 +1607,7 @@ export function createVoidHostWith(
 		measureText: (text: string, style: Style): TextMeasure => {
 			const size: float32 = style.fontSize !== null ? style.fontSize as float32 : TEXT_SIZE;
 			const laid = TextLayout.layout(text, {
-				font: fontOf(style, {}), size, letterSpacing: 0.0, lineSpacing: 0.0, maxWidth: 0.0, align: TextAlign.Left,
+				font: fontOf(style, {}, getOwner() !== null ? useContext(fontFaceScope) : null), size, letterSpacing: 0.0, lineSpacing: 0.0, maxWidth: 0.0, align: TextAlign.Left,
 			});
 			if (!laid.ok) { throw new Error(`void host: measureText could not lay out "${text}": ${laid.error.toString()}`); }
 			return {

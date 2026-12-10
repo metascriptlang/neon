@@ -5,6 +5,9 @@ import { onCleanup } from "../../core/cleanup";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { useContext } from "../../render/context";
 import { getAreaFaceContext } from "../../platform/void/areaScope";
+import { fontFaceScope, fontWeightNumber } from "../../render/fontFaces";
+import { FontWeight, FontStyle } from "../../render/style";
+import { familyFont, scopedFamilies } from "../../platform/void/fontFaces";
 import { FontId } from "../../../../void/src/void2d/font";
 import { Mat4, vec3, identity, determinant3x3 } from "../../../../void/src/math/math3d";
 import { Color, rgba } from "../../../../void/src/void2d/types";
@@ -26,6 +29,9 @@ export interface Label3DProps extends NodeProps {
 	size?: Accessor<float32> | null;
 	color?: Accessor<Color> | null;
 	textStyle?: Accessor<TextStyle> | null;
+	fontFamily?: Accessor<string> | null;
+	fontWeight?: Accessor<FontWeight> | null;
+	fontStyle?: Accessor<FontStyle> | null;
 	outlineWidth?: Accessor<float32> | null;
 	outlineColor?: Accessor<Color> | null;
 	pixelsPerUnit?: Accessor<float32> | null;
@@ -66,13 +72,33 @@ function outlineLabel(label: WorldLabel, width: float32, color: Color): void {
 	}
 }
 
+function namesFont(props: Label3DProps): boolean {
+	return props.fontFamily !== null || props.fontWeight !== null || props.fontStyle !== null;
+}
+
 export function Label3D(props: Label3DProps): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const scope = requireScene("Label3D");
 		if ((props.outlineWidth === null) !== (props.outlineColor === null)) {
 			throw new Error("Label3D: provide outlineWidth and outlineColor together");
 		}
-		const font = useContext(getAreaFaceContext()).font;
+		if (props.textStyle !== null && namesFont(props)) {
+			throw new Error("Label3D: textStyle carries its own font; give textStyle or fontFamily, fontWeight and fontStyle, not both");
+		}
+		if (props.fontFamily === null && namesFont(props)) {
+			throw new Error("Label3D: fontWeight and fontStyle choose a face in a fontFamily; give the fontFamily");
+		}
+		const areaFont = useContext(getAreaFaceContext()).font;
+		const faces = useContext(fontFaceScope);
+		const fontNow = (): FontId => {
+			if (props.fontFamily === null) { return areaFont; }
+			const family = (props.fontFamily as () => string)();
+			const weight = fontWeightNumber(props.fontWeight === null ? null : (props.fontWeight as () => FontWeight)());
+			const italic = props.fontStyle !== null && (props.fontStyle as () => FontStyle)() === "italic";
+			const got = familyFont(scopedFamilies(faces, family), weight, italic);
+			if (!got.ok) { throw new Error(`Label3D: font family "${family}" has no registered face (${got.error.toString()}); declare it in FontFaces`); }
+			return got.value;
+		};
 		mountOwned((): void => {
 			const state = scope.state;
 			const scene = state.handle.scene;
@@ -104,6 +130,7 @@ export function Label3D(props: Label3DProps): NeonNode {
 					untrack((): void => {
 						const size = sizeOf(props);
 						if (!(size > 0.0)) { throw new Error("Label3D: size must be positive"); }
+						const font = fontNow();
 						const made = WorldLabel.create(scene, node, props.text(), {
 							...WorldLabelStyle.plainStyle(value[0]), fontSize: size, color: colorOf(props), anchor: value[1],
 						});
@@ -155,14 +182,14 @@ export function Label3D(props: Label3DProps): NeonNode {
 					return null;
 				},
 			);
-			if (props.size !== null || props.textStyle !== null) {
-				createRenderEffect<[TextStyle | null, float32]>(
-					(prev: [TextStyle | null, float32] | null): [TextStyle | null, float32] => [
-						props.textStyle === null ? null : (props.textStyle as () => TextStyle)(), sizeOf(props),
+			if (props.size !== null || props.textStyle !== null || namesFont(props)) {
+				createRenderEffect<[TextStyle | null, float32, FontId]>(
+					(prev: [TextStyle | null, float32, FontId] | null): [TextStyle | null, float32, FontId] => [
+						props.textStyle === null ? null : (props.textStyle as () => TextStyle)(), sizeOf(props), fontNow(),
 					],
-					(value: [TextStyle | null, float32], prev: [TextStyle | null, float32] | null): Cleanup | null => {
+					(value: [TextStyle | null, float32, FontId], prev: [TextStyle | null, float32, FontId] | null): Cleanup | null => {
 						const open = label;
-						if (prev !== null && open !== null) { styleLabel(open, value[0], value[1], font); state.invalidate(); }
+						if (prev !== null && open !== null) { styleLabel(open, value[0], value[1], value[2]); state.invalidate(); }
 						return null;
 					},
 				);
