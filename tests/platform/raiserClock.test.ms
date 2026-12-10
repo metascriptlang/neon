@@ -1,7 +1,7 @@
 import { unboxFloat } from "msc/embed/index";
 import {
 	GuestProgram, openGuest, loadGuest, callGuest, hostValue, boxFloat,
-	holdGuestClock, advanceGuestClock, releaseGuestClock, guestClockOf,
+	holdGuestClock, advanceGuestClock, releaseGuestClock, guestClockOf, refreshSavedGuest,
 } from "../../src/platform/raiser/native";
 
 const FIXTURE = "tests/platform/raiser/clock.ms";
@@ -125,5 +125,17 @@ test "an advance of an unheld clock, an advance backwards, a second hold and a r
 	assert !twice.ok && twice.error.includes("already held"), twice.ok ? "accepted" : twice.error;
 	const reload = loadGuest(p, FIXTURE);
 	assert !reload.ok && reload.error[0].message.includes("clock is held"), reload.ok ? "accepted" : reload.error[0].message;
+	releaseGuestClock(p);
+}
+
+test "an in-place refresh under a hold is not refused for the hold, and keeps the held time" {
+	const p = opened();
+	const at = held(p);
+	const advanced = advanceGuestClock(p, at + 500);
+	assert advanced.ok, advanced.ok ? "" : advanced.error;
+	const refreshed = refreshSavedGuest(p, new Uint8Array(0));
+	assert refreshed.ok || !refreshed.error[0].message.includes("clock is held"), "an in-place refresh keeps the VM and its clock";
+	const clock = guestClockOf(p);
+	assert clock.held && clock.nowMs === at + 500 && clock.heldAtMs === at, `${clock.nowMs}`;
 	releaseGuestClock(p);
 }
