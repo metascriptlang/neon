@@ -685,7 +685,7 @@ function numbersOf(v: RaiserHostValue): number[] {
 	return out;
 }
 
-const PROP_KINDS: PropKind[] = [PropKind.Number, PropKind.Vec3, PropKind.Quat, PropKind.Vec4, PropKind.Flag];
+const PROP_KINDS: PropKind[] = [PropKind.Number, PropKind.Vec3, PropKind.Quat, PropKind.Vec4, PropKind.Flag, PropKind.List];
 
 function done(): RaiserValue {
 	return boxVoid();
