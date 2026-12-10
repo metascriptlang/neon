@@ -781,8 +781,12 @@ function implementUi(): void {
 	implementUiRoutine("ui.declareFaces", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const outer = unboxInt(a[1]) as int32;
-		const parent = outer === 0 ? null : r.faceScopes.get(outer);
-		if (parent === undefined) { throw new Error(`face scope ${outer} is not declared in guest root ${r.key}`); }
+		let parent: FontFaceScope | null = null;
+		if (outer !== 0) {
+			const found = r.faceScopes.get(outer);
+			if (found === undefined) { throw new Error(`face scope ${outer} is not declared in guest root ${r.key}`); }
+			parent = found as FontFaceScope;
+		}
 		const families = unboxValue(a[2]);
 		const weights = unboxValue(a[3]);
 		const italics = unboxValue(a[4]);
@@ -794,7 +798,7 @@ function implementUi(): void {
 				italic: unboxBool(italics.at(i).root), src: srcs.at(i).text(),
 			}));
 		}
-		const scope = declareFaces(assetReader(r.program), requests, parent as FontFaceScope | null);
+		const scope = declareFaces(assetReader(r.program), requests, parent);
 		const key = r.nextFaceScope;
 		r.nextFaceScope = key + 1;
 		r.faceScopes.set(key, scope);
