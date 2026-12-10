@@ -8,7 +8,7 @@ import { Dispose } from "../../src/core/types";
 import { GuestProgram, GuestSlot, openGuest, saveGuest, loadSavedGuest, refreshSavedGuest, callGuest } from "../../src/platform/raiser/native";
 import { writeFile, mkdir, realpath } from "std/fs";
 import { argv } from "std/process";
-import { unboxFloat, unboxInt } from "../../../recompiler/src/embed/index";
+import { unboxFloat, unboxInt } from "msc/embed/index";
 
 const DIR = "out/raiserRefreshBench";
 

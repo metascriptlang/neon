@@ -17,7 +17,7 @@ import {
 	hostString, hostValue, boxBool, boxInt, unboxInt, RaiserHostValue,
 } from "../../src/platform/raiser/native";
 import { Card } from "./raiser/views";
-import { implementRoutine } from "../../../recompiler/src/embed/index";
+import { implementRoutine } from "msc/embed/index";
 import { createVoidHost } from "../../src/platform/void/host";
 
 const errors: string[] = [];

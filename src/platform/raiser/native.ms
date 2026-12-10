@@ -5,10 +5,10 @@ import {
 	Interpreter, Routine, Diagnostic, System, RaiserValue, RaiserValueKind, RaiserHostValue,
 	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxFloat, unboxString, unboxBool,
 	hostValue, hostString, hostObject, hostArray,
-} from "../../../../recompiler/src/embed/index";
-import { applyProjectConfig, ProjectOverlay } from "../../../../recompiler/src/compiler/options";
+} from "msc/embed/index";
+import { applyProjectConfig, ProjectOverlay } from "msc/compiler/options";
 import { builtNeonRoot } from "./here";
-import { ErrorSeverity } from "../../../../recompiler/src/module/graph";
+import { ErrorSeverity } from "msc/module/graph";
 import { Host, HostNode, NeonNode, TextSpan, MeasureRect, MeasureError, VoidArea } from "../../render/hostTypes";
 import { Style, emptyStyle, setStyleField } from "../../render/style";
 import { styleTable } from "../../macros/style/fields";
@@ -35,7 +35,7 @@ import { realpath, exists } from "std/fs";
 
 export {
 	Diagnostic, RaiserHostValue, hostValue, hostString, hostObject, hostArray, boxInt, boxFloat, boxBool, unboxInt,
-} from "../../../../recompiler/src/embed/index";
+} from "msc/embed/index";
 
 const STYLE_TABLE: string[][] = styleTable();
 
