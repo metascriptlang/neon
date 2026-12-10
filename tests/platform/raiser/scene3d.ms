@@ -2,7 +2,7 @@ import { createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { GraphContent, DrawnContent, TableContent, InScene } from "./scene3dViews";
+import { GraphContent, DrawnContent, TableContent, ShadowContent, InScene } from "./scene3dViews";
 import { element } from "../../../src/macros/ui/element";
 import { View, Void } from "../../../src/components/primitives";
 import { useContext } from "../../../src/render/context";
@@ -25,6 +25,17 @@ export function orbitDrawn(root: int32): void {
 
 export function table(root: int32): void {
 	mountGuest(root, (): NeonNode => InScene(TableContent()));
+}
+
+const [shadowRed, setShadowRedValue] = createSignal<float32>(1.0);
+
+export function shadowCard(root: int32): void {
+	mountGuest(root, (): NeonNode => InScene(ShadowContent(shadowRed)));
+}
+
+export function setShadowRed(red: number): void {
+	setShadowRedValue(red as float32);
+	flush();
 }
 
 export function setItems(list: string): void {

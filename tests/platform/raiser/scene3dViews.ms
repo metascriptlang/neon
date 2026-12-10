@@ -4,8 +4,10 @@ import { element } from "../../../src/macros/ui/element";
 import { For } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
-	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial,
+	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial,
 } from "../../../src/components/scene3d";
+import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
+import { Program } from "../../../../void/src/void3d/program";
 import { rgba } from "../../../../void/src/void2d/color";
 import { MaterialKind } from "../../../../void/src/void3d/materialKind";
 import { ShadowSamplingKind } from "../../../../void/src/void3d/shadowSamplingKind";
@@ -89,4 +91,17 @@ export function InScene(content: NeonNode): NeonNode {
 	return element(<Void>
 		<Scene3D ambient={vec3(0.2, 0.2, 0.3)}>{content}</Scene3D>
 	</Void>);
+}
+
+export function shadowDescription(red: float32): MaterialDescription {
+	return {
+		...MaterialDescription.of(Program.Lit, MaterialKind.Opaque),
+		uniforms: [0.0, 0.0, 0.0, 0.0, red, 1.0, 1.0, 1.0],
+		castShadows: ShadowCasting.Only, receiveShadows: false, shadowCulling: ShadowCulling.None,
+	};
+}
+
+export function ShadowContent(red: Accessor<float32>): NeonNode {
+	const shadow = describedMaterial(accessor((): MaterialDescription => shadowDescription(red())));
+	return element(<Mesh name={"shadow"} geometry={floor()} material={shadow()} />);
 }
