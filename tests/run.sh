@@ -25,9 +25,9 @@ for f in $files; do
 	case "$f" in
 	*platform/raiserBridge.test.ms|*platform/raiser3d.test.ms) "$MSC" test "$f" --tests-in-dir || fail=1 ;;
 	*platform/sokolCanvas.test.ms)
-		VOID_DUMMY_FRAMES=1 "$MSC" test -d:voidDummy "$f" || fail=1
+		VOID_DUMMY_FRAMES=1 "$MSC" test -d:voidDummy "$f" --tests-in-dir || fail=1
 		;;
-	*) "$MSC" test "$f" || fail=1 ;;
+	*) "$MSC" test "$f" --tests-in-dir || fail=1 ;;
 	esac
 done
 for f in $files; do
@@ -38,7 +38,7 @@ for f in $files; do
 		;;
 	esac
 	echo "== js $f"
-	"$MSC" test --target=js "$f" || fail=1
+	"$MSC" test --target=js "$f" --tests-in-dir || fail=1
 done
 case "$(uname -s)" in
 MINGW* | MSYS* | CYGWIN*)

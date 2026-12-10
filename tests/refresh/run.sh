@@ -7,9 +7,9 @@ fail=0
 for file in boundary.ms state.ms navigation.ms strictRead.ms; do
 	for target in "" "--target=js"; do
 		echo "== refresh ${target:-native} $file"
-		"$MSC" test $target -d:refresh $file || fail=1
+		"$MSC" test $target -d:refresh $file --tests-in-dir || fail=1
 	done
 	echo "== refresh native -d:hcr $file"
-	"$MSC" test -d:hcr $file || fail=1
+	"$MSC" test -d:hcr $file --tests-in-dir || fail=1
 done
 exit $fail
