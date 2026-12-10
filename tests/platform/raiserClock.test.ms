@@ -1,0 +1,114 @@
+import { unboxFloat } from "msc/embed/index";
+import {
+	GuestProgram, openGuest, loadGuest, callGuest, hostValue, boxFloat,
+	holdGuestClock, advanceGuestClock, releaseGuestClock, guestClockOf,
+} from "../../src/platform/raiser/native";
+
+const FIXTURE = "tests/platform/raiser/clock.ms";
+const errors: string[] = [];
+
+function opened(): GuestProgram {
+	const made = openGuest({ projectRoot: "." });
+	if (!made.ok) { throw new Error(made.error); }
+	const p = made.value;
+	p.onError = (message: string): void => { errors.push(message); };
+	const loaded = loadGuest(p, FIXTURE);
+	if (!loaded.ok) { throw new Error(loaded.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n")); }
+	return p;
+}
+
+function call(p: GuestProgram, name: string, arg: number): void {
+	const got = callGuest(p, name, [hostValue(boxFloat(arg))]);
+	if (!got.ok) { throw new Error(`${name}: ${got.error}`); }
+}
+
+function logOf(p: GuestProgram): string {
+	const got = callGuest(p, "takeLog", []);
+	if (!got.ok) { throw new Error(`takeLog: ${got.error}`); }
+	return got.value.text();
+}
+
+function dateOf(p: GuestProgram): number {
+	const got = callGuest(p, "dateNow", []);
+	if (!got.ok) { throw new Error(`dateNow: ${got.error}`); }
+	return unboxFloat(got.value.root);
+}
+
+function held(p: GuestProgram): number {
+	const hold = holdGuestClock(p, 0.0);
+	if (!hold.ok) { throw new Error(hold.error); }
+	const at = guestClockOf(p).heldAtMs;
+	if (at === null) { throw new Error("a held clock reports no heldAtMs"); }
+	return at as number;
+}
+
+function times(at: number, offsets: number[]): string {
+	const out: string[] = [];
+	for (const offset of offsets) { out.push(`${at + offset}`); }
+	return out.join(",");
+}
+
+test "a held program's 1000 ms interval fires at 1000, 2000 and 3000 of a 3500 ms advance and its date moves 3500 ms, while another program keeps the wall" {
+	const p = opened();
+	const q = opened();
+	const at = held(p);
+	call(p, "startInterval", 1000);
+	call(q, "startInterval", 1000);
+	const advanced = advanceGuestClock(p, at + 3500);
+	assert advanced.ok, advanced.ok ? "" : advanced.error;
+	assert advanced.value.fired === 3 && advanced.value.nowMs === at + 3500, `fired ${advanced.value.fired} to ${advanced.value.nowMs}`;
+	assert logOf(p) === times(at, [1000, 2000, 3000]), logOf(p);
+	assert dateOf(p) === 3500, `${dateOf(p)}`;
+	assert !guestClockOf(q).held && logOf(q) === "", "the other program's interval keeps the wall";
+	assert errors.length === 0, errors.join("\n");
+	releaseGuestClock(p);
+	releaseGuestClock(q);
+}
+
+test "a held program presents its frames on the grid of 1000/60 ms from where it was held" {
+	const p = opened();
+	const at = held(p);
+	call(p, "startFrames", 6);
+	const advanced = advanceGuestClock(p, at + 100);
+	assert advanced.ok, advanced.ok ? "" : advanced.error;
+	assert advanced.value.frames === 6, `${advanced.value.frames} frames`;
+	assert logOf(p) === [1, 2, 3, 4, 5, 6].map((k: int32): string => `${at + (k as number) * 1000 / 60}`).join(","), "frames off the grid";
+	releaseGuestClock(p);
+}
+
+test "an advance that would fire more than 4096 times is refused by name and keeps the clock at its last firing" {
+	const p = opened();
+	const at = held(p);
+	call(p, "startInterval", 1);
+	const advanced = advanceGuestClock(p, at + 10000);
+	assert !advanced.ok && advanced.error.includes("4096 firings in one advance"), advanced.ok ? "accepted" : advanced.error;
+	const now = guestClockOf(p).nowMs;
+	assert now > at && now < at + 10000, `${now}`;
+	releaseGuestClock(p);
+}
+
+test "giving the clock back never moves it behind the held time, and giving back an unheld clock does nothing" {
+	const p = opened();
+	const at = held(p);
+	const advanced = advanceGuestClock(p, at + 60000);
+	assert advanced.ok, advanced.ok ? "" : advanced.error;
+	releaseGuestClock(p);
+	const after = guestClockOf(p);
+	assert !after.held && after.heldAtMs === null && after.nowMs >= at + 60000, `${after.nowMs}`;
+	releaseGuestClock(p);
+	assert !guestClockOf(p).held;
+}
+
+test "an advance of an unheld clock, an advance backwards, a second hold and a reload under a hold are refused by name" {
+	const p = opened();
+	const unheld = advanceGuestClock(p, 10.0);
+	assert !unheld.ok && unheld.error.includes("is not held"), unheld.ok ? "accepted" : unheld.error;
+	const at = held(p);
+	const back = advanceGuestClock(p, at - 1);
+	assert !back.ok && back.error.includes("before the held time"), back.ok ? "accepted" : back.error;
+	const twice = holdGuestClock(p, 0.0);
+	assert !twice.ok && twice.error.includes("already held"), twice.ok ? "accepted" : twice.error;
+	const reload = loadGuest(p, FIXTURE);
+	assert !reload.ok && reload.error[0].message.includes("clock is held"), reload.ok ? "accepted" : reload.error[0].message;
+	releaseGuestClock(p);
+}
