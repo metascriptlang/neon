@@ -12,7 +12,10 @@ import { guestScenes } from "../../src/platform/raiser/scene3dHost";
 import { GraphContent, TABLE_FOV_Y } from "./raiser/scene3dViews";
 import { ProjectionKind } from "../../../void/src/void3d/camera";
 import { vec3 } from "../../../void/src/math/math3d";
-import { AreaWindow, WindowArea, windowHost, windowNode, deliverResize } from "../../src/platform/void/windowHost";
+import {
+	AreaWindow, WindowArea, windowHost, windowNode, deliverResize, deliverPointer, deliverFocus,
+} from "../../src/platform/void/windowHost";
+import { AreaPointerKind, AreaPointerEvent, AreaKeyMod } from "../../src/render/voidAreaHandle";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { Scene3D as VoidScene3D } from "../../../void/src/void3d/scene";
 
@@ -168,5 +171,57 @@ test "a guest's Void inside a Void window, as in an editor's HostPlace, opens a 
 	assert errors.length === 0, errors.join("\n");
 	assert areas.length === 1, "the guest's Void opened no window area of its own";
 	assert described(only()) === compiled(["a", "b"], 1.0), described(only());
+	dispose();
+}
+
+function areaLog(p: GuestProgram): string {
+	const got = callGuest(p, "takeAreaLog", []);
+	if (!got.ok) { throw new Error(`takeAreaLog: ${got.error}`); }
+	return got.value.text();
+}
+
+const NO_MODS = 0 as BitSet<AreaKeyMod>;
+
+function pointerAt(kind: AreaPointerKind, x: float64, y: float64, pressed: boolean): AreaPointerEvent {
+	return { kind, pixelX: x, pixelY: y, button: 0, pressed, dx: 0.0, dy: 0.0, deltaMode: 0, mods: NO_MODS };
+}
+
+test "a guest's Void area hears its scale and size, pointer motion, release and leave, and focus from the window" {
+	const p = program();
+	const areas: WindowArea[] = [];
+	const dispose = render(element(<Void>
+		<View style={{ width: 400, height: 300 }}><GuestSlot program={p} view="areaProbe" args={[]} /></View>
+	</Void>), windowHost(testWindow(areas)), windowNode("window"));
+	deliverResize(areas[0], 800 as int32, 600 as int32, 2.0);
+	areas[0].vh.layout(areas[0].logicalWidth(), areas[0].logicalHeight());
+	flush();
+	assert errors.length === 0, errors.join("\n");
+	const sized = areaLog(p);
+	assert sized.includes("resize 600x400@2"), sized;
+	deliverPointer(areas[0], pointerAt(AreaPointerKind.Motion, 100.0, 80.0, false));
+	deliverPointer(areas[0], pointerAt(AreaPointerKind.Button, 100.0, 80.0, true));
+	deliverPointer(areas[0], pointerAt(AreaPointerKind.Button, 120.0, 90.0, false));
+	deliverPointer(areas[0], pointerAt(AreaPointerKind.Leave, 0.0, 0.0, false));
+	deliverFocus(areas[0], false);
+	flush();
+	const heard = areaLog(p);
+	for (const want of ["motion 100,80", "press 100,80", "release 120,90", "leave", "focus false"]) {
+		assert heard.includes(want), `${want} missing from ${heard}`;
+	}
+	assert errors.length === 0, errors.join("\n");
+	dispose();
+}
+
+test "a guest's Void with no pointer listener leaves the window's area without one, so agent input is not refused for it" {
+	const p = program();
+	const areas: WindowArea[] = [];
+	const dispose = render(element(<Void>
+		<View style={{ width: 400, height: 300 }}><GuestSlot program={p} view="areaQuiet" args={[]} /></View>
+	</Void>), windowHost(testWindow(areas)), windowNode("window"));
+	deliverResize(areas[0], 800 as int32, 600 as int32, 2.0);
+	areas[0].vh.layout(areas[0].logicalWidth(), areas[0].logicalHeight());
+	flush();
+	assert areas[0].hub.pointerListeners() === 0, `${areas[0].hub.pointerListeners()} pointer listeners`;
+	assert areas[0].hub.textListeners() === 0, `${areas[0].hub.textListeners()} text listeners`;
 	dispose();
 }

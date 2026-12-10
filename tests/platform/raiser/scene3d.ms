@@ -3,6 +3,12 @@ import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
 import { GraphContent, DrawnContent, TableContent, InScene } from "./scene3dViews";
+import { element } from "../../../src/macros/ui/element";
+import { View, Void } from "../../../src/components/primitives";
+import { useContext } from "../../../src/render/context";
+import { getVoidAreaContext } from "../../../src/render/voidScope";
+import { Host, HostNode, VoidArea } from "../../../src/render/hostTypes";
+import { AreaResize, AreaPointerEvent, AreaPointerKind } from "../../../src/render/voidAreaHandle";
 
 export { raiserDispatch, raiserDispose } from "../../../src/platform/raiser/guest";
 
@@ -29,4 +35,33 @@ export function setItems(list: string): void {
 export function setHeight(y: number): void {
 	setHeightValue(y as float32);
 	flush();
+}
+
+let areaLog: string[] = [];
+
+const AreaProbe: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+	const area = useContext(getVoidAreaContext());
+	if (area === null) { throw new Error("AreaProbe mounts inside a Void"); }
+	const handle = (area as VoidArea).hub.handle;
+	handle.onResize((e: AreaResize): void => { areaLog.push(`resize ${e.pixelWidth}x${e.pixelHeight}@${e.scale}`); });
+	handle.onFocus((focused: boolean): void => { areaLog.push(`focus ${focused}`); });
+	handle.onPointer((e: AreaPointerEvent): void => {
+		const kind = e.kind === AreaPointerKind.Motion ? "motion" : e.kind === AreaPointerKind.Leave ? "leave"
+			: e.kind === AreaPointerKind.Button ? (e.pressed ? "press" : "release") : "wheel";
+		areaLog.push(`${kind} ${e.pixelX},${e.pixelY}`);
+	});
+};
+
+export function areaProbe(root: int32): void {
+	mountGuest(root, (): NeonNode => element(<Void style={{ width: 300, height: 200 }}><View style={{ flex: 1 }}>{AreaProbe}</View></Void>));
+}
+
+export function areaQuiet(root: int32): void {
+	mountGuest(root, (): NeonNode => element(<Void style={{ width: 300, height: 200 }}><View style={{ flex: 1 }} /></Void>));
+}
+
+export function takeAreaLog(): string {
+	const out = areaLog.join(" | ");
+	areaLog = [];
+	return out;
 }
