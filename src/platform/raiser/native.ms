@@ -1184,7 +1184,6 @@ export function reloadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int
 // leaves the running guest and its tree as they were.
 export function refreshSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "refreshSavedGuest");
-	if (p.held) { return Result.err([guestError(SAVED_PROGRAM, "the program's clock is held; releaseGuestClock before reloading it")]); }
 	const ran = guestCall(p, () => reloadProgramInPlace(p.interp, bytes));
 	arm(p);
 	if (!ran.ok) { return Result.err([guestError(SAVED_PROGRAM, ran.error.message)]); }
