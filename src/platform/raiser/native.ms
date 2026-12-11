@@ -1099,6 +1099,29 @@ function nextFrame(p: GuestProgram): number {
 	return at;
 }
 
+function land(p: GuestProgram, failures: string[]): void {
+	guestCall(p, (): int32 => {
+		let landed = runReadyWork(p.interp);
+		while (!landed.ok) {
+			failures.push(landed.error);
+			landed = runReadyWork(p.interp);
+		}
+		return 0;
+	});
+}
+
+// Lands the replies answered since the last call at the clock as it stands, firing no timer: Exact's `clock land`.
+export function landGuest(p: GuestProgram): Result<int32, string> {
+	refuseClosed(p, "landGuest");
+	if (p.running) { return Result.err("landGuest: the program is running; land its replies between calls"); }
+	const failures: string[] = [];
+	land(p, failures);
+	arm(p);
+	announce(p);
+	for (const failure of failures) { p.onError(failure); }
+	return Result.ok(failures.length as int32);
+}
+
 export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAdvance, string> {
 	refuseClosed(p, "advanceGuestClock");
 	if (!p.held) { return Result.err("advanceGuestClock: the program's clock is not held; holdGuestClock first"); }
@@ -1110,11 +1133,7 @@ export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAd
 	let frames: int32 = 0;
 	let stoppedFor: string | null = null;
 	let refused: string | null = null;
-	guestCall(p, (): int32 => {
-		const landed = runReadyWork(p.interp);
-		if (!landed.ok) { failures.push(landed.error); }
-		return 0;
-	});
+	land(p, failures);
 	while (true) {
 		const due = nextTimerDueMs(p.interp);
 		const timerAt = due < 0 ? Infinity : Math.max(due, p.heldNow);
@@ -1137,11 +1156,13 @@ export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAd
 			if (!presented.ok) { failures.push(presented.error); }
 			frames = frames + 1;
 		}
+		land(p, failures);
 		if (pendingHostPromises(p.interp) > before) {
 			stoppedFor = "request";
 			break;
 		}
 	}
+	land(p, failures);
 	if (refused === null && stoppedFor === null) { p.heldNow = toMs; }
 	announce(p);
 	for (const failure of failures) { p.onError(failure); }
