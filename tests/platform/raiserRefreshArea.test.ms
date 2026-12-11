@@ -24,6 +24,7 @@ function writeApp(label: string): void {
 import { NeonNode } from "${neonPath("src/render/hostTypes")}";
 import { View, Void } from "${neonPath("src/components/primitives")}";
 import { Scene3D, Group } from "${neonPath("src/components/scene3d")}";
+import { FontFaces } from "${neonPath("src/render/fontFaces")}";
 import { Caption } from "./caption";
 
 export { raiserDispatch, raiserDispose } from "${neonPath("src/platform/raiser/guest")}";
@@ -32,7 +33,7 @@ export function stage(root: int32): void {
 	mountGuest(root, (): NeonNode => <View>
 		<Void>
 			<Caption />
-			<Scene3D><Group name={"table"} /></Scene3D>
+			<View><FontFaces faces={[]}><Scene3D><Group name={"table"} /></Scene3D></FontFaces></View>
 			<Caption />
 		</Void>
 	</View>);
@@ -61,7 +62,7 @@ function bytes(editor: GuestProgram): Uint8Array {
 	return saved.value;
 }
 
-test "an edit to a component beside a Scene3D in a Void refreshes in place" {
+test "an edit to a component beside a Scene3D in a Void, the scene under a View and FontFaces as in a game, refreshes in place" {
 	writeApp("caption v0");
 	const editor = opened();
 	const shown = opened();
