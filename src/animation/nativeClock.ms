@@ -80,10 +80,44 @@ export function advanceNativeClock(toMs: number): NativeAdvance {
 	return { nowMs: performance.now(), frames: (h as HeldFrames).frames - before };
 }
 
+const CATCH_UP_POLL_MS = 16;
+
+function catchUpWake(time: number, wake: () => void): () => void {
+	const timer = setTimeout(wake, Math.max(0, time - performance.now()));
+	return (): void => { clearTimeout(timer); };
+}
+
+// After a release, std/clock floors performance.now() at the held time until the wall passes it, so nothing goes back.
+// Until then the frames keep a driver that is not the wall's: the frame clock stands still, and motion/native keeps
+// Core Animation held at the same time instead of letting it run on media time ahead of the model.
+function catchUp(live: FrameDriver, floor: number): void {
+	const driver: FrameDriver = {
+		now: (): number => performance.now(),
+		schedule: live.schedule,
+		wakeAt: catchUpWake,
+	};
+	retimeFrameDriver(driver);
+	const check = (): void => {
+		if (currentFrameDriver() !== driver) { return; }
+		if (performance.now() > floor) {
+			retimeFrameDriver(live);
+			return;
+		}
+		setTimeout(check, CATCH_UP_POLL_MS);
+	};
+	setTimeout(check, CATCH_UP_POLL_MS);
+}
+
 export function releaseNativeClock(): void {
 	const h = held;
 	if (h === null) { throw new Error("releaseNativeClock: the clock is not held"); }
 	held = null;
+	const floor = performance.now();
 	releaseClock();
-	retimeFrameDriver((h as HeldFrames).live);
+	const live = (h as HeldFrames).live;
+	if (performance.now() > floor) {
+		retimeFrameDriver(live);
+	} else {
+		catchUp(live, floor);
+	}
 }

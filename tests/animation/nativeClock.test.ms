@@ -60,7 +60,7 @@ test "a held native clock presents frames on the held grid and fires timers at t
 	assert frames === 210, `${frames} frame callbacks`;
 	assert log.join(" ") === "f16.7 f33.3 t1000 t2000 t3000", log.join(" ");
 	releaseNativeClock();
-	assert frameClockIsWall() && frameNow() >= live, "the release gives the frames back to the wall";
+	assert frameNow() >= live, "the release never takes the frame clock back";
 	setFrameDriver(null);
 }
 
