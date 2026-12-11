@@ -91,6 +91,17 @@ test "a held program presents its frames on the grid of 1000/60 ms from where it
 	releaseGuestClock(p);
 }
 
+test "a timer due on a frame of the grid counts as a firing, not as part of the frame" {
+	const p = opened();
+	const at = held(p);
+	call(p, "startInterval", 1000);
+	call(p, "startFrames", 1000);
+	const advanced = advanceGuestClock(p, at + 3500);
+	assert advanced.ok, advanced.ok ? "" : advanced.error;
+	assert advanced.value.fired === 3 && advanced.value.frames === 210, `fired ${advanced.value.fired}, frames ${advanced.value.frames}`;
+	releaseGuestClock(p);
+}
+
 test "an advance that would fire more than 4096 times is refused by name and keeps the clock at its last firing" {
 	const p = opened();
 	const at = held(p);
