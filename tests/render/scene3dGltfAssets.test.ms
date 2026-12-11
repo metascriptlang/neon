@@ -222,7 +222,8 @@ test "Gltf nodes sets shadows and the transform of imported nodes by name, follo
 		const turned = scene.locals[lid.value.index];
 		assert turned.rotation.y === turn.y && turned.rotation.w === turn.w, "a rotation edit reaches the node";
 		assert turned.position.x === 0, "a node no longer edited for position gets its imported one back";
-		assert !mesh.notShadowCaster && !mesh.notShadowReceiver, "a node no longer edited for shadows gets the imported flags back";
+		const after = scene.meshes[scene.nodes[lid.value.index].payload];
+		assert !after.notShadowCaster && !after.notShadowReceiver, "a node no longer edited for shadows gets the imported flags back";
 	} finally { cleanup(); }
 	const message = mountError(element(<Void><Scene3D ref={(value: Scene3DHandle): void => {
 		assets = callerAssets(value.context);
