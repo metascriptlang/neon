@@ -5,7 +5,8 @@ import { decodeImage } from "../../../../void/src/assets/image";
 import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 import { TextureId } from "../../../../void/src/void3d/texture";
 import { addTexture, releaseTexture } from "../../../../void/src/void3d/draw";
-import { GltfData, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
+import { GltfData, GltfMaterialImport, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
+import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./gltfEdit";
 import { SceneState, requireScene } from "./core";
 import { gltfData } from "./gltf";
 
@@ -48,7 +49,45 @@ export function releaseSceneTextures(state: SceneState): void {
 	state.textures.length = 0;
 }
 
-export function useGltf(path: string): GltfData {
+export function useGltf(path: string, load: GltfLoad = {}): GltfData {
 	const read = useContext(assetScope);
-	return gltfData(loadGlbDetailed(read(path), path));
+	const materials = load.pbr === true ? GltfMaterialImport.Pbr : GltfMaterialImport.Legacy;
+	return gltfData(loadGlbDetailed(read(path), path, materials));
+}
+
+export function gltfMaterials(model: GltfData): GltfMaterialInfo[] {
+	const out: GltfMaterialInfo[] = [];
+	for (let i = 0; i < model.materials.length; i++) {
+		const material = model.materials[i];
+		const pbr = material.pbr;
+		out.push({
+			index: i as int32, metallic: pbr === null ? 0 : pbr.metallic,
+			emissiveTexture: material.emissiveTexture >= 0, emissiveStrength: material.emissiveStrength,
+		});
+	}
+	return out;
+}
+
+export function editGltf(model: GltfData, edits: GltfMaterialEdit[]): GltfData {
+	let edited = model;
+	for (const edit of edits) {
+		if (edit.index < 0 || edit.index >= edited.materials.length) {
+			throw new Error(`editGltf: material ${edit.index} is not in the model, which has ${edited.materials.length}`);
+		}
+		if (edit.pbr === false) {
+			edited.materials[edit.index].pbr = null;
+			edited.materials[edit.index].pbrMaps = null;
+		}
+		const texel = edit.baseTexel;
+		if (texel !== undefined) {
+			const base = edited.materials[edit.index].texture;
+			const filter = base >= 0 ? edited.textures[base].filter : FilterMode.Linear;
+			const wrap = base >= 0 ? edited.textures[base].wrap : Wrap.Repeat;
+			edited.textures.push({ pixels: [texel as uint32], width: 1, height: 1, filter, wrap });
+			edited.materials[edit.index].texture = (edited.textures.length as int32) - 1;
+		}
+		const strength = edit.emissiveStrength;
+		if (strength !== undefined) { edited.materials[edit.index].emissiveStrength = strength as float32; }
+	}
+	return edited;
 }

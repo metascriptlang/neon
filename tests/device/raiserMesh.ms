@@ -56,6 +56,17 @@ function check(): void {
 	if (errors.length > 0) { fail(`a bare guest Mesh: ${errors.join(" | ")}`); }
 	meshNamed(only(), "bare");
 	bare();
+	const edited = render(element(<View><GuestSlot program={p} view="editedModel" args={[]} /></View>), mockHost(), mockNode("edited") as unknown as HostNode);
+	flush();
+	if (errors.length > 0) { fail(`a guest glTF loaded with the PBR import and edited: ${errors.join(" | ")}`); }
+	meshNamed(only(), "edited");
+	edited();
+	const bad = render(element(<View><GuestSlot program={p} view="editedModelBadIndex" args={[]} /></View>), mockHost(), mockNode("bad") as unknown as HostNode);
+	flush();
+	const refused = errors.join(" | ");
+	if (!refused.includes("editGltf: material 9 is not in the model, which has 5")) { fail(`an edit of a missing material was not refused by name: ${refused}`); }
+	errors.length = 0;
+	bad();
 	const dispose = render(element(<View><GuestSlot program={p} view="shadowCard" args={[]} /></View>), mockHost(), mockNode("root") as unknown as HostNode);
 	flush();
 	if (errors.length > 0) { fail(`a described material: ${errors.join(" | ")}`); }
@@ -80,7 +91,7 @@ function check(): void {
 function init(): void {
 	gfxSetup();
 	try { check(); } catch (error) { fail(error.message); }
-	console.log("PASS raiserMesh device: a guest Mesh mounts, and its described material is made and rewritten in place");
+	console.log("PASS raiserMesh device: a guest Mesh mounts, its described material is made and rewritten in place, and a guest glTF loads with the PBR import and its edits");
 	process.exit(0);
 }
 

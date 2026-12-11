@@ -1,3 +1,4 @@
+import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo, packEdits, unpackInfos } from "../../components/scene3d/gltfEdit";
 import { Accessor, untrack, accessor } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
@@ -61,7 +62,11 @@ export struct TextureRef {
 
 export struct GltfRef {
 	path: string;
+	pbr: boolean;
+	edits: GltfMaterialEdit[];
 }
+
+extern function uiGltfMaterials(path: string, pbr: boolean): number[] from "ui.gltfMaterials";
 
 export interface MaterialProps {
 	unlit?: Accessor<boolean> | null;
@@ -332,8 +337,16 @@ export function useTexture(path: string): Accessor<TextureRef> {
 	return accessor((): TextureRef => texture);
 }
 
-export function useGltf(path: string): GltfRef {
-	return { path };
+export function useGltf(path: string, load: GltfLoad = {}): GltfRef {
+	return { path, pbr: load.pbr === true, edits: [] };
+}
+
+export function gltfMaterials(model: GltfRef): GltfMaterialInfo[] {
+	return unpackInfos(uiGltfMaterials(model.path, model.pbr));
+}
+
+export function editGltf(model: GltfRef, edits: GltfMaterialEdit[]): GltfRef {
+	return { path: model.path, pbr: model.pbr, edits: model.edits.concat(edits) };
 }
 
 export function createMaterial(props: MaterialProps): Accessor<MaterialProps> {
@@ -478,5 +491,7 @@ export function Gltf(props: GltfProps): NeonNode {
 		nodeProps(node, props);
 		pointerProps(node, props);
 		textProp(node, "src", accessor((): string => data().path));
+		flag(node, "gltf.pbr", accessor((): boolean => data().pbr));
+		follow<GltfMaterialEdit[]>(node, "gltf.edits", PropKind.List, accessor((): GltfMaterialEdit[] => data().edits), packEdits);
 	}, props.children);
 }

@@ -5,6 +5,7 @@ import { For } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
 	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, whiteMaterialBlock,
+	gltfMaterials, editGltf, GltfMaterialEdit,
 } from "../../../src/components/scene3d";
 import { MATERIAL_COLOR } from "../../../../void/src/void3d/materialBlock";
 import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
@@ -18,6 +19,21 @@ import { MeshData, addBox, addPlane } from "../../../../void/src/void3d/meshData
 
 const TILE = "examples/windowsNative/tile.png";
 const GLB = "../void/tests/fixtures/gltf/texturedScene.glb";
+const EMISSIVE = "tests/render/fixtures/emissive.glb";
+
+export function EditedModelContent(badIndex: boolean): NeonNode {
+	const model = useGltf(EMISSIVE, { pbr: true });
+	const edits: GltfMaterialEdit[] = [];
+	for (const material of gltfMaterials(model)) {
+		if (material.metallic >= 1 && material.emissiveTexture) {
+			edits.push({ index: material.index, pbr: false, baseTexel: 0xFF000000, emissiveStrength: 2.5 });
+		} else if (material.emissiveTexture) {
+			edits.push({ index: material.index, emissiveStrength: material.emissiveStrength * 2 });
+		}
+	}
+	if (badIndex) { edits.push({ index: 9, emissiveStrength: 1 }); }
+	return element(<Gltf name={"edited"} data={editGltf(model, edits)} />);
+}
 
 function cube(): MeshData {
 	let data = MeshData.empty();

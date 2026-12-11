@@ -1,10 +1,11 @@
 when (raiser) {
 	export {
 		Scene3D, Group, Mesh, Camera3D, DirectionalLight, PointLight, Label3D, Gltf, useFrame,
-		useTexture, useGltf, createMaterial, describedMaterial, TextureRef, GltfRef, MaterialProps, GltfProps, Pointer3DEvent, PointerProps,
+		useTexture, useGltf, gltfMaterials, editGltf, createMaterial, describedMaterial, TextureRef, GltfRef, MaterialProps, GltfProps, Pointer3DEvent, PointerProps,
 		Scene3DProps, NodeProps, TransformProps, MeshProps, Camera3DProps, DirectionalLightProps, PointLightProps, Label3DProps,
 	} from "../platform/raiser/scene3d";
 	export { whiteMaterialBlock } from "./scene3d/materialBlock";
+	export { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./scene3d/gltfEdit";
 } else {
 	export { Scene3DHandle, viewCamera } from "./scene3d/core";
 	export { Scene3D } from "./scene3d/scene";
@@ -35,5 +36,6 @@ when (raiser) {
 	export { OrbitControls, OrbitControlsProps } from "./scene3d/orbitControls";
 	export { Decal, DecalProps, DecalNormalFade } from "./scene3d/decal";
 	export { Line, LineProps } from "./scene3d/line";
-	export { useTexture, useGltf, assetScope, AssetRead, TextureOptions } from "./scene3d/assets";
+	export { useTexture, useGltf, gltfMaterials, editGltf, assetScope, AssetRead, TextureOptions } from "./scene3d/assets";
+	export { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./scene3d/gltfEdit";
 }

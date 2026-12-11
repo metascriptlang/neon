@@ -30,7 +30,7 @@ import {
 	AreaResize, AreaPointerEvent, AreaKeyEvent, AreaPreedit, Unsubscribe,
 } from "../../render/voidAreaHandle";
 import {
-	GuestScene3D, sceneRegion, mountGuestScene, closeGuestScene, setNumbers, setText as setPropText, setMesh, setHandler,
+	GuestScene3D, gltfMaterialsOf, sceneRegion, mountGuestScene, closeGuestScene, setNumbers, setText as setPropText, setMesh, setHandler,
 } from "./scene3dHost";
 import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { homeDir } from "std/os";
@@ -700,6 +700,7 @@ const UI_SIGNATURES: Map<string, string> = new Map<string, string>([
 	["ui.capabilities", "(int32) => int32"],
 	["ui.createElement", "(int32, string) => int32"],
 	["clock.frameHeld", "() => boolean"],
+	["ui.gltfMaterials", "(string, boolean) => number[]"],
 	["ui.declareFaces", "(int32, int32, string[], int32[], boolean[], string[]) => int32"],
 	["ui.createScoped", "(int32, string, int32) => int32"],
 	["ui.createText", "(int32, string) => int32"],
@@ -770,7 +771,13 @@ function implementUi(): void {
 		(p as GuestProgram).frameWanted = true;
 		return boxBool(true);
 	});
-	implementUiRoutine("ui.capabilities", (a: RaiserValue[]): RaiserValue => boxInt(capabilitiesOf(rootOf(a).host)));
+	implementUiRoutine("ui.gltfMaterials", (a: RaiserValue[]): RaiserValue => {
+		const p = calling;
+		if (p === null) { throw new Error("no guest program is calling"); }
+		const infos = gltfMaterialsOf(assetReader(p as GuestProgram), unboxString(a[0]), unboxBool(a[1]));
+		return boxValue(hostArray(infos.map((n: number): RaiserHostValue => hostValue(boxFloat(n)))));
+	});
+		implementUiRoutine("ui.capabilities", (a: RaiserValue[]): RaiserValue => boxInt(capabilitiesOf(rootOf(a).host)));
 	implementUiRoutine("ui.createElement", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const tag = unboxString(a[1]);

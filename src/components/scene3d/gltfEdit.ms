@@ -24,9 +24,12 @@ export function packEdits(edits: GltfMaterialEdit[]): number[] {
 	for (const edit of edits) {
 		const texel = edit.baseTexel;
 		const strength = edit.emissiveStrength;
-		out.push(edit.index, edit.pbr === false ? 0 : 1,
+		const fields: number[] = [
+			edit.index as number, edit.pbr === false ? 0 : 1,
 			texel === undefined ? 0 : 1, texel === undefined ? 0 : texel as number,
-			strength === undefined ? 0 : 1, strength === undefined ? 0 : strength as number);
+			strength === undefined ? 0 : 1, strength === undefined ? 0 : strength as number,
+		];
+		for (const field of fields) { out.push(field); }
 	}
 	return out;
 }
@@ -46,7 +49,9 @@ export function unpackEdits(values: number[]): GltfMaterialEdit[] {
 export function packInfos(infos: GltfMaterialInfo[]): number[] {
 	const out: number[] = [];
 	for (const info of infos) {
-		out.push(info.metallic as number, info.emissiveTexture ? 1 : 0, info.emissiveStrength as number);
+		out.push(info.metallic as number);
+		out.push(info.emissiveTexture ? 1 : 0);
+		out.push(info.emissiveStrength as number);
 	}
 	return out;
 }

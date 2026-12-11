@@ -26,7 +26,10 @@ import { createMaterial } from "../../components/scene3d/material";
 import { describedMaterial } from "../../components/scene3d/describedMaterial";
 import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
 import { Program } from "../../../../void/src/void3d/program";
-import { AssetRead, assetScope, useTexture, useGltf } from "../../components/scene3d/assets";
+import { AssetRead, assetScope, useTexture, useGltf, editGltf, gltfMaterials } from "../../components/scene3d/assets";
+import { packInfos, unpackEdits } from "../../components/scene3d/gltfEdit";
+import { gltfData } from "../../components/scene3d/gltf";
+import { GltfMaterialImport, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
 import { MaterialKind } from "../../../../void/src/void3d/material";
 import { MaterialId } from "../../../../void/src/void3d/draw";
 import { Color } from "../../../../void/src/void2d/types";
@@ -282,6 +285,11 @@ function checkUsed(p: Proxy3D): void {
 	bag.mounted = true;
 }
 
+export function gltfMaterialsOf(read: AssetRead, path: string, pbr: boolean): number[] {
+	const materials = pbr ? GltfMaterialImport.Pbr : GltfMaterialImport.Legacy;
+	return packInfos(gltfMaterials(gltfData(loadGlbDetailed(read(path), path, materials))));
+}
+
 function fixedPath(tag: string, name: string, read: Accessor<string>): string {
 	const first = untrack(read as () => string);
 	createRenderEffect<string>(
@@ -414,6 +422,8 @@ function componentOf(p: Proxy3D): NeonNode {
 		const renderOrder = b.whole("renderOrder");
 		const name = b.text("name");
 		const src = b.text("src");
+		const pbr = b.flag("gltf.pbr");
+		const edits = b.list("gltf.edits");
 		const onPress = b.handler("onPress");
 		const onPressIn = b.handler("onPressIn");
 		const onPressOut = b.handler("onPressOut");
@@ -424,7 +434,8 @@ function componentOf(p: Proxy3D): NeonNode {
 		const onWheel = b.handler("onWheel");
 		if (src === null) { throw new Error("<gltf> needs data"); }
 		made = (host: Host, parent: HostNode, before: HostNode | null): void => {
-			const data = useGltf(fixedPath("gltf", "data", src as Accessor<string>));
+			const loaded = useGltf(fixedPath("gltf", "data", src as Accessor<string>), { pbr: pbr === null ? false : untrack(pbr as () => boolean) });
+			const data = edits === null ? loaded : editGltf(loaded, unpackEdits(untrack(edits as () => number[])));
 			Gltf({
 				position, rotation, scale, visible, pickable, layers, renderOrder, name, children,
 				data: accessor(() => data),
