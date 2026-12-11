@@ -1,7 +1,7 @@
 import { unboxFloat, implementRoutine, hostPromise, hostPromiseValue, resolveHostPromise, HostPromise, RaiserValue } from "msc/embed/index";
 import {
 	GuestProgram, openGuest, loadGuest, callGuest, hostValue, boxFloat,
-	holdGuestClock, advanceGuestClock, releaseGuestClock, guestClockOf, refreshSavedGuest, landGuest,
+	holdGuestClock, advanceGuestClock, releaseGuestClock, guestClockOf, refreshSavedGuest, landGuest, readGuest,
 } from "../../src/platform/raiser/native";
 
 const FIXTURE = "tests/platform/raiser/clock.ms";
@@ -181,5 +181,20 @@ test "an advance lands a reply answered under a hold, even with no timer to fire
 	const advanced = advanceGuestClock(p, at + 10);
 	assert advanced.ok, advanced.ok ? "" : advanced.error;
 	assert logOf(p) === "8", "the advance left the reply unlanded";
+	releaseGuestClock(p);
+}
+
+test "readGuest reads under a hold without landing a reply or firing a timer due now" {
+	const p = opened();
+	const at = held(p);
+	askAndAnswer(p, 9);
+	const armed = readGuest(p, "startTimeout", [hostValue(boxFloat(0))]);
+	assert armed.ok, armed.ok ? "" : armed.error;
+	const read = readGuest(p, "logLength", []);
+	assert read.ok, read.ok ? "" : read.error;
+	assert unboxFloat(read.value.root) === 0, `the reads landed ${unboxFloat(read.value.root)} entries`;
+	const landed = landGuest(p);
+	assert landed.ok && logOf(p) === "9", "landGuest lands the reply the reads left, and fires no timer";
+	assert guestClockOf(p).nowMs === at, "neither moves time";
 	releaseGuestClock(p);
 }

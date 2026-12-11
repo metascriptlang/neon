@@ -25,6 +25,14 @@ export function startFrames(count: number): void {
 	requestFrame(step);
 }
 
+export function startTimeout(ms: number): void {
+	setTimeout((): void => { log.push(-1); }, ms);
+}
+
+export function logLength(): number {
+	return log.length;
+}
+
 export function takeLog(): string {
 	const out: string[] = [];
 	for (const at of log) { out.push(`${at}`); }
