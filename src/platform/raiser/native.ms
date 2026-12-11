@@ -281,6 +281,17 @@ export function callGuest(p: GuestProgram, name: string, args: RaiserHostValue[]
 	return got;
 }
 
+// Calls an export as Exact's state read does: no answered reply lands and no due timer fires around it.
+export function readGuest(p: GuestProgram, name: string, args: RaiserHostValue[]): Result<RaiserHostValue, string> {
+	refuseClosed(p, "readGuest");
+	const selected = selectRoutine(p.interp, name);
+	if (!selected.ok) { return Result.err(selected.error); }
+	const got = guestCall(p, (): Result<RaiserHostValue, string> => callRoutine(p.interp, selected.value, args));
+	arm(p);
+	announce(p);
+	return got;
+}
+
 function declarePlace(r: BridgeRoot, handle: int32, name: string): void {
 	const p = r.program;
 	for (const other of p.places) {
