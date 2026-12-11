@@ -1,3 +1,5 @@
+import { TrackRoute } from "./route";
+import { settleValue } from "./settle";
 import { requestFrame, frameNow } from "../animation/frame";
 import { Easing, EasingFunction, bezier } from "pulse/src/easing";
 import { createSpring, position, springByDuration } from "pulse/src/spring";
@@ -206,7 +208,9 @@ export function runLayoutTween(
 	progress.subscribe(step);
 	step(0);
 	const tween = timing(1, { duration: phaseOf.duration, easing: phaseOf.curve });
+	const forget = settleValue(progress, "", "", (held: AnimatedValue): TrackRoute | null => null);
 	progress.animate(delay(phaseOf.delay, tween), (done: boolean): void => {
+		forget();
 		if (done) { finished(); }
 	});
 }

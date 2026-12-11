@@ -1,3 +1,4 @@
+import { TrackRoute } from "./route";
 import { onCleanup } from "../core/cleanup";
 import { getOwner } from "../core/runtime";
 import { Accessor, createSignal } from "../core/signal";
@@ -7,6 +8,7 @@ import { EventMapping, event } from "pulse/src/event";
 import { MotionPolicy } from "pulse/src/policy";
 import { AnimatedValue } from "pulse/src/value";
 import { hostMotionPolicy, neonClock } from "./neon";
+import { settleValue } from "./settle";
 
 export function createAnimatedValue(
 	initial: float64,
@@ -15,6 +17,8 @@ export function createAnimatedValue(
 	const value = new AnimatedValue(initial, neonClock(), policy);
 	const [read, write] = createSignal<float64>(initial);
 	value.subscribe((next: float64): void => { write(next); });
+	const forget = settleValue(value, "", "", (held: AnimatedValue): TrackRoute | null => null);
+	if (getOwner() !== null) { onCleanup(forget); }
 	return [read, value];
 }
 
