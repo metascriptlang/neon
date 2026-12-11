@@ -48,6 +48,7 @@ export {
 const STYLE_TABLE: string[][] = styleTable();
 
 export class GuestProgram {
+	nextFaceScope: int32 = 1;
 	interp: Interpreter;
 	system: System | null;
 	root: string = ".";
@@ -180,7 +181,6 @@ class BridgeRoot {
 	guestHearsError: Set<HostNode> = new Set<HostNode>();
 	errorsRouted: Set<HostNode> = new Set<HostNode>();
 	faceScopes: Map<int32, FontFaceScope> = new Map<int32, FontFaceScope>();
-	nextFaceScope: int32 = 1;
 	areaFeeds: Map<string, Unsubscribe> = new Map<string, Unsubscribe>();
 	live: boolean = true;
 
@@ -777,6 +777,17 @@ function routeErrors(r: BridgeRoot, node: HostNode): void {
 	});
 }
 
+// A root opened inside another (a guest's Void sub-area) sees the faces its outer roots declared.
+function faceScopeOf(r: BridgeRoot, key: int32): FontFaceScope {
+	let at: BridgeRoot | null = r;
+	while (at !== null) {
+		const found = (at as BridgeRoot).faceScopes.get(key);
+		if (found !== undefined) { return found as FontFaceScope; }
+		at = (at as BridgeRoot).outer;
+	}
+	throw new Error(`face scope ${key} is not declared in guest root ${r.key} or a root it is opened in`);
+}
+
 function implementUi(): void {
 	implementUiRoutine("clock.frameHeld", (a: RaiserValue[]): RaiserValue => {
 		const p = calling;
@@ -803,9 +814,7 @@ function implementUi(): void {
 		const outer = unboxInt(a[1]) as int32;
 		let parent: FontFaceScope | null = null;
 		if (outer !== 0) {
-			const found = r.faceScopes.get(outer);
-			if (found === undefined) { throw new Error(`face scope ${outer} is not declared in guest root ${r.key}`); }
-			parent = found as FontFaceScope;
+			parent = faceScopeOf(r, outer);
 		}
 		const families = unboxValue(a[2]);
 		const weights = unboxValue(a[3]);
@@ -819,8 +828,8 @@ function implementUi(): void {
 			}));
 		}
 		const scope = declareFaces(assetReader(r.program), requests, parent);
-		const key = r.nextFaceScope;
-		r.nextFaceScope = key + 1;
+		const key = r.program.nextFaceScope;
+		r.program.nextFaceScope = key + 1;
 		r.faceScopes.set(key, scope);
 		return boxInt(key);
 	});
@@ -828,8 +837,7 @@ function implementUi(): void {
 		const r = rootOf(a);
 		const tag = unboxString(a[1]);
 		const key = unboxInt(a[2]) as int32;
-		const scope = r.faceScopes.get(key);
-		if (scope === undefined) { throw new Error(`face scope ${key} is not declared in guest root ${r.key}`); }
+		const scope = faceScopeOf(r, key);
 		const node = runWithOwner(createOwner(), (): HostNode => {
 			setContext(fontFaceScope, scope as FontFaceScope);
 			return r.host.createElement(tag);
