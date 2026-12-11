@@ -1,7 +1,7 @@
 import {
 	createInterpreter, evalModule, selectRoutine, callRoutine, implementRoutine, saveProgram, loadProgram,
 	reloadProgram, reloadProgramInPlace,
-	runDueTimers, nextTimerDelayMs, dropPendingWork, pendingHostPromises, unboxValue, boxValue,
+	runDueTimers, runReadyWork, nextTimerDelayMs, nextTimerDueMs, dropPendingWork, pendingHostPromises, unboxValue, boxValue,
 	Interpreter, Routine, Diagnostic, System, RaiserValue, RaiserValueKind, RaiserHostValue,
 	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxFloat, unboxString, unboxBool,
 	hostValue, hostString, hostObject, hostArray,
@@ -1071,8 +1071,6 @@ export interface GuestClock {
 	heldAtMs: number | null;
 }
 
-// The held time is a whole millisecond, so a timer armed under the hold, whose delay the VM keeps in whole
-// milliseconds, falls due exactly where nextTimerDelayMs says.
 export function holdGuestClock(p: GuestProgram, epochMs: number): Result<void, string> {
 	refuseClosed(p, "holdGuestClock");
 	if (p.running) { return Result.err("holdGuestClock: the program is running or loading; hold its clock between calls"); }
@@ -1080,7 +1078,7 @@ export function holdGuestClock(p: GuestProgram, epochMs: number): Result<void, s
 	if (select(p, "raiserFrame") === null) {
 		return Result.err("holdGuestClock: the program does not re-export raiserFrame from neon's src/platform/raiser/guest, so its frames cannot be presented on the held clock");
 	}
-	const now = Math.ceil(nowOf(p));
+	const now = nowOf(p);
 	p.held = true;
 	p.heldNow = now;
 	p.heldAt = now;
@@ -1110,9 +1108,14 @@ export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAd
 	let frames: int32 = 0;
 	let stoppedFor: string | null = null;
 	let refused: string | null = null;
+	guestCall(p, (): int32 => {
+		const landed = runReadyWork(p.interp);
+		if (!landed.ok) { failures.push(landed.error); }
+		return 0;
+	});
 	while (true) {
-		const delay = nextTimerDelayMs(p.interp);
-		const timerAt = delay < 0 ? Infinity : p.heldNow + delay;
+		const due = nextTimerDueMs(p.interp);
+		const timerAt = due < 0 ? Infinity : Math.max(due, p.heldNow);
 		const frameAt = p.frameWanted ? frameAfter(p, p.heldNow) : Infinity;
 		const at = Math.min(timerAt, frameAt);
 		if (at > toMs) { break; }
