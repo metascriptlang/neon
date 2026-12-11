@@ -65,6 +65,7 @@ export class GuestProgram {
 	heldAt: number = 0;
 	epoch: number = 0;
 	frameWanted: boolean = false;
+	lastFrame: number = 0;
 	closed: boolean = false;
 	onError: (message: string) => void = (message: string): void => { throw new Error(message); };
 	onPlace: (name: string, host: Host, node: HostNode) => void = (name: string, host: Host, node: HostNode): void => {};
@@ -1082,15 +1083,16 @@ export function holdGuestClock(p: GuestProgram, epochMs: number): Result<void, s
 	p.held = true;
 	p.heldNow = now;
 	p.heldAt = now;
+	p.lastFrame = now;
 	p.epoch = epochMs;
 	disarm(p);
 	return Result.ok(null);
 }
 
-function frameAfter(p: GuestProgram, time: number): number {
-	let k = Math.floor((time - p.heldAt) * 60 / 1000);
+function nextFrame(p: GuestProgram): number {
+	let k = Math.floor((p.heldNow - p.heldAt) * 60 / 1000);
 	let at = p.heldAt + k * 1000 / 60;
-	while (at <= time) {
+	while (at < p.heldNow || at <= p.lastFrame) {
 		k = k + 1;
 		at = p.heldAt + k * 1000 / 60;
 	}
@@ -1116,7 +1118,7 @@ export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAd
 	while (true) {
 		const due = nextTimerDueMs(p.interp);
 		const timerAt = due < 0 ? Infinity : Math.max(due, p.heldNow);
-		const frameAt = p.frameWanted ? frameAfter(p, p.heldNow) : Infinity;
+		const frameAt = p.frameWanted ? nextFrame(p) : Infinity;
 		const at = Math.min(timerAt, frameAt);
 		if (at > toMs) { break; }
 		if (fired + frames >= FIRE_LIMIT) {
@@ -1130,6 +1132,7 @@ export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAd
 			fired = fired + 1;
 		} else {
 			p.frameWanted = false;
+			p.lastFrame = at;
 			const presented = callGuest(p, "raiserFrame", [hostValue(boxFloat(at))]);
 			if (!presented.ok) { failures.push(presented.error); }
 			frames = frames + 1;
