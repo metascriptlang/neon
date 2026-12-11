@@ -7,6 +7,7 @@ import {
 	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, whiteMaterialBlock,
 	gltfMaterials, editGltf, GltfMaterialEdit, GltfNodeEdit,
 } from "../../../src/components/scene3d";
+import { FontFaces } from "../../../src/render/fontFaces";
 import { MATERIAL_COLOR } from "../../../../void/src/void3d/materialBlock";
 import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
 import { Program } from "../../../../void/src/void3d/program";
@@ -105,6 +106,14 @@ export function TableContent(): NeonNode {
 		<Card />
 		<Board />
 	</>);
+}
+
+const LABEL_FONT = "tests/ios/voidArea/assets/font.ttf";
+
+export function FontLabelContent(family: string): NeonNode {
+	return element(<FontFaces faces={[{ family: "Card", src: LABEL_FONT, weight: "600" }]}>
+		{InScene(element(<Label3D name={"titled"} text={"A"} fontFamily={family} fontWeight={"600"} />))}
+	</FontFaces>);
 }
 
 export function InScene(content: NeonNode): NeonNode {

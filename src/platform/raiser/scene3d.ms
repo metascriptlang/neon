@@ -1,3 +1,4 @@
+import { FontWeight, FontStyle } from "../../render/style";
 import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit, packEdits, packNodes, packNodeNames, unpackInfos } from "../../components/scene3d/gltfEdit";
 import { Accessor, untrack, accessor } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
@@ -143,6 +144,9 @@ export interface Label3DProps extends NodeProps {
 	outlineWidth?: Accessor<float32> | null;
 	pixelsPerUnit?: Accessor<float32> | null;
 	billboard?: Accessor<boolean> | null;
+	fontFamily?: Accessor<string> | null;
+	fontWeight?: Accessor<FontWeight> | null;
+	fontStyle?: Accessor<FontStyle> | null;
 }
 
 const inScene = createContext<boolean>(false);
@@ -483,6 +487,9 @@ export function Label3D(props: Label3DProps): NeonNode {
 		real(node, "outlineWidth", props.outlineWidth);
 		real(node, "pixelsPerUnit", props.pixelsPerUnit);
 		flag(node, "billboard", props.billboard);
+		textProp(node, "fontFamily", props.fontFamily ?? null);
+		textProp(node, "fontWeight", props.fontWeight === null || props.fontWeight === undefined ? null : accessor((): string => (props.fontWeight as Accessor<FontWeight>)()));
+		textProp(node, "fontStyle", props.fontStyle === null || props.fontStyle === undefined ? null : accessor((): string => (props.fontStyle as Accessor<FontStyle>)()));
 	}, props.children);
 }
 

@@ -77,6 +77,17 @@ function check(): void {
 	if (!refused.includes("editGltf: material 9 is not in the model, which has 5")) { fail(`an edit of a missing material was not refused by name: ${refused}`); }
 	errors.length = 0;
 	bad();
+	const labelled = render(element(<View><GuestSlot program={p} view="fontLabel" args={[]} /></View>), mockHost(), mockNode("label") as unknown as HostNode);
+	flush();
+	if (errors.length > 0) { fail(`a guest Label3D in a declared family: ${errors.join(" | ")}`); }
+	meshNamed(only(), "titled");
+	labelled();
+	const undeclared = render(element(<View><GuestSlot program={p} view="fontLabelUndeclared" args={[]} /></View>), mockHost(), mockNode("nope") as unknown as HostNode);
+	flush();
+	const unnamed = errors.join(" | ");
+	if (!unnamed.includes("Label3D: font family \"Nope\" has no registered face")) { fail(`a guest Label3D in an undeclared family was not refused by name: ${unnamed}`); }
+	errors.length = 0;
+	undeclared();
 	const dispose = render(element(<View><GuestSlot program={p} view="shadowCard" args={[]} /></View>), mockHost(), mockNode("root") as unknown as HostNode);
 	flush();
 	if (errors.length > 0) { fail(`a described material: ${errors.join(" | ")}`); }
@@ -101,7 +112,7 @@ function check(): void {
 function init(): void {
 	gfxSetup();
 	try { check(); } catch (error) { fail(error.message); }
-	console.log("PASS raiserMesh device: a guest Mesh mounts, its described material is made and rewritten in place, and a guest glTF loads with the PBR import, its material edits and its node edits");
+	console.log("PASS raiserMesh device: a guest Mesh mounts, its described material is made and rewritten in place, and a guest glTF loads with the PBR import, its material edits and its node edits, and a guest Label3D takes a family its FontFaces declares");
 	process.exit(0);
 }
 

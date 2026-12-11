@@ -1,6 +1,9 @@
 import { Accessor, Setter, accessor, createSignal, untrack } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
-import { getOwner } from "../../core/runtime";
+import { getOwner, createOwner } from "../../core/runtime";
+import { setContext, useContext } from "../../render/context";
+import { FontFaceScope, fontFaceScope } from "../../render/fontFaceScope";
+import { FontWeight, FontStyle } from "../../render/style";
 import { createRoot, runWithOwner } from "../../core/owner";
 import { onCleanup } from "../../core/cleanup";
 import { Cleanup, Computation, Dispose } from "../../core/types";
@@ -183,6 +186,7 @@ class Proxy3D {
 	inner: Inner | null = null;
 	dispose: Dispose | null = null;
 	freed: boolean = false;
+	faces: FontFaceScope | null = null;
 
 	constructor(tag: string) {
 		this.tag = tag;
@@ -288,6 +292,18 @@ function checkUsed(p: Proxy3D): void {
 export function gltfMaterialsOf(read: AssetRead, path: string, pbr: boolean): number[] {
 	const materials = pbr ? GltfMaterialImport.Pbr : GltfMaterialImport.Legacy;
 	return packInfos(gltfMaterials(gltfData(loadGlbDetailed(read(path), path, materials))));
+}
+
+const FONT_WEIGHTS: string[] = ["normal", "bold", "100", "200", "300", "400", "500", "600", "700", "800", "900"];
+
+function fontWeightOf(value: string): FontWeight {
+	if (FONT_WEIGHTS.indexOf(value) < 0) { throw new Error(`<label3d> fontWeight: ${value} is not a font weight`); }
+	return value as FontWeight;
+}
+
+function fontStyleOf(value: string): FontStyle {
+	if (value !== "normal" && value !== "italic") { throw new Error(`<label3d> fontStyle: ${value} is not a font style`); }
+	return value as FontStyle;
 }
 
 function fixedPath(tag: string, name: string, read: Accessor<string>): string {
@@ -475,14 +491,26 @@ function componentOf(p: Proxy3D): NeonNode {
 	} else {
 		const text = b.text("text");
 		if (text === null) { throw new Error("<label3d> needs text"); }
-		made = Label3D({
+		const weight = b.text("fontWeight");
+		const style = b.text("fontStyle");
+		const label = Label3D({
 			position: b.vector("position"), rotation: b.quat("rotation"), scale: b.vector("scale"),
 			visible: b.flag("visible"), pickable: b.flag("pickable"), layers: b.bits("layers"),
 			renderOrder: b.whole("renderOrder"), name: b.text("name"), children,
 			text: text as Accessor<string>, size: b.real("size"), outlineWidth: b.real("outlineWidth"),
 			color: b.color("color"), outlineColor: b.color("outlineColor"),
 			pixelsPerUnit: b.real("pixelsPerUnit"), billboard: b.flag("billboard"),
+			fontFamily: b.text("fontFamily"),
+			fontWeight: weight === null ? null : accessor((): FontWeight => fontWeightOf((weight as () => string)())),
+			fontStyle: style === null ? null : accessor((): FontStyle => fontStyleOf((style as () => string)())),
 		});
+		const faces = p.faces;
+		made = faces === null ? label : (host: Host, parent: HostNode, before: HostNode | null): void => {
+			runWithOwner(createOwner(), (): void => {
+				setContext(fontFaceScope, faces);
+				label(host, parent, before);
+			});
+		};
 	}
 	checkUsed(p);
 	return made;
@@ -629,7 +657,9 @@ function proxyHost(): Host {
 		createElement: (tag: string): HostNode => {
 			if (tag === "view") { throw new Error("<View> belongs in <Void>, <Texture> or a 2D parent, not directly in <Scene3D>"); }
 			if (TAGS.indexOf(tag) < 0) { throw no3D("<" + tag + ">"); }
-			return new Proxy3D(tag) as unknown as HostNode;
+			const made = new Proxy3D(tag);
+			if (tag === "label3d" && getOwner() !== null) { made.faces = useContext(fontFaceScope); }
+			return made as unknown as HostNode;
 		},
 		createText: (s: string): HostNode => {
 			if (s !== "") { throw no3D("text \"" + s + "\""); }

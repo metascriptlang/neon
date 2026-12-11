@@ -201,7 +201,7 @@ function bridgeHost(r: GuestRoot): Host {
 	const capabilities = uiCapabilities(key);
 	return {
 		createElement: (tag: string): HostNode => {
-			const scope = tag === "text" && getOwner() !== null ? useContext(guestFaceScope) : 0;
+			const scope = (tag === "text" || tag === "label3d") && getOwner() !== null ? useContext(guestFaceScope) : 0;
 			return remote(r, scope === 0 ? uiCreateElement(key, tag) : uiCreateScoped(key, tag, scope)) as HostNode;
 		},
 		createText: (s: string): HostNode => remote(r, uiCreateText(key, s)) as HostNode,
