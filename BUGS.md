@@ -453,6 +453,13 @@ A compiler debt is not one of these: the twelve this section used to carry moved
 - **Neon `probe/` housekeeping** — `macro_disambig` / `macro_lenval` still assert the formerly-WRONG
   values (deliberate RED bracket-tests); `macro_narrow` N1 is red BY DESIGN (Nhịp-2 marker). Rewrite
   truth-only or delete at leisure, but do not read them as failures.
+- **An error in a guest 3D node's effect halts the host's reactivity.** A guest 3D node is mounted by the host
+  (`src/platform/raiser/scene3dHost.ms`). An error its mount throws reaches the guest program's `onError`, because
+  the guest call fails. An error a host effect throws later stays uncaught: a guest `<Label3D fontFamily="Nope">`
+  logs `[REACTIVITY_HALTED]` on the host while its message still reaches `onError` (tests/device/raiserMesh,
+  2026-12-11), and in an editor that halts the editor. Fix in Neon: mount each guest scene node under a
+  `createErrorBoundary` (Solid 2.0's error channel) whose fallback hands the error to the program's `onError`, as
+  text nodes' `routeErrors` does for font errors.
 - **A Scene2D/Scene3D inside a clipping View draws unclipped.** The layer draws between the
   content's segments (`src/platform/void/windowHost.ms` `drawArea`), and Void does not clip a layer
   drawn there by the content's clips (Void `docs/VOID2D.md`, layer slots). Flutter wraps such a
