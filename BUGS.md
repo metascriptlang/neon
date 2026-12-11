@@ -35,6 +35,9 @@ and the invariants that outlived them were moved to the head of the test that pi
     On rtx `desktopBack` also lacks the X11 and libnotify headers.
   - `tests/render/flatList`: `Wrong number of type arguments to 'createSignal': expected 0, got 1`
     (`:989`), the PARKED row below.
+  - `tests/components/flutterListsApp`: `Wrong number of type arguments to 'moved': expected 0, got 1`
+    (`examples/components/flutterLists.ms:149`), alone and in the gate's native index, on rtx 2026-12-11. Same family as
+    flatList; not traced.
   - `tests/render/scene3dSpotLight`, `scene3dSkin`, `scene3dLook`, `scene3dCamera`, `scene3dDecal`,
     `scene3dLine`: Neon's scene3d tests against Void's current void3d; errors and repro in
     `~/metascript/.inbox/neon/2026-12-07-scene3d-reds-on-main.md`.
