@@ -842,7 +842,7 @@ function implementUi(): void {
 			setContext(fontFaceScope, scope as FontFaceScope);
 			return r.host.createElement(tag);
 		});
-		routeErrors(r, node);
+		if (r.scene === null) { routeErrors(r, node); }
 		return add(r, node);
 	});
 	implementUiRoutine("ui.createText", (a: RaiserValue[]): RaiserValue => {
