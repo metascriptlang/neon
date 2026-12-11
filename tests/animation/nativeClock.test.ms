@@ -63,3 +63,16 @@ test "a held native clock presents frames on the held grid and fires timers at t
 	assert frameClockIsWall() && frameNow() >= live, "the release gives the frames back to the wall";
 	setFrameDriver(null);
 }
+
+test "a release ahead of the wall keeps the frames off the wall until the wall reaches the held time, then gives them back" {
+	setFrameDriver(null);
+	holdNativeClock(1000);
+	const at = frameNow();
+	advanceNativeClock(at + 80);
+	releaseNativeClock();
+	assert !frameClockIsWall(), "a release ahead of the wall keeps the frames held while the wall catches up";
+	assert frameNow() >= at + 80, "the frame clock never goes back";
+	await new Promise<int32>((resolve: (value: int32) => void): void => { setTimeout((): void => { resolve(0); }, 200); });
+	assert frameClockIsWall(), "the frames are back on the wall once it passed the held time";
+	setFrameDriver(null);
+}
