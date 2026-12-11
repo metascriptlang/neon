@@ -7,6 +7,8 @@ import { spring, timing } from "pulse/src/value";
 import { MotionSignals, neonClock, useAnimatedValue, useMotion } from "../../src/motion/neon";
 import { MotionRoute } from "../../src/motion/route";
 import { motionSettle } from "../../src/motion/settle";
+import { createAnimatedValue } from "../../src/motion/neonValues";
+import { runLayoutTween, layoutPlan, LayoutAnimationPresets, LayoutPhase } from "../../src/motion/layoutAnimation";
 
 function fade(durationMs: float64, slot: string = "box"): MotionDocument {
 	return {
@@ -98,5 +100,30 @@ test "a timing value and a spring value drop out of the observation when they en
 		assert motionSettle().settleAt === frames.time, "a settled spring drops out";
 		dispose();
 	});
+	setFrameDriver(null);
+}
+
+test "a createAnimatedValue animation settles at its end, and leaves when its owner goes" {
+	const frames = useManualFrames();
+	frames.advance(100);
+	createRoot((dispose: () => void): void => {
+		const [read, value] = createAnimatedValue(0);
+		value.animate(timing(1, { duration: 250 }));
+		assert motionSettle().settleAt === 350, motionSettle().settleAt.toString();
+		assert motionSettle().tracks.length === 0, "a value without a slot names no track";
+		dispose();
+	});
+	setFrameDriver(null);
+}
+
+test "a layout tween settles at its delay plus duration, and leaves once it finishes" {
+	const frames = useManualFrames();
+	frames.advance(100);
+	let finished = false;
+	const fade = layoutPlan(LayoutAnimationPresets.easeInEaseOut).create as LayoutPhase;
+	runLayoutTween(fade, (progress: number): void => {}, (): void => { finished = true; });
+	assert motionSettle().settleAt === 400, motionSettle().settleAt.toString();
+	frames.advance(300);
+	assert finished && motionSettle().settleAt === frames.time, motionSettle().settleAt.toString();
 	setFrameDriver(null);
 }
