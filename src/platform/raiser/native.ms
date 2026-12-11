@@ -281,7 +281,8 @@ export function callGuest(p: GuestProgram, name: string, args: RaiserHostValue[]
 	return got;
 }
 
-// Calls an export as Exact's state read does: no answered reply lands and no due timer fires around it.
+// Calls an export with no due timer fired around it, as Exact's state read; a reply that settled before still lands inside
+// the call (.inbox/compiler/2026-12-11-a-host-call-runs-other-ready-strands-so-a-read-lands-a-settled-reply.md).
 export function readGuest(p: GuestProgram, name: string, args: RaiserHostValue[]): Result<RaiserHostValue, string> {
 	refuseClosed(p, "readGuest");
 	const selected = selectRoutine(p.interp, name);
