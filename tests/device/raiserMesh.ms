@@ -68,8 +68,8 @@ function check(): void {
 	const turned = callGuest(p, "setCubeTurn", [hostValue(boxFloat(1.0))]);
 	if (!turned.ok) { throw new Error(`setCubeTurn: ${turned.error}`); }
 	flush();
-	const want = eulerQuat(0.0, 1.0, 0.0);
-	if (Math.abs(scene.locals[cube].rotation.y - want.y) > 1e-6) { fail("a guest signal change did not turn the cube"); }
+	const wantTurn = eulerQuat(0.0, 1.0, 0.0);
+	if (Math.abs(scene.locals[cube].rotation.y - wantTurn.y) > 1e-6) { fail("a guest signal change did not turn the cube"); }
 	edited();
 	const bad = render(element(<View><GuestSlot program={p} view="editedModelBadIndex" args={[]} /></View>), mockHost(), mockNode("bad") as unknown as HostNode);
 	flush();
