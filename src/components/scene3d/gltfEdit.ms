@@ -1,3 +1,5 @@
+import { Vec3, Quat, vec3, identityQuat } from "../../../../void/src/math/math3d";
+
 export interface GltfLoad {
 	pbr?: boolean;
 }
@@ -16,7 +18,23 @@ export interface GltfMaterialEdit {
 	emissiveStrength?: float32;
 }
 
+export interface GltfNodeEdit {
+	name: string;
+	castShadows?: boolean;
+	receiveShadows?: boolean;
+	position?: Vec3;
+	rotation?: Quat;
+	scale?: Vec3;
+}
+
 const EDIT_WIDTH = 6;
+const NODE_WIDTH = 13;
+const CAST = 1;
+const RECEIVE = 2;
+const POSITION = 4;
+const ROTATION = 8;
+const SCALE = 16;
+const NAME_SEPARATOR = "\n";
 const INFO_WIDTH = 3;
 
 export function packEdits(edits: GltfMaterialEdit[]): number[] {
@@ -64,6 +82,52 @@ export function unpackInfos(values: number[]): GltfMaterialInfo[] {
 			index: (i / INFO_WIDTH) as int32, metallic: values[i] as float32,
 			emissiveTexture: values[i + 1] !== 0, emissiveStrength: values[i + 2] as float32,
 		});
+	}
+	return out;
+}
+
+export function packNodeNames(edits: GltfNodeEdit[]): string {
+	return edits.map((edit: GltfNodeEdit): string => {
+		if (edit.name.includes(NAME_SEPARATOR)) { throw new Error(`Gltf nodes: the name ${JSON.stringify(edit.name)} holds a line break`); }
+		return edit.name;
+	}).join(NAME_SEPARATOR);
+}
+
+export function packNodes(edits: GltfNodeEdit[]): number[] {
+	const out: number[] = [];
+	for (const edit of edits) {
+		const p = edit.position ?? vec3(0, 0, 0);
+		const r = edit.rotation ?? identityQuat();
+		const s = edit.scale ?? vec3(1, 1, 1);
+		const mask = (edit.castShadows === undefined ? 0 : CAST) | (edit.receiveShadows === undefined ? 0 : RECEIVE) |
+			(edit.position === undefined ? 0 : POSITION) | (edit.rotation === undefined ? 0 : ROTATION) | (edit.scale === undefined ? 0 : SCALE);
+		const fields: number[] = [
+			mask, edit.castShadows === true ? 1 : 0, edit.receiveShadows === true ? 1 : 0,
+			p.x, p.y, p.z, r.x, r.y, r.z, r.w, s.x, s.y, s.z,
+		];
+		for (const field of fields) { out.push(field); }
+	}
+	return out;
+}
+
+export function unpackNodes(names: string, values: number[]): GltfNodeEdit[] {
+	const list = names === "" ? [] : names.split(NAME_SEPARATOR);
+	if (values.length !== list.length * NODE_WIDTH) {
+		throw new Error(`Gltf nodes: ${values.length} values do not hold the ${list.length} named nodes`);
+	}
+	const out: GltfNodeEdit[] = [];
+	for (let i = 0; i < list.length; i++) {
+		const at = i * NODE_WIDTH;
+		const mask = values[at] as int32;
+		const edit: GltfNodeEdit = { name: list[i] };
+		if ((mask & CAST) !== 0) { edit.castShadows = values[at + 1] !== 0; }
+		if ((mask & RECEIVE) !== 0) { edit.receiveShadows = values[at + 2] !== 0; }
+		if ((mask & POSITION) !== 0) { edit.position = vec3(values[at + 3] as float32, values[at + 4] as float32, values[at + 5] as float32); }
+		if ((mask & ROTATION) !== 0) {
+			edit.rotation = { x: values[at + 6] as float32, y: values[at + 7] as float32, z: values[at + 8] as float32, w: values[at + 9] as float32 };
+		}
+		if ((mask & SCALE) !== 0) { edit.scale = vec3(values[at + 10] as float32, values[at + 11] as float32, values[at + 12] as float32); }
+		out.push(edit);
 	}
 	return out;
 }

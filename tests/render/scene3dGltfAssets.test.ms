@@ -10,7 +10,7 @@ import { Show } from "../../src/macros/ui/flow";
 import { NeonNode } from "../../src/render/node";
 import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { Void } from "../../src/components/primitives";
-import { Scene3D, Scene3DHandle, Gltf, GltfGraph, Group, gltfData } from "../../src/components/scene3d";
+import { Scene3D, Scene3DHandle, Gltf, GltfGraph, GltfNodeEdit, Group, gltfData } from "../../src/components/scene3d";
 import {
 	GltfData, GltfAlphaMode, IDENTITY_TEXTURE_TRANSFORM, NO_TEXTURE_INDEX, loadGltfDetailed, describe,
 } from "../../../void/src/void3d/gltf";
@@ -21,7 +21,7 @@ import { Program } from "../../../void/src/void3d/gpu3d";
 import { added, litShape } from "../../../void/src/test/drawHelpers";
 import { DrawContext, addMaterial, liveMeshes, liveMaterials, hasMesh, hasMaterial } from "../../../void/src/void3d/draw";
 import { Transform3D, NodeId3D, findByName } from "../../../void/src/void3d/scene";
-import { vec3 } from "../../../void/src/math/math3d";
+import { vec3, eulerQuat } from "../../../void/src/math/math3d";
 import { RenderState } from "../../../void/src/gpu/state";
 
 function model(name: string): GltfData {
@@ -193,4 +193,42 @@ test "Gltf refuses borrowed assets their owner already closed" {
 		closeGltfAssets(assets);
 	}}><Gltf data={model("a")} assets={assets} /></Scene3D></Void>));
 	assert closed === "Gltf: borrowed assets were closed by their owner";
+}
+
+test "Gltf nodes sets shadows and the transform of imported nodes by name, follows a change, and refuses a name the model lacks" {
+	let handle: Scene3DHandle = null as unknown as Scene3DHandle;
+	let assets: GltfAssets = null as unknown as GltfAssets;
+	const [nodes, setNodes] = createSignal<GltfNodeEdit[]>([
+		{ name: "lid", castShadows: false, receiveShadows: false, position: vec3(1.0, 2.0, 3.0) },
+	]);
+	const cleanup = render(element(<Void><Scene3D ref={(value: Scene3DHandle): void => {
+		handle = value;
+		assets = callerAssets(value.context);
+		onCleanup((): void => { if (!assets.closed) { closeGltfAssets(assets); } });
+	}}>
+		<Gltf data={model("lid")} assets={assets} nodes={nodes()} />
+	</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
+	try {
+		const scene = handle.scene;
+		const lid = scene.findByName(scene.rootId(), "lid");
+		assert lid.ok;
+		const mesh = scene.meshes[scene.nodes[lid.value.index].payload];
+		assert mesh.notShadowCaster && mesh.notShadowReceiver, "both shadow flags reach the mesh";
+		const at = scene.locals[lid.value.index];
+		assert at.position.x === 1 && at.position.y === 2 && at.position.z === 3 && at.scale.x === 1, "a position edit keeps the imported scale";
+		const turn = eulerQuat(0.0, 1.0, 0.0);
+		setNodes([{ name: "lid", rotation: turn }]);
+		flush();
+		const turned = scene.locals[lid.value.index];
+		assert turned.rotation.y === turn.y && turned.rotation.w === turn.w, "a rotation edit reaches the node";
+		assert turned.position.x === 0, "a node no longer edited for position gets its imported one back";
+		assert !mesh.notShadowCaster && !mesh.notShadowReceiver, "a node no longer edited for shadows gets the imported flags back";
+	} finally { cleanup(); }
+	const message = mountError(element(<Void><Scene3D ref={(value: Scene3DHandle): void => {
+		assets = callerAssets(value.context);
+		onCleanup((): void => { if (!assets.closed) { closeGltfAssets(assets); } });
+	}}>
+		<Gltf data={model("lid")} assets={assets} nodes={[{ name: "missing", castShadows: false }]} />
+	</Scene3D></Void>));
+	assert message === "Gltf nodes: missing is not a node of the imported model", message;
 }
