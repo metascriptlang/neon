@@ -32,6 +32,12 @@ export function takeLog(): string {
 	return out.join(",");
 }
 
+extern function clockTestAsk(): Promise<number> from "clockTest.ask";
+
+export function ask(): void {
+	clockTestAsk().then((answer: number): void => { log.push(answer); });
+}
+
 export function dateNow(): number {
 	return Date.now();
 }

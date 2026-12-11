@@ -1,16 +1,22 @@
-import { unboxFloat } from "msc/embed/index";
+import { unboxFloat, implementRoutine, hostPromise, hostPromiseValue, resolveHostPromise, HostPromise, RaiserValue } from "msc/embed/index";
 import {
 	GuestProgram, openGuest, loadGuest, callGuest, hostValue, boxFloat,
-	holdGuestClock, advanceGuestClock, releaseGuestClock, guestClockOf, refreshSavedGuest,
+	holdGuestClock, advanceGuestClock, releaseGuestClock, guestClockOf, refreshSavedGuest, landGuest,
 } from "../../src/platform/raiser/native";
 
 const FIXTURE = "tests/platform/raiser/clock.ms";
 const errors: string[] = [];
+const asked: HostPromise[] = [];
 
 function load(): GuestProgram {
 	const made = openGuest({ projectRoot: "." });
 	if (!made.ok) { throw new Error(made.error); }
 	const p = made.value;
+	implementRoutine(p.interp, "clockTest.ask", (a: RaiserValue[]): RaiserValue => {
+		const promise = hostPromise();
+		asked.push(promise);
+		return hostPromiseValue(promise);
+	});
 	p.onError = (message: string): void => { errors.push(message); };
 	const loaded = loadGuest(p, FIXTURE);
 	if (!loaded.ok) { throw new Error(loaded.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n")); }
@@ -148,5 +154,32 @@ test "an in-place refresh under a hold is not refused for the hold, and keeps th
 	assert refreshed.ok || !refreshed.error[0].message.includes("clock is held"), "an in-place refresh keeps the VM and its clock";
 	const clock = guestClockOf(p);
 	assert clock.held && clock.nowMs === at + 500 && clock.heldAtMs === at, `${clock.nowMs}`;
+	releaseGuestClock(p);
+}
+
+function askAndAnswer(p: GuestProgram, answer: number): void {
+	const got = callGuest(p, "ask", []);
+	if (!got.ok) { throw new Error(`ask: ${got.error}`); }
+	resolveHostPromise(asked[asked.length - 1], hostValue(boxFloat(answer)));
+}
+
+test "landGuest lands a reply answered under a hold, at the clock as it stands" {
+	const p = opened();
+	const at = held(p);
+	askAndAnswer(p, 7);
+	const landed = landGuest(p);
+	assert landed.ok, landed.ok ? "" : landed.error;
+	assert logOf(p) === "7", "the reply did not land before the next call read it";
+	assert guestClockOf(p).nowMs === at, "landing moves no time";
+	releaseGuestClock(p);
+}
+
+test "an advance lands a reply answered under a hold, even with no timer to fire" {
+	const p = opened();
+	const at = held(p);
+	askAndAnswer(p, 8);
+	const advanced = advanceGuestClock(p, at + 10);
+	assert advanced.ok, advanced.ok ? "" : advanced.error;
+	assert logOf(p) === "8", "the advance left the reply unlanded";
 	releaseGuestClock(p);
 }
