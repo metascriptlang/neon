@@ -5,8 +5,9 @@ import { Cleanup } from "../../core/types";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import {
 	Scene3D as VoidScene3D, NodeId3D, NO_NODE_ID, Transform3D, SceneMorph, addGroup, remove, insertBefore, findByName,
-	setMorphWeights,
+	setMorphWeights, setLocal, setCastShadows, setReceiveShadows, NodeKind,
 } from "../../../../void/src/void3d/scene";
+import { GltfNodeEdit } from "./gltfEdit";
 import { GltfData, GltfDiagnostic, describe, validateGltfGraph } from "../../../../void/src/void3d/gltf";
 import {
 	GltfAssets, GltfMaterialSetup, GltfSceneError, addGltfAssets, addGltfBoundNodes, closeGltfAssets,
@@ -33,6 +34,7 @@ export interface GltfProps extends PointerProps {
 	setup?: Accessor<GltfMaterialSetup> | null;
 	assets?: Accessor<GltfAssets> | null;
 	graph?: ((graph: GltfGraph) => void) | null;
+	nodes?: Accessor<GltfNodeEdit[]> | null;
 }
 
 export interface GltfMount {
@@ -130,6 +132,86 @@ function plainSetup(): GltfMaterialSetup {
 	return { pass: RenderState.defaults(), block: whiteMaterialBlock() };
 }
 
+class ImportedNode {
+	id: NodeId3D;
+	local: Transform3D;
+	cast: boolean;
+	receive: boolean;
+
+	constructor(id: NodeId3D, local: Transform3D, cast: boolean, receive: boolean) {
+		this.id = id;
+		this.local = local;
+		this.cast = cast;
+		this.receive = receive;
+	}
+}
+
+function importedNode(scene: VoidScene3D, root: NodeId3D, name: string): ImportedNode {
+	const found = scene.findByName(root, name);
+	if (!found.ok) { throw new Error(`Gltf nodes: ${name} is not a node of the imported model`); }
+	const id = found.value;
+	const row = scene.nodes[id.index];
+	const mesh = row.kind === NodeKind.Mesh;
+	return new ImportedNode(
+		id, scene.locals[id.index],
+		mesh ? !scene.meshes[row.payload].notShadowCaster : true,
+		mesh ? !scene.meshes[row.payload].notShadowReceiver : true,
+	);
+}
+
+function applyNode(scene: VoidScene3D, node: ImportedNode, edit: GltfNodeEdit | null): void {
+	const local = node.local;
+	setLocal(scene, node.id, {
+		position: edit?.position ?? local.position,
+		rotation: edit?.rotation ?? local.rotation,
+		scale: edit?.scale ?? local.scale,
+	});
+	const cast = edit?.castShadows;
+	const receive = edit?.receiveShadows;
+	if (scene.nodes[node.id.index].kind !== NodeKind.Mesh) {
+		if (cast !== undefined || receive !== undefined) {
+			throw new Error(`Gltf nodes: ${scene.nodes[node.id.index].name} is not a mesh, so it neither casts nor receives shadows`);
+		}
+		return;
+	}
+	setCastShadows(scene, node.id, cast ?? node.cast);
+	setReceiveShadows(scene, node.id, receive ?? node.receive);
+}
+
+function bindNodes(scene: VoidScene3D, root: Accessor<NodeId3D>, nodes: Accessor<GltfNodeEdit[]>, invalidate: () => void): void {
+	let touched = new Map<string, ImportedNode>();
+	let touchedRoot: NodeId3D = NO_NODE_ID;
+	createRenderEffect<[NodeId3D, GltfNodeEdit[]]>(
+		(prev: [NodeId3D, GltfNodeEdit[]] | null): [NodeId3D, GltfNodeEdit[]] => [root(), nodes()],
+		(value: [NodeId3D, GltfNodeEdit[]], prev: [NodeId3D, GltfNodeEdit[]] | null): Cleanup | null => {
+			const [at, edits] = value;
+			if (at === NO_NODE_ID) { return null; }
+			if (at !== touchedRoot) {
+				touched = new Map<string, ImportedNode>();
+				touchedRoot = at;
+			}
+			const named = new Set<string>();
+			for (const edit of edits) {
+				named.add(edit.name);
+				let node = touched.get(edit.name);
+				if (node === undefined) {
+					node = importedNode(scene, at, edit.name);
+					touched.set(edit.name, node as ImportedNode);
+				}
+				applyNode(scene, node as ImportedNode, edit);
+			}
+			for (const [name, node] of touched) {
+				if (!named.has(name)) {
+					applyNode(scene, node, null);
+					touched.delete(name);
+				}
+			}
+			invalidate();
+			return null;
+		},
+	);
+}
+
 export function Gltf(props: GltfProps): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const scope = requireScene("Gltf");
@@ -189,6 +271,7 @@ export function Gltf(props: GltfProps): NeonNode {
 					morph: (name: string): GltfMorph => graphMorph(scene, mount, name, scope.state.invalidate),
 				});
 			}
+			if (props.nodes !== null) { bindNodes(scene, root, props.nodes as Accessor<GltfNodeEdit[]>, scope.state.invalidate); }
 			const provided: GltfScope = { mount };
 			gltfScope.provider({
 				value: accessor(() => provided),

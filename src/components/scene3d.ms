@@ -5,7 +5,7 @@ when (raiser) {
 		Scene3DProps, NodeProps, TransformProps, MeshProps, Camera3DProps, DirectionalLightProps, PointLightProps, Label3DProps,
 	} from "../platform/raiser/scene3d";
 	export { whiteMaterialBlock } from "./scene3d/materialBlock";
-	export { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./scene3d/gltfEdit";
+	export { GltfLoad, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit } from "./scene3d/gltfEdit";
 } else {
 	export { Scene3DHandle, viewCamera } from "./scene3d/core";
 	export { Scene3D } from "./scene3d/scene";
@@ -37,5 +37,5 @@ when (raiser) {
 	export { Decal, DecalProps, DecalNormalFade } from "./scene3d/decal";
 	export { Line, LineProps } from "./scene3d/line";
 	export { useTexture, useGltf, gltfMaterials, editGltf, assetScope, AssetRead, TextureOptions } from "./scene3d/assets";
-	export { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./scene3d/gltfEdit";
+	export { GltfLoad, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit } from "./scene3d/gltfEdit";
 }

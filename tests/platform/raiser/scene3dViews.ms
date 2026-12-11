@@ -5,7 +5,7 @@ import { For } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
 	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, whiteMaterialBlock,
-	gltfMaterials, editGltf, GltfMaterialEdit,
+	gltfMaterials, editGltf, GltfMaterialEdit, GltfNodeEdit,
 } from "../../../src/components/scene3d";
 import { MATERIAL_COLOR } from "../../../../void/src/void3d/materialBlock";
 import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
@@ -21,7 +21,7 @@ const TILE = "examples/windowsNative/tile.png";
 const GLB = "../void/tests/fixtures/gltf/texturedScene.glb";
 const EMISSIVE = "tests/render/fixtures/emissive.glb";
 
-export function EditedModelContent(badIndex: boolean): NeonNode {
+export function EditedModelContent(badIndex: boolean, turn: Accessor<float32>): NeonNode {
 	const model = useGltf(EMISSIVE, { pbr: true });
 	const edits: GltfMaterialEdit[] = [];
 	for (const material of gltfMaterials(model)) {
@@ -32,7 +32,10 @@ export function EditedModelContent(badIndex: boolean): NeonNode {
 		}
 	}
 	if (badIndex) { edits.push({ index: 9, emissiveStrength: 1 }); }
-	return element(<Gltf name={"edited"} data={editGltf(model, edits)} />);
+	const nodes = accessor((): GltfNodeEdit[] => [
+		{ name: "cube", castShadows: false, receiveShadows: false, position: vec3(0.0, 2.0, 0.0), rotation: eulerQuat(0.0, turn(), 0.0) },
+	]);
+	return element(<Gltf name={"edited"} data={editGltf(model, edits)} nodes={nodes} />);
 }
 
 function cube(): MeshData {

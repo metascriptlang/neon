@@ -1,4 +1,4 @@
-import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo, packEdits, unpackInfos } from "../../components/scene3d/gltfEdit";
+import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit, packEdits, packNodes, packNodeNames, unpackInfos } from "../../components/scene3d/gltfEdit";
 import { Accessor, untrack, accessor } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
@@ -86,6 +86,7 @@ export interface MaterialProps {
 
 export interface GltfProps extends PointerProps {
 	data: Accessor<GltfRef>;
+	nodes?: Accessor<GltfNodeEdit[]> | null;
 }
 
 export interface MeshProps extends PointerProps {
@@ -493,5 +494,11 @@ export function Gltf(props: GltfProps): NeonNode {
 		textProp(node, "src", accessor((): string => data().path));
 		flag(node, "gltf.pbr", accessor((): boolean => data().pbr));
 		follow<GltfMaterialEdit[]>(node, "gltf.edits", PropKind.List, accessor((): GltfMaterialEdit[] => data().edits), packEdits);
+		const nodes = props.nodes;
+		if (nodes !== null && nodes !== undefined) {
+			const read = nodes as Accessor<GltfNodeEdit[]>;
+			textProp(node, "gltf.nodeNames", accessor((): string => packNodeNames(read())));
+			follow<GltfNodeEdit[]>(node, "gltf.nodes", PropKind.List, read, packNodes);
+		}
 	}, props.children);
 }

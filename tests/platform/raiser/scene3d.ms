@@ -77,12 +77,19 @@ export function takeAreaLog(): string {
 	return out;
 }
 
+const [cubeTurn, setCubeTurnValue] = createSignal<float32>(0.0);
+
+export function setCubeTurn(turn: number): void {
+	setCubeTurnValue(turn as float32);
+	flush();
+}
+
 export function editedModel(root: int32): void {
-	mountGuest(root, (): NeonNode => InScene(EditedModelContent(false)));
+	mountGuest(root, (): NeonNode => InScene(EditedModelContent(false, cubeTurn)));
 }
 
 export function editedModelBadIndex(root: int32): void {
-	mountGuest(root, (): NeonNode => InScene(EditedModelContent(true)));
+	mountGuest(root, (): NeonNode => InScene(EditedModelContent(true, cubeTurn)));
 }
 
 export function bare(root: int32): void {

@@ -27,7 +27,7 @@ import { describedMaterial } from "../../components/scene3d/describedMaterial";
 import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
 import { Program } from "../../../../void/src/void3d/program";
 import { AssetRead, assetScope, useTexture, useGltf, editGltf, gltfMaterials } from "../../components/scene3d/assets";
-import { packInfos, unpackEdits } from "../../components/scene3d/gltfEdit";
+import { GltfNodeEdit, packInfos, unpackEdits, unpackNodes } from "../../components/scene3d/gltfEdit";
 import { gltfData } from "../../components/scene3d/gltf";
 import { GltfMaterialImport, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
 import { MaterialKind } from "../../../../void/src/void3d/material";
@@ -424,6 +424,10 @@ function componentOf(p: Proxy3D): NeonNode {
 		const src = b.text("src");
 		const pbr = b.flag("gltf.pbr");
 		const edits = b.list("gltf.edits");
+		const nodeNames = b.text("gltf.nodeNames");
+		const nodeValues = b.list("gltf.nodes");
+		const nodes = nodeNames === null || nodeValues === null ? null : accessor((): GltfNodeEdit[] =>
+			unpackNodes((nodeNames as () => string)(), (nodeValues as () => number[])()));
 		const onPress = b.handler("onPress");
 		const onPressIn = b.handler("onPressIn");
 		const onPressOut = b.handler("onPressOut");
@@ -437,7 +441,7 @@ function componentOf(p: Proxy3D): NeonNode {
 			const loaded = useGltf(fixedPath("gltf", "data", src as Accessor<string>), { pbr: pbr === null ? false : untrack(pbr as () => boolean) });
 			const data = edits === null ? loaded : editGltf(loaded, unpackEdits(untrack(edits as () => number[])));
 			Gltf({
-				position, rotation, scale, visible, pickable, layers, renderOrder, name, children,
+				position, rotation, scale, visible, pickable, layers, renderOrder, name, children, nodes,
 				data: accessor(() => data),
 				onPress, onPressIn, onPressOut, onLongPress, onHoverIn, onHoverOut, onPointerMove, onWheel,
 			})(host, parent, before);

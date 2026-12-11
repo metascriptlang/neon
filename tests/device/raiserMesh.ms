@@ -1,3 +1,4 @@
+import { eulerQuat } from "../../../void/src/math/math3d";
 // A Raiser guest's Mesh and its described material in a guest Scene3D, on the GPU, on thread 0.
 //   msc build tests/device/raiserMesh.ms --output=out/raiserMesh && out/raiserMesh   (from the Neon checkout, beside ../void)
 // Exits 0 once a guest mesh mounts with the material its MaterialDescription makes, and a uniform change rewrites it in place.
@@ -59,7 +60,16 @@ function check(): void {
 	const edited = render(element(<View><GuestSlot program={p} view="editedModel" args={[]} /></View>), mockHost(), mockNode("edited") as unknown as HostNode);
 	flush();
 	if (errors.length > 0) { fail(`a guest glTF loaded with the PBR import and edited: ${errors.join(" | ")}`); }
-	meshNamed(only(), "edited");
+	const scene = only().scene;
+	const cube = meshNamed(only(), "cube");
+	const cubeMesh = scene.meshes[scene.nodes[cube].payload];
+	if (!cubeMesh.notShadowCaster || !cubeMesh.notShadowReceiver) { fail("the guest's node edit did not turn the cube's shadows off"); }
+	if (scene.locals[cube].position.y !== 2.0) { fail(`the guest's node edit did not move the cube: y ${scene.locals[cube].position.y}`); }
+	const turned = callGuest(p, "setCubeTurn", [hostValue(boxFloat(1.0))]);
+	if (!turned.ok) { throw new Error(`setCubeTurn: ${turned.error}`); }
+	flush();
+	const want = eulerQuat(0.0, 1.0, 0.0);
+	if (Math.abs(scene.locals[cube].rotation.y - want.y) > 1e-6) { fail("a guest signal change did not turn the cube"); }
 	edited();
 	const bad = render(element(<View><GuestSlot program={p} view="editedModelBadIndex" args={[]} /></View>), mockHost(), mockNode("bad") as unknown as HostNode);
 	flush();
@@ -91,7 +101,7 @@ function check(): void {
 function init(): void {
 	gfxSetup();
 	try { check(); } catch (error) { fail(error.message); }
-	console.log("PASS raiserMesh device: a guest Mesh mounts, its described material is made and rewritten in place, and a guest glTF loads with the PBR import and its edits");
+	console.log("PASS raiserMesh device: a guest Mesh mounts, its described material is made and rewritten in place, and a guest glTF loads with the PBR import, its material edits and its node edits");
 	process.exit(0);
 }
 
