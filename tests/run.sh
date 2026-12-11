@@ -9,6 +9,8 @@
 # tests/platform/raiserBridge.test.ms embeds the compiler to run a Raiser guest: C-only, and --tests-in-dir keeps the compiler's own tests out.
 # tests/browser is bound to a real DOM: it has no C lowering and no `document`
 # under node, so it runs only through tests/browser/run.sh.
+# The macOS window and GPU programs run apart in tests/darwin.sh, so this gate takes any host
+# (run-remote.sh with no platform flag) and only that script takes a Mac (run-remote.sh --mac).
 MSC=${MSC:-msc}
 cd "$(dirname "$0")/.."
 for d in tests/browser tests/edge; do
@@ -72,13 +74,7 @@ MINGW* | MSYS* | CYGWIN*)
 	echo "== desktop examples/windowsNative/ionPress.ms"
 	"$MSC" build examples/windowsNative/ionPress.ms --output=out/windowsIonPress.exe || fail=1
 	;;
-Darwin)
-	echo "== desktop examples/macosNative/ionVoid.ms --check"
-	{ "$MSC" build examples/macosNative/ionVoid.ms --output=out/macosIonVoid && out/macosIonVoid --check; } || fail=1
-	echo "== desktop examples/scene3d.ms --frames=60"
-	{ "$MSC" build examples/scene3d.ms --output=out/scene3dExample && out/scene3dExample --frames=60; } || fail=1
-	tests/device/run.sh || fail=1
-	;;
+Darwin) echo "== desktop skip the macOS window and GPU programs: they run in tests/darwin.sh, on a Mac host of their own" ;;
 *) echo "== desktop skip examples/voidWindow.ms, examples/voidDraw.ms, examples/voidInputs.ms, examples/voidCanvas.ms, examples/desktopAudio.ms and examples/windowsNative: Windows-only" ;;
 esac
 echo "== terminal pty (pty on POSIX, ConPTY on Windows; needs python3; tmux optional)"
