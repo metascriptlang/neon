@@ -1,8 +1,8 @@
 """Writes emissive.glb from void's texturedScene.glb by editing its JSON chunk only.
 
 Material 0 "texel" becomes a full metal with an emissive texture of strength 0.6 and an occlusion
-texture, which only the PBR import accepts, as the UnderRealm board's material 0; material 1 "factor" gets an emissive texture of
-strength 0.3 and stays a dielectric.
+texture, which only the PBR import accepts, as the UnderRealm board's material 0; material 4 "doubleTexel" gets an emissive texture
+of strength 0.3 and stays a dielectric.
 
 Run: python3 tests/render/fixtures/makeEmissiveGlb.py
 """
@@ -25,7 +25,7 @@ texel["emissiveTexture"] = {"index": 0}
 texel["emissiveFactor"] = [1.0, 1.0, 1.0]
 texel["occlusionTexture"] = {"index": 0}
 texel["extensions"] = {strength: {"emissiveStrength": 0.6}}
-factor = doc["materials"][1]
+factor = doc["materials"][4]
 factor["emissiveTexture"] = {"index": 0}
 factor["emissiveFactor"] = [1.0, 1.0, 1.0]
 factor["extensions"] = {strength: {"emissiveStrength": 0.3}}

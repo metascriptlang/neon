@@ -41,22 +41,22 @@ test "gltfMaterials names each material's metal, emissive texture and strength" 
 	const infos = gltfMaterials(loaded(true));
 	assert infos.length === 5, `${infos.length}`;
 	assert infos[0].index === 0 && infos[0].metallic === 1 && infos[0].emissiveTexture && Math.abs(infos[0].emissiveStrength - 0.6) < 1e-6;
-	assert infos[1].metallic === 0 && infos[1].emissiveTexture && Math.abs(infos[1].emissiveStrength - 0.3) < 1e-6;
-	assert !infos[2].emissiveTexture, "material 2 has no emissive texture";
+	assert infos[4].metallic === 0 && infos[4].emissiveTexture && Math.abs(infos[4].emissiveStrength - 0.3) < 1e-6;
+	assert !infos[1].emissiveTexture, "material 1 has no emissive texture";
 }
 
 test "editGltf drops a material's PBR, gives it a one-texel base and sets its emission, leaving the model it was given" {
 	const model = loaded(true);
 	const textures = model.textures.length;
-	const edited = editGltf(model, [{ index: 0, pbr: false, baseTexel: BLACK, emissiveStrength: 2.5 }, { index: 1, emissiveStrength: 0.75 }]);
+	const edited = editGltf(model, [{ index: 0, pbr: false, baseTexel: BLACK, emissiveStrength: 2.5 }, { index: 4, emissiveStrength: 0.75 }]);
 	const lava = edited.materials[0];
 	assert lava.pbr === null && lava.pbrMaps === null, "the metal lost its PBR";
 	assert lava.texture === textures && edited.textures.length === textures + 1, `${lava.texture}`;
 	const texel = edited.textures[lava.texture];
 	assert texel.width === 1 && texel.height === 1 && texel.pixels[0] === BLACK;
 	assert texel.filter === model.textures[0].filter && texel.wrap === model.textures[0].wrap, "the texel keeps the base texture's sampler";
-	assert lava.emissiveStrength === 2.5 && edited.materials[1].emissiveStrength === 0.75;
-	assert edited.materials[1].pbr !== null, "an edit without pbr: false keeps it";
+	assert lava.emissiveStrength === 2.5 && edited.materials[4].emissiveStrength === 0.75;
+	assert edited.materials[4].pbr !== null, "an edit without pbr: false keeps it";
 	assert model.materials[0].pbr !== null && model.textures.length === textures, "the model given is unchanged";
 }
 
