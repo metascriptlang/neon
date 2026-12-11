@@ -606,10 +606,18 @@ function measureTextOf(r: BridgeRoot, args: RaiserValue[]): RaiserValue {
 	]));
 }
 
+// A sub-root's region also holds what the host put there for the guest (the layer of a Scene3D opened in a Void), so
+// a walk over the region's children passes the nodes the guest does not own, as a slot root's walk does.
+function ownedFrom(r: BridgeRoot, from: HostNode | null): HostNode | null {
+	let at = from;
+	while (at !== null && !r.handles.has(at as HostNode)) { at = r.host.nextSibling(at as HostNode); }
+	return at;
+}
+
 function firstChildOf(r: BridgeRoot, handle: int32): HostNode | null {
 	if (handle !== REGION) { return r.host.firstChild(nodeAt(r, handle)); }
 	const slot = r.slot;
-	if (slot === null) { return r.host.firstChild(regionParent(r)); }
+	if (slot === null) { return ownedFrom(r, r.host.firstChild(regionParent(r))); }
 	let at = r.host.nextSibling((slot as SlotHandle).start);
 	while (at !== null && at !== endOf(r) && !r.handles.has(at as HostNode)) { at = r.host.nextSibling(at as HostNode); }
 	return at;
@@ -920,7 +928,8 @@ function implementUi(): void {
 	});
 	implementUiRoutine("ui.nextSibling", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		return boxInt(handleOf(r, r.host.nextSibling(nodeArg(r, a, 1))));
+		const next = r.host.nextSibling(nodeArg(r, a, 1));
+		return boxInt(handleOf(r, r.slot === null && r.region !== null && r.host.parentOf(nodeArg(r, a, 1)) === r.region ? ownedFrom(r, next) : next));
 	});
 	implementUiRoutine("ui.firstChild", (a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
