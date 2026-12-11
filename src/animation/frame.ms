@@ -108,6 +108,25 @@ export function setFrameDriver(next: FrameDriver | null): void {
 	notifyDriverChange();
 }
 
+// Swaps the driver under the frames already asked for: a pending frame and a deferred wake move to `next`, and the old
+// driver's late fire or wake runs nothing. setFrameDriver starts over instead, dropping every request.
+export function retimeFrameDriver(next: FrameDriver): void {
+	const hadFrame = scheduled;
+	stopWake();
+	generation += 1;
+	currentDriver();
+	driver = next;
+	defaulted = false;
+	scheduled = false;
+	if (hadFrame) { scheduleFrame(); }
+	armWake();
+	notifyDriverChange();
+}
+
+export function currentFrameDriver(): FrameDriver {
+	return currentDriver();
+}
+
 export function frameDriverChosen(): boolean {
 	return driver !== null && !defaulted;
 }
