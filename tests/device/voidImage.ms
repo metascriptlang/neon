@@ -9,7 +9,7 @@ import { render } from "../../src/render/host";
 import { NeonEvent } from "../../src/render/event";
 import { View } from "../../src/components/primitives";
 import { Image, ImageSource } from "../../src/components/image";
-import { createVoidHost } from "../../src/platform/void/host";
+import { createVoidHost, sharedImageCount } from "../../src/platform/void/host";
 import { prepare, drawScreen } from "../../../void/src/void2d/scene";
 import { setup2d, preparePipelines } from "../../../void/src/void2d/draw";
 import { BlendMode } from "../../../void/src/gpu/state";
@@ -36,6 +36,7 @@ const loads: string[] = [];
 const errors: string[] = [];
 const [source, setSource] = createSignal<string>(GREEN);
 const [shown, setShown] = createSignal(true);
+const [twinShown, setTwinShown] = createSignal(true);
 
 function fail(message: string): void {
 	console.log("FAIL voidImage device:", message);
@@ -72,6 +73,9 @@ function init(): void {
 				onLoad={(e: NeonEvent): void => { loads.push(source()); }}
 				onError={(e: NeonEvent): void => { errors.push(e.value); }} />
 		) })}
+		{Show({ when: accessor((): boolean => twinShown()), children: element(
+			<Image source={{ uri: GREEN }} resizeMode="stretch" style={{ width: 100, height: 100 }} />
+		) })}
 	</View>), vh.host, vh.root as HostNode);
 }
 
@@ -88,7 +92,9 @@ function frame(): void {
 		if (loads.join(",") !== GREEN) { fail(`onLoad heard ${loads.join(",")}`); }
 		expect(50, 50, "the red View", true, false, false);
 		expect(150, 50, "the green Image beside it", false, true, false);
-		expect(250, 50, "the blue background past the Image", false, false, true);
+		expect(250, 50, "a second Image of the same file", false, true, false);
+		expect(310, 50, "the blue background past the Images", false, false, true);
+		if (sharedImageCount() !== 1) { fail(`two Images of one file hold ${sharedImageCount()} textures`); }
 		setSource(MISSING);
 	}
 	if (frames === 4) {
@@ -102,7 +108,14 @@ function frame(): void {
 	}
 	if (frames === 8) {
 		expect(150, 50, "the removed Image left the background", false, false, true);
-		console.log("PASS voidImage device: an Image draws its file in its flex box beside a View, reports a missing file through onError, reloads, and leaves when removed");
+		expect(250, 50, "the second Image still draws the shared texture", false, true, false);
+		if (sharedImageCount() !== 1) { fail(`the texture went with one of its two Images: ${sharedImageCount()}`); }
+		setTwinShown(false);
+	}
+	if (frames === 10) {
+		expect(250, 50, "the last Image of the file left", false, false, true);
+		if (sharedImageCount() !== 0) { fail(`the last Image of a file left ${sharedImageCount()} textures`); }
+		console.log("PASS voidImage device: an Image draws its file in its flex box beside a View, reports a missing file through onError, reloads, and leaves when removed; two Images of one file share one texture, which the last of them frees");
 		process.exit(0);
 	}
 	frames += 1;
