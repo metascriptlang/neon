@@ -267,6 +267,7 @@ function imagePath(uri: string): string {
 // source share it, and the last of them closes it. It keeps no pixels on the CPU: a lost texture re-reads and
 // decodes its source, as Heaps' realloc calls loadTexture again (Image.hx:549-558).
 class SharedImage {
+	id: int32;
 	read: AssetRead | null;
 	path: string;
 	texture: Texture;
@@ -274,7 +275,8 @@ class SharedImage {
 	height: int32;
 	users: int32 = 1;
 
-	constructor(read: AssetRead | null, path: string, texture: Texture, width: int32, height: int32) {
+	constructor(id: int32, read: AssetRead | null, path: string, texture: Texture, width: int32, height: int32) {
+		this.id = id;
 		this.read = read;
 		this.path = path;
 		this.texture = texture;
@@ -293,9 +295,16 @@ function readImage(read: AssetRead | null, path: string): Vec<uint8> {
 	return read === null ? readFileBytes(path) : (read as AssetRead)(path);
 }
 
-function rereadImage(read: AssetRead | null, path: string, uri: string): Owned<(texture: Texture) => void> {
+let nextSharedImage: int32 = 1;
+
+// The realloc closure captures only the entry's id and its uri, values that cannot reach back to it, and finds the
+// entry's reader through the cache when the texture is lost.
+function rereadImage(id: int32, uri: string): Owned<(texture: Texture) => void> {
 	return (texture: Texture): void => {
-		const decoded = decodeImage(readImage(read, path));
+		const found = sharedImages.filter((entry: SharedImage): boolean => entry.id === id);
+		if (found.length === 0) { throw new Error(`void host: Image source "${uri}" lost its texture after its last Image closed it`); }
+		const entry = found[0];
+		const decoded = decodeImage(readImage(entry.read, entry.path));
 		if (!decoded.ok) { throw new Error(`void host: Image source "${uri}" no longer decodes for a lost texture: ${decoded.error}`); }
 		const uploaded = texture.upload(decoded.value.pixels);
 		if (!uploaded.ok) { throw new Error(`void host: Image source "${uri}" did not upload again: ${uploaded.error}`); }
@@ -1344,8 +1353,10 @@ export function createVoidHostWith(
 		const pixels = decoded.value;
 		const made = Texture.fromPixels(pixels.pixels, pixels.width, pixels.height, false);
 		if (!made.ok) { throw new Error(`void host: Image source "${uri}" did not upload: ${made.error}`); }
-		made.value.realloc = rereadImage(read, path, uri);
-		const shared = new SharedImage(read, path, made.value, pixels.width, pixels.height);
+		const id = nextSharedImage;
+		nextSharedImage += 1;
+		made.value.realloc = rereadImage(id, uri);
+		const shared = new SharedImage(id, read, path, made.value, pixels.width, pixels.height);
 		sharedImages.push(shared);
 		n.image = shared;
 		n.ref.setTile(tile(made.value, pixels.width as float32, pixels.height as float32));
