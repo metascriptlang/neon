@@ -12,7 +12,7 @@ import { AreaWindow, WindowArea, windowHost, windowNode, deliverPointer, deliver
 import { AreaPointerKind, AreaPointerEvent, LayerAnchor } from "../../src/render/voidAreaHandle";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import {
-	DevScope, DevRef, DevRefusal, DevScopeError, DevActRefusal, ScopeNode, ScopeTree,
+	DevScope, DevRef, DevRefusal, DevScopeError, DevActRefusal, ScopeNode, ScopeTree, HeldContact,
 	openDevScope, closeScope, scopeTree, scopePress, scopeType, scopeDown, scopeMove, scopeUp, scopeCancel,
 } from "../../src/devtools/scope";
 
@@ -607,12 +607,12 @@ test "a held contact presses across calls: down, then up, with the area busy bet
 	const f = mount(false);
 	laid(f);
 	const down = scopeDown(f.app, pressableIn(f.app));
-	assert down.ok, why(down);
+	assert down.ok, why<HeldContact>(down);
 	assert counts.app === 0 && f.area.held !== (0 as int32), "the down presses nothing yet and holds the button";
 	const again = scopePress(f.app, pressableIn(f.app));
 	assert !again.ok && again.error.reason === DevRefusal.Busy, "a second operation waits for the held contact";
 	const up = scopeUp(down.ok ? down.value : (null as unknown as HeldContact));
-	assert up.ok, why(up);
+	assert up.ok, why<void>(up);
 	assert counts.app === 1 && counts.appUp === 1, `app ${counts.app}, app up ${counts.appUp}`;
 	f.dispose();
 }
@@ -622,20 +622,20 @@ test "a held contact moved off its target before the up presses nothing, and a c
 	laid(f);
 	const before = counts.app;
 	const down = scopeDown(f.app, pressableIn(f.app));
-	assert down.ok, why(down);
+	assert down.ok, why<HeldContact>(down);
 	const contact = down.ok ? down.value : (null as unknown as HeldContact);
 	const moved = scopeMove(contact, contact.x + 60.0, contact.y + 60.0);
-	assert moved.ok, why(moved);
+	assert moved.ok, why<void>(moved);
 	const up = scopeUp(contact);
-	assert up.ok, why(up);
+	assert up.ok, why<void>(up);
 	assert counts.app === before, "a press released away from its target is no press";
 	const held = scopeDown(f.app, pressableIn(f.app));
-	assert held.ok, why(held);
+	assert held.ok, why<HeldContact>(held);
 	const cancelled = scopeCancel(held.ok ? held.value : (null as unknown as HeldContact));
-	assert cancelled.ok, why(cancelled);
+	assert cancelled.ok, why<void>(cancelled);
 	assert counts.app === before && f.area.held === (0 as int32), "a cancel presses nothing and frees the area";
 	const next = scopePress(f.app, pressableIn(f.app));
-	assert next.ok && counts.app === before + 1, why(next);
+	assert next.ok && counts.app === before + 1, why<void>(next);
 	const stale = scopeUp(contact);
 	assert !stale.ok, "an ended contact refuses another step";
 	f.dispose();
