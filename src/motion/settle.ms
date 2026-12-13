@@ -70,6 +70,12 @@ export function settleValue(
 	);
 }
 
+// A motion that is neither a player nor an AnimatedValue (a host's scroll momentum): its end, null once it stopped,
+// Infinity while it cannot tell. It names no track.
+export function settleMotion(end: () => float64 | null): () => void {
+	return register(new LiveMotion(end, (): TrackRoute[] => []));
+}
+
 function unhanded(slot: string, property: string): TrackRoute {
 	return { slot, property, route: MotionRoute.Evaluator, reason: "" };
 }

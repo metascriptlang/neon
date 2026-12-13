@@ -3,6 +3,7 @@ import { DOM_DELTA_PIXEL } from "../../render/event";
 import { WindowArea, deliverFramePointer } from "../void/windowHost";
 import { AppEventType, AppTouch } from "../../../../void/src/host/window";
 import { requestFrame, cancelFrame, frameNow } from "../../animation/frame";
+import { settleMotion } from "../../motion/settle";
 
 // Flutter's touch gestures on iOS: gestures/constants.dart, BouncingScrollPhysics and
 // IOSScrollViewFlingVelocityTracker. Change a value there first, then here.
@@ -116,6 +117,12 @@ function flingVelocity(e: VelocityEstimate): Offset | null {
 	return { x: e.velocity.x * scale, y: e.velocity.y * scale };
 }
 
+// Seconds until a fling of this speed falls under the tolerance, as the tick decides it stopped.
+function stopsAfter(velocity: float64, tolerance: float64): float64 {
+	const speed = Math.abs(velocity);
+	return speed <= tolerance ? 0.0 : Math.log(tolerance / speed) / Math.log(FRICTION_DRAG);
+}
+
 function frictionAt(velocity: float64, seconds: float64): float64 {
 	return velocity * (Math.pow(FRICTION_DRAG, seconds) - 1.0) / Math.log(FRICTION_DRAG);
 }
@@ -138,6 +145,7 @@ export class TouchGesture {
 	flung: Offset = { x: 0.0, y: 0.0 };
 	flingDoneX: boolean = false;
 	flingDoneY: boolean = false;
+	settled: (() => void) | null = null;
 
 	constructor(area: WindowArea) {
 		this.area = area;
@@ -299,6 +307,14 @@ export class TouchGesture {
 		this.flingDoneX = false;
 		this.flingDoneY = false;
 		const tolerance = 1.0 / (0.050 * (this.area.scale as float64));
+		this.unsettle();
+		this.settled = settleMotion((): float64 | null => {
+			if (this.momentum < 0) { return null; }
+			const start = this.flingStart < 0.0 ? frameNow() as float64 : this.flingStart;
+			const x = this.flingDoneX ? 0.0 : stopsAfter(this.fling.x, tolerance);
+			const y = this.flingDoneY ? 0.0 : stopsAfter(this.fling.y, tolerance);
+			return start + Math.max(x, y) * 1000.0;
+		});
 		const tick = (time: number): void => {
 			this.momentum = -1;
 			const now = frameNow() as float64;
@@ -319,7 +335,7 @@ export class TouchGesture {
 			this.flingDoneX = this.flingDoneX || Math.abs(this.fling.x * decay) < tolerance;
 			this.flingDoneY = this.flingDoneY || Math.abs(this.fling.y * decay) < tolerance;
 			if (stepX !== 0.0 || stepY !== 0.0) { this.wheel(stepX, stepY); }
-			if (!this.flingDoneX || !this.flingDoneY) { this.momentum = requestFrame(tick); }
+			if (!this.flingDoneX || !this.flingDoneY) { this.momentum = requestFrame(tick); } else { this.unsettle(); }
 		};
 		this.momentum = requestFrame(tick);
 	}
@@ -331,7 +347,14 @@ export class TouchGesture {
 		this.phase = TouchPhase.Idle;
 	}
 
+	unsettle(): void {
+		const off = this.settled;
+		this.settled = null;
+		if (off !== null) { (off as () => void)(); }
+	}
+
 	stopMomentum(): boolean {
+		this.unsettle();
 		if (this.momentum < 0) { return false; }
 		cancelFrame(this.momentum);
 		this.momentum = -1;
