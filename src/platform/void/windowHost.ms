@@ -29,7 +29,7 @@ import { beginScreenPassWith, endPass, commit } from "../../../../void/src/gpu/d
 import { doorReadScreen } from "../../../../void/src/gpu/doorGpu.ms";
 import { Color, rgba } from "../../../../void/src/void2d/types";
 import { VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
-import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput, takePointer } from "../../devtools/scope";
+import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput, takePointer, TouchStep } from "../../devtools/scope";
 when (hcr || testBuild) {
 	import { DevNode, setDevDriver } from "../../devtools/driver";
 }
@@ -208,6 +208,15 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
 			if (area.hub.pointerListeners() > 0) { return { busy: false, detail: "the area has pointer listeners of its own, outside any scope" }; }
 			deliverFramePointer(area, { kind: AreaPointerKind.Motion, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 1 as int32, pressed: true, dx: 0.0, dy: 0.0 });
+			w.requestFrame();
+			return null;
+		},
+		touch: (phase: TouchStep, x: float32, y: float32, at: float64 | null): EdgeStop | null => {
+			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
+			if (area.hub.pointerListeners() > 0) { return { busy: false, detail: "the area has pointer listeners of its own, outside any scope" }; }
+			const deliver = scriptedTouchOf(area);
+			if (deliver === null) { return { busy: false, detail: "this area takes no touches: its window has no touch gesture" }; }
+			(deliver as (phase: TouchStep, x: float32, y: float32, at: float64 | null) => void)(phase, x, y, at);
 			w.requestFrame();
 			return null;
 		},
@@ -530,6 +539,26 @@ function captureKind(e: AreaPointerEvent): CaptureKind | null {
 	if (e.kind === AreaPointerKind.Wheel) { return CaptureKind.Wheel; }
 	if (e.kind === AreaPointerKind.Button && e.button !== DESKTOP_BACK_BUTTON) { return e.pressed ? CaptureKind.Down : CaptureKind.Up; }
 	if (e.kind === AreaPointerKind.Leave) { return CaptureKind.Leave; }
+	return null;
+}
+
+interface ScriptedTouch {
+	area: WindowArea;
+	deliver: (phase: TouchStep, x: float32, y: float32, at: float64 | null) => void;
+}
+
+let scriptedTouches: ScriptedTouch[] = [];
+
+// An area's touch gesture (sokol touch.ms) says how a scripted touch reaches it, so a dev scope can drive one.
+export function setScriptedTouch(a: WindowArea, deliver: (phase: TouchStep, x: float32, y: float32, at: float64 | null) => void): void {
+	scriptedTouches = scriptedTouches.filter((entry: ScriptedTouch): boolean => entry.area !== a);
+	scriptedTouches.push({ area: a, deliver });
+}
+
+function scriptedTouchOf(a: WindowArea): ((phase: TouchStep, x: float32, y: float32, at: float64 | null) => void) | null {
+	for (const entry of scriptedTouches) {
+		if (entry.area === a) { return entry.deliver; }
+	}
 	return null;
 }
 

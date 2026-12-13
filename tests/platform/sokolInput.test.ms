@@ -14,6 +14,9 @@ import {
 } from "../../src/platform/sokol/input";
 import { useManualFrames, setFrameDriver, framePending } from "../../src/animation/frame";
 import { motionSettle } from "../../src/motion/settle";
+import { openDevScope, scopeTree, scopeDown, scopeMove, scopeUp } from "../../src/devtools/scope";
+import { VoidNode } from "../../src/platform/void/host";
+import { HostNode } from "../../src/render/hostTypes";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { AppEvent, AppEventType, AppTouch } from "../../../void/src/host/window";
 
@@ -469,5 +472,34 @@ test "a fling is part of what motionSettle waits for, until it stops" {
 	assert flung > 1500 && flung < 3000, `a fling of 625 points/s settles in about two seconds: ${flung}`;
 	clock.runAll();
 	assert motionSettle().settleAt === clock.time, `a fling that stopped settles now: ${motionSettle().settleAt - clock.time}`;
+	setFrameDriver(null);
+}
+
+test "a scope's touch contact moved over its own event times flings, though the clock never moved" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = canvas(log);
+	const vh = s.area.vh;
+	const view = vh.tree.childrenOf(vh.root as VoidNode)[0];
+	const opened = openDevScope(vh.host, view as unknown as HostNode);
+	if (!opened.ok) { throw new Error("the scope did not open"); }
+	const scope = opened.value;
+	const tree = scopeTree(scope, { maxNodes: 10 as int32, maxDepth: 4 as int32 });
+	if (!tree.ok) { throw new Error(tree.error.detail); }
+	const down = scopeDown(scope, tree.value.root.ref, { touch: true });
+	if (!down.ok) { throw new Error(down.error.detail); }
+	const contact = down.value;
+	const start = clock.time;
+	for (let i = 1; i <= 6; i += 1) {
+		const moved = scopeMove(contact, contact.x, contact.y + 10.0, start + 16 * i);
+		if (!moved.ok) { throw new Error(moved.error.detail); }
+	}
+	assert clock.time === start, "the moves did not move the clock";
+	const up = scopeUp(contact);
+	if (!up.ok) { throw new Error(up.error.detail); }
+	assert motionSettle().settleAt > clock.time + 500, `the fling settles ahead: ${motionSettle().settleAt - clock.time}`;
+	const mark = log.length;
+	clock.runAll();
+	assert log.length > mark + 10, `the fling scrolled after the up: ${log.length - mark} events`;
 	setFrameDriver(null);
 }

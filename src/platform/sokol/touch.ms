@@ -1,6 +1,7 @@
 import { AreaKeyMod, AreaPointerKind } from "../../render/voidAreaHandle";
 import { DOM_DELTA_PIXEL } from "../../render/event";
-import { WindowArea, deliverFramePointer } from "../void/windowHost";
+import { WindowArea, deliverFramePointer, setScriptedTouch } from "../void/windowHost";
+import { TouchStep } from "../../devtools/scope";
 import { AppEventType, AppTouch } from "../../../../void/src/host/window";
 import { requestFrame, cancelFrame, frameNow } from "../../animation/frame";
 import { settleMotion } from "../../motion/settle";
@@ -127,6 +128,8 @@ function frictionAt(velocity: float64, seconds: float64): float64 {
 	return velocity * (Math.pow(FRICTION_DRAG, seconds) - 1.0) / Math.log(FRICTION_DRAG);
 }
 
+const SCRIPTED_TOUCH: int64 = -7 as int64;
+
 export class TouchGesture {
 	area: WindowArea;
 	phase: TouchPhase = TouchPhase.Idle;
@@ -149,6 +152,17 @@ export class TouchGesture {
 
 	constructor(area: WindowArea) {
 		this.area = area;
+		setScriptedTouch(area, (phase: TouchStep, x: float32, y: float32, at: float64 | null): void => { this.scripted(phase, x, y, at); });
+	}
+
+	// A dev scope's touch contact, in logical points, at an explicit event time when the caller gives one: a held clock
+	// stands still while a move spreads its samples over their own times, as Exact's `tap move … over` does.
+	scripted(phase: TouchStep, x: float32, y: float32, at: float64 | null): void {
+		const scale = this.area.scale as float64;
+		const t: AppTouch = { id: SCRIPTED_TOUCH, x: ((x as float64) * scale) as float32, y: ((y as float64) * scale) as float32, changed: true };
+		if (phase === "began") { this.began(t, at); return; }
+		if (phase === "moved") { this.moved([t], at); return; }
+		this.ended(t, phase === "cancelled", at);
 	}
 
 	deliver(type: AppEventType, touches: AppTouch[], mods: BitSet<AreaKeyMod>): void {
@@ -181,11 +195,11 @@ export class TouchGesture {
 		throw new Error(`sokol touch: touch ${id} ${what} but never began`);
 	}
 
-	began(t: AppTouch): void {
+	began(t: AppTouch, at: float64 | null = null): void {
 		for (const f of this.fingers) {
 			if (f.id === t.id) { throw new Error(`sokol touch: touch ${t.id} began twice`); }
 		}
-		const now = frameNow() as float64;
+		const now = at ?? (frameNow() as float64);
 		const f = new Finger(t.id, t.x as float64, t.y as float64);
 		f.tracker.add(now, this.logical(f.pixelX, f.pixelY));
 		this.fingers.push(f);
@@ -201,8 +215,8 @@ export class TouchGesture {
 		if (this.tapAlive) { this.watchDeadline(); }
 	}
 
-	moved(touches: AppTouch[]): void {
-		const now = frameNow() as float64;
+	moved(touches: AppTouch[], at: float64 | null = null): void {
+		const now = at ?? (frameNow() as float64);
 		const count = this.fingers.length as float64;
 		let panX = 0.0;
 		let panY = 0.0;
@@ -241,7 +255,7 @@ export class TouchGesture {
 		if (this.phase === TouchPhase.Panning && (panX !== 0.0 || panY !== 0.0)) { this.wheel(panX / count, panY / count); }
 	}
 
-	ended(t: AppTouch, cancelled: boolean): void {
+	ended(t: AppTouch, cancelled: boolean, at: float64 | null = null): void {
 		const f = this.finger(t.id, cancelled ? "was cancelled" : "ended");
 		this.fingers.splice(this.fingers.indexOf(f), 1);
 		const x = t.x as float64;
@@ -267,7 +281,7 @@ export class TouchGesture {
 			TouchPhase.Panning => {
 				if (last) {
 					this.phase = TouchPhase.Idle;
-					const v = flingVelocity(f.tracker.estimate(frameNow() as float64));
+					const v = flingVelocity(f.tracker.estimate(at ?? (frameNow() as float64)));
 					if (v !== null) { this.startMomentum(v as Offset); }
 				}
 			},

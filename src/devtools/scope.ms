@@ -2,10 +2,13 @@ import { Host, HostNode } from "../render/hostTypes";
 import { VoidHost, VoidNode, GUARD_NESTED } from "../platform/void/host";
 import { DOM_DELTA_PIXEL } from "../render/event";
 
+export type TouchStep = "began" | "moved" | "ended" | "cancelled";
+
 export interface DevArea {
 	vh: VoidHost;
 	pointer: (x: float32, y: float32, pressed: boolean) => EdgeStop | null;
 	move: (x: float32, y: float32) => EdgeStop | null;
+	touch: (step: TouchStep, x: float32, y: float32, at: float64 | null) => EdgeStop | null;
 	wheel: (x: float32, y: float32, dx: float32, dy: float32) => EdgeStop | null;
 	text: (text: string) => EdgeStop | null;
 	clearHeld: () => void;
@@ -447,6 +450,8 @@ export class HeldContact {
 	y: float32;
 	open: boolean = true;
 	endedBy: ContactEnd | null = null;
+	touch: boolean = false;
+	lastAt: float64 | null = null;
 
 	constructor(scope: DevScope, ref: DevRef, area: DevArea, hit: VoidNode, x: float32, y: float32) {
 		this.scope = scope;
@@ -479,7 +484,12 @@ function heldStep(contact: HeldContact, step: string): DevActRefusal | null {
 	return null;
 }
 
-export function scopeDown(scope: DevScope, ref: DevRef): Result<HeldContact, DevActRefusal> {
+export interface ContactOptions {
+	touch?: boolean;
+}
+
+export function scopeDown(scope: DevScope, ref: DevRef, options: ContactOptions = {}): Result<HeldContact, DevActRefusal> {
+	const touch = options.touch === true;
 	const aimed = target(scope, ref);
 	if (!aimed.ok) { return Result.err(aimed.error); }
 	const area = aimed.value;
@@ -501,26 +511,31 @@ export function scopeDown(scope: DevScope, ref: DevRef): Result<HeldContact, Dev
 	if (outside !== null) {
 		return Result.err(refusal(DevRefusal.Intercepted, `the press would reach <${(outside as VoidNode).tag}> outside the scope (a listener above the scope, a hovered node it leaves, or a focus it moves)`));
 	}
-	const down = stopped(runEdge(scope, area, (): EdgeStop | null => area.pointer(x, y, true)));
+	const down = stopped(runEdge(scope, area, (): EdgeStop | null => touch ? area.touch("began", x, y, null) : area.pointer(x, y, true)));
 	if (down !== null) { return Result.err(withNote(down as DevActRefusal, cleanup(scope, area))); }
 	const contact = new HeldContact(scope, ref, area, hit as VoidNode, x, y);
+	contact.touch = touch;
 	heldContacts.push(contact);
 	const after = heldStep(contact, "the down");
 	if (after !== null) { return Result.err(after as DevActRefusal); }
 	return Result.ok(contact);
 }
 
-export function scopeMove(contact: HeldContact, x: float32, y: float32): Result<void, DevActRefusal> {
+// `atMs` is the sample's event time, for a touch contact only: the velocity a fling starts with comes from those times,
+// so a move spread over its own times flings under a held clock that stands still.
+export function scopeMove(contact: HeldContact, x: float32, y: float32, atMs: float64 | null = null): Result<void, DevActRefusal> {
+	if (atMs !== null && !contact.touch) { return Result.err(refusal(DevRefusal.Unsupported, "the move: an event time is for a touch contact; a mouse contact's motion carries none")); }
 	const before = heldStep(contact, "the move");
 	if (before !== null) { return Result.err(before as DevActRefusal); }
 	const area = contact.area;
-	const moved = stopped(runEdge(contact.scope, area, (): EdgeStop | null => area.move(x, y)));
+	const moved = stopped(runEdge(contact.scope, area, (): EdgeStop | null => contact.touch ? area.touch("moved", x, y, atMs) : area.move(x, y)));
 	if (moved !== null) {
 		endContact(contact, "refused");
 		return Result.err(withNote(moved as DevActRefusal, cleanup(contact.scope, area)));
 	}
 	contact.x = x;
 	contact.y = y;
+	if (atMs !== null) { contact.lastAt = atMs; }
 	const after = heldStep(contact, "the move");
 	if (after !== null) { return Result.err(after as DevActRefusal); }
 	return Result.ok(undefined);
@@ -531,7 +546,7 @@ export function scopeUp(contact: HeldContact): Result<void, DevActRefusal> {
 	if (before !== null) { return Result.err(before as DevActRefusal); }
 	endContact(contact, "up");
 	const area = contact.area;
-	const up = stopped(runEdge(contact.scope, area, (): EdgeStop | null => area.pointer(contact.x, contact.y, false)));
+	const up = stopped(runEdge(contact.scope, area, (): EdgeStop | null => contact.touch ? area.touch("ended", contact.x, contact.y, contact.lastAt) : area.pointer(contact.x, contact.y, false)));
 	if (up !== null) { return Result.err(withNote(up as DevActRefusal, cleanup(contact.scope, area))); }
 	return Result.ok(undefined);
 }
@@ -539,6 +554,7 @@ export function scopeUp(contact: HeldContact): Result<void, DevActRefusal> {
 export function scopeCancel(contact: HeldContact): Result<void, DevActRefusal> {
 	if (!contact.open) { return Result.err(refusal(DevRefusal.Unsupported, `the cancel: the contact was already ${endedText(contact)}`)); }
 	endContact(contact, "cancel");
+	if (contact.touch) { stopped(runEdge(contact.scope, contact.area, (): EdgeStop | null => contact.area.touch("cancelled", contact.x, contact.y, contact.lastAt))); }
 	const note = cleanup(contact.scope, contact.area);
 	if (note !== "") { return Result.err(refusal(DevRefusal.HandlerFailed, note.slice(2))); }
 	return Result.ok(undefined);
