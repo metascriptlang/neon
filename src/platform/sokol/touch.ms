@@ -5,6 +5,9 @@ import { TouchStep } from "../../devtools/scope";
 import { AppEventType, AppTouch } from "../../../../void/src/host/window";
 import { requestFrame, cancelFrame, frameNow } from "../../animation/frame";
 import { settleMotion } from "../../motion/settle";
+import { NodeClock, nodeClockOf } from "../../render/voidClock";
+import { HostNode } from "../../render/hostTypes";
+import { VoidNode } from "../void/host";
 
 // Flutter's touch gestures on iOS: gestures/constants.dart, BouncingScrollPhysics and
 // IOSScrollViewFlingVelocityTracker. Change a value there first, then here.
@@ -149,6 +152,7 @@ export class TouchGesture {
 	flingDoneX: boolean = false;
 	flingDoneY: boolean = false;
 	settled: (() => void) | null = null;
+	clock: NodeClock | null = null;
 
 	constructor(area: WindowArea) {
 		this.area = area;
@@ -183,6 +187,24 @@ export class TouchGesture {
 		}
 	}
 
+	now(): float64 {
+		const clock = this.clock;
+		return clock !== null ? (clock as NodeClock).now() as float64 : frameNow() as float64;
+	}
+
+	// The clock of the program that owns the node under a new touch: its fling and long press hold and step with it.
+	clockAt(pixelX: float64, pixelY: float64): NodeClock | null {
+		const at = this.logical(pixelX, pixelY);
+		const vh = this.area.vh;
+		const path: HostNode[] = [];
+		let n = vh.hitAt(at.x as float32, at.y as float32);
+		while (n !== null) {
+			path.push(n as unknown as HostNode);
+			n = vh.tree.parentOf(n as VoidNode);
+		}
+		return nodeClockOf(path);
+	}
+
 	logical(pixelX: float64, pixelY: float64): Offset {
 		const scale = this.area.scale as float64;
 		return { x: pixelX / scale, y: pixelY / scale };
@@ -199,7 +221,8 @@ export class TouchGesture {
 		for (const f of this.fingers) {
 			if (f.id === t.id) { throw new Error(`sokol touch: touch ${t.id} began twice`); }
 		}
-		const now = at ?? (frameNow() as float64);
+		if (this.phase === TouchPhase.Idle) { this.clock = this.clockAt(t.x as float64, t.y as float64); }
+		const now = at ?? this.now();
 		const f = new Finger(t.id, t.x as float64, t.y as float64);
 		f.tracker.add(now, this.logical(f.pixelX, f.pixelY));
 		this.fingers.push(f);
@@ -216,7 +239,7 @@ export class TouchGesture {
 	}
 
 	moved(touches: AppTouch[], at: float64 | null = null): void {
-		const now = at ?? (frameNow() as float64);
+		const now = at ?? this.now();
 		const count = this.fingers.length as float64;
 		let panX = 0.0;
 		let panY = 0.0;
@@ -281,7 +304,7 @@ export class TouchGesture {
 			TouchPhase.Panning => {
 				if (last) {
 					this.phase = TouchPhase.Idle;
-					const v = flingVelocity(f.tracker.estimate(at ?? (frameNow() as float64)));
+					const v = flingVelocity(f.tracker.estimate(at ?? this.now()));
 					if (v !== null) { this.startMomentum(v as Offset); }
 				}
 			},
@@ -303,7 +326,7 @@ export class TouchGesture {
 		const wait = (time: number): void => {
 			this.deadline = -1;
 			if (this.phase !== TouchPhase.Pending || !this.tapAlive) { return; }
-			if ((frameNow() as float64) < due) {
+			if (this.now() < due) {
 				this.deadline = requestFrame(wait);
 				return;
 			}
@@ -322,16 +345,18 @@ export class TouchGesture {
 		this.flingDoneY = false;
 		const tolerance = 1.0 / (0.050 * (this.area.scale as float64));
 		this.unsettle();
-		this.settled = settleMotion((): float64 | null => {
+		const clock = this.clock;
+		const settle = clock !== null ? (clock as NodeClock).settle : settleMotion;
+		this.settled = settle((): float64 | null => {
 			if (this.momentum < 0) { return null; }
-			const start = this.flingStart < 0.0 ? frameNow() as float64 : this.flingStart;
+			const start = this.flingStart < 0.0 ? this.now() : this.flingStart;
 			const x = this.flingDoneX ? 0.0 : stopsAfter(this.fling.x, tolerance);
 			const y = this.flingDoneY ? 0.0 : stopsAfter(this.fling.y, tolerance);
 			return start + Math.max(x, y) * 1000.0;
 		});
 		const tick = (time: number): void => {
 			this.momentum = -1;
-			const now = frameNow() as float64;
+			const now = this.now();
 			if (this.flingStart < 0.0) {
 				this.flingStart = now;
 				this.momentum = requestFrame(tick);

@@ -4,6 +4,7 @@ import { useContext } from "./context";
 import { requestFrame, cancelFrame, frameRequested, frameNow } from "../animation/frame";
 import { getVoidAreaContext } from "./voidScope";
 import { AreaHub } from "./voidAreaHandle";
+import { HostNode } from "./hostTypes";
 
 interface ClockSubscriber {
 	active: () => boolean;
@@ -61,6 +62,31 @@ export function setAreaClockSource(hub: AreaHub, now: () => number): () => void 
 		if (clock.hub === hub) { clock.last = now(); }
 	}
 	return (): void => { sources = sources.filter((other: ClockSource): boolean => other !== entry); };
+}
+
+// The clock of a program that owns host nodes in another program's Void host (a Raiser guest's tree): motion the host
+// runs for those nodes, a touch fling, reads that clock and ends in that program's settle, so it holds and steps with it.
+export interface NodeClock {
+	owns: (node: HostNode) => boolean;
+	now: () => number;
+	settle: (end: () => float64 | null) => () => void;
+}
+
+let nodeClocks: NodeClock[] = [];
+
+export function setNodeClock(clock: NodeClock): () => void {
+	nodeClocks.push(clock);
+	return (): void => { nodeClocks = nodeClocks.filter((other: NodeClock): boolean => other !== clock); };
+}
+
+// The clock of the first node on the path, leaf first, that a program owns; null when the host's own frame clock runs it.
+export function nodeClockOf(path: HostNode[]): NodeClock | null {
+	for (const node of path) {
+		for (const clock of nodeClocks) {
+			if (clock.owns(node)) { return clock; }
+		}
+	}
+	return null;
 }
 
 function schedule(clock: AreaClock): void {

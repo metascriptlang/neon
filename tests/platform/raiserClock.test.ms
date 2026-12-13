@@ -2,7 +2,18 @@ import { unboxFloat, implementRoutine, hostPromise, hostPromiseValue, resolveHos
 import {
 	GuestProgram, openGuest, loadGuest, callGuest, hostValue, boxFloat,
 	holdGuestClock, advanceGuestClock, releaseGuestClock, guestClockOf, refreshSavedGuest, landGuest, readGuest,
+	openSlot, closeSlot,
 } from "../../src/platform/raiser/native";
+import { WindowArea, windowHost, windowNode, deliverResize } from "../../src/platform/void/windowHost";
+import { sokolInput } from "../../src/platform/sokol/input";
+import { VoidNode } from "../../src/platform/void/host";
+import { render } from "../../src/render/host";
+import { element } from "../../src/macros/ui/element";
+import { Void } from "../../src/components/primitives";
+import { useManualFrames, setFrameDriver, frameNow } from "../../src/animation/frame";
+import { motionSettle } from "../../src/motion/settle";
+import { NodeRef } from "../../../void/src/void2d/node";
+import { addFont } from "../../../void/src/void2d/font";
 
 const FIXTURE = "tests/platform/raiser/clock.ms";
 const errors: string[] = [];
@@ -197,4 +208,70 @@ test "readGuest reads under a hold without landing a reply or firing a timer due
 	assert landed.ok && after.ok && after.value.text() === "9", "landGuest lands the reply the reads left, and fires no timer";
 	assert guestClockOf(p).nowMs === at, "neither moves time";
 	releaseGuestClock(p);
+}
+
+function guestNumber(p: GuestProgram, name: string): number {
+	const got = readGuest(p, name, []);
+	if (!got.ok) { throw new Error(`${name}: ${got.error}`); }
+	return unboxFloat(got.value.root);
+}
+
+function scrollerOf(area: WindowArea, n: VoidNode): VoidNode | null {
+	if (n.scroller !== null) { return n; }
+	for (const c of area.vh.tree.childrenOf(n)) {
+		const found = scrollerOf(area, c);
+		if (found !== null) { return found; }
+	}
+	return null;
+}
+
+test "a fling on a held guest's ScrollView holds with the guest's clock, steps with its advance, ends in its settle and tells its onScroll" {
+	const frames = useManualFrames();
+	const font = addFont("../void/assets/font.ttf");
+	if (!font.ok) { throw new Error("the test font did not load"); }
+	let opened: WindowArea | null = null;
+	const host = windowHost({
+		name: "guest stage", font: font.value,
+		pixelWidth: (): int32 => 400 as int32, pixelHeight: (): int32 => 200 as int32,
+		requestFrame: (): void => {}, dirty: (): void => {},
+		setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32): void => {},
+		opened: (area: WindowArea): void => { opened = area; }, released: (area: WindowArea): void => {},
+	});
+	render(element(<Void />), host, windowNode("window"));
+	const area = opened as WindowArea;
+	deliverResize(area, 400 as int32, 200 as int32, 2.0);
+	const made = openGuest({ projectRoot: "." });
+	if (!made.ok) { throw new Error(made.error); }
+	const p = made.value;
+	p.onError = (message: string): void => { errors.push(message); };
+	const loaded = loadGuest(p, "tests/platform/raiser/fling.ms");
+	if (!loaded.ok) { throw new Error(loaded.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n")); }
+	const slot = openSlot(p, "list", [], area.vh.host, area.vh.root, null);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	const scroller = scrollerOf(area, area.vh.root as VoidNode);
+	if (scroller === null) { throw new Error("the guest mounted no ScrollView"); }
+	const offset = (): float32 => ((scroller as VoidNode).scroller as NodeRef).scroll().y;
+	const at = held(p);
+	const touch = sokolInput(area).touch;
+	touch.scripted("began", 50.0, 90.0, at);
+	for (let i = 1; i <= 6; i += 1) { touch.scripted("moved", 50.0, (90 - 10 * i) as float32, at + 16 * i); }
+	touch.scripted("ended", 50.0, 30.0, at + 96);
+	const lifted = offset();
+	assert lifted > 0.0, "the pan scrolled the guest's list";
+	frames.step(30 as int32);
+	assert offset() === lifted, `the fling stands still while the guest's clock is held: ${lifted} -> ${offset()}`;
+	assert motionSettle().settleAt === frameNow(), "the host's own settle does not wait for the guest's fling";
+	assert guestNumber(p, "settleAhead") > 500, `the guest's settle waits for its fling: ${guestNumber(p, "settleAhead")}`;
+	const advanced = advanceGuestClock(p, at + 5000);
+	assert advanced.ok, advanced.ok ? "" : advanced.error;
+	frames.step(2 as int32);
+	const flung = offset();
+	assert flung > lifted, `the advance moved the fling: ${lifted} -> ${flung}`;
+	assert guestNumber(p, "settleAhead") <= 0, `the fling ended in the guest's settle: ${guestNumber(p, "settleAhead")}`;
+	const state = readGuest(p, "scrollState", []);
+	assert state.ok && state.value.text().endsWith(` ${flung}`), `the guest's onScroll heard where the fling stopped: ${state.ok ? state.value.text() : ""} vs ${flung}`;
+	releaseGuestClock(p);
+	closeSlot(slot);
+	setFrameDriver(null);
+	assert errors.length === 0, errors.join("|");
 }

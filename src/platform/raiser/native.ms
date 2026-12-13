@@ -36,7 +36,7 @@ import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { homeDir } from "std/os";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, assetScope } from "../../render/assetScope";
-import { setAreaClockSource } from "../../render/voidClock";
+import { setAreaClockSource, setNodeClock } from "../../render/voidClock";
 import { setContext } from "../../render/context";
 import { FontFaceScope, fontFaceScope, declareFaces } from "../../render/fontFaceScope";
 import { FaceRequest, checkedFace } from "../../render/fontFace";
@@ -69,6 +69,8 @@ export class GuestProgram {
 	frameWanted: boolean = false;
 	lastFrame: number = 0;
 	closed: boolean = false;
+	hostMotions: (() => float64 | null)[] = [];
+	unclock: () => void = (): void => {};
 	onError: (message: string) => void = (message: string): void => { throw new Error(message); };
 	onPlace: (name: string, host: Host, node: HostNode) => void = (name: string, host: Host, node: HostNode): void => {};
 	onPlaceGone: (name: string) => void = (name: string): void => {};
@@ -720,6 +722,7 @@ const UI_SIGNATURES: Map<string, string> = new Map<string, string>([
 	["ui.capabilities", "(int32) => int32"],
 	["ui.createElement", "(int32, string) => int32"],
 	["clock.frameHeld", "() => boolean"],
+	["clock.hostMotionEnd", "() => number"],
 	["ui.gltfMaterials", "(string, boolean) => number[]"],
 	["ui.declareFaces", "(int32, int32, string[], int32[], boolean[], string[]) => int32"],
 	["ui.createScoped", "(int32, string, int32) => int32"],
@@ -796,6 +799,10 @@ function faceScopeOf(r: BridgeRoot, key: int32): FontFaceScope {
 }
 
 function implementUi(): void {
+	implementUiRoutine("clock.hostMotionEnd", (a: RaiserValue[]): RaiserValue => {
+		const p = calling;
+		return boxFloat(p === null ? -1.0 : hostMotionEnd(p as GuestProgram));
+	});
 	implementUiRoutine("clock.frameHeld", (a: RaiserValue[]): RaiserValue => {
 		const p = calling;
 		if (p === null || !(p as GuestProgram).held) { return boxBool(false); }
@@ -1080,6 +1087,23 @@ function nowOf(p: GuestProgram): number {
 	return p.lastNow;
 }
 
+function ownsNode(p: GuestProgram, node: HostNode): boolean {
+	for (const r of bridgeRoots.values()) {
+		if (r.program === p && r.live && r.handles.has(node) && node !== endOf(r)) { return true; }
+	}
+	return false;
+}
+
+// When the motion the host runs on the program's nodes ends, in the program's time: -1 when none runs.
+function hostMotionEnd(p: GuestProgram): number {
+	let end = -1.0;
+	for (const motion of p.hostMotions.slice(0)) {
+		const at = motion();
+		if (at !== null) { end = Math.max(end, at as float64); }
+	}
+	return end;
+}
+
 function supplyClock(p: GuestProgram): void {
 	implementRoutine(p.interp, "msPerformanceNow", (a: RaiserValue[]): RaiserValue => boxFloat(nowOf(p)), "() => number");
 	implementRoutine(p.interp, "msTimeNow", (a: RaiserValue[]): RaiserValue =>
@@ -1237,6 +1261,14 @@ export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 	const p = new GuestProgram(made.value, options.system ?? null);
 	p.root = realpath(options.projectRoot);
 	supplyClock(p);
+	p.unclock = setNodeClock({
+		owns: (node: HostNode): boolean => ownsNode(p, node),
+		now: (): number => nowOf(p),
+		settle: (end: () => float64 | null): (() => void) => {
+			p.hostMotions.push(end);
+			return (): void => { p.hostMotions = p.hostMotions.filter((other: () => float64 | null): boolean => other !== end); };
+		},
+	});
 	return Result.ok(p);
 }
 
@@ -1526,6 +1558,7 @@ export function closeGuest(p: GuestProgram): void {
 		if (slot.owned) { closeSlot(slot); } else { release(slot); }
 	}
 	p.closed = true;
+	p.unclock();
 	dropPendingWork(p.interp);
 	disarm(p);
 }

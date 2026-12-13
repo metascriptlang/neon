@@ -1,4 +1,5 @@
 import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
+import { settleMotion } from "../../motion/settle";
 import {
 	Host, HostNode, NeonNode, TextSpan, TextMeasure, MeasureRect, MeasureError, VoidArea,
 } from "../../render/hostTypes";
@@ -29,6 +30,7 @@ import {
 extern function uiCapabilities(root: int32): int32 from "ui.capabilities";
 extern function uiCreateElement(root: int32, tag: string): int32 from "ui.createElement";
 extern function clockFrameHeld(): boolean from "clock.frameHeld";
+extern function clockHostMotionEnd(): number from "clock.hostMotionEnd";
 extern function uiDeclareFaces(root: int32, parent: int32, families: string[], weights: int32[], italics: boolean[], srcs: string[]): int32 from "ui.declareFaces";
 extern function uiCreateScoped(root: int32, tag: string, scope: int32): int32 from "ui.createScoped";
 extern function uiCreateText(root: int32, s: string): int32 from "ui.createText";
@@ -407,6 +409,12 @@ if (!frameDriverChosen()) {
 		wakeAt: wallClockWake,
 	});
 }
+
+// A fling the host runs on this program's nodes, on this program's clock.
+settleMotion((): float64 | null => {
+	const end = clockHostMotionEnd();
+	return end < 0 ? null : end;
+});
 
 export function raiserFrame(time: number): void {
 	const fire = heldFrame;
