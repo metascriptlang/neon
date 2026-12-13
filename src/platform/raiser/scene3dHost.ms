@@ -1,3 +1,7 @@
+import { createMemo } from "../../core/memo";
+import { Particles } from "../../components/scene3d/particles";
+import { ParticleEffect } from "../../../../void/src/particles/asset";
+import { AtlasTile } from "../../../../void/src/void3d/billboard";
 import { Accessor, Setter, accessor, createSignal, untrack } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
 import { getOwner, createOwner } from "../../core/runtime";
@@ -41,7 +45,7 @@ import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 
 const MARKER = "#marker";
 const SCENE = "scene";
-const TAGS: string[] = ["holder", "group", "mesh", "camera3d", "directionalLight", "pointLight", "label3d", "gltf"];
+const TAGS: string[] = ["holder", "group", "mesh", "camera3d", "directionalLight", "pointLight", "label3d", "gltf", "particles"];
 
 class Cell<T> {
 	read: Accessor<T>;
@@ -225,7 +229,7 @@ export function setNumbers(node: HostNode, name: string, kind: PropKind, values:
 
 export function setHandler(node: HostNode, name: string, handler: (e: Pointer3DEvent) => void): void {
 	const p = proxyOf(node, "addEvent");
-	if (p.tag === MARKER || p.tag === "holder" || p.tag === "camera3d" || p.tag === "directionalLight" || p.tag === "pointLight" || p.tag === "label3d") {
+	if (p.tag === MARKER || p.tag === "holder" || p.tag === "camera3d" || p.tag === "directionalLight" || p.tag === "pointLight" || p.tag === "label3d" || p.tag === "particles") {
 		throw new Error(`<${p.tag}> ${name}: only a group, mesh or gltf takes 3D pointer events`);
 	}
 	if (p.bag.handlers.has(name)) { throw new Error(`<${p.tag}> ${name}: the guest added a second handler`); }
@@ -304,6 +308,15 @@ function fontWeightOf(value: string): FontWeight {
 function fontStyleOf(value: string): FontStyle {
 	if (value !== "normal" && value !== "italic") { throw new Error(`<label3d> fontStyle: ${value} is not a font style`); }
 	return value as FontStyle;
+}
+
+function unpackTiles(values: number[]): Vec<AtlasTile> {
+	if (values.length % 4 !== 0) { throw new Error(`<particles> frames: ${values.length} values are not whole tiles`); }
+	let out: Vec<AtlasTile> = [];
+	for (let i = 0; i < values.length; i += 4) {
+		out.push({ u: values[i] as float32, v: values[i + 1] as float32, u2: values[i + 2] as float32, v2: values[i + 3] as float32 });
+	}
+	return out;
 }
 
 function fixedPath(tag: string, name: string, read: Accessor<string>): string {
@@ -460,6 +473,36 @@ function componentOf(p: Proxy3D): NeonNode {
 				position, rotation, scale, visible, pickable, layers, renderOrder, name, children, nodes,
 				data: accessor(() => data),
 				onPress, onPressIn, onPressOut, onLongPress, onHoverIn, onHoverOut, onPointerMove, onWheel,
+			})(host, parent, before);
+		};
+	} else if (p.tag === "particles") {
+		const effectText = b.text("effect");
+		if (effectText === null) { throw new Error("<particles> needs an effect"); }
+		const material = materialOf(b);
+		if (material === null) { throw new Error("<particles> needs a material"); }
+		const tiles = b.list("frames");
+		const effect = createMemo<ParticleEffect>((prev: ParticleEffect | null): ParticleEffect => {
+			const parsed = JSON.parse<ParticleEffect>((effectText as () => string)());
+			if (!parsed.ok) { throw new Error(`<particles> effect: ${parsed.error}`); }
+			return parsed.value;
+		});
+		const position = b.vector("position");
+		const rotation = b.quat("rotation");
+		const scale = b.vector("scale");
+		const visible = b.flag("visible");
+		const layers = b.bits("layers");
+		const renderOrder = b.whole("renderOrder");
+		const name = b.text("name");
+		const playing = b.flag("playing");
+		const paused = b.flag("paused");
+		const speed = b.real("speed");
+		const seed = b.bits("seed");
+		made = (host: Host, parent: HostNode, before: HostNode | null): void => {
+			Particles({
+				position, rotation, scale, visible, layers, renderOrder, name, children, playing, paused, seed,
+				speed: speed === null ? null : accessor((): float64 => (speed as () => float32)() as float64),
+				effect, material: (material as () => Accessor<MaterialId>)(),
+				frames: tiles === null ? null : accessor((): Vec<AtlasTile> => unpackTiles((tiles as () => number[])())),
 			})(host, parent, before);
 		};
 	} else if (p.tag === "camera3d") {

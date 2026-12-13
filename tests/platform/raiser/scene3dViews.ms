@@ -5,9 +5,14 @@ import { For } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
 	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, whiteMaterialBlock,
-	gltfMaterials, editGltf, GltfMaterialEdit, GltfNodeEdit,
+	gltfMaterials, editGltf, GltfMaterialEdit, GltfNodeEdit, Particles,
 } from "../../../src/components/scene3d";
 import { FontFaces } from "../../../src/render/fontFaces";
+import { ParticleEffect, ParticleSystemAsset } from "../../../../void/src/particles/asset";
+import { AtlasTile } from "../../../../void/src/void3d/billboard";
+import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
+
+const WHOLE: Vec<AtlasTile> = [{ u: 0, v: 0, u2: 1, v2: 1 }];
 import { MATERIAL_COLOR } from "../../../../void/src/void3d/materialBlock";
 import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
 import { Program } from "../../../../void/src/void3d/program";
@@ -134,6 +139,24 @@ export function shadowDescription(red: float32): MaterialDescription {
 export function ShadowContent(red: Accessor<float32>): NeonNode {
 	const shadow = describedMaterial(accessor((): MaterialDescription => shadowDescription(red())));
 	return element(<Mesh name={"shadow"} geometry={floor()} material={shadow()} />);
+}
+
+const SPARK = "tests/device/assets/green.png";
+
+function sparkDescription(): MaterialDescription {
+	return {
+		...MaterialDescription.of(Program.ParticleVisual, MaterialKind.Add),
+		texture: SPARK, filter: FilterMode.Linear, wrap: Wrap.Clamp, uniforms: [1, 1, 1, 1, 1, 0, 1, 0],
+	};
+}
+
+export function ParticlesContent(): NeonNode {
+	const spark = describedMaterial(accessor((): MaterialDescription => sparkDescription()));
+	const base = ParticleSystemAsset.defaults();
+	const effect: ParticleEffect = { systems: [{ ...base, main: { ...base.main, maxParticles: 16 } }] };
+	return element(<Group name={"sparks"}>
+		<Particles name={"spark"} effect={effect} material={spark()} frames={WHOLE} />
+	</Group>);
 }
 
 export function BareContent(): NeonNode {

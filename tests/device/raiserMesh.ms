@@ -77,6 +77,11 @@ function check(): void {
 	if (!refused.includes("editGltf: material 9 is not in the model, which has 5")) { fail(`an edit of a missing material was not refused by name: ${refused}`); }
 	errors.length = 0;
 	bad();
+	const sparked = render(element(<View><GuestSlot program={p} view="sparks" args={[]} /></View>), mockHost(), mockNode("sparks") as unknown as HostNode);
+	flush();
+	if (errors.length > 0) { fail(`a guest Particles with a described particle material: ${errors.join(" | ")}`); }
+	meshNamed(only(), "sparks");
+	sparked();
 	const labelled = render(element(<View><GuestSlot program={p} view="fontLabel" args={[]} /></View>), mockHost(), mockNode("label") as unknown as HostNode);
 	flush();
 	if (errors.length > 0) { fail(`a guest Label3D in a declared family: ${errors.join(" | ")}`); }
@@ -112,7 +117,7 @@ function check(): void {
 function init(): void {
 	gfxSetup();
 	try { check(); } catch (error) { fail(error.message); }
-	console.log("PASS raiserMesh device: a guest Mesh mounts, its described material is made and rewritten in place, and a guest glTF loads with the PBR import, its material edits and its node edits, and a guest Label3D takes a family its FontFaces declares");
+	console.log("PASS raiserMesh device: a guest Mesh mounts, its described material is made and rewritten in place, and a guest glTF loads with the PBR import, its material edits and its node edits, a guest Label3D takes a family its FontFaces declares, and a guest Particles mounts with a described particle material");
 	process.exit(0);
 }
 

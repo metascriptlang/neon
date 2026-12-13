@@ -1,3 +1,5 @@
+import { ParticleEffect } from "../../../../void/src/particles/asset";
+import { AtlasTile } from "../../../../void/src/void3d/billboard";
 import { FontWeight, FontStyle } from "../../render/style";
 import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit, packEdits, packNodes, packNodeNames, unpackInfos } from "../../components/scene3d/gltfEdit";
 import { Accessor, untrack, accessor } from "../../core/signal";
@@ -134,6 +136,16 @@ export interface PointLightProps extends NodeProps {
 	shadowRadius?: Accessor<float32> | null;
 	shadowOpacity?: Accessor<float32> | null;
 	shadowFilter?: Accessor<ShadowSamplingKind> | null;
+}
+
+export interface ParticlesProps extends NodeProps {
+	effect: Accessor<ParticleEffect>;
+	material: Accessor<MaterialProps>;
+	frames?: Accessor<Vec<AtlasTile>> | null;
+	playing?: Accessor<boolean> | null;
+	paused?: Accessor<boolean> | null;
+	speed?: Accessor<float64> | null;
+	seed?: Accessor<uint32> | null;
 }
 
 export interface Label3DProps extends NodeProps {
@@ -490,6 +502,35 @@ export function Label3D(props: Label3DProps): NeonNode {
 		textProp(node, "fontFamily", props.fontFamily ?? null);
 		textProp(node, "fontWeight", props.fontWeight === null || props.fontWeight === undefined ? null : accessor((): string => (props.fontWeight as Accessor<FontWeight>)()));
 		textProp(node, "fontStyle", props.fontStyle === null || props.fontStyle === undefined ? null : accessor((): string => (props.fontStyle as Accessor<FontStyle>)()));
+	}, props.children);
+}
+
+function packTiles(tiles: Vec<AtlasTile>): number[] {
+	const out: number[] = [];
+	for (const t of tiles) {
+		out.push(t.u as number);
+		out.push(t.v as number);
+		out.push(t.u2 as number);
+		out.push(t.v2 as number);
+	}
+	return out;
+}
+
+// The effect crosses as std's typed JSON, the codec Void pins for ParticleEffect on C and on Raiser
+// (void tests/raiser/particleEffectJson.ms).
+export function Particles(props: ParticlesProps): NeonNode {
+	const effect = props.effect;
+	return element3D("particles", (node: HostNode): void => {
+		nodeProps(node, props);
+		textProp(node, "effect", accessor((): string => JSON.stringify(effect())));
+		materialProps(node, props.material);
+		const frames = props.frames;
+		if (frames !== null && frames !== undefined) { follow<Vec<AtlasTile>>(node, "frames", PropKind.List, frames as Accessor<Vec<AtlasTile>>, packTiles); }
+		flag(node, "playing", props.playing ?? null);
+		flag(node, "paused", props.paused ?? null);
+		const speed = props.speed;
+		num<float64>(node, "speed", speed === null || speed === undefined ? null : speed as Accessor<float64>, (value: float64): number => value as number);
+		bits(node, "seed", props.seed ?? null);
 	}, props.children);
 }
 

@@ -2,7 +2,7 @@ import { createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { GraphContent, DrawnContent, TableContent, ShadowContent, BareContent, EditedModelContent, FontLabelContent, InScene } from "./scene3dViews";
+import { GraphContent, DrawnContent, TableContent, ShadowContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene } from "./scene3dViews";
 import { element } from "../../../src/macros/ui/element";
 import { View, Void } from "../../../src/components/primitives";
 import { useContext } from "../../../src/render/context";
@@ -98,6 +98,10 @@ export function fontLabel(root: int32): void {
 
 export function fontLabelUndeclared(root: int32): void {
 	mountGuest(root, (): NeonNode => FontLabelContent("Nope"));
+}
+
+export function sparks(root: int32): void {
+	mountGuest(root, (): NeonNode => InScene(ParticlesContent()));
 }
 
 export function bare(root: int32): void {

@@ -1,6 +1,6 @@
 when (raiser) {
 	export {
-		Scene3D, Group, Mesh, Camera3D, DirectionalLight, PointLight, Label3D, Gltf, useFrame,
+		Scene3D, Group, Mesh, Camera3D, DirectionalLight, PointLight, Label3D, Gltf, Particles, ParticlesProps, useFrame,
 		useTexture, useGltf, gltfMaterials, editGltf, createMaterial, describedMaterial, TextureRef, GltfRef, MaterialProps, GltfProps, Pointer3DEvent, PointerProps,
 		Scene3DProps, NodeProps, TransformProps, MeshProps, Camera3DProps, DirectionalLightProps, PointLightProps, Label3DProps,
 	} from "../platform/raiser/scene3d";
