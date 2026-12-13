@@ -46,10 +46,13 @@ import {
 	EMISSIVE_LENGTH,
 	movingBase,
 	emissiveBase,
+	programRow,
 } from "../../../../void/src/void3d/gpu3d";
 import {
-	Material, MaterialKind, ShadowCasting, DEFAULT_ALPHA_KILL,
+	Material, MaterialKind, ShadowCasting, UniformBlock, DEFAULT_ALPHA_KILL, withSegments,
 } from "../../../../void/src/void3d/material";
+import { AppMaterialFamily, blockSlot, programFor } from "../../../../void/src/void3d/appMaterial";
+import { uniformSize, writeUniform } from "../../../../void/src/shader/uniform";
 import { PbrProperties } from "../../../../void/src/void3d/pbrResponse";
 import { TextureId, NO_TEXTURE } from "../../../../void/src/void3d/texture";
 import {
@@ -79,6 +82,26 @@ export struct DistanceFade {
 	nearEnd: float32;
 	farStart: float32;
 	farEnd: float32;
+}
+
+// An appMaterial family (void3d/appMaterial.ms) drawn over the material's stock program, reading its segments' block
+// from a signal: Bevy's ExtendedMaterial `extension`, Heaps' Pass.addShader params.
+export struct AppSegments {
+	family: AppMaterialFamily;
+	words: () => Vec<float32>;
+}
+
+export function appSegments<T>(family: AppMaterialFamily, block: Accessor<T>): AppSegments {
+	return {
+		family,
+		words: (): Vec<float32> => {
+			let values: Vec<float32> = [];
+			for (let i: int32 = 0; i < uniformSize<T>() / 4; i += 1) { values.push(0.0); }
+			const value = block();
+			writeUniform<T>(values, 0, value);
+			return values;
+		},
+	};
 }
 
 export interface MaterialProps {
@@ -114,6 +137,7 @@ export interface MaterialProps {
 	flipbook?: Accessor<Flipbook> | null;
 	distanceFade?: Accessor<DistanceFade> | null;
 	colorKey?: Accessor<Color> | null;
+	appMaterial?: AppSegments | null;
 }
 
 function refuse(reason: string): Error {
@@ -349,32 +373,56 @@ function blockOf(material: Material, props: MaterialProps): Vec<float32> {
 	return values;
 }
 
-function addOwned(context: DrawContext, material: Material, values: Vec<float32>): MaterialId {
+function addOwned(context: DrawContext, material: Material, values: Vec<float32>, app: AppSegments | null, appValues: Vec<float32>): [MaterialId, UniformBlock | null] {
 	const reserved = reserveUniforms(context, MATERIAL_UNIFORM_SLOT, values.length as int32);
 	if (!reserved.ok) { throw refuse("reserveUniforms failed: " + reserved.error.toString()); }
 	const block = reserved.value;
+	let appBlock: UniformBlock | null = null;
 	const giveBack = (failure: string): Error => {
 		const released = releaseUniforms(context, block);
 		if (!released.ok) { return refuse("releaseUniforms failed: " + released.error.toString()); }
+		if (appBlock !== null) {
+			const freed = releaseUniforms(context, appBlock as UniformBlock);
+			if (!freed.ok) { return refuse("releaseUniforms failed: " + freed.error.toString()); }
+		}
 		return refuse(failure);
 	};
 	const written = writeUniforms(context, block, values);
 	if (!written.ok) { throw giveBack("writeUniforms failed: " + written.error.toString()); }
-	const made = addMaterial(context, { ...material, uniforms: block });
+	let shaped: Material = { ...material, uniforms: block };
+	if (app !== null) {
+		const family = (app as AppSegments).family;
+		const appReserved = reserveUniforms(context, family.blockSlot(), appValues.length as int32);
+		if (!appReserved.ok) { throw giveBack("reserveUniforms for the appMaterial block failed: " + appReserved.error.toString()); }
+		appBlock = appReserved.value;
+		const appWritten = writeUniforms(context, appReserved.value, appValues);
+		if (!appWritten.ok) { throw giveBack("writeUniforms for the appMaterial block failed: " + appWritten.error.toString()); }
+		shaped = shaped.withSegments(family, appReserved.value);
+	}
+	const made = addMaterial(context, shaped);
 	if (!made.ok) { throw giveBack("addMaterial failed: " + made.error.toString()); }
-	return made.value;
+	return [made.value, appBlock];
 }
 
 export function createMaterial(props: MaterialProps): Accessor<MaterialId> {
 	const state = requireScene("createMaterial").state;
 	const context = state.handle.context;
+	const app = props.appMaterial ?? null;
 	const material = createMemo<MaterialId>((prev: MaterialId | null): MaterialId => {
 		const shape = shapeOf(props);
+		if (app !== null && (app as AppSegments).family.programFor(programRow(shape.program)) < 0) {
+			throw refuse(`appMaterial ${(app as AppSegments).family.name} has no program for ${shape.program.describe()}; name that row in its appMaterial`);
+		}
 		const values = untrack((): Vec<float32> => blockOf(shape, props));
-		const id = addOwned(context, shape, values);
+		const appValues = app === null ? [] : untrack((): Vec<float32> => (app as AppSegments).words());
+		const [id, appBlock] = addOwned(context, shape, values, app, appValues);
 		onCleanup((): void => {
 			const released = releaseMaterial(context, id);
 			if (!released.ok) { throw refuse("releaseMaterial failed: " + released.error.toString()); }
+			if (appBlock !== null) {
+				const freed = releaseUniforms(context, appBlock as UniformBlock);
+				if (!freed.ok) { throw refuse("releaseUniforms for the appMaterial block failed: " + freed.error.toString()); }
+			}
 			state.invalidate();
 		});
 		return id;
@@ -392,5 +440,17 @@ export function createMaterial(props: MaterialProps): Accessor<MaterialId> {
 			return null;
 		},
 	);
+	if (app !== null) {
+		createRenderEffect<[MaterialId, Vec<float32>]>(
+			(prev: [MaterialId, Vec<float32>] | null): [MaterialId, Vec<float32>] => [material(), (app as AppSegments).words()],
+			(value: [MaterialId, Vec<float32>], prev: [MaterialId, Vec<float32>] | null): Cleanup | null => {
+				if (prev === null || prev[0] !== value[0]) { return null; }
+				const written = writeUniforms(context, context.materials[value[0].index].appBlock, value[1]);
+				if (!written.ok) { throw refuse("writeUniforms for the appMaterial block failed: " + written.error.toString()); }
+				state.invalidate();
+				return null;
+			},
+		);
+	}
 	return material;
 }

@@ -10,7 +10,11 @@ import { Void } from "../../src/components/primitives";
 import { Scene3DHandle } from "../../src/components/scene3d/core";
 import { Scene3D } from "../../src/components/scene3d/scene";
 import { Mesh } from "../../src/components/scene3d/mesh";
-import { createMaterial, MaterialProps } from "../../src/components/scene3d/material";
+import { createMaterial, MaterialProps, appSegments } from "../../src/components/scene3d/material";
+import { appMaterial } from "../../../void/src/void3d/appMaterial";
+import { liveRanges } from "../../../void/src/void3d/uniformPool";
+import { SurfaceIncoming } from "../../../void/src/void3d/shader3d";
+import { Vec4f, vec4f } from "../../../void/src/shader/std";
 import { NodeId3D } from "../../../void/src/void3d/scene";
 import {
 	DrawContext, MaterialId, NO_MESH, releaseMesh, releaseTexture, buryDoomed,
@@ -33,6 +37,89 @@ function uniformAt(context: DrawContext, material: MaterialId, at: int32): float
 
 function shownMaterial(handle: Scene3DHandle, node: NodeId3D): MaterialId {
 	return handle.scene.meshes[handle.scene.nodes[node.index].payload].material;
+}
+
+struct GlowBlock {
+	glow: Vec4f;
+}
+
+struct GlowBindings {
+	glowParams: GlowBlock;
+}
+
+function glowing(surface: SurfaceIncoming, b: GlowBindings): SurfaceIncoming {
+	return {
+		normal: surface.normal, position: surface.position,
+		albedo: surface.albedo * b.glowParams.glow.w, alpha: surface.alpha,
+		emission: b.glowParams.glow.xyz,
+	};
+}
+
+appMaterial(glowFamily, ["lit"], [glowing]);
+
+test "a Mesh draws with an app family, whose block follows a signal in place and goes with the material" {
+	const refs: Scene3DHandle[] = [];
+	const made: Accessor<MaterialId>[] = [];
+	let mesh = NO_MESH;
+	const [glow, setGlow] = createSignal<float32>(0.25);
+	const [shown, setShown] = createSignal(true);
+	const painted: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const material = createMaterial({
+			appMaterial: appSegments<GlowBlock>(glowFamily, accessor((): GlowBlock => ({ glow: vec4f(1.0, 0.5, 0.0, glow()) }))),
+		});
+		made.push(material);
+		element(<Mesh mesh={mesh} material={material()} />)(host, parent, before);
+	};
+	const root = mockNode("root");
+	const dispose = render(element(<Void>
+		<Scene3D ref={(handle: Scene3DHandle): void => {
+			refs.push(handle);
+			mesh = added(handle.context, litShape());
+		}}>
+			{Show({ when: accessor(() => shown()), children: painted })}
+		</Scene3D>
+	</Void>), mockHost(), root as unknown as HostNode);
+	try {
+		const context = refs[0].context;
+		const id = made[0]();
+		const drawn = context.materials[id.index];
+		assert drawn.appFamily === glowFamily.id, `the material draws the family: ${drawn.appFamily}`;
+		const block = drawn.appBlock;
+		assert block.slot === glowFamily.blockSlot(), "the block sits at the family's slot";
+		const word = (at: int32): float32 => context.uniforms.values[block.offset + at];
+		assert word(0) === 1.0 && word(1) === 0.5 && word(2) === 0.0 && word(3) === 0.25, `the block holds the signal's value: ${word(0)},${word(1)},${word(2)},${word(3)}`;
+		const ranges = context.uniforms.liveRanges();
+		setGlow(0.75); flush();
+		assert made[0]() === id, "a block change keeps the material";
+		assert word(3) === 0.75, `the block is rewritten in place: ${word(3)}`;
+		setShown(false); flush();
+		assert !context.hasMaterial(id), "unmount releases the material";
+		assert context.uniforms.liveRanges() === ranges - 2, "and both its blocks";
+		assert releaseMesh(context, mesh).ok;
+	} finally {
+		dispose(); resetErrorHalt();
+	}
+}
+
+test "createMaterial names an app family that has no program for the material's row" {
+	const failures: string[] = [];
+	const root = mockNode("root");
+	const dispose = render(element(<Void>
+		<Scene3D>
+			{(host: Host, parent: HostNode, before: HostNode | null): void => {
+				try {
+					createMaterial({
+						kind: accessor((): MaterialKind => MaterialKind.AlphaKill),
+						appMaterial: appSegments<GlowBlock>(glowFamily, accessor((): GlowBlock => ({ glow: vec4f(1.0) }))),
+					});
+				} catch (e) {
+					failures.push(`${e}`);
+				}
+			}}
+		</Scene3D>
+	</Void>), mockHost(), root as unknown as HostNode);
+	dispose(); resetErrorHalt();
+	assert failures.length === 1 && failures[0].includes("appMaterial glowFamily has no program for"), failures.join("|");
 }
 
 test "createMaterial owns a lit material: values in place, a key change swaps, unmount releases" {
