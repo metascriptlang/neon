@@ -107,13 +107,13 @@ function frame(): void {
 		setShown(false);
 	}
 	if (frames === 8) {
-		expect(150, 50, "the removed Image left the background", false, false, true);
-		expect(250, 50, "the second Image still draws the shared texture", false, true, false);
+		expect(150, 50, "the second Image, moved into the removed one's box, still draws the shared texture", false, true, false);
+		expect(250, 50, "the removed Image left the background", false, false, true);
 		if (sharedImageCount() !== 1) { fail(`the texture went with one of its two Images: ${sharedImageCount()}`); }
 		setTwinShown(false);
 	}
 	if (frames === 10) {
-		expect(250, 50, "the last Image of the file left", false, false, true);
+		expect(150, 50, "the last Image of the file left", false, false, true);
 		if (sharedImageCount() !== 0) { fail(`the last Image of a file left ${sharedImageCount()} textures`); }
 		console.log("PASS voidImage device: an Image draws its file in its flex box beside a View, reports a missing file through onError, reloads, and leaves when removed; two Images of one file share one texture, which the last of them frees");
 		process.exit(0);
