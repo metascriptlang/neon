@@ -1,5 +1,6 @@
 import { FrameDriver, requestFrame, requestFrameAt, retimeFrameDriver, setFrameDriver, frameNow, frameClockIsWall, wallClockWake } from "../../src/animation/frame";
 import { holdNativeClock, advanceNativeClock, releaseNativeClock } from "../../src/animation/nativeClock";
+import { nextTimerDueMs } from "std/clock";
 
 class StubDriver {
 	time: number = 0;
@@ -66,6 +67,7 @@ test "a held native clock presents frames on the held grid and fires timers at t
 		requestFrame(step);
 	};
 	requestFrame(step);
+	assert nextTimerDueMs() === -1, "a held frame asked for is no timer, so an advance waits for no I/O on its account";
 	const beat = setInterval((): void => { log.push(`t${(performance.now() - at).toFixed(0)}`); }, 1000);
 	const advanced = advanceNativeClock(at + 3500);
 	clearInterval(beat);
