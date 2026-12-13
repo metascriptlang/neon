@@ -87,7 +87,7 @@ export class VoidNode {
 	boxed: boolean = false;
 	transform: NativeTransform | null = null;
 	scrollEnabled: boolean = true;
-	image: Texture | null = null;
+	image: SharedImage | null = null;
 	imageSource: string = "";
 	readAsset: AssetRead | null = null;
 	faces: FontFaceScope | null = null;
@@ -263,10 +263,54 @@ function imagePath(uri: string): string {
 	return uri;
 }
 
+// One texture per image source, as Heaps' Image.toTexture caches it (hxd/res/Image.hx:695-697): the Images of one
+// source share it, and the last of them closes it. It keeps no pixels on the CPU: a lost texture re-reads and
+// decodes its source, as Heaps' realloc calls loadTexture again (Image.hx:549-558).
+class SharedImage {
+	read: AssetRead | null;
+	path: string;
+	texture: Texture;
+	width: int32;
+	height: int32;
+	users: int32 = 1;
+
+	constructor(read: AssetRead | null, path: string, texture: Texture, width: int32, height: int32) {
+		this.read = read;
+		this.path = path;
+		this.texture = texture;
+		this.width = width;
+		this.height = height;
+	}
+}
+
+let sharedImages: SharedImage[] = [];
+
+export function sharedImageCount(): int32 {
+	return sharedImages.length as int32;
+}
+
+function readImage(read: AssetRead | null, path: string): Vec<uint8> {
+	return read === null ? readFileBytes(path) : (read as AssetRead)(path);
+}
+
+function rereadImage(read: AssetRead | null, path: string, uri: string): Owned<(texture: Texture) => void> {
+	return (texture: Texture): void => {
+		const decoded = decodeImage(readImage(read, path));
+		if (!decoded.ok) { throw new Error(`void host: Image source "${uri}" no longer decodes for a lost texture: ${decoded.error}`); }
+		const uploaded = texture.upload(decoded.value.pixels);
+		if (!uploaded.ok) { throw new Error(`void host: Image source "${uri}" did not upload again: ${uploaded.error}`); }
+	};
+}
+
 function dropImage(n: VoidNode): void {
 	const held = n.image;
 	n.image = null;
-	if (held !== null) { (held as Texture).closeTexture(); }
+	if (held === null) { return; }
+	const shared = held as SharedImage;
+	shared.users -= 1;
+	if (shared.users > 0) { return; }
+	sharedImages = sharedImages.filter((other: SharedImage): boolean => other !== shared);
+	shared.texture.closeTexture();
 }
 
 function truncateMode(mode: string): Truncate {
@@ -1272,10 +1316,20 @@ export function createVoidHostWith(
 			return;
 		}
 		const path = imagePath(uri);
+		const read = n.readAsset;
+		for (const shared of sharedImages) {
+			if (shared.read === read && shared.path === path) {
+				shared.users += 1;
+				n.image = shared;
+				n.ref.setTile(tile(shared.texture, shared.width as float32, shared.height as float32));
+				n.ref.setVisible(true);
+				settle(n, uri, "");
+				return;
+			}
+		}
 		let bytes: Vec<uint8> = [];
 		try {
-			const read = n.readAsset;
-			bytes = read === null ? readFileBytes(path) : (read as AssetRead)(path);
+			bytes = readImage(read, path);
 		} catch (error) {
 			n.ref.setVisible(false);
 			settle(n, uri, `void host: Image source "${uri}" cannot be read: ${error.message}`);
@@ -1288,9 +1342,12 @@ export function createVoidHostWith(
 			return;
 		}
 		const pixels = decoded.value;
-		const made = Texture.fromPixels(pixels.pixels, pixels.width, pixels.height, true);
+		const made = Texture.fromPixels(pixels.pixels, pixels.width, pixels.height, false);
 		if (!made.ok) { throw new Error(`void host: Image source "${uri}" did not upload: ${made.error}`); }
-		n.image = made.value;
+		made.value.realloc = rereadImage(read, path, uri);
+		const shared = new SharedImage(read, path, made.value, pixels.width, pixels.height);
+		sharedImages.push(shared);
+		n.image = shared;
 		n.ref.setTile(tile(made.value, pixels.width as float32, pixels.height as float32));
 		n.ref.setVisible(true);
 		settle(n, uri, "");
