@@ -13,7 +13,7 @@ import { AreaPointerKind, AreaPointerEvent, LayerAnchor } from "../../src/render
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import {
 	DevScope, DevRef, DevRefusal, DevScopeError, DevActRefusal, ScopeNode, ScopeTree,
-	openDevScope, closeScope, scopeTree, scopePress, scopeType,
+	openDevScope, closeScope, scopeTree, scopePress, scopeType, scopeDown, scopeMove, scopeUp, scopeCancel,
 } from "../../src/devtools/scope";
 
 function loadedFont(): FontId {
@@ -601,4 +601,42 @@ test "a host that is not an open Void area, or a node outside it, opens no scope
 	const gone = openDevScope(f.area.vh.host, f.area.vh.root);
 	assert !gone.ok && gone.error === DevScopeError.NotAVoidArea, "a released area";
 	other.dispose();
+}
+
+test "a held contact presses across calls: down, then up, with the area busy between and the press heard at the up" {
+	const f = mount(false);
+	laid(f);
+	const down = scopeDown(f.app, pressableIn(f.app));
+	assert down.ok, why(down);
+	assert counts.app === 0 && f.area.held !== (0 as int32), "the down presses nothing yet and holds the button";
+	const again = scopePress(f.app, pressableIn(f.app));
+	assert !again.ok && again.error.reason === DevRefusal.Busy, "a second operation waits for the held contact";
+	const up = scopeUp(down.ok ? down.value : (null as unknown as HeldContact));
+	assert up.ok, why(up);
+	assert counts.app === 1 && counts.appUp === 1, `app ${counts.app}, app up ${counts.appUp}`;
+	f.dispose();
+}
+
+test "a held contact moved off its target before the up presses nothing, and a cancelled one leaves the area free" {
+	const f = mount(false);
+	laid(f);
+	const before = counts.app;
+	const down = scopeDown(f.app, pressableIn(f.app));
+	assert down.ok, why(down);
+	const contact = down.ok ? down.value : (null as unknown as HeldContact);
+	const moved = scopeMove(contact, contact.x + 60.0, contact.y + 60.0);
+	assert moved.ok, why(moved);
+	const up = scopeUp(contact);
+	assert up.ok, why(up);
+	assert counts.app === before, "a press released away from its target is no press";
+	const held = scopeDown(f.app, pressableIn(f.app));
+	assert held.ok, why(held);
+	const cancelled = scopeCancel(held.ok ? held.value : (null as unknown as HeldContact));
+	assert cancelled.ok, why(cancelled);
+	assert counts.app === before && f.area.held === (0 as int32), "a cancel presses nothing and frees the area";
+	const next = scopePress(f.app, pressableIn(f.app));
+	assert next.ok && counts.app === before + 1, why(next);
+	const stale = scopeUp(contact);
+	assert !stale.ok, "an ended contact refuses another step";
+	f.dispose();
 }
