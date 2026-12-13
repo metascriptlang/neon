@@ -268,6 +268,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 			unregister();
 			dropCaptures(area, "the area was released before its next frame was drawn");
 			dropQueuedInput(area);
+			scriptedTouches = scriptedTouches.filter((entry: ScriptedTouch): boolean => entry.area !== area);
 			vh.scene.close();
 			w.released(area);
 		},

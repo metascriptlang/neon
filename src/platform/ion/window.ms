@@ -32,6 +32,7 @@ when (hcr) {
 	import { pollReload, RELOAD_POLL_MS } from "../reloadPoll";
 }
 import { VoidHost, familyFont } from "../void/host";
+import { TouchGesture } from "../sokol/touch";
 import {
 	WindowArea,
 	windowHost,
@@ -94,6 +95,7 @@ interface Area {
 	view: ViewId;
 	visual: Ptr<void> | null;
 	area: WindowArea;
+	touch: TouchGesture;
 	owed: boolean;
 	shown: boolean;
 }
@@ -388,7 +390,7 @@ function ionWindowHost(win: Window): Host {
 		setCursor: (cursor: Cursor): void => { setCursor(win, ionCursor(cursor)); },
 		opened: (area: WindowArea): void => {
 			setFramePolicy(win, FrameOnDemand);
-			const owner: Area = { win, view: ViewInvalid, visual: null, area, owed: true, shown: false };
+			const owner: Area = { win, view: ViewInvalid, visual: null, area, touch: new TouchGesture(area), owed: true, shown: false };
 			areas.push(owner);
 			if (pixelWidth(win) > (0 as int32) && pixelHeight(win) > (0 as int32)) {
 				attachView(owner, pixelWidth(win), pixelHeight(win));
@@ -399,6 +401,7 @@ function ionWindowHost(win: Window): Host {
 				const owner = areas[i];
 				if (owner.area !== area) { continue; }
 				areas.splice(i, 1);
+				owner.touch.stop();
 				when (linux) {
 					if (owner.view !== ViewInvalid) { viewDestroy(owner.view); }
 				} else {
