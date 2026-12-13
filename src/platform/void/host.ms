@@ -20,6 +20,7 @@ import { ObjectFit, imageStyle } from "../../../../void/src/void2d/imageStyle";
 import { decodeImage } from "../../../../void/src/assets/image";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, assetScope } from "../../render/assetScope";
+import { countImageLoads } from "../../render/imageLoads";
 import { FontFaceScope, fontFaceScope } from "../../render/fontFaces";
 import { familyFont, scopedFamilies, realizeFaces } from "./fontFaces";
 import { useContext } from "../../render/context";
@@ -286,6 +287,11 @@ class SharedImage {
 }
 
 let sharedImages: SharedImage[] = [];
+
+// Images decoded but not yet reported: a Void host decodes a source as it is set, and its onLoad or onError fires at
+// the next layout, so until then the Image still counts as loading.
+let unsettledImages: int32 = 0;
+countImageLoads((): int32 => unsettledImages);
 
 export function sharedImageCount(): int32 {
 	return sharedImages.length as int32;
@@ -1314,6 +1320,7 @@ export function createVoidHostWith(
 
 	const settle = (n: VoidNode, source: string, error: string): void => {
 		loads.push({ node: n, source, error });
+		unsettledImages += 1;
 		askLayout();
 	};
 
@@ -2244,6 +2251,7 @@ export function createVoidHostWith(
 	const deliverLoads = (): void => {
 		const due = loads;
 		loads = [];
+		unsettledImages -= due.length as int32;
 		for (const load of due) {
 			const n = load.node;
 			if (n.disposed || n.imageSource !== load.source) { continue; }

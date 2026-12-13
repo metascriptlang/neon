@@ -418,6 +418,10 @@ static void publishEnvironment(float keyboard, int dark) {
 
 @end
 
+static int imagesInFlight = 0;
+
+int niImagesLoading(void) { return imagesInFlight; }
+
 @interface NeonImage : UIImageView
 @property (nonatomic, copy) NSString *neonUri;
 @property (nonatomic, strong) UIImage *neonRaw;
@@ -489,11 +493,13 @@ static UIImage *decodedImage(NSData *data) {
 	NSURL *url = [NSURL URLWithString:uri];
 	if (!url) { emitControl((int)self.tag, 6, @"malformed URI", 0, 0); return; }
 	__weak NeonImage *weakSelf = self;
+	imagesInFlight += 1;
 	[[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
 		UIImage *image = decodedImage(data);
 		NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 200;
 		NSString *failure = error ? error.localizedDescription : (status < 200 || status >= 300) ? [NSString stringWithFormat:@"HTTP %ld", (long)status] : image ? nil : @"cannot decode image";
 		dispatch_async(dispatch_get_main_queue(), ^{
+			imagesInFlight -= 1;
 			NeonImage *view = weakSelf;
 			if (!view || ![view.neonUri isEqualToString:uri]) return;
 			if (failure) { emitControl((int)view.tag, 6, failure, 0, 0); return; }

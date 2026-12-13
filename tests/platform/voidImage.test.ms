@@ -5,6 +5,7 @@ import { NeonEvent } from "../../src/render/event";
 import { View } from "../../src/components/primitives";
 import { Image } from "../../src/components/image";
 import { createVoidHost } from "../../src/platform/void/host";
+import { imagesLoading } from "../../src/render/imageLoads";
 import { accessor } from "../../src/core/signal";
 import { AssetRead, assetScope } from "../../src/components/scene3d/assets";
 
@@ -70,5 +71,18 @@ test "an Image reads its file through the assetScope it mounts under, as useText
 	vh.layout(200.0, 200.0, 1.0);
 	assert asked.join(",") === MISSING, asked.join(",");
 	assert heard.length === 1 && heard[0].includes("the scope refuses it"), heard.join(" | ");
+	dispose();
+}
+
+test "an Image counts as loading until its onError fires at the next layout" {
+	const vh = createVoidHost();
+	const heard: string[] = [];
+	const before = imagesLoading();
+	const dispose = render(element(
+		<Image source={{ uri: MISSING }} style={{ width: 100, height: 100 }} onError={(e: NeonEvent): void => { heard.push(e.value); }} />
+	), vh.host, vh.root as HostNode);
+	assert imagesLoading() === before + 1, `${imagesLoading() - before} images loading after the mount`;
+	vh.layout(200.0, 200.0, 1.0);
+	assert heard.length === 1 && imagesLoading() === before, `${imagesLoading() - before} still loading after the layout reported it`;
 	dispose();
 }

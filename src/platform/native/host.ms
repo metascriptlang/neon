@@ -59,11 +59,12 @@ import {
 	niScrollShift, niScrollOffsetX, niScrollOffsetY,
 	niLastScrollTag, niLastScrollPhase, niLastScrollX, niLastScrollY, niLastScrollWidth, niLastScrollHeight,
 	niLastScrollContentWidth, niLastScrollContentHeight,
-	niInputCreate, niImageCreate, niControlSetTag, niSetProp, niSetFocused, niAccessibilityFocus, niTextAreaCreate,
+	niInputCreate, niImageCreate, niImagesLoading, niControlSetTag, niSetProp, niSetFocused, niAccessibilityFocus, niTextAreaCreate,
 	niLastControlTag, niLastControlPhase, niLastControlValue, niLastControlWidth, niLastControlHeight,
 	niKeyboardHeight, niColorScheme, niRequestFrame, niFrameTime, niSafeAreaInset,
 } from "./bridge.h";
 import { flush, getOwner } from "../../core/runtime";
+import { countImageLoads } from "../../render/imageLoads";
 import { niLoopRun } from "./loop.h";
 
 extern function niRegisterApp(mount: () => void): void;
@@ -1297,6 +1298,11 @@ let bridgeInstalled = false;
 function installBridge(): void {
 	if (bridgeInstalled) { return; }
 	bridgeInstalled = true;
+	countImageLoads((): int32 => {
+		const n = niImagesLoading() as int32;
+		if (n < 0) { throw new Error("imagesLoading: this native host does not count its image fetches (Android loads them in Java)"); }
+		return n;
+	});
 	niSetTouchHandler(onTouch);
 	niSetScrollHandler(onScroll);
 	niSetResizeHandler(onResize);

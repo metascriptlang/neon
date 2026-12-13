@@ -693,6 +693,8 @@ void *niTextAreaCreate(void) {
 
 void *niImageCreate(void) { return newView(J.picture, J.pictureInit); }
 
+int niImagesLoading(void) { return -1; }
+
 jclass niAndroidClass(const char *name) {
 	JNIEnv *e = env();
 	jstring jname = (*e)->NewStringUTF(e, name);

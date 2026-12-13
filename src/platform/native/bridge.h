@@ -55,6 +55,8 @@ double niMeasurementH(void);
 void *niInputCreate(void);
 void *niTextAreaCreate(void); // the multiline TextInput: same props and control phases
 void *niImageCreate(void);
+// Image fetches in flight on this host (macOS, iOS); -1 where the host does not count them (Android).
+int niImagesLoading(void);
 void  niControlSetTag(void *control, int32_t tag);
 void  niSetProp(void *view, const char *name, const char *value);
 void  niSetFocused(void *control, int focused);

@@ -1588,15 +1588,26 @@ static NSCache<NSString *, NSImage *> *imageCache(void) {
 	return cache;
 }
 
+static int imagesInFlight = 0;
+
+int niImagesLoading(void) { return imagesInFlight; }
+
+// A fetch counts from its start until its done block runs on the main queue, cached ones included, since those
+// answer on a later turn too.
 static void fetchImage(NSString *uri, void (^done)(NSImage *image, NSString *error)) {
+	imagesInFlight += 1;
+	void (^settle)(NSImage *, NSString *) = ^(NSImage *image, NSString *failure) {
+		imagesInFlight -= 1;
+		done(image, failure);
+	};
 	NSImage *cached = [imageCache() objectForKey:uri];
 	if (cached) {
-		dispatch_async(dispatch_get_main_queue(), ^{ done(cached, nil); });
+		dispatch_async(dispatch_get_main_queue(), ^{ settle(cached, nil); });
 		return;
 	}
 	NSURL *url = [NSURL URLWithString:uri];
 	if (!url) {
-		dispatch_async(dispatch_get_main_queue(), ^{ done(nil, @"malformed URI"); });
+		dispatch_async(dispatch_get_main_queue(), ^{ settle(nil, @"malformed URI"); });
 		return;
 	}
 	[[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
@@ -1604,7 +1615,7 @@ static void fetchImage(NSString *uri, void (^done)(NSImage *image, NSString *err
 		NSString *failure = loadFailure(data, response, error, image);
 		dispatch_async(dispatch_get_main_queue(), ^{
 			if (!failure) [imageCache() setObject:image forKey:uri];
-			done(failure ? nil : image, failure);
+			settle(failure ? nil : image, failure);
 		});
 	}] resume];
 }
