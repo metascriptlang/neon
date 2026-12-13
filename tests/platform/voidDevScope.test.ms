@@ -640,3 +640,18 @@ test "a held contact moved off its target before the up presses nothing, and a c
 	assert !stale.ok, "an ended contact refuses another step";
 	f.dispose();
 }
+
+test "a real pointer on the area ends a held contact first, and the contact says the person took the pointer" {
+	const f = mount(false);
+	laid(f);
+	const before = counts.app;
+	const down = scopeDown(f.app, pressableIn(f.app));
+	assert down.ok, why<HeldContact>(down);
+	const contact = down.ok ? down.value : (null as unknown as HeldContact);
+	deliverPointer(f.area, { kind: AreaPointerKind.Motion, pixelX: 400.0, pixelY: 300.0, button: 0 as int32, pressed: false, dx: 0.0, dy: 0.0 });
+	assert !contact.open && contact.endedBy === "pointer", `ended by ${contact.endedBy}`;
+	const up = scopeUp(contact);
+	assert !up.ok && up.error.detail.includes("the person took the pointer"), why<void>(up);
+	assert counts.app === before && f.area.held === (0 as int32), "the scripted press was cancelled, not released";
+	f.dispose();
+}

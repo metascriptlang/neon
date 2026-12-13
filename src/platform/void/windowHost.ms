@@ -29,7 +29,7 @@ import { beginScreenPassWith, endPass, commit } from "../../../../void/src/gpu/d
 import { doorReadScreen } from "../../../../void/src/gpu/doorGpu.ms";
 import { Color, rgba } from "../../../../void/src/void2d/types";
 import { VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
-import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput } from "../../devtools/scope";
+import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput, takePointer } from "../../devtools/scope";
 when (hcr || testBuild) {
 	import { DevNode, setDevDriver } from "../../devtools/driver";
 }
@@ -534,6 +534,7 @@ function captureKind(e: AreaPointerEvent): CaptureKind | null {
 }
 
 export function deliverPointer(a: WindowArea, e: AreaPointerEvent): void {
+	if (e.kind !== AreaPointerKind.Leave) { takePointer(a.vh); }
 	const kind = captureKind(e);
 	if (kind !== null && captureInput(a.vh, kind as CaptureKind, (e.pixelX as float32) / a.scale, (e.pixelY as float32) / a.scale, e.button)) { return; }
 	if (e.kind === AreaPointerKind.Motion || e.kind === AreaPointerKind.Wheel) {
