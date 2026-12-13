@@ -13,8 +13,8 @@ import { Mesh } from "../../src/components/scene3d/mesh";
 import { createMaterial, MaterialProps, appSegments } from "../../src/components/scene3d/material";
 import { appMaterial } from "../../../void/src/void3d/appMaterial";
 import { liveRanges } from "../../../void/src/void3d/uniformPool";
-import { SurfaceIncoming } from "../../../void/src/void3d/shader3d";
-import { Vec4f, vec4f } from "../../../void/src/shader/std";
+import { SurfaceIncoming, SurfaceTexel } from "../../../void/src/void3d/shader3d";
+import { Vec4f, vec4f, Texture2d, Sampler, textureSample } from "../../../void/src/shader/std";
 import { NodeId3D } from "../../../void/src/void3d/scene";
 import {
 	DrawContext, MaterialId, NO_MESH, releaseMesh, releaseTexture, buryDoomed,
@@ -387,4 +387,60 @@ test "createMaterial refuses the maps, occlusion and parallax props a program ca
 		castShadow: accessor((): boolean => true),
 	}));
 	assert cast.includes("createMaterial: parallaxScale with MaterialKind.AlphaKill cannot cast"), cast;
+}
+
+struct MaskBlock {
+	fade: Vec4f;
+}
+
+struct MaskBindings {
+	maskParams: MaskBlock;
+	rays: Texture2d;
+	border: Texture2d;
+	maskSampler: Sampler;
+}
+
+function masked(surface: SurfaceTexel, b: MaskBindings): SurfaceTexel {
+	const rays = textureSample(b.rays, b.maskSampler, surface.surfaceUv);
+	const border = textureSample(b.border, b.maskSampler, surface.surfaceUv);
+	return { texel: rays * border * b.maskParams.fade, surfaceUv: surface.surfaceUv, noise: surface.noise };
+}
+
+appMaterial(maskFamily, ["unlitTextured"], [masked]);
+
+test "an app family's textures reach the material in its segments' order, and a new texture makes a new material" {
+	const [swapped, setSwapped] = createSignal(false);
+	const ids: Accessor<TextureId>[] = [];
+	const [handle, made, dispose] = mountedWith((context: DrawContext): MaterialProps => {
+		const base = fixed(context, 80);
+		for (const view of [81, 82, 83]) { ids.push(fixed(context, view as uint32)); }
+		return {
+			unlit: accessor((): boolean => true),
+			texture: base,
+			appMaterial: appSegments<MaskBlock>(maskFamily, accessor((): MaskBlock => ({ fade: vec4f(1.0) })),
+				accessor((): Vec<TextureId> => [ids[0](), swapped() ? ids[2]() : ids[1]()])),
+		};
+	});
+	try {
+		const context = handle.context;
+		const first = made[0]();
+		const held = context.materials[first.index].appTextures;
+		assert held.length === 2 && held[0] === ids[0]() && held[1] === ids[1](), "the material holds the segments' textures in order";
+		setSwapped(true); flush();
+		const second = made[0]();
+		assert second !== first && !context.hasMaterial(first), "a new texture makes a new material and lets the old one go";
+		assert context.materials[second.index].appTextures[1] === ids[2](), "the new material holds the new texture";
+	} finally {
+		dispose(); resetErrorHalt();
+	}
+}
+
+test "createMaterial names an app family given fewer textures than its segments declare" {
+	const message = refusalWith((context: DrawContext): MaterialProps => ({
+		unlit: accessor((): boolean => true),
+		texture: fixed(context, 90),
+		appMaterial: appSegments<MaskBlock>(maskFamily, accessor((): MaskBlock => ({ fade: vec4f(1.0) })),
+			accessor((): Vec<TextureId> => [])),
+	}));
+	assert message.includes("appMaterial maskFamily declares 2 textures and was given 0"), message;
 }

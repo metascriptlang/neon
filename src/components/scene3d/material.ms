@@ -49,9 +49,9 @@ import {
 	programRow,
 } from "../../../../void/src/void3d/gpu3d";
 import {
-	Material, MaterialKind, ShadowCasting, UniformBlock, DEFAULT_ALPHA_KILL, withSegments,
+	Material, MaterialKind, ShadowCasting, UniformBlock, DEFAULT_ALPHA_KILL, withSegments, withSegmentTextures,
 } from "../../../../void/src/void3d/material";
-import { AppMaterialFamily, blockSlot, programFor } from "../../../../void/src/void3d/appMaterial";
+import { AppMaterialFamily, blockSlot, programFor, textureCount } from "../../../../void/src/void3d/appMaterial";
 import { uniformSize, writeUniform } from "../../../../void/src/shader/uniform";
 import { PbrProperties } from "../../../../void/src/void3d/pbrResponse";
 import { TextureId, NO_TEXTURE } from "../../../../void/src/void3d/texture";
@@ -85,15 +85,18 @@ export struct DistanceFade {
 }
 
 // An appMaterial family (void3d/appMaterial.ms) drawn over the material's stock program, reading its segments' block
-// from a signal: Bevy's ExtendedMaterial `extension`, Heaps' Pass.addShader params.
+// from a signal, and its segments' textures in the order they declare them: Bevy's ExtendedMaterial `extension`, Heaps'
+// Pass.addShader params.
 export struct AppSegments {
 	family: AppMaterialFamily;
 	words: () => Vec<float32>;
+	textures: Accessor<Vec<TextureId>> | null;
 }
 
-export function appSegments<T>(family: AppMaterialFamily, block: Accessor<T>): AppSegments {
+export function appSegments<T>(family: AppMaterialFamily, block: Accessor<T>, textures: Accessor<Vec<TextureId>> | null = null): AppSegments {
 	return {
 		family,
+		textures,
 		words: (): Vec<float32> => {
 			let values: Vec<float32> = [];
 			for (let i: int32 = 0; i < uniformSize<T>() / 4; i += 1) { values.push(0.0); }
@@ -397,7 +400,10 @@ function addOwned(context: DrawContext, material: Material, values: Vec<float32>
 		appBlock = appReserved.value;
 		const appWritten = writeUniforms(context, appReserved.value, appValues);
 		if (!appWritten.ok) { throw giveBack("writeUniforms for the appMaterial block failed: " + appWritten.error.toString()); }
-		shaped = shaped.withSegments(family, appReserved.value);
+		const textures = (app as AppSegments).textures;
+		let segmentTextures: Vec<TextureId> = [];
+		if (textures !== null) { segmentTextures = (textures as Accessor<Vec<TextureId>>)(); }
+		shaped = shaped.withSegments(family, appReserved.value).withSegmentTextures(segmentTextures);
 	}
 	const made = addMaterial(context, shaped);
 	if (!made.ok) { throw giveBack("addMaterial failed: " + made.error.toString()); }
@@ -412,6 +418,14 @@ export function createMaterial(props: MaterialProps): Accessor<MaterialId> {
 		const shape = shapeOf(props);
 		if (app !== null && (app as AppSegments).family.programFor(programRow(shape.program)) < 0) {
 			throw refuse(`appMaterial ${(app as AppSegments).family.name} has no program for ${shape.program.describe()}; name that row in its appMaterial`);
+		}
+		if (app !== null) {
+			const family = (app as AppSegments).family;
+			const textures = (app as AppSegments).textures;
+			const given = textures === null ? 0 : (textures as Accessor<Vec<TextureId>>)().length as int32;
+			if (given !== family.textureCount()) {
+				throw refuse(`appMaterial ${family.name} declares ${family.textureCount()} textures and was given ${given}; pass them to appSegments in the order its segments declare them`);
+			}
 		}
 		const values = untrack((): Vec<float32> => blockOf(shape, props));
 		const appValues = app === null ? [] : untrack((): Vec<float32> => (app as AppSegments).words());
