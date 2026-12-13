@@ -1,4 +1,4 @@
-import { holdClock, advanceClock, releaseClock } from "std/clock";
+import { holdClock, advanceClock, releaseClock, nextTimerDueMs } from "std/clock";
 import { FrameDriver, currentFrameDriver, retimeFrameDriver } from "./frame";
 
 // The native counterpart of the guest clock (src/platform/raiser/native.ms holdGuestClock): msc's std/clock holds the
@@ -10,6 +10,7 @@ class HeldFrames {
 	lastFrame: number;
 	frames: int32 = 0;
 	live: FrameDriver;
+	pending: ((target: number) => void) | null = null;
 
 	constructor(heldAt: number, live: FrameDriver) {
 		this.heldAt = heldAt;
@@ -47,17 +48,13 @@ function heldWake(time: number, wake: () => void): () => void {
 	return (): void => { clearTimeout(timer); };
 }
 
+// A held frame is no timer: the driver keeps the frame asked for, and advanceNativeClock presents it at its grid
+// time, as Exact presents virtual frames inside a seek (Agent.swift:1118-1133). So only the app's own timers make
+// an advance wait for I/O in flight, which std/clock does since msc eb094108a5c2.
 function heldDriver(h: HeldFrames): FrameDriver {
 	return {
 		now: (): number => performance.now(),
-		schedule: (fire: (target: number) => void): void => {
-			const at = nextFrame(h);
-			setTimeout((): void => {
-				h.lastFrame = at;
-				h.frames = h.frames + 1;
-				fire(at);
-			}, heldDelay(at));
-		},
+		schedule: (fire: (target: number) => void): void => { h.pending = fire; },
 		wakeAt: heldWake,
 	};
 }
@@ -70,14 +67,35 @@ export function holdNativeClock(epochMs: number): void {
 	retimeFrameDriver(heldDriver(h));
 }
 
+const STEP_LIMIT: int32 = 100000;
+
 export function advanceNativeClock(toMs: number): NativeAdvance {
 	const h = held;
 	if (h === null) { throw new Error("advanceNativeClock: the clock is not held; call holdNativeClock first"); }
-	const now = performance.now();
-	if (!(toMs >= now)) { throw new Error(`advanceNativeClock: ${toMs} is before the held clock's ${now}`); }
-	const before = (h as HeldFrames).frames;
-	advanceClock(toMs - now);
-	return { nowMs: performance.now(), frames: (h as HeldFrames).frames - before };
+	const frames = h as HeldFrames;
+	const start = performance.now();
+	if (!(toMs >= start)) { throw new Error(`advanceNativeClock: ${toMs} is before the held clock's ${start}`); }
+	const before = frames.frames;
+	for (let step: int32 = 0; step < STEP_LIMIT; step++) {
+		const now = performance.now();
+		const due = nextTimerDueMs();
+		const timerAt = due < 0 ? Infinity : Math.max(due, now);
+		const frameAt = frames.pending === null ? Infinity : nextFrame(frames);
+		const at = Math.min(timerAt, frameAt);
+		if (at > toMs) {
+			advanceClock(toMs - now);
+			return { nowMs: performance.now(), frames: frames.frames - before };
+		}
+		advanceClock(at - now);
+		const fire = frames.pending;
+		if (fire !== null && frameAt === at) {
+			frames.pending = null;
+			frames.lastFrame = at;
+			frames.frames = frames.frames + 1;
+			(fire as (target: number) => void)(at);
+		}
+	}
+	throw new Error(`advanceNativeClock: ${STEP_LIMIT} steps did not reach ${toMs}; a timer or a frame keeps falling due at the held time`);
 }
 
 const CATCH_UP_POLL_MS = 16;
