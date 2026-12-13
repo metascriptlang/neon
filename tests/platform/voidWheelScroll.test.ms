@@ -7,7 +7,7 @@ import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonNode } from "../../src/render/hostTypes";
 import { NeonEvent, DOM_DELTA_LINE, DOM_DELTA_PIXEL } from "../../src/render/event";
-import { View, ScrollView } from "../../src/components/primitives";
+import { View, ScrollView, ScrollViewHandle } from "../../src/components/primitives";
 
 function testFont(): FontId {
 	const font = addFont("../void/assets/font.ttf");
@@ -78,4 +78,22 @@ test "scrollEnabled false stops the wheel, which goes on to the ScrollView above
 	vh.wheel(50.0, 25.0, 0.0, -1.0, DOM_DELTA_LINE);
 	assert offset(found[1]) === 0.0 && offset(found[0]) === 120.0, `inner ${offset(found[1])} outer ${offset(found[0])}`;
 	assert heard.join(",") === "-1", `the handler hears the wheel: ${heard.join(",")}`;
+}
+
+test "a wheel or a scrollTo that moves a ScrollView fires its onScroll with the offset, the viewport and the content size" {
+	const heard: string[] = [];
+	let handle: ScrollViewHandle | null = null;
+	const vh = mounted(element(
+		<ScrollView ref={(h: ScrollViewHandle): void => { handle = h; }} style={{ width: 100, height: 100 }}
+			onScroll={(e: NeonEvent): void => { heard.push(`${e.x},${e.y} ${e.width}x${e.height} ${e.contentWidth}x${e.contentHeight}`); }}>
+			<View style={{ width: 100, height: 300 }} />
+		</ScrollView>
+	));
+	vh.wheel(50.0, 50.0, 0.0, -1.0, DOM_DELTA_LINE);
+	assert heard.join("|") === "0,120 100x100 100x300", `one notch reports its offset: ${heard.join("|")}`;
+	vh.wheel(50.0, 50.0, 0.0, -1.0, DOM_DELTA_LINE);
+	vh.wheel(50.0, 50.0, 0.0, -1.0, DOM_DELTA_LINE);
+	assert heard.join("|") === "0,120 100x100 100x300|0,200 100x100 100x300", `a wheel clamped at the end reports once, and one that moves nothing is silent: ${heard.join("|")}`;
+	(handle as ScrollViewHandle).scrollTo({ y: 50, animated: false });
+	assert heard[heard.length - 1] === "0,50 100x100 100x300", `scrollTo reports where it went: ${heard.join("|")}`;
 }

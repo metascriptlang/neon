@@ -10,7 +10,7 @@ import {
 	Scene2D, NodeRef, DrawKind, group, label, mask, addChild, addChildAt, getChildIndex, dispose, kind,
 	setPosition, setSize, setX, setZIndex, setAlpha, setVisible, setColor, setBackground, clearBackground,
 	setText, text as labelText, setFont, textStyle, setTextStyle, setCursorIndex, setCursorBlinkTime,
-	local, content, scroll, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
+	local, content, scroll, Scroll2D, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
 	setTextRuns, setMaxWidth, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
 	setRotation, setScaleX, setScaleY, setPivot, sprite, setTile, setTileWrap, setImageStyle,
 } from "../../../../void/src/void2d/node";
@@ -985,6 +985,21 @@ export function createVoidHostWith(
 		return due.length > 0;
 	};
 
+	// RN's onScroll after every move of the offset: the offset, the viewport and the content size (the bounds fitScrollers set).
+	const scrolled = (n: VoidNode, was: Scroll2D): void => {
+		const now = (n.scroller as NodeRef).scroll();
+		if (now.x === was.x && now.y === was.y) { return; }
+		const own = n.ref.content();
+		const e = neonEvent("scroll");
+		e.x = now.x;
+		e.y = now.y;
+		e.width = own.w;
+		e.height = own.h;
+		e.contentWidth = now.bounded ? now.bounds.xMax : own.w;
+		e.contentHeight = now.bounded ? now.bounds.yMax : own.h;
+		fire(n, "onScroll", e);
+	};
+
 	const pathFrom = (n: VoidNode | null): VoidNode[] => {
 		const path: VoidNode[] = [];
 		let cur = n;
@@ -1682,8 +1697,10 @@ export function createVoidHostWith(
 			const m = n.scroller;
 			if (m === null) { throw new Error("void host: scrollTo needs a scroll view, and this node is not one"); }
 			const was = wasDirty();
+			const from = (m as NodeRef).scroll();
 			(m as NodeRef).scrollNodeTo(x as float32, y as float32);
 			woke(was);
+			scrolled(n, from);
 		},
 		measureText: (text: string, style: Style): TextMeasure => {
 			const size: float32 = style.fontSize !== null ? style.fontSize as float32 : TEXT_SIZE;
@@ -2086,6 +2103,7 @@ export function createVoidHostWith(
 		const now = m.scroll();
 		m.scrollNodeTo(now.x + dx * k, now.y - dy * k);
 		woke(was);
+		scrolled(n as VoidNode, now);
 		return true;
 	};
 
