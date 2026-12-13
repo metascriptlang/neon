@@ -13,6 +13,7 @@ import {
 	sokolKeyName,
 } from "../../src/platform/sokol/input";
 import { useManualFrames, setFrameDriver, framePending } from "../../src/animation/frame";
+import { motionSettle } from "../../src/motion/settle";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { AppEvent, AppEventType, AppTouch } from "../../../void/src/host/window";
 
@@ -450,5 +451,23 @@ test "a released area stops its momentum and a pending long press" {
 	clock.step(60 as int32);
 	assert log.length === mark, "no long press reaches the released area: " + log.slice(mark).join("|");
 	assert !framePending(), "no long-press frame stays requested";
+	setFrameDriver(null);
+}
+
+test "a fling is part of what motionSettle waits for, until it stops" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = canvas(log);
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 20.0);
+	for (let i = 1; i <= 6; i += 1) {
+		clock.advance(16);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, (20 + 20 * i) as float32);
+	}
+	assert motionSettle().settleAt === clock.time, "a held finger is no motion";
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 140.0);
+	const flung = motionSettle().settleAt - clock.time;
+	assert flung > 1500 && flung < 3000, `a fling of 625 points/s settles in about two seconds: ${flung}`;
+	clock.runAll();
+	assert motionSettle().settleAt === clock.time, `a fling that stopped settles now: ${motionSettle().settleAt - clock.time}`;
 	setFrameDriver(null);
 }
