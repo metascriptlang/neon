@@ -36,6 +36,7 @@ import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { homeDir } from "std/os";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, assetScope } from "../../render/assetScope";
+import { setAreaClockSource } from "../../render/voidClock";
 import { setContext } from "../../render/context";
 import { FontFaceScope, fontFaceScope, declareFaces } from "../../render/fontFaceScope";
 import { FaceRequest, checkedFace } from "../../render/fontFace";
@@ -966,6 +967,8 @@ function implementUi(): void {
 		const area = open(nodeArg(r, a, 1));
 		const sub = openSub(r, area.host, area.root);
 		sub.area = area;
+		const program = r.program;
+		sub.areaFeeds.set("clock", setAreaClockSource(area.hub, (): number => nowOf(program)));
 		return boxValue(hostArray([
 			hostValue(boxFloat(sub.key)),
 			hostValue(boxFloat(area.hub.handle.pixelWidth())),

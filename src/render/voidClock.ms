@@ -34,11 +34,41 @@ function cancel(clock: AreaClock): void {
 	if (clock.pending !== 0) { cancelFrame(clock.pending); clock.pending = 0; }
 }
 
+interface ClockSource {
+	hub: AreaHub;
+	now: () => number;
+}
+
+let sources: ClockSource[] = [];
+
+// The time an area's clock reads: the frame time, unless the area belongs to a program with its own clock (a Raiser
+// guest's Void, which reads the guest's held or live time), so its motion stands still while that clock is held and
+// steps by what an advance moved.
+function timeOf(clock: AreaClock, frameTime: number): number {
+	for (const source of sources) {
+		if (source.hub === clock.hub) { return source.now(); }
+	}
+	return frameTime;
+}
+
+export function setAreaClockSource(hub: AreaHub, now: () => number): () => void {
+	for (const source of sources) {
+		if (source.hub === hub) { throw new Error("setAreaClockSource: the area already reads another clock"); }
+	}
+	const entry: ClockSource = { hub, now };
+	sources.push(entry);
+	for (const clock of clocks) {
+		if (clock.hub === hub) { clock.last = now(); }
+	}
+	return (): void => { sources = sources.filter((other: ClockSource): boolean => other !== entry); };
+}
+
 function schedule(clock: AreaClock): void {
 	const token = clock.generation;
-	clock.pending = requestFrame((now: number): void => {
+	clock.pending = requestFrame((frameTime: number): void => {
 		// cancelFrame cannot remove callbacks already copied into the due batch.
 		if (token !== clock.generation) { return; }
+		const now = timeOf(clock, frameTime);
 		clock.pending = 0;
 		clock.ticking = true;
 		const seconds = Math.max(0.0, now - clock.last) / 1000.0;
@@ -61,7 +91,7 @@ function wake(clock: AreaClock): void {
 	if (clock.ticking) { return; }
 	if (!anyActive(clock)) { cancel(clock); return; }
 	if (clock.pending !== 0 && frameRequested(clock.pending)) { return; }
-	clock.last = frameNow();
+	clock.last = timeOf(clock, frameNow());
 	schedule(clock);
 }
 
