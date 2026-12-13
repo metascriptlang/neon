@@ -429,19 +429,23 @@ export class HeldContact {
 	}
 }
 
+function stepNote(step: string): string {
+	return step === "the down" ? "" : `; found at ${step}`;
+}
+
 function heldStep(contact: HeldContact, step: string): DevActRefusal | null {
 	if (!contact.open) { return refusal(DevRefusal.Unsupported, `${step}: the contact already ended`); }
 	const scope = contact.scope;
 	const vh = contact.area.vh;
 	if (contact.ref.node.disposed || scope.area === null || scope.root.disposed || !inside(vh, contact.ref.node, scope.root)) {
 		contact.open = false;
-		return refusal(DevRefusal.TargetGoneDuringPress, `${step}: the target left while the contact was held; the gesture was cancelled within the scope and no release was sent` + cleanup(scope, contact.area));
+		return refusal(DevRefusal.TargetGoneDuringPress, "the target left during the press; the gesture was cancelled within the scope and no release was sent" + cleanup(scope, contact.area) + stepNote(step));
 	}
 	const late = vh.outsideListener(contact.hit, scope.root, contact.x, contact.y, false);
 	if (late !== null || contact.area.unproven(false) !== null) {
 		contact.open = false;
 		const who = late !== null ? `<${(late as VoidNode).tag}>` : "the area";
-		return refusal(DevRefusal.ForeignListenerBlocked, `${step}: ${who} outside the scope started listening while the contact was held and was not called; the gesture was cancelled within the scope` + cleanup(scope, contact.area));
+		return refusal(DevRefusal.ForeignListenerBlocked, `${who} outside the scope started listening during the press and was not called; the gesture was cancelled within the scope` + cleanup(scope, contact.area) + stepNote(step));
 	}
 	return null;
 }
