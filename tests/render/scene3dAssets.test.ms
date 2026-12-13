@@ -12,7 +12,7 @@ import { GltfData } from "../../../void/src/void3d/gltf";
 const GLB = "../void/tests/fixtures/gltf/texturedScene.glb";
 
 function reading(seen: string[]): AssetRead {
-	return (path: string): Vec<uint8> => {
+	return (path: string): Buffer => {
 		seen.push(path);
 		return readFileBytes(path);
 	};

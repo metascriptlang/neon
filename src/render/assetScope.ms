@@ -1,6 +1,6 @@
 import { createContext } from "./context";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
 
-export type AssetRead = (path: string) => Vec<uint8>;
+export type AssetRead = (path: string) => Buffer;
 
-export const assetScope = createContext<AssetRead>((path: string): Vec<uint8> => readFileBytes(path));
+export const assetScope = createContext<AssetRead>((path: string): Buffer => readFileBytes(path));

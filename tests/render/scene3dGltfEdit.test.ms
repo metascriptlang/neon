@@ -17,7 +17,7 @@ function loaded(pbr: boolean | null): GltfData {
 		out.push(pbr === null ? useGltf(EMISSIVE) : useGltf(EMISSIVE, { pbr: pbr as boolean }));
 	};
 	createRoot((dispose: Dispose): void => {
-		assetScope.provider({ value: accessor((): AssetRead => (path: string): Vec<uint8> => readFileBytes(path)), children: Probe })(
+		assetScope.provider({ value: accessor((): AssetRead => (path: string): Buffer => readFileBytes(path)), children: Probe })(
 			mockHost(), mockNode("root") as unknown as HostNode, null,
 		);
 		dispose();

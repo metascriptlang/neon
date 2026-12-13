@@ -291,7 +291,7 @@ export function sharedImageCount(): int32 {
 	return sharedImages.length as int32;
 }
 
-function readImage(read: AssetRead | null, path: string): Vec<uint8> {
+function readImage(read: AssetRead | null, path: string): Buffer {
 	return read === null ? readFileBytes(path) : (read as AssetRead)(path);
 }
 
@@ -1336,7 +1336,7 @@ export function createVoidHostWith(
 				return;
 			}
 		}
-		let bytes: Vec<uint8> = [];
+		let bytes: Buffer | null = null;
 		try {
 			bytes = readImage(read, path);
 		} catch (error) {
@@ -1344,7 +1344,7 @@ export function createVoidHostWith(
 			settle(n, uri, `void host: Image source "${uri}" cannot be read: ${error.message}`);
 			return;
 		}
-		const decoded = decodeImage(bytes);
+		const decoded = decodeImage(bytes as Buffer);
 		if (!decoded.ok) {
 			n.ref.setVisible(false);
 			settle(n, uri, `void host: Image source "${uri}" does not decode: ${decoded.error}`);

@@ -38,7 +38,7 @@ function fail(message: string): void {
 	process.exit(1);
 }
 
-const read: AssetRead = (path: string): Vec<uint8> => {
+const read: AssetRead = (path: string): Buffer => {
 	seen.push(path);
 	return readFileBytes(path);
 };

@@ -659,15 +659,13 @@ function closeSub(sub: BridgeRoot): void {
 }
 
 function assetReader(p: GuestProgram): AssetRead {
-	return (path: string): Vec<uint8> => {
+	return (path: string): Buffer => {
 		const full = path.startsWith("/") ? path : `${p.root}/${path}`;
 		const system = p.system;
 		if (system === null) { return readFileBytes(full); }
 		const got = (system as System).readFileBytes(full);
 		if (!got.ok) { throw new Error(`the guest's asset ${path} cannot be read: ${got.error.message}`); }
-		let bytes: Vec<uint8> = [];
-		for (const b of got.value) { bytes.push(b as uint8); }
-		return bytes;
+		return got.value;
 	};
 }
 

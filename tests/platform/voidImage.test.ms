@@ -58,7 +58,7 @@ test "a resizeMode outside React Native's set, a blur and a source on a View are
 test "an Image reads its file through the assetScope it mounts under, as useTexture does" {
 	const vh = createVoidHost();
 	const asked: string[] = [];
-	const read: AssetRead = (path: string): Vec<uint8> => {
+	const read: AssetRead = (path: string): Buffer => {
 		asked.push(path);
 		throw new Error("the scope refuses it");
 	};

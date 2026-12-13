@@ -69,7 +69,7 @@ export interface SharedTexture {
 	path: string;
 	filter: FilterMode;
 	wrap: Wrap;
-	read: (path: string) => Vec<uint8>;
+	read: (path: string) => Buffer;
 	texture: TextureId;
 }
 

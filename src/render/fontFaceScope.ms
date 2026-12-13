@@ -48,7 +48,7 @@ export function declaringScope(scope: FontFaceScope | null, family: string): Fon
 	return null;
 }
 
-export function declareFaces(read: (path: string) => Vec<uint8>, requests: FaceRequest[], parent: FontFaceScope | null): FontFaceScope {
+export function declareFaces(read: (path: string) => Buffer, requests: FaceRequest[], parent: FontFaceScope | null): FontFaceScope {
 	const declared: DeclaredFace[] = [];
 	for (const request of requests) {
 		let bytes: uint8[] = [];
