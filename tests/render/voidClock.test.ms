@@ -6,7 +6,12 @@ import { element } from "../../src/macros/ui/element";
 import { Show } from "../../src/macros/ui/flow";
 import { HostNode, MockNode, mockNode, mockHost, render } from "../../src/render/host";
 import { Host, NeonNode } from "../../src/render/hostTypes";
-import { useVoidClock, useFrame } from "../../src/render/voidClock";
+import { useVoidClock, useFrame, setAreaClockSource } from "../../src/render/voidClock";
+import { useContext } from "../../src/render/context";
+import { getVoidAreaContext } from "../../src/render/voidScope";
+import { AreaHub } from "../../src/render/voidAreaHandle";
+import { VoidArea } from "../../src/render/hostTypes";
+import { onCleanup } from "../../src/core/cleanup";
 import { Void, View } from "../../src/components/primitives";
 import { useManualFrames, setFrameDriver, framePending } from "../../src/animation/frame";
 
@@ -216,5 +221,28 @@ test "a wake from inside a tick schedules the next tick once" {
 		frames.advance(16);
 		frames.advance(16);
 		assert log.length === 3, "ticks: " + log.length.toString();
+	} finally { dispose(); setFrameDriver(null); }
+}
+
+test "an area whose clock reads another source ticks by that source, standing still while it stands" {
+	const frames = useManualFrames();
+	let source: float64 = 1000.0;
+	const seen: float64[] = [];
+	let hub: AreaHub | null = null;
+	const probe: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const area = useContext(getVoidAreaContext());
+		hub = area === null ? null : (area as VoidArea).hub;
+		const off = setAreaClockSource(hub as AreaHub, (): number => source);
+		onCleanup(off);
+		useFrame((dt: number, time: number): void => { seen.push(dt); });
+	};
+	const dispose = render(element(<Void>{probe}</Void>), mockHost(), mockNode("root") as unknown as HostNode);
+	try {
+		frames.advance(16);
+		frames.advance(16);
+		assert seen.length === 2 && seen[0] === 0 && seen[1] === 0, `a source standing still gives no time: ${seen.join(",")}`;
+		source = 1100.0;
+		frames.advance(16);
+		assert seen.length === 3 && Math.abs(seen[2] - 0.1) < 1e-9, `the tick after the source moved 100 ms: ${seen.join(",")}`;
 	} finally { dispose(); setFrameDriver(null); }
 }
