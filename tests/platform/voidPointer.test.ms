@@ -3,7 +3,8 @@ import { render } from "../../src/render/host";
 import { NeonEvent, neonEvent, stopPropagation, DOM_DELTA_LINE } from "../../src/render/event";
 import { AreaLayer, AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { View, Pressable } from "../../src/components/primitives";
-import { createVoidHostWith, VoidHost } from "../../src/platform/void/host";
+import { createVoidHostWith, VoidHost, VoidNode, hitVisitCount } from "../../src/platform/void/host";
+import { NeonNode } from "../../src/render/hostTypes";
 import { Scene2D } from "../../../void/src/void2d/node";
 import { create } from "../../../void/src/void2d/scene";
 import { rgba } from "../../../void/src/void2d/types";
@@ -231,4 +232,35 @@ test "a layer anchored on something that is not a node of the host is refused, n
 		vh.pointerMove(10.0, 10.0, 0, false);
 	} catch (e) { message = e.message; }
 	assert message === "void host: an area layer's anchor is not a node of this host", "message: " + message;
+}
+
+function boxes(count: int32, top: number): NeonNode[] {
+	const out: NeonNode[] = [];
+	for (let i: int32 = 0; i < count; i += 1) {
+		out.push(element(<View style={{ position: "absolute", left: 0, top, width: 4, height: 4 }} />));
+	}
+	return out;
+}
+
+test "a hit test skips a display none subtree and a clipping box the point is outside, and still hits a child drawn past a parent that does not clip" {
+	const vh = host();
+	const log: string[] = [];
+	render(element(<View style={{ width: 400, height: 400 }}>
+		<View style={{ display: "none" }}>{boxes(200, 0)}</View>
+		<View style={{ position: "absolute", left: 0, top: 300, width: 100, height: 50, overflow: "hidden" }}>{boxes(100, 0)}</View>
+		<View style={{ position: "absolute", left: 0, top: 0, width: 50, height: 50 }}>
+			<Pressable style={{ position: "absolute", left: 100, top: 0, width: 40, height: 40 }} onPress={note(log, "overflowing")} />
+		</View>
+		<View style={{ position: "absolute", left: 200, top: 200, width: 50, height: 50, overflow: "hidden" }}>
+			<Pressable style={{ position: "absolute", left: 60, top: 0, width: 40, height: 40 }} onPress={note(log, "clipped")} />
+		</View>
+	</View>), vh.host, vh.root);
+	vh.layout(400.0, 400.0);
+	const before = hitVisitCount();
+	vh.hitAt(120.0, 10.0);
+	const visited = hitVisitCount() - before;
+	assert visited < 20, `a hit visits the path, not the 300 hidden and clipped boxes: ${visited}`;
+	press(vh, 120.0, 10.0);
+	press(vh, 270.0, 210.0);
+	assert log.join("|") === "overflowing", `the overflowing child hits, the clipped one does not: ${log.join("|")}`;
 }

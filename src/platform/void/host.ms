@@ -636,9 +636,22 @@ function pointerMode(n: VoidNode): string {
 	return mode;
 }
 
+let hitVisits: int32 = 0;
+
+// The nodes a hit test has visited since the process began, so a test can pin that a move walks O(depth), not O(nodes).
+export function hitVisitCount(): int32 {
+	return hitVisits;
+}
+
+// UIKit's hitTest:withEvent: and RN Android's TouchTargetHelper prune before descending: a display: "none" subtree is
+// skipped, and a node that clips (overflow hidden or a ScrollView) is entered only when the point is in its box. A child
+// drawn outside a parent that does not clip still hits, as on the web.
 function deepestAt(tree: VoidTree, n: VoidNode, x: float32, y: float32, accepts: ((n: VoidNode) => boolean) | null): VoidNode | null {
+	hitVisits += 1;
 	const mode = pointerMode(n);
 	if (mode === "none") { return null; }
+	if (n.style !== null && (n.style as Style).display === "none") { return null; }
+	if ((n.clip !== null || n.scroller !== null) && !n.ref.hitTest(vec2(x, y))) { return null; }
 	if (mode !== "box-only") {
 		const kids = tree.childrenOf(n);
 		for (let i = kids.length - 1; i >= 0; i -= 1) {
