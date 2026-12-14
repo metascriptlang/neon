@@ -37,6 +37,9 @@ import { parseColor as parseCssColor } from "../../components/svg/color";
 import { I18nManager } from "../../api/i18nManager";
 import { DevNode } from "../../devtools/driver";
 import { NativeTransform, nativeTransform, transformMatrix } from "../native/contract";
+import { FilterStep, FilterStepKind, cssFilterSteps } from "../../render/cssFilter";
+import { Filter, colorMatrixFilter, blurFilter, dropShadowFilter } from "../../../../void/src/void2d/types";
+import { Mat4 } from "../../../../void/src/math/math3d";
 import {
 	TextEditingValue, editingValue, isEmptyRange,
 	commitText, composeText, deleteBackward, deleteForward, moveCaret,
@@ -91,6 +94,7 @@ export class VoidNode {
 	strokeColor: string = "";
 	transform: NativeTransform | null = null;
 	transform3d: string | null = null;
+	filterCss: string | null = null;
 	scrollEnabled: boolean = true;
 	image: SharedImage | null = null;
 	imageSource: string = "";
@@ -789,10 +793,40 @@ function applyTransform(n: VoidNode, s: Style): void {
 	placeAt(n, at.x, at.y);
 }
 
+// A colour step's rows (out R, G, B over in r, g, b, offset) as void2d's Mat4, whose m{in}{out} weighs input channel
+// `in` into output `out` (effect.ms colorMatrixAlphaMask), with the offsets as the step's add.
+function colorStepFilter(step: FilterStep): Filter {
+	const r = step.matrix;
+	const m: Mat4 = {
+		m11: r[0] as float32, m12: r[4] as float32, m13: r[8] as float32, m14: 0.0,
+		m21: r[1] as float32, m22: r[5] as float32, m23: r[9] as float32, m24: 0.0,
+		m31: r[2] as float32, m32: r[6] as float32, m33: r[10] as float32, m34: 0.0,
+		m41: 0.0, m42: 0.0, m43: 0.0, m44: 1.0,
+	};
+	return colorMatrixFilter(m, rgba(r[3] as float32, r[7] as float32, r[11] as float32, 0.0));
+}
+
+// CSS filter on the View's composited subtree, as void2d's filter chain draws it, in the order written.
+function applyFilter(n: VoidNode, s: Style): void {
+	const css = s.filter;
+	if (css === n.filterCss) { return; }
+	const chain: Filter[] = [];
+	for (const step of cssFilterSteps(css)) {
+		if (step.kind === FilterStepKind.Color) { chain.push(colorStepFilter(step)); }
+		else if (step.kind === FilterStepKind.Blur) { chain.push(blurFilter(step.radius as float32)); }
+		else {
+			chain.push(dropShadowFilter(colorOf(step.color, "filter drop-shadow"), step.radius as float32, step.dx as float32, step.dy as float32));
+		}
+	}
+	n.ref.setFilters(chain);
+	n.filterCss = css;
+}
+
 export function applyPaint(n: VoidNode, s: Style): void {
 	const ref = n.ref;
 	ref.setVisible(s.display !== "none");
 	applyTransform(n, s);
+	applyFilter(n, s);
 	if (s.opacity !== null) { ref.setAlpha(s.opacity as float32); }
 	if (s.zIndex !== null) { const z = s.zIndex as number; ref.setZIndex(z as int32); }
 	const k = ref.kind();
