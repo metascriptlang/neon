@@ -8,7 +8,7 @@ import {
 	createCursor, setImageCursor, ImageCursor,
 	titleBarInset, TitleBarInset, startWindowDrag as ionStartWindowDrag, TitleBarStandard, TitleBarOverlay,
 } from "../../../../ion/src/index";
-import { embedRegister, viewCreate, viewResize, viewReady, viewFrame, viewDestroy, viewSwapChain, currentView, gfxSetup, ViewId, ViewInvalid } from "../../../../void/src/host/gpu";
+import { embedRegister, viewsDeviceEnsure, viewCreate, viewResize, viewReady, viewFrame, viewDestroy, viewSwapChain, currentView, gfxSetup, ViewId, ViewInvalid } from "../../../../void/src/host/gpu";
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
 import { commit as commitFrame } from "../../../../void/src/gpu/door";
@@ -347,6 +347,7 @@ function wireInput(): void {
 	if (wired) { return; }
 	wired = true;
 	embedRegister(initGpu, drawCurrent);
+	viewsDeviceEnsure();
 	onResize(resized);
 	onFrame((window: int32, timeMs: float64): void => {
 		const owner = areaOfWindow(window);
