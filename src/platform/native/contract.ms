@@ -257,6 +257,82 @@ export function nativeTransform(css: string | null): NativeTransform {
 	};
 }
 
+// CSS Transforms 2's matrix of a transform list: each function post-multiplied in the order written, column-major as
+// matrix3d() lists it. perspective(d) puts -1/d at row 3, column 2, so a point at depth z divides by 1 - z / d.
+export function transformMatrix(css: string | null): float64[] {
+	let m: float64[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+	if (css === null) { return m; }
+	let p: TransformCursor = { css: css as string, at: 0 };
+	skipTransformSpace(p);
+	if (transformWord(p, "none")) {
+		skipTransformSpace(p);
+		if (p.at !== p.css.length) { invalidTransform(p); }
+		return m;
+	}
+	if (p.at === p.css.length) { invalidTransform(p); }
+	while (p.at < p.css.length) {
+		let f: float64[] = [];
+		if (transformWord(p, "perspective")) {
+			if (!transformWord(p, "(")) { invalidTransform(p); }
+			const d = transformNumber(p, true);
+			if (!(d > 0)) { invalidTransform(p); }
+			f = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1 / d, 0, 0, 0, 1];
+		} else if (transformWord(p, "rotateX") || transformWord(p, "rotateY") || transformWord(p, "rotateZ") || transformWord(p, "rotate")) {
+			const axis = p.css.charCodeAt(p.at - 1);
+			if (!transformWord(p, "(")) { invalidTransform(p); }
+			const a = transformAngle(p) * Math.PI / 180;
+			const c = Math.cos(a);
+			const sn = Math.sin(a);
+			if (axis === 88) { f = [1, 0, 0, 0, 0, c, sn, 0, 0, -sn, c, 0, 0, 0, 0, 1]; }
+			else if (axis === 89) { f = [c, 0, -sn, 0, 0, 1, 0, 0, sn, 0, c, 0, 0, 0, 0, 1]; }
+			else { f = [c, sn, 0, 0, -sn, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; }
+		} else {
+			let scale = false;
+			let axis: int32 = 0;
+			if (transformWord(p, "scaleX")) { scale = true; axis = 1; }
+			else if (transformWord(p, "scaleY")) { scale = true; axis = 2; }
+			else if (transformWord(p, "scale")) { scale = true; }
+			else if (transformWord(p, "translateX")) { axis = 1; }
+			else if (transformWord(p, "translateY")) { axis = 2; }
+			else if (!transformWord(p, "translate")) { invalidTransform(p); }
+			if (!transformWord(p, "(")) { invalidTransform(p); }
+			const first = transformNumber(p, !scale);
+			const beforeSpace = p.at;
+			skipTransformSpace(p);
+			let second: float64 = scale ? first : 0;
+			if (axis === 0 && p.at < p.css.length && p.css.charCodeAt(p.at) !== 41) {
+				const comma = transformWord(p, ",");
+				if (!comma && p.at === beforeSpace) { invalidTransform(p); }
+				second = transformNumber(p, !scale);
+			}
+			const x = axis === 2 ? (scale ? 1 : 0) : first;
+			const y = axis === 1 ? (scale ? 1 : 0) : (axis === 2 ? first : second);
+			f = scale ? [x, 0, 0, 0, 0, y, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, 0, 1];
+		}
+		skipTransformSpace(p);
+		if (!transformWord(p, ")")) { invalidTransform(p); }
+		const product: float64[] = [];
+		for (let col = 0; col < 4; col += 1) {
+			for (let row = 0; row < 4; row += 1) {
+				let sum: float64 = 0;
+				for (let k = 0; k < 4; k += 1) { sum += m[k * 4 + row] * f[col * 4 + k]; }
+				if (!finiteTransformNumber(sum)) { invalidTransform(p); }
+				product.push(sum);
+			}
+		}
+		m = product;
+		skipTransformSpace(p);
+	}
+	return m;
+}
+
+// Where the plane point (x, y) lands through `m`, or null where the plane passes behind the eye (w at or below 0).
+export function projectThrough(m: float64[], x: float64, y: float64): float64[] | null {
+	const w = m[3] * x + m[7] * y + m[15];
+	if (!(w > 0)) { return null; }
+	return [(m[0] * x + m[4] * y + m[12]) / w, (m[1] * x + m[5] * y + m[13]) / w];
+}
+
 function transformAngle(ref p: TransformCursor): float64 {
 	const value = transformNumber(p, false);
 	if (transformWord(p, "deg")) { return value; }

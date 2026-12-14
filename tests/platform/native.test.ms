@@ -1,4 +1,4 @@
-import { NativeElementKind, createNativeEventRegistry, nativeComponentOf, nativeElementKind, nativeFlexStyle, nativeTransform } from "../../src/platform/native/contract";
+import { NativeElementKind, createNativeEventRegistry, nativeComponentOf, nativeElementKind, nativeFlexStyle, nativeTransform, transformMatrix, projectThrough } from "../../src/platform/native/contract";
 import { nativeElement, registerNativeElement } from "../../src/platform/native/elements";
 import { Style, Display } from "../../src/render/style";
 import { NeonEvent } from "../../src/render/event";
@@ -244,4 +244,31 @@ test "native physical phases and touch routes carry pointer provenance and disap
 	registry.remove(17);
 	assert !registry.dispatch(17, 2, 0, 0, 0) && !registry.touch(17, 0, 0, 0, 0),
 		"teardown removes both routes";
+}
+
+function near(a: float64, b: float64): boolean { return Math.abs(a - b) < 0.001; }
+
+test "transformMatrix tilts a plane as CSS composes perspective and rotateY: the far edge shrinks, the near edge grows" {
+	const m = transformMatrix("perspective(1000px) rotateY(8deg)");
+	const right = projectThrough(m, 100, 50) as float64[];
+	const left = projectThrough(m, -100, 50) as float64[];
+	assert near(right[0], 97.667) && near(right[1], 49.314), `the right edge goes back: ${right[0]},${right[1]}`;
+	assert near(left[0], -100.425) && near(left[1], 50.706), `the left edge comes forward: ${left[0]},${left[1]}`;
+}
+
+test "transformMatrix of a 2D list maps a point where nativeTransform's parts put it" {
+	const css = "translate(10px, 5px) rotate(90deg) scale(2)";
+	const at = projectThrough(transformMatrix(css), 1, 0) as float64[];
+	const parts = nativeTransform(css);
+	assert near(at[0], 10) && near(at[1], 7), `scaled, turned, then moved: ${at[0]},${at[1]}`;
+	assert parts.rotate === 90 && parts.scaleX === 2 && parts.translateX === 10 && parts.translateY === 5, "the same list, decomposed";
+}
+
+test "transformMatrix names a point behind the eye and a list it cannot read" {
+	assert projectThrough(transformMatrix("perspective(100px) rotateY(-90deg)"), 200, 0) === null, "a point past the eye has no place";
+	let refused: string[] = [];
+	for (const css of ["perspective(0px)", "rotateX(1)", "skew(4deg)"]) {
+		try { transformMatrix(css); } catch (error) { refused.push(`${error}`); }
+	}
+	assert refused.length === 3 && refused[0].includes("perspective(0px)"), refused.join("|");
 }
