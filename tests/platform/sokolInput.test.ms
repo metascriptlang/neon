@@ -2,7 +2,9 @@ import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../src/render/event";
 import { VoidAreaHandle, AreaKeyEvent } from "../../src/render/voidAreaHandle";
-import { Void, View } from "../../src/components/primitives";
+import { Void, View, Text } from "../../src/components/primitives";
+import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
+import { flush } from "../../src/core/runtime";
 import { NeonNode } from "../../src/render/node";
 import { WindowArea, windowHost, windowNode, deliverResize, logicalWidth, logicalHeight, syncTextInput } from "../../src/platform/void/windowHost";
 import {
@@ -501,5 +503,41 @@ test "a scope's touch contact moved over its own event times flings, though the 
 	const mark = log.length;
 	clock.runAll();
 	assert log.length > mark + 10, `the fling scrolled after the up: ${log.length - mark} events`;
+	setFrameDriver(null);
+}
+
+interface GridCard {
+	id: string;
+}
+
+test "a FlatList of 104 cards in 5 columns in a window area settles its frames, and a fling over it settles too" {
+	const clock = useManualFrames();
+	const cards: GridCard[] = [];
+	for (let i = 0; i < 104; i += 1) { cards.push({ id: `c${i}` }); }
+	const s = openCanvas(element(<Void>
+		<View style={{ flex: 1 }}>
+			<FlatList data={cards} numColumns={5} columnWrapperStyle={{ columnGap: 4, paddingBottom: 4 }}
+				contentContainerStyle={{ padding: 8 }} showsVerticalScrollIndicator={false}
+				renderItem={(info: ListRenderItemInfo<GridCard>): NeonNode => element(<View style={{ width: 70, height: 100 }}><Text>{info.item.id}</Text></View>)} />
+		</View>
+	</Void>));
+	const area = s.area;
+	for (let i = 0; i < 5; i += 1) { area.vh.layout(area.logicalWidth(), area.logicalHeight()); clock.step(1 as int32); }
+	const mounted = clock.runAll();
+	assert mounted < 1000, `the mount settles its frames: ${mounted}`;
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 100.0, 150.0);
+	for (let i = 1; i <= 6; i += 1) {
+		clock.advance(16);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, 100.0, (150 - 20 * i) as float32);
+		area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	}
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 100.0, 30.0);
+	let ran = 0;
+	for (let i = 0; i < 400 && (framePending() || ran === 0); i += 1) {
+		clock.step(1 as int32);
+		area.vh.layout(area.logicalWidth(), area.logicalHeight());
+		ran += 1;
+	}
+	assert !framePending(), `the fling and the list settle within 400 frames: ${ran}`;
 	setFrameDriver(null);
 }

@@ -7,7 +7,9 @@ import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonNode } from "../../src/render/hostTypes";
 import { NeonEvent, DOM_DELTA_LINE, DOM_DELTA_PIXEL } from "../../src/render/event";
-import { View, ScrollView, ScrollViewHandle } from "../../src/components/primitives";
+import { View, ScrollView, ScrollViewHandle, Text } from "../../src/components/primitives";
+import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
+import { flush } from "../../src/core/runtime";
 
 function testFont(): FontId {
 	const font = addFont("../void/assets/font.ttf");
@@ -96,4 +98,34 @@ test "a wheel or a scrollTo that moves a ScrollView fires its onScroll with the 
 	assert heard.join("|") === "0,120 100x100 100x300|0,200 100x100 100x300", `a wheel clamped at the end reports once, and one that moves nothing is silent: ${heard.join("|")}`;
 	(handle as ScrollViewHandle).scrollTo({ y: 50, animated: false });
 	assert heard[heard.length - 1] === "0,50 100x100 100x300", `scrollTo reports where it went: ${heard.join("|")}`;
+}
+
+interface Card {
+	id: string;
+}
+
+test "a FlatList of 104 cards in 5 columns mounts, lays out and scrolls on the Void host, rendering a window of rows" {
+	const cards: Card[] = [];
+	for (let i = 0; i < 104; i += 1) { cards.push({ id: `c${i}` }); }
+	let rendered = 0;
+	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), FONT);
+	render(element(<View style={{ width: 400, height: 300 }}>
+		<FlatList data={cards} numColumns={5} columnWrapperStyle={{ columnGap: 4, paddingBottom: 4 }}
+			showsVerticalScrollIndicator={false}
+			renderItem={(info: ListRenderItemInfo<Card>): NeonNode => {
+				rendered += 1;
+				return element(<View style={{ width: 70, height: 100 }}><Text>{info.item.id}</Text></View>);
+			}} />
+	</View>), vh.host, vh.root);
+	vh.layout(400.0, 300.0);
+	flush();
+	vh.layout(400.0, 300.0);
+	const first = rendered;
+	assert first > 0 && first < 104, `a window of the cards, not all of them: ${first}`;
+	const s = scrollers(vh, vh.root as VoidNode, [])[0];
+	vh.wheel(200.0, 150.0, 0.0, -1500.0, DOM_DELTA_PIXEL);
+	flush();
+	vh.layout(400.0, 300.0);
+	assert offset(s) > 0.0, `the grid scrolled: ${offset(s)}`;
+	assert rendered > first, `scrolling rendered rows further down: ${first} -> ${rendered}`;
 }
