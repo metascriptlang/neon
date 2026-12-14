@@ -11,7 +11,7 @@ export const RN_WEB_BASE_CSS =
 	":where(button.neon-view){font:inherit;color:inherit;text-align:inherit}" +
 	":where(.neon-text){background-color:transparent;border:0 solid black;" +
 	"box-sizing:border-box;list-style:none;margin:0;padding:0;position:relative;" +
-	"text-decoration:none;white-space:pre-wrap;overflow-wrap:break-word}";
+	"text-decoration:none;white-space:pre-wrap;overflow-wrap:break-word;paint-order:stroke fill}";
 
 export const SERVED_HEAD = "data-neon-head";
 

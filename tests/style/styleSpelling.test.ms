@@ -31,7 +31,7 @@ const sheet = createStyles({
 		transformOrigin: "top left", userSelect: "none", textTransform: "uppercase", whiteSpace: "nowrap",
 		textDecorationThickness: 2, textUnderlineOffset: "0.2em", objectFit: "cover", listStyleType: "disc",
 		borderCollapse: "collapse", borderSpacing: 4, overflowX: "clip", overflowY: "auto",
-		fontSizeAdjust: "ic-width from-font",
+		fontSizeAdjust: "ic-width from-font", textStrokeWidth: 15, textStrokeColor: "#000",
 	},
 	lengthsAsText: { flexBasis: "auto", width: "50%", margin: "auto", top: "10%" },
 	emptyValues: { color: "", width: "", opacity: 0.5 },
@@ -76,6 +76,11 @@ test "the sweep entry sets every row of the style table" {
 
 test "fontSizeAdjust reaches CSS as font-size-adjust, its value unchanged" {
 	assert styleToCss(sheet.every).indexOf("font-size-adjust:ic-width from-font;") >= 0, styleToCss(sheet.every);
+}
+
+test "a text stroke reaches CSS as the -webkit-text-stroke longhands" {
+	const css = styleToCss(sheet.every);
+	assert css.indexOf("-webkit-text-stroke-width:15px;") >= 0 && css.indexOf("-webkit-text-stroke-color:#000;") >= 0, css;
 }
 
 test "the baked rule spells every table field as the runtime does" {

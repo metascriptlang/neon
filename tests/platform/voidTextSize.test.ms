@@ -1,11 +1,13 @@
 import { createVoidHostWith, VoidHost, VoidNode } from "../../src/platform/void/host";
-import { Scene2D, content } from "../../../void/src/void2d/node";
+import { Scene2D, NodeRef, content } from "../../../void/src/void2d/node";
+import { labelTexts } from "../../../void/src/void2d/labelText";
+import { Style } from "../../src/render/style";
 import { create } from "../../../void/src/void2d/scene";
 import { rgba } from "../../../void/src/void2d/types";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { TextLayout, Align } from "../../../void/src/void2d/textLayout";
 import { createSignal } from "../../src/core/signal";
-import { flush } from "../../src/core/runtime";
+import { flush, resetErrorHalt } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonNode } from "../../src/render/hostTypes";
@@ -110,4 +112,36 @@ test "ellipsizeMode head keeps the one line and clip is refused by name" {
 		message = (e as Error).message;
 	}
 	assert message.includes("ellipsizeMode clip"), `refused naming the mode, got "${message}"`;
+}
+
+test "a Text's textStrokeWidth outlines its glyphs by half the stroke outside them, follows a signal, and clears" {
+	const [stroke, setStroke] = createSignal<number | null>(6);
+	const app = element(<View style={{ flexDirection: "column" }}>
+		<Text style={stroke() === null ? { fontSize: 14 } as Style : { fontSize: 14, textStrokeWidth: stroke() as number, textStrokeColor: "#ff0000" } as Style}>Hello</Text>
+	</View>);
+	when (voidTextOutline) {
+		const vh = mounted(app, 480.0);
+		const t = child(vh, child(vh, vh.root as VoidNode, 0), 0);
+		const label = t.para as NodeRef;
+		const row = label.scene.payloads[label.id.index];
+		assert labelTexts[row].outlineWidth === 3.0 && labelTexts[row].outlineColor.r === 1.0, `a 6-wide stroke is a 3-wide outline: ${labelTexts[row].outlineWidth}`;
+		setStroke(10); flush();
+		assert labelTexts[row].outlineWidth === 5.0, `the outline follows the stroke: ${labelTexts[row].outlineWidth}`;
+		setStroke(null); flush();
+		assert labelTexts[row].outlineWidth === 0.0, `a style without a stroke clears the outline: ${labelTexts[row].outlineWidth}`;
+	} else {
+		let message = "";
+		try { mounted(app, 480.0); } catch (error) { message = error.message; } finally { resetErrorHalt(); }
+		assert message.includes("textStrokeWidth needs void2d's text outline; build with -d:voidTextOutline"), message;
+	}
+}
+
+test "a span that sets its own text stroke is refused by name: a Void paragraph has one outline" {
+	let message = "";
+	try {
+		mounted(element(<Text style={{ fontSize: 14 }}>plain <Text style={{ textStrokeWidth: 2, textStrokeColor: "#000" }}>stroked</Text></Text>), 480.0);
+	} catch (e) {
+		message = (e as Error).message;
+	} finally { resetErrorHalt(); }
+	assert message.includes("a span changes its text stroke"), message;
 }

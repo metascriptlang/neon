@@ -9,7 +9,7 @@ import { onCleanup } from "../../core/cleanup";
 import {
 	Scene2D, NodeRef, DrawKind, group, label, mask, addChild, addChildAt, getChildIndex, dispose, kind,
 	setPosition, setSize, setX, setZIndex, setAlpha, setVisible, setColor, setBackground, clearBackground,
-	setText, text as labelText, setFont, textStyle, setTextStyle, setCursorIndex, setCursorBlinkTime,
+	setText, text as labelText, setOutline, setFont, textStyle, setTextStyle, setCursorIndex, setCursorBlinkTime,
 	local, content, scroll, Scroll2D, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
 	setTextRuns, setMaxWidth, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
 	setRotation, setScaleX, setScaleY, setPivot, sprite, setTile, setTileWrap, setImageStyle,
@@ -86,6 +86,7 @@ export class VoidNode {
 	singleLine: boolean = false;
 	ellipsize: Truncate = Truncate.End;
 	boxed: boolean = false;
+	stroked: boolean = false;
 	transform: NativeTransform | null = null;
 	scrollEnabled: boolean = true;
 	image: SharedImage | null = null;
@@ -663,7 +664,33 @@ function applyTextPaint(label: NodeRef, s: Style): void {
 }
 
 function inheritTextPaint(child: VoidNode, parent: VoidNode): void {
-	if (!child.raw && parent.style !== null && child.ref.kind() === DrawKind.Label) { applyTextPaint(child.ref, parent.style as Style); }
+	if (!child.raw && parent.style !== null && child.ref.kind() === DrawKind.Label) {
+		applyTextPaint(child.ref, parent.style as Style);
+		applyTextStroke(child, child.ref, parent.style as Style);
+	}
+}
+
+// A web text stroke of width w drawn under the fill (paint-order: stroke fill) shows w / 2 outside the glyph, which is
+// void2d's outline: it grows outward from the edge and the fill draws over it.
+function applyTextStroke(n: VoidNode, label: NodeRef, s: Style): void {
+	if ((s.textStrokeWidth === null) !== (s.textStrokeColor === null)) {
+		throw new Error("void host: textStrokeWidth and textStrokeColor go together");
+	}
+	if (s.textStrokeWidth === null) {
+		if (n.stroked) {
+			label.setOutline(0.0, CLEAR);
+			n.stroked = false;
+		}
+		return;
+	}
+	const width = s.textStrokeWidth as number;
+	if (!(width >= 0.0)) { throw new Error(`void host: textStrokeWidth ${width} is not zero or above`); }
+	when (voidTextOutline) {
+		label.setOutline((width / 2.0) as float32, colorOf(s.textStrokeColor as string, "textStrokeColor"));
+		n.stroked = true;
+	} else {
+		if (width > 0.0) { throw new Error("void host: textStrokeWidth needs void2d's text outline; build with -d:voidTextOutline"); }
+	}
 }
 
 // CSS turns, scales and moves a box about its centre, after layout and without moving its layout frame: the void2d
@@ -713,7 +740,10 @@ export function applyPaint(n: VoidNode, s: Style): void {
 	if (s.opacity !== null) { ref.setAlpha(s.opacity as float32); }
 	if (s.zIndex !== null) { const z = s.zIndex as number; ref.setZIndex(z as int32); }
 	const k = ref.kind();
-	if (k === DrawKind.Label) { applyTextPaint(ref, s); }
+	if (k === DrawKind.Label) {
+		applyTextPaint(ref, s);
+		applyTextStroke(n, ref, s);
+	}
 	const bg = s.backgroundColor;
 	if (bg !== null) {
 		const c = parseColor(bg as string);
@@ -830,6 +860,9 @@ function lineColor(s: Style, line: string, color: Color): Color {
 function spanRun(text: string, own: Style, base: Style, font: FontId, baseColor: Color): TextRun {
 	if (own.fontSize !== null && own.fontSize !== base.fontSize) {
 		throw new Error("void host: a span changes fontSize, and a Void paragraph has one size; set fontSize on the Text");
+	}
+	if ((own.textStrokeWidth !== null && own.textStrokeWidth !== base.textStrokeWidth) || (own.textStrokeColor !== null && own.textStrokeColor !== base.textStrokeColor)) {
+		throw new Error("void host: a span changes its text stroke, and a Void paragraph has one outline; set textStrokeWidth and textStrokeColor on the Text");
 	}
 	const color = colorOr(own.color !== null ? own.color : base.color, baseColor);
 	const bg = own.backgroundColor !== null ? own.backgroundColor : base.backgroundColor;
@@ -1228,6 +1261,7 @@ export function createVoidHostWith(
 			root.para = made;
 		}
 		const label = root.para as NodeRef;
+		applyTextStroke(root, label, base);
 		if (base.fontSize !== null && label.textStyle().size !== base.fontSize as float32) {
 			label.setTextStyle({ ...label.textStyle(), size: base.fontSize as float32 });
 		}

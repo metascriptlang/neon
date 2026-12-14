@@ -117,6 +117,8 @@ import { Node, NodeKind, DeclKind, NodeFlag, stringValue } from "std/meta";
 		["textDecorationLine",  "TextDecorationLine", "word", "paint",  "paint"],
 		["textDecorationStyle", "TextDecorationStyle", "word", "paint", "ignore"],
 		["textDecorationColor", "string",            "word", "paint",  "ignore"],
+		["textStrokeWidth",     "number",            "len",  "paint",  "ignore"],
+		["textStrokeColor",     "string",            "word", "paint",  "ignore"],
 		["textDecorationThickness", "number | string",   "len", "ignore", "ignore"],
 		["textUnderlineOffset", "number | string",   "len", "ignore", "ignore"],
 		["objectFit",           "ObjectFit",         "word", "ignore", "ignore"],
@@ -129,6 +131,8 @@ import { Node, NodeKind, DeclKind, NodeFlag, stringValue } from "std/meta";
 @comptime export function cssProperty(field: string): string {
 	return match (field) {
 		"writingDirection" => "direction",
+		"textStrokeWidth" => "WebkitTextStrokeWidth",
+		"textStrokeColor" => "WebkitTextStrokeColor",
 		"marginHorizontal" => "marginInline",
 		"marginVertical" => "marginBlock",
 		"marginStart" => "marginInlineStart",
