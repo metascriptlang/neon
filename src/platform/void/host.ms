@@ -10,7 +10,7 @@ import {
 	Scene2D, NodeRef, DrawKind, group, label, mask, addChild, addChildAt, getChildIndex, dispose, kind,
 	setPosition, setSize, setX, setZIndex, setAlpha, setVisible, setColor, setBackground, clearBackground,
 	setText, text as labelText, setOutline, setFont, textStyle, setTextStyle, setCursorIndex, setCursorBlinkTime,
-	local, content, scroll, Scroll2D, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
+	local, content, scroll, Scroll2D, setTransform3d, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
 	setTextRuns, setMaxWidth, setTextAlign, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
 	setRotation, setScaleX, setScaleY, setPivot, sprite, setTile, setTileWrap, setImageStyle,
 } from "../../../../void/src/void2d/node";
@@ -36,7 +36,7 @@ import { asFlexStyleBody } from "../../macros/style/fields";
 import { parseColor as parseCssColor } from "../../components/svg/color";
 import { I18nManager } from "../../api/i18nManager";
 import { DevNode } from "../../devtools/driver";
-import { NativeTransform, nativeTransform } from "../native/contract";
+import { NativeTransform, nativeTransform, transformMatrix } from "../native/contract";
 import {
 	TextEditingValue, editingValue, isEmptyRange,
 	commitText, composeText, deleteBackward, deleteForward, moveCaret,
@@ -90,6 +90,7 @@ export class VoidNode {
 	strokeWidth: number = 0;
 	strokeColor: string = "";
 	transform: NativeTransform | null = null;
+	transform3d: string | null = null;
 	scrollEnabled: boolean = true;
 	image: SharedImage | null = null;
 	imageSource: string = "";
@@ -726,12 +727,22 @@ function applyTextStroke(n: VoidNode, label: NodeRef, s: Style): void {
 
 // CSS turns, scales and moves a box about its centre, after layout and without moving its layout frame: the void2d
 // node pivots on half its size and sits that far past its frame's origin, and onLayout reads the frame back.
-function transformOf(s: Style): NativeTransform | null {
-	if (s.transform === null) { return null; }
+// A list with perspective, rotateX or rotateY tilts the View's whole subtree as one flat plane (CSS transform-style:
+// flat), which void2d draws through the node's 3D transform; any other list stays on the 2D pivot.
+function tilts(css: string): boolean {
+	return css.indexOf("perspective(") >= 0 || css.indexOf("rotateX(") >= 0 || css.indexOf("rotateY(") >= 0;
+}
+
+function centredOnly(s: Style): void {
 	const origin = s.transformOrigin;
 	if (origin !== null && origin !== "center" && origin !== "50% 50%") {
 		throw new Error(`void host: transformOrigin "${origin}"; Void turns a View about its centre only`);
 	}
+}
+
+function transformOf(s: Style): NativeTransform | null {
+	if (s.transform === null || tilts(s.transform as string)) { return null; }
+	centredOnly(s);
 	const t = nativeTransform(s.transform);
 	const still = t.scaleX === 1.0 && t.scaleY === 1.0 && t.translateX === 0.0 && t.translateY === 0.0 && t.rotate === 0.0;
 	return still ? null : t;
@@ -746,7 +757,17 @@ function layoutOrigin(n: VoidNode): Vec2 {
 
 function placeAt(n: VoidNode, x: float32, y: float32): void {
 	const t = n.transform;
-	if (t === null) { n.ref.setPosition(x, y); return; }
+	if (t === null) {
+		n.ref.setPosition(x, y);
+		const tilt = n.transform3d;
+		if (tilt !== null) {
+			const c = n.ref.content();
+			const hw = c.w * 0.5;
+			const hh = c.h * 0.5;
+			n.ref.setTransform3d(transformMatrix(`translate(${hw}px, ${hh}px) ${tilt as string} translate(${-hw}px, ${-hh}px)`));
+		}
+		return;
+	}
 	const m = t as NativeTransform;
 	const c = n.ref.content();
 	const hw: float32 = c.w * 0.5;
@@ -757,10 +778,14 @@ function placeAt(n: VoidNode, x: float32, y: float32): void {
 
 function applyTransform(n: VoidNode, s: Style): void {
 	const next = transformOf(s);
-	if (next === null && n.transform === null) { return; }
+	const tilt = s.transform !== null && tilts(s.transform as string) ? s.transform as string : null;
+	if (tilt !== null) { centredOnly(s); }
+	if (next === null && n.transform === null && tilt === n.transform3d) { return; }
 	const at = layoutOrigin(n);
 	n.transform = next;
 	if (next === null) { n.ref.setPivot(0.0, 0.0).setRotation(0.0).setScaleX(1.0).setScaleY(1.0); }
+	if (tilt === null && n.transform3d !== null) { n.ref.setTransform3d(null); }
+	n.transform3d = tilt;
 	placeAt(n, at.x, at.y);
 }
 

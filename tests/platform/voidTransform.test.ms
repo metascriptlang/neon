@@ -87,3 +87,32 @@ test "a transform Void cannot draw is an error, not a silent drop" {
 	catch (e) { caught = (e as Error).message; }
 	assert caught.includes("transformOrigin"), `a transformOrigin other than the centre is refused, got "${caught}"`;
 }
+
+test "perspective with rotateY tilts a View's subtree as one plane about its centre, and hits follow the tilted plane" {
+	const vh = mounted(element(<View style={{ width: 400, height: 400 }}>
+		<View style={{ position: "absolute", left: 100, top: 100, width: 100, height: 100, transform: "perspective(1000px) rotateY(20deg)" }}>
+			<View style={{ width: 100, height: 100 }} />
+		</View>
+	</View>));
+	const tilted = vh.tree.childrenOf(box(vh))[0];
+	const face = vh.tree.childrenOf(tilted)[0];
+	assert vh.hitAt(103.0, 150.0) === face, "the near edge came forward to x 102.2, so 103 is on the card";
+	assert vh.hitAt(198.0, 150.0) !== face, "the far edge went back to x 196.2, so 198 misses though the frame reaches 200";
+	assert vh.hitAt(105.0, 99.6) === face, "the near edge grew past the frame's top, to y 99.1";
+	assert vh.hitAt(195.0, 100.5) !== face, "the far edge shrank below the frame's top, to y 100.8";
+}
+
+test "a tilt that goes back to none or to a 2D transform leaves the plane flat again" {
+	const [css, setCss] = createSignal("perspective(1000px) rotateY(20deg)");
+	const vh = mounted(element(<View style={{ width: 400, height: 400 }}>
+		<View style={{ position: "absolute", left: 100, top: 100, width: 100, height: 100, transform: css() }}>
+			<View style={{ width: 100, height: 100 }} />
+		</View>
+	</View>));
+	const tilted = vh.tree.childrenOf(box(vh))[0];
+	const face = vh.tree.childrenOf(tilted)[0];
+	setCss("none"); flush(); vh.layout(400.0, 400.0);
+	assert vh.hitAt(198.0, 150.0) === face, "flat again, the frame's far side hits";
+	setCss("rotate(90deg)"); flush(); vh.layout(400.0, 400.0);
+	assert near(at(tilted, 0.0, 0.0), 200.0, 100.0), `a 2D turn after the tilt turns about the centre: ${at(tilted, 0.0, 0.0).x},${at(tilted, 0.0, 0.0).y}`;
+}
