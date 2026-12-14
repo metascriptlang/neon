@@ -421,6 +421,7 @@ export interface VoidHost {
 	abortGesture: () => void;
 	inGesture: () => boolean;
 	layerSlot: (anchor: LayerAnchor) => NodeRef | null;
+	layerShown: (anchor: LayerAnchor) => boolean;
 }
 
 function styleNum(st: FlexStyle, key: string, v: float32): void {
@@ -2506,6 +2507,19 @@ export function createVoidHostWith(
 	};
 
 	// A layer inside a Text paints after the Text's paragraph, at a slot kept as the Text's last child.
+	// A layer under a display: "none" ancestor is not drawn, so it takes no pointer either.
+	const layerShown = (anchor: LayerAnchor): boolean => {
+		const start = anchor.inText ? spanText(anchor.node) : anchor.node as HostNode;
+		if (start === null) { return false; }
+		let n: VoidNode | null = live(start as HostNode, "layerShown");
+		while (n !== null) {
+			const at = n as VoidNode;
+			if (at.disposed || (at.style !== null && (at.style as Style).display === "none")) { return false; }
+			n = tree.parentOf(at);
+		}
+		return true;
+	};
+
 	const layerSlot = (anchor: LayerAnchor): NodeRef | null => {
 		if (!anchor.inText) {
 			const n = live(anchor.node, "layerSlot");
@@ -2536,7 +2550,7 @@ export function createVoidHostWith(
 		commitText: commit, composeText: compose, setWindowFocus, layout,
 		focus: (n: VoidNode | null): void => { focus(n); },
 		focused: (): VoidNode | null => focusedNode,
-		imeRect, attachTextInput, setEditingState, layerSlot,
+		imeRect, attachTextInput, setEditingState, layerSlot, layerShown,
 		onDirty: (fn: () => void): void => { dirtyListener = fn; },
 		onCursor: (fn: (cursor: Cursor) => void): void => { cursorListener = fn; },
 		mutate: (body: () => void): void => {

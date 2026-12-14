@@ -246,7 +246,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 			if (typing) { return area.hub.textListeners() > 0 ? "the area has text or key listeners of its own, outside any scope" : null; }
 			if (area.hub.pointerListeners() > 0) { return "the area has pointer listeners of its own, outside any scope"; }
 			for (const layer of area.hub.layers()) {
-				if (layer.hit !== null) { return "the area has a layer that takes pointer input, which a scope cannot place"; }
+				if (layer.hit !== null && vh.layerShown(layer.anchor)) { return "the area has a layer that takes pointer input, which a scope cannot place"; }
 			}
 			return null;
 		},

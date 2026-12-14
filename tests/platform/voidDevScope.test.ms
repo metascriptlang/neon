@@ -679,3 +679,27 @@ test "scopeVersion stays the same across an untouched frame and a read, moves wh
 	assert !closed.ok && closed.error.detail.includes("closed"), "a closed scope is refused like a tree read";
 	f.dispose();
 }
+
+test "a layer that takes pointer input under a display none ancestor leaves presses elsewhere in the area alone, and refuses them again once shown" {
+	const f = mount(false);
+	laid(f);
+	const row = f.area.vh.tree.childrenOf(f.area.vh.tree.childrenOf(f.area.vh.root as VoidNode)[0])[0];
+	const pane = f.area.vh.tree.childrenOf(row)[0];
+	const paneStyle = pane.style;
+	f.area.vh.host.setStyle(pane as unknown as HostNode, { display: "none" });
+	laid(f);
+	const off = f.area.hub.addLayer({
+		anchor: { node: pane as unknown, inText: false },
+		layout: (w: int32, h: int32): void => {},
+		prepare: (w: int32, h: int32): void => {},
+		draw: (): void => {},
+		hit: (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent): boolean => { counts.layerHits += 1; return true; },
+	});
+	assert scopePress(f.app, inputIn(f.app)).ok, "a hidden layer does not refuse a press in the app";
+	f.area.vh.host.setStyle(pane as unknown as HostNode, paneStyle === null ? {} : paneStyle as Style);
+	laid(f);
+	assert reason(scopePress(f.app, pressableIn(f.app))) === DevRefusal.Unsupported.toString(), "the same layer shown refuses again";
+	off();
+	assert counts.layerHits === 0, `the layer heard nothing: ${counts.layerHits}`;
+	f.dispose();
+}
