@@ -2,7 +2,7 @@ import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../src/render/event";
 import { VoidAreaHandle, AreaKeyEvent } from "../../src/render/voidAreaHandle";
-import { Void, View, Text } from "../../src/components/primitives";
+import { Void, View, Text, ScrollView } from "../../src/components/primitives";
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
 import { flush } from "../../src/core/runtime";
 import { NeonNode } from "../../src/render/node";
@@ -540,4 +540,29 @@ test "a FlatList of 104 cards in 5 columns in a window area settles its frames, 
 	}
 	assert !framePending(), `the fling and the list settle within 400 frames: ${ran}`;
 	setFrameDriver(null);
+}
+
+test "a wrapping grid of 104 Texts with a text stroke settles its frames in a window area" {
+	when (voidTextOutline) {
+		const clock = useManualFrames();
+		const stats: string[] = [];
+		for (let i = 0; i < 104; i += 1) { stats.push(`${i}`); }
+		const s = openCanvas(element(<Void>
+			<ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+				{stats.map((stat: string): NeonNode => element(<View style={{ width: 70, height: 100 }}>
+					<Text style={{ fontSize: 14, color: "#ffffff", textStrokeWidth: 15, textStrokeColor: "#000000" }}>{stat}</Text>
+					<Text style={{ fontSize: 14, color: "#ffffff", textStrokeWidth: 0, textStrokeColor: "#000000" }}>{stat}</Text>
+				</View>))}
+			</ScrollView>
+		</Void>));
+		const area = s.area;
+		let frames = 0;
+		for (let i = 0; i < 600 && (framePending() || frames === 0); i += 1) {
+			area.vh.layout(area.logicalWidth(), area.logicalHeight());
+			clock.step(1 as int32);
+			frames += 1;
+		}
+		assert !framePending(), `the grid settles within 600 frames: ${frames}`;
+		setFrameDriver(null);
+	}
 }

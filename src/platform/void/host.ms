@@ -87,6 +87,8 @@ export class VoidNode {
 	ellipsize: Truncate = Truncate.End;
 	boxed: boolean = false;
 	stroked: boolean = false;
+	strokeWidth: number = 0;
+	strokeColor: string = "";
 	transform: NativeTransform | null = null;
 	scrollEnabled: boolean = true;
 	image: SharedImage | null = null;
@@ -676,20 +678,24 @@ function applyTextStroke(n: VoidNode, label: NodeRef, s: Style): void {
 	if ((s.textStrokeWidth === null) !== (s.textStrokeColor === null)) {
 		throw new Error("void host: textStrokeWidth and textStrokeColor go together");
 	}
-	if (s.textStrokeWidth === null) {
+	const width = s.textStrokeWidth === null ? 0 : s.textStrokeWidth as number;
+	if (!(width >= 0.0)) { throw new Error(`void host: textStrokeWidth ${width} is not zero or above`); }
+	if (width === 0.0) {
 		if (n.stroked) {
 			label.setOutline(0.0, CLEAR);
 			n.stroked = false;
 		}
 		return;
 	}
-	const width = s.textStrokeWidth as number;
-	if (!(width >= 0.0)) { throw new Error(`void host: textStrokeWidth ${width} is not zero or above`); }
+	const color = s.textStrokeColor as string;
+	if (n.stroked && n.strokeWidth === width && n.strokeColor === color) { return; }
 	when (voidTextOutline) {
-		label.setOutline((width / 2.0) as float32, colorOf(s.textStrokeColor as string, "textStrokeColor"));
+		label.setOutline((width / 2.0) as float32, colorOf(color, "textStrokeColor"));
 		n.stroked = true;
+		n.strokeWidth = width;
+		n.strokeColor = color;
 	} else {
-		if (width > 0.0) { throw new Error("void host: textStrokeWidth needs void2d's text outline; build with -d:voidTextOutline"); }
+		throw new Error("void host: textStrokeWidth needs void2d's text outline; build with -d:voidTextOutline");
 	}
 }
 
