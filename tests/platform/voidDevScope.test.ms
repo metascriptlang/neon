@@ -13,7 +13,7 @@ import { AreaPointerKind, AreaPointerEvent, LayerAnchor } from "../../src/render
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import {
 	DevScope, DevRef, DevRefusal, DevScopeError, DevActRefusal, ScopeNode, ScopeTree, HeldContact,
-	openDevScope, closeScope, scopeTree, scopePress, scopeType, scopeDown, scopeMove, scopeUp, scopeCancel,
+	openDevScope, closeScope, scopeTree, scopeVersion, scopePress, scopeType, scopeDown, scopeMove, scopeUp, scopeCancel,
 } from "../../src/devtools/scope";
 
 function loadedFont(): FontId {
@@ -653,5 +653,29 @@ test "a real pointer on the area ends a held contact first, and the contact says
 	const up = scopeUp(contact);
 	assert !up.ok && up.error.detail.includes("the person took the pointer"), why<void>(up);
 	assert counts.app === before && f.area.held === (0 as int32), "the scripted press was cancelled, not released";
+	f.dispose();
+}
+
+test "scopeVersion stays the same across an untouched frame and a read, moves when the tree under the scope changes, and refuses a closed scope" {
+	const f = mount(false);
+	laid(f);
+	const versionOf = (): int32 => {
+		const v = scopeVersion(f.app);
+		if (!v.ok) { throw new Error(`version refused: ${v.error.detail}`); }
+		return v.value;
+	};
+	const before = versionOf();
+	treeOf(f.app);
+	laid(f);
+	assert versionOf() === before, `a read and an untouched frame keep the version: ${before} -> ${versionOf()}`;
+	setSwapped(true); flush();
+	laid(f);
+	assert versionOf() !== before, "a change under the scope moves the version";
+	const moved = versionOf();
+	laid(f);
+	assert versionOf() === moved, "and it stays put again once laid out";
+	closeScope(f.app);
+	const closed = scopeVersion(f.app);
+	assert !closed.ok && closed.error.detail.includes("closed"), "a closed scope is refused like a tree read";
 	f.dispose();
 }

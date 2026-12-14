@@ -192,6 +192,14 @@ function openArea(scope: DevScope): Result<DevArea, DevActRefusal> {
 	return Result.ok(a as DevArea);
 }
 
+// A number that stays the same while nothing in the scope's area changes, so a reader can skip scopeTree. It counts the
+// whole area, not only the scope's subtree: a change outside the root may move it.
+export function scopeVersion(scope: DevScope): Result<int32, DevActRefusal> {
+	const opened = openArea(scope);
+	if (!opened.ok) { return Result.err(opened.error); }
+	return Result.ok(opened.value.vh.version());
+}
+
 export function scopeTree(scope: DevScope, limits: ScopeLimits): Result<ScopeTree, DevActRefusal> {
 	const opened = openArea(scope);
 	if (!opened.ok) { return Result.err(opened.error); }

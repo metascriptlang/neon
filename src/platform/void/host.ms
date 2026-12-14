@@ -411,6 +411,7 @@ export interface VoidHost {
 	settle: (n: VoidNode) => VoidNode | null;
 	laidOut: () => boolean;
 	layoutPending: () => boolean;
+	version: () => int32;
 	hitAt: (x: float32, y: float32) => VoidNode | null;
 	hitFrom: (top: VoidNode, x: float32, y: float32) => VoidNode | null;
 	outsideListener: (hit: VoidNode, top: VoidNode, x: float32, y: float32, typing: boolean) => VoidNode | null;
@@ -974,7 +975,12 @@ export function createVoidHostWith(
 
 	let layoutStale = true;
 
+	// Bumped by every change the host makes or is told of, and by each layout pass: a reader that sees the same number
+	// knows nothing under the host changed since it last read. A change may bump it without changing what a reader sees.
+	let version: int32 = 0;
+
 	const wokePaint = (was: boolean): void => {
+		version += 1;
 		if (was || signaled || dirtyListener === null) { return; }
 		if (sceneChangePending || scene.isDirty()) {
 			signaled = true;
@@ -990,6 +996,7 @@ export function createVoidHostWith(
 	const attached = (n: VoidNode): boolean => within(tree, n, root);
 
 	const askLayout = (): void => {
+		version += 1;
 		if (signaled || dirtyListener === null) { return; }
 		signaled = true;
 		(dirtyListener as () => void)();
@@ -2340,6 +2347,7 @@ export function createVoidHostWith(
 			if (scene.isClosed()) { return; }
 			layoutStale = false;
 			islands = [];
+			version += 1;
 			layoutPassAt(layoutOf(tree, root), w, h, rootDirection, laidScale);
 			layoutIslands(root);
 			flowText(root);
@@ -2539,6 +2547,7 @@ export function createVoidHostWith(
 		settle: (n: VoidNode): VoidNode | null => settled(n as HostNode),
 		laidOut: (): boolean => laidWidth >= 0.0,
 		layoutPending: (): boolean => laidWidth >= 0.0 && layoutStale,
+		version: (): int32 => version,
 		hitAt: (x: float32, y: float32): VoidNode | null => deepestAt(tree, root, x, y, null),
 		hitFrom: (top: VoidNode, x: float32, y: float32): VoidNode | null => deepestAt(tree, top, x, y, null),
 		guarded: (top: VoidNode, cleanup: boolean, body: () => void): string | null => {
