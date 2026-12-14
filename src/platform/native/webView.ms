@@ -8,6 +8,7 @@ when (ios) {
 } else when (android) {
 	androidLibrary("../android/webView");
 } else when (macos && !testBuild) {
+	import "../macos/library";
 	@compile("../macos/webView.m", "-fobjc-arc");
 	@passL("-framework WebKit");
 }

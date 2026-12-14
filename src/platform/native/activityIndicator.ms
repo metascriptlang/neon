@@ -7,7 +7,10 @@ when (ios) {
 } else when (android) {
 	androidLibrary("../android/activityIndicator");
 } else when (macos && !testBuild) {
+	import "../macos/library";
 	@compile("../macos/activityIndicator.m", "-fobjc-arc");
+} else when (windows && !testBuild) {
+	import "../windows/library";
 }
 
 registerNativeElement("activityindicator", { create: (): Ptr<void> | null => niIndicatorCreate(), sizesItself: false });

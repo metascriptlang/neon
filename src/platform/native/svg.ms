@@ -7,6 +7,7 @@ when (ios) {
 } else when (android) {
 	androidLibrary("../android/svg");
 } else when (macos && !testBuild) {
+	import "../macos/library";
 	@compile("../macos/svg.m", "-fobjc-arc");
 }
 

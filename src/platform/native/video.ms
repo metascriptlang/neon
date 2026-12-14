@@ -10,6 +10,7 @@ when (ios) {
 } else when (android) {
 	androidLibrary("../android/video");
 } else when (macos && !testBuild) {
+	import "../macos/library";
 	@compile("../macos/video.m", "-fobjc-arc");
 	@passL("-framework AVFoundation");
 	@passL("-framework AVKit");

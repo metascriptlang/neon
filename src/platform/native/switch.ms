@@ -7,7 +7,10 @@ when (ios) {
 } else when (android) {
 	androidLibrary("../android/switch");
 } else when (macos && !testBuild) {
+	import "../macos/library";
 	@compile("../macos/switch.m", "-fobjc-arc");
+} else when (windows && !testBuild) {
+	import "../windows/library";
 }
 
 registerNativeElement("switch", { create: (): Ptr<void> | null => niSwitchCreate(), sizesItself: true });

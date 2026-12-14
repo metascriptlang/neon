@@ -8,6 +8,7 @@ when (ios) {
 } else when (android) {
 	androidLibrary("../android/camera");
 } else when (macos && !testBuild) {
+	import "../macos/library";
 	@compile("../macos/camera.m", "-fobjc-arc");
 	@passL("-framework AVFoundation");
 }
