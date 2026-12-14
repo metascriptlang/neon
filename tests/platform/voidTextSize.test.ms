@@ -1,7 +1,8 @@
 import { createVoidHostWith, VoidHost, VoidNode } from "../../src/platform/void/host";
 import { Scene2D, NodeRef, content } from "../../../void/src/void2d/node";
 import { labelTexts } from "../../../void/src/void2d/labelText";
-import { Style } from "../../src/render/style";
+import { lineBoxAt } from "../../../void/src/void2d/render";
+import { Style, TextAlign } from "../../src/render/style";
 import { create } from "../../../void/src/void2d/scene";
 import { rgba } from "../../../void/src/void2d/types";
 import { FontId, addFont } from "../../../void/src/void2d/font";
@@ -144,4 +145,29 @@ test "a span that sets its own text stroke is refused by name: a Void paragraph 
 		message = (e as Error).message;
 	} finally { resetErrorHalt(); }
 	assert message.includes("a span changes its text stroke"), message;
+}
+
+test "a Text's textAlign places its line in its box: left at 0, center in the middle, right at the end; justify is refused by name" {
+	const xs: float32[] = [];
+	let width: float32 = 0.0;
+	for (const align of ["left", "center", "right"]) {
+		const vh = mounted(element(<View style={{ flexDirection: "column" }}>
+			<Text style={{ fontSize: 14, width: 300, textAlign: align as TextAlign }}>Hi</Text>
+		</View>), 480.0);
+		const t = child(vh, child(vh, vh.root as VoidNode, 0), 0);
+		const line = (t.para as NodeRef).lineBoxAt(0);
+		xs.push(line.x);
+		width = line.width;
+	}
+	assert width > 0.0 && width < 300.0, `the line is narrower than its box: ${width}`;
+	assert Math.abs(xs[0]) < 0.01, `left starts at 0: ${xs[0]}`;
+	assert Math.abs(xs[1] - (300.0 - width) / 2.0) < 0.01, `center sits in the middle: ${xs[1]} for a ${width} line`;
+	assert Math.abs(xs[2] - (300.0 - width)) < 0.01, `right ends at the box's edge: ${xs[2]} for a ${width} line`;
+	let message = "";
+	try {
+		mounted(element(<Text style={{ fontSize: 14, width: 300, textAlign: "justify" }}>Hi</Text>), 480.0);
+	} catch (e) {
+		message = (e as Error).message;
+	} finally { resetErrorHalt(); }
+	assert message.includes("textAlign justify has no Void layout"), message;
 }

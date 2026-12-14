@@ -11,7 +11,7 @@ import {
 	setPosition, setSize, setX, setZIndex, setAlpha, setVisible, setColor, setBackground, clearBackground,
 	setText, text as labelText, setOutline, setFont, textStyle, setTextStyle, setCursorIndex, setCursorBlinkTime,
 	local, content, scroll, Scroll2D, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
-	setTextRuns, setMaxWidth, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
+	setTextRuns, setMaxWidth, setTextAlign, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
 	setRotation, setScaleX, setScaleY, setPivot, sprite, setTile, setTileWrap, setImageStyle,
 } from "../../../../void/src/void2d/node";
 import { Texture, fromPixels, close as closeTexture } from "../../../../void/src/gpu/texture";
@@ -674,6 +674,16 @@ function inheritTextPaint(child: VoidNode, parent: VoidNode): void {
 
 // A web text stroke of width w drawn under the fill (paint-order: stroke fill) shows w / 2 outside the glyph, which is
 // void2d's outline: it grows outward from the edge and the fill draws over it.
+// CSS text-align inside the Text's box, which flowText gives the paragraph as its maxWidth. "auto" is the start side,
+// left, as the Void host lays every paragraph left to right.
+function paragraphAlign(s: Style): TextAlign {
+	const align = s.textAlign;
+	if (align === null || align === "auto" || align === "left") { return TextAlign.Left; }
+	if (align === "center") { return TextAlign.Center; }
+	if (align === "right") { return TextAlign.Right; }
+	throw new Error(`void host: textAlign ${align} has no Void layout; auto, left, center and right are supported`);
+}
+
 function applyTextStroke(n: VoidNode, label: NodeRef, s: Style): void {
 	if ((s.textStrokeWidth === null) !== (s.textStrokeColor === null)) {
 		throw new Error("void host: textStrokeWidth and textStrokeColor go together");
@@ -1268,6 +1278,8 @@ export function createVoidHostWith(
 		}
 		const label = root.para as NodeRef;
 		applyTextStroke(root, label, base);
+		const align = paragraphAlign(base);
+		if (label.textStyle().align !== align) { label.setTextAlign(align); }
 		if (base.fontSize !== null && label.textStyle().size !== base.fontSize as float32) {
 			label.setTextStyle({ ...label.textStyle(), size: base.fontSize as float32 });
 		}
