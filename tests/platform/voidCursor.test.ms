@@ -1,6 +1,6 @@
 import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
-import { Cursor } from "../../src/render/style";
+import { Cursor, imageCursor, parseImageCursor } from "../../src/render/style";
 import { AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { Void, View } from "../../src/components/primitives";
 import { AreaWindow, WindowArea, windowHost, windowNode, deliverFramePointer, deliverResize } from "../../src/platform/void/windowHost";
@@ -92,4 +92,27 @@ test "a child without cursor shows its nearest ancestor's" {
 	assert shown(set) === "row-resize", shown(set);
 	moveTo(area, 190.0, 80.0);
 	assert shown(set) === "row-resize", "from the child to its parent the cursor stays: " + shown(set);
+}
+
+test "a View's image cursor reaches the window as CSS url text with its hotspot, parses back, and a bad one is refused by name" {
+	const set: Cursor[] = [];
+	const areas: WindowArea[] = [];
+	const pointer = imageCursor("assets/cursor.png", 0, 0);
+	render(element(
+		<Void>
+			<View style={{ width: 100, height: 100, cursor: pointer }} />
+		</Void>
+	), windowHost(cursorWindow(set, areas)), windowNode("window"));
+	const area = areas[0];
+	deliverResize(area, 400 as int32, 200 as int32, 1.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	moveTo(area, 50.0, 50.0);
+	assert shown(set) === "url(assets/cursor.png) 0 0, default", shown(set);
+	const spec = parseImageCursor(set[0]);
+	assert spec !== null && spec.src === "assets/cursor.png" && spec.hotX === 0 && spec.hotY === 0 && spec.fallback === "default", "the window reads back src, hotspot and fallback";
+	assert parseImageCursor("pointer") === null, "a named cursor is no image";
+	const refused: string[] = [];
+	try { imageCursor("a b.png", 0, 0); } catch (e) { refused.push((e as Error).message); }
+	try { imageCursor("a.png", -1, 0); } catch (e) { refused.push((e as Error).message); }
+	assert refused.length === 2 && refused[0].includes("space") && refused[1].includes("hotspot"), refused.join("|");
 }

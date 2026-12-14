@@ -32,7 +32,42 @@ export type BoxSizing = "border-box" | "content-box";
 export type Isolation = "auto" | "isolate";
 export type BackfaceVisibility = "visible" | "hidden";
 export type UserSelect = "auto" | "none" | "text" | "contain" | "all";
-export type Cursor = "auto" | "default" | "pointer" | "text" | "crosshair" | "col-resize" | "row-resize";
+export type CursorName = "auto" | "default" | "pointer" | "text" | "crosshair" | "col-resize" | "row-resize";
+// A named cursor, or the url text imageCursor makes. TS reads CursorName | string as string; the C backend keeps that
+// union a struct (.inbox/compiler/2026-12-14-a-literal-union-joined-with-string-stays-a-struct-and-dies-at-clang.md).
+export type Cursor = string;
+
+// CSS UI 3's image cursor, `url(src) x y, fallback`: the image's top-left pixel is (0, 0) and (x, y) is the hotspot.
+// The DOM reads the text as CSS; the Void host's window decodes the image once and shows it.
+export function imageCursor(src: string, hotX: number, hotY: number, fallback: CursorName = "default"): Cursor {
+	if (src.indexOf(")") >= 0 || src.indexOf(" ") >= 0) { throw new Error(`imageCursor: "${src}" holds a space or a ")"; give a plain path`); }
+	if (!(hotX >= 0 && hotY >= 0)) { throw new Error(`imageCursor: the hotspot ${hotX}, ${hotY} is not at or past the image's top-left`); }
+	return `url(${src}) ${hotX} ${hotY}, ${fallback}`;
+}
+
+export interface ImageCursorSpec {
+	src: string;
+	hotX: number;
+	hotY: number;
+	fallback: string;
+}
+
+// The parts of a cursor imageCursor made, or null for a named cursor.
+export function parseImageCursor(cursor: Cursor): ImageCursorSpec | null {
+	const text = cursor;
+	if (!text.startsWith("url(")) { return null; }
+	const close = text.indexOf(")");
+	const comma = text.lastIndexOf(",");
+	if (close < 0 || comma < close) { throw new Error(`cursor "${text}" is not url(src) x y, fallback`); }
+	const hot = text.substring(close + 1, comma).trim().split(" ");
+	if (hot.length !== 2) { throw new Error(`cursor "${text}" names no hotspot x y`); }
+	return {
+		src: text.substring(4, close),
+		hotX: parseFloat(hot[0]),
+		hotY: parseFloat(hot[1]),
+		fallback: text.substring(comma + 1).trim(),
+	};
+}
 export type TextTransform = "none" | "capitalize" | "uppercase" | "lowercase";
 export type WhiteSpace = "normal" | "nowrap" | "pre" | "pre-wrap" | "pre-line" | "break-spaces";
 export type ObjectFit = "cover" | "contain" | "fill" | "scale-down" | "none";

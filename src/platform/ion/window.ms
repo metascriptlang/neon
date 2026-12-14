@@ -5,6 +5,7 @@ import {
 	PointerEvent, DropEvent, PointerKind, DeltaMode, KeyEvent, KeyAction, Window, WindowOptions, keyName, setTitle,
 	setOptionAsAlt as ionSetOptionAsAlt, OptionAsAltNeither, OptionAsAltLeft, OptionAsAltRight, OptionAsAltBoth,
 	setCursor, CursorArrow, CursorHand, CursorIbeam, CursorCross, CursorResizeH, CursorResizeV,
+	createCursor, setImageCursor, ImageCursor,
 	titleBarInset, TitleBarInset, startWindowDrag as ionStartWindowDrag, TitleBarStandard, TitleBarOverlay,
 } from "../../../../ion/src/index";
 import { embedRegister, viewCreate, viewResize, viewReady, viewFrame, viewDestroy, viewSwapChain, currentView, gfxSetup, ViewId, ViewInvalid } from "../../../../void/src/host/gpu";
@@ -17,7 +18,9 @@ import { Scene2D } from "../../../../void/src/void2d/node";
 import { isDirty } from "../../../../void/src/void2d/scene";
 import { exit } from "std/process";
 import { Host, HostNode, NeonNode, render } from "../../render/host";
-import { Cursor } from "../../render/style";
+import { Cursor, parseImageCursor } from "../../render/style";
+import { decodeImage } from "../../../../void/src/assets/image";
+import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { flush } from "../../core/runtime";
 import {
 	VoidAreaHandle, AreaKeyEvent, AreaKeyAction, AreaKeyMod, AreaPointerEvent, AreaPointerKind,
@@ -144,15 +147,43 @@ function applyOptionAsAlt(win: Window): void {
 	});
 }
 
+// Ion keeps each image cursor until exit and holds at most 64, so one per image text, made the first time it shows.
+const imageCursors = new Map<string, ImageCursor>();
+
+function imageCursorOf(cursor: Cursor): ImageCursor {
+	const known = imageCursors.get(cursor);
+	if (known !== undefined) { return known as ImageCursor; }
+	const spec = parseImageCursor(cursor);
+	if (spec === null) { throw new Error(`cursor "${cursor}" is not an image cursor`); }
+	const decoded = decodeImage(readFileBytes(spec.src));
+	if (!decoded.ok) { throw new Error(`cursor image "${spec.src}" does not decode: ${decoded.error}`); }
+	const pixels = decoded.value;
+	const rgba: uint8[] = [];
+	for (const p of pixels.pixels) {
+		for (let shift: uint32 = 0; shift < 32; shift += 8) { rgba.push(((p >> shift) & (255 as uint32)) as uint8); }
+	}
+	const made = createCursor(rgba, pixels.width, pixels.height, Math.round(spec.hotX) as int32, Math.round(spec.hotY) as int32);
+	if (!made.ok) { throw new Error(`cursor image "${spec.src}": ${made.error}`); }
+	imageCursors.set(cursor, made.value);
+	return made.value;
+}
+
+function showCursorOn(win: Window, cursor: Cursor): void {
+	if (parseImageCursor(cursor) !== null) {
+		setImageCursor(win, imageCursorOf(cursor));
+		return;
+	}
+	setCursor(win, ionCursor(cursor));
+}
+
 export function ionCursor(cursor: Cursor): int32 {
-	return match (cursor) {
-		"auto" | "default" => CursorArrow,
-		"pointer" => CursorHand,
-		"text" => CursorIbeam,
-		"crosshair" => CursorCross,
-		"col-resize" => CursorResizeH,
-		"row-resize" => CursorResizeV,
-	};
+	if (cursor === "auto" || cursor === "default") { return CursorArrow; }
+	if (cursor === "pointer") { return CursorHand; }
+	if (cursor === "text") { return CursorIbeam; }
+	if (cursor === "crosshair") { return CursorCross; }
+	if (cursor === "col-resize") { return CursorResizeH; }
+	if (cursor === "row-resize") { return CursorResizeV; }
+	throw new Error(`cursor "${cursor}" is neither a cursor name Ion shows nor an imageCursor`);
 }
 
 const areas: Area[] = [];
@@ -387,7 +418,7 @@ function ionWindowHost(win: Window): Host {
 		setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32): void => {
 			setImeRect(win, pixelX, pixelY, pixelW, pixelH);
 		},
-		setCursor: (cursor: Cursor): void => { setCursor(win, ionCursor(cursor)); },
+		setCursor: (cursor: Cursor): void => { showCursorOn(win, cursor); },
 		opened: (area: WindowArea): void => {
 			setFramePolicy(win, FrameOnDemand);
 			const owner: Area = { win, view: ViewInvalid, visual: null, area, touch: new TouchGesture(area), owed: true, shown: false };
