@@ -2,12 +2,14 @@ import { I18nState, installI18nServices } from "../../api/i18nServices";
 import { decodeI18n } from "../../api/hostCodec";
 import { niLocaleCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/device.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 } else when (android) {
 	androidLibrary("../android/device");
+	@compile("../android/app.c");
 }
 
 function state(): I18nState {

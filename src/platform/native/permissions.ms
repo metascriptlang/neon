@@ -2,6 +2,7 @@ import { PermissionReply, PermissionServices, installPermissionServices } from "
 import { AppCommand, FIELD, appCall, ask, refusal, wireFields } from "./appBridge";
 import { niPermissionCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/permissions.m", "-fobjc-arc");
@@ -12,6 +13,7 @@ when (ios) {
 	@passL("-framework UserNotifications");
 } else when (android) {
 	androidLibrary("../android/permissions");
+	@compile("../android/app.c");
 }
 
 when (ios || android) {

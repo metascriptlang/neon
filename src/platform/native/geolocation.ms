@@ -2,6 +2,7 @@ import { LocationFix, LocationRequest, LocationServices, installLocationServices
 import { AppCommand, AppEvent, FIELD, appCall, onNativeAppEvent, requestReply, wireId, wireInt, wirePayload } from "./appBridge";
 import { niLocationCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/location.m", "-fobjc-arc");
@@ -9,6 +10,7 @@ when (ios) {
 	@passL("-framework CoreLocation");
 } else when (android) {
 	androidLibrary("../android/geolocation");
+	@compile("../android/app.c");
 }
 
 when (ios || android) {

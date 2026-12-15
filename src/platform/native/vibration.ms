@@ -1,11 +1,14 @@
 import { VibrationServices, installVibrationServices } from "../../api/vibrationServices";
 import { AppCommand, FIELD, appCall } from "./appBridge";
 import { niVibrationCommand } from "./commands.h";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/vibration.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 	@passL("-framework AudioToolbox");
+} else when (android) {
+	@compile("../android/app.c");
 }
 
 when (ios || android) {

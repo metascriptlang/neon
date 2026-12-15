@@ -4,10 +4,13 @@ import {
 } from "../../api/accessibilityServices";
 import { AppCommand, AppEvent, FIELD, appCall, flagText, onNativeAppEvent, onNativeAppStart, wireFields, wireInt } from "./appBridge";
 import { niAccessibilityCommand } from "./commands.h";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/accessibility.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
+} else when (android) {
+	@compile("../android/app.c");
 }
 
 when (ios || android) {

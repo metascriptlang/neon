@@ -2,12 +2,14 @@ import { BatterySnapshot, DeviceInfoServices, DeviceSnapshot, installDeviceInfoS
 import { AppCommand, FIELD, appCall, ask } from "./appBridge";
 import { niDeviceCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/device.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 } else when (android) {
 	androidLibrary("../android/device");
+	@compile("../android/app.c");
 }
 
 when (ios || android) {

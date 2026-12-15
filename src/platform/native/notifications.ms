@@ -6,6 +6,7 @@ import {
 } from "./appBridge";
 import { niNotificationCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/notifications.m", "-fobjc-arc");
@@ -13,6 +14,7 @@ when (ios) {
 	@passL("-framework UserNotifications");
 } else when (android) {
 	androidLibrary("../android/notifications");
+	@compile("../android/app.c");
 }
 
 when (ios || android) {

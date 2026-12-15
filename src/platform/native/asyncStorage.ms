@@ -2,12 +2,14 @@ import { StorageServices, installStorageServices } from "../../api/storageServic
 import { AppCommand, FIELD, appCall, presentValue } from "./appBridge";
 import { niStorageCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/storage.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 } else when (android) {
 	androidLibrary("../android/storage");
+	@compile("../android/app.c");
 }
 
 when (ios || android) {

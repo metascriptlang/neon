@@ -1,10 +1,13 @@
 import { LinkingServices, installLinkingServices, urlEvent } from "../../api/linkingServices";
 import { AppCommand, AppEvent, appCall, onNativeAppEvent } from "./appBridge";
 import { niLinkingCommand } from "./commands.h";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/linking.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
+} else when (android) {
+	@compile("../android/app.c");
 }
 
 when (ios || android) {

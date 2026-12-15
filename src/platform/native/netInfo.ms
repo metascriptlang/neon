@@ -4,6 +4,7 @@ import {
 import { AppCommand, AppEvent, FIELD, appCall, onNativeAppEvent } from "./appBridge";
 import { niNetInfoCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/netinfo.m", "-fobjc-arc");
@@ -11,6 +12,7 @@ when (ios) {
 	@passL("-framework Network");
 } else when (android) {
 	androidLibrary("../android/netInfo");
+	@compile("../android/app.c");
 }
 
 when (ios || android) {
