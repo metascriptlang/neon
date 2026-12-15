@@ -1,5 +1,6 @@
 import { AreaKeyMod, AreaPointerKind } from "../../render/voidAreaHandle";
-import { WindowArea, deliverFramePointer, setScriptedTouch } from "../void/windowHost";
+import { WindowArea, deliverFramePointer, deliverPointer, setScriptedTouch } from "../void/windowHost";
+import { DOM_DELTA_PIXEL } from "../../render/event";
 import { TouchStep } from "../../devtools/scope";
 import { AppEventType, AppTouch } from "../../../../void/src/host/window";
 import { requestFrame, cancelFrame, frameNow } from "../../animation/frame";
@@ -10,12 +11,23 @@ import { VoidScrollContext } from "../void/scrollContext";
 import { ScrollPosition } from "../../scroll/position";
 import { HoldScrollActivity, ScrollDragController, PointerDeviceKind } from "../../scroll/activity";
 
-// Flutter's touch gestures (gestures/constants.dart, monodrag.dart) and IOSScrollViewFlingVelocityTracker
+// Flutter's touch gestures (gestures/constants.dart, monodrag.dart) and its iOS and macOS fling velocity trackers
 // (velocity_tracker.dart). Change a value there first, then here.
 const TOUCH_SLOP = 18.0;
 const LONG_PRESS_MS = 500.0;
 const FLING_SAMPLES: int32 = 20;
 const POINTER_STOPPED_MS = 40.0;
+
+// The weights of the last three sample velocities: MacOSScrollViewFlingVelocityTracker on macOS, iOS's elsewhere.
+when (macos) {
+	const WEIGHT_OLD = 0.15;
+	const WEIGHT_MID = 0.65;
+	const WEIGHT_NEW = 0.2;
+} else {
+	const WEIGHT_OLD = 0.6;
+	const WEIGHT_MID = 0.35;
+	const WEIGHT_NEW = 0.05;
+}
 
 struct Offset {
 	x: float64;
@@ -82,7 +94,7 @@ class FlingTracker {
 			}
 		}
 		return {
-			velocity: { x: a.x * 0.6 + b.x * 0.35 + c.x * 0.05, y: a.y * 0.6 + b.y * 0.35 + c.y * 0.05 },
+			velocity: { x: a.x * WEIGHT_OLD + b.x * WEIGHT_MID + c.x * WEIGHT_NEW, y: a.y * WEIGHT_OLD + b.y * WEIGHT_MID + c.y * WEIGHT_NEW },
 			offset: { x: this.points[this.index].x - this.points[oldest].x, y: this.points[this.index].y - this.points[oldest].y },
 		};
 	}
@@ -126,8 +138,28 @@ class Candidate {
 	}
 }
 
+enum TrackpadMode {
+	Idle,
+	Pending,
+	Dragging,
+	Wheel,
+}
+
+export enum TrackpadPhase {
+	Began,
+	Changed,
+	Ended,
+}
+
 export class TouchGesture {
 	area: WindowArea;
+	trackpad: TrackpadMode = TrackpadMode.Idle;
+	padCandidates: Candidate[] = [];
+	padDragged: Candidate | null = null;
+	padDrag: ScrollDragController | null = null;
+	padMovedX: float64 = 0.0;
+	padMovedY: float64 = 0.0;
+	padTracker: FlingTracker = new FlingTracker();
 	phase: TouchPhase = TouchPhase.Idle;
 	fingers: Finger[] = [];
 	primary: int64 = 0 as int64;
@@ -418,8 +450,120 @@ export class TouchGesture {
 		this.dropTap();
 		this.cancelDrag();
 		this.letGoAll();
+		const pad = this.padDrag;
+		this.padDrag = null;
+		this.padDragged = null;
+		if (pad !== null) { (pad as ScrollDragController).cancel(); }
+		for (const c of this.padCandidates) { this.letGo(c); }
+		this.padCandidates = [];
+		this.trackpad = TrackpadMode.Idle;
 		this.fingers = [];
 		this.phase = TouchPhase.Idle;
+	}
+
+	// A macOS trackpad's scroll gesture, as Flutter's engine makes it a pan-zoom (FlutterViewController.mm:606 @f101991):
+	// Began starts it, Changed moves it, Ended or Cancelled ends it, and the momentum events that follow are dropped
+	// because the ballistic owns momentum. Over a ScrollView it is that scroller's drag, kind trackpad; over none it stays
+	// the wheel it was, momentum included, so a 3D scene or an onWheel listener still hears it.
+	trackpadScroll(phase: TrackpadPhase, momentum: boolean, pixelX: float64, pixelY: float64, dx: float64, dy: float64, mods: BitSet<AreaKeyMod>): void {
+		const now = this.now();
+		if (momentum) {
+			if (this.trackpad === TrackpadMode.Wheel) { this.passWheel(pixelX, pixelY, dx, dy, mods); }
+			return;
+		}
+		if (phase === TrackpadPhase.Began) {
+			if (this.trackpad === TrackpadMode.Pending || this.trackpad === TrackpadMode.Dragging) { return; }
+			this.padCandidates = [];
+			for (const n of this.pathAt(pixelX, pixelY)) {
+				const context = n.scroll;
+				const position = n.position;
+				if (context === null || position === null || !(context as VoidScrollContext).canDrag) { continue; }
+				this.padCandidates.push(new Candidate(n, position as ScrollPosition, (context as VoidScrollContext).horizontal));
+			}
+			if (this.padCandidates.length === 0) {
+				this.trackpad = TrackpadMode.Wheel;
+				return;
+			}
+			for (const c of this.padCandidates) { c.hold = c.position.hold(null); }
+			this.trackpad = TrackpadMode.Pending;
+			this.padMovedX = 0.0;
+			this.padMovedY = 0.0;
+			this.padTracker = new FlingTracker();
+			this.padTracker.add(now, { x: 0.0, y: 0.0 });
+			return;
+		}
+		if (this.trackpad === TrackpadMode.Wheel) {
+			if (phase === TrackpadPhase.Changed) { this.passWheel(pixelX, pixelY, dx, dy, mods); }
+			return;
+		}
+		if (this.trackpad === TrackpadMode.Idle) {
+			if (phase === TrackpadPhase.Ended) { return; }
+			this.trackpadScroll(TrackpadPhase.Began, false, pixelX, pixelY, 0.0, 0.0, mods);
+			this.trackpadScroll(phase, false, pixelX, pixelY, dx, dy, mods);
+			return;
+		}
+		const scale = this.area.scale as float64;
+		const panX = -dx / scale;
+		const panY = dy / scale;
+		if (phase === TrackpadPhase.Changed) {
+			this.padMovedX += panX;
+			this.padMovedY += panY;
+			this.padTracker.add(now, { x: this.padMovedX, y: this.padMovedY });
+			if (this.trackpad === TrackpadMode.Pending) {
+				this.padLock(now);
+				return;
+			}
+			const c = this.padDragged as Candidate;
+			(this.padDrag as ScrollDragController).update({
+				sourceTimeStamp: now, primaryDelta: c.horizontal ? panX : panY, primaryVelocity: 0.0, kind: PointerDeviceKind.Trackpad,
+			});
+			return;
+		}
+		if (this.trackpad === TrackpadMode.Pending) {
+			for (const c of this.padCandidates) { this.letGo(c); }
+			this.padCandidates = [];
+			this.trackpad = TrackpadMode.Idle;
+			return;
+		}
+		const c = this.padDragged as Candidate;
+		const d = this.padDrag as ScrollDragController;
+		const e = this.padTracker.estimate(now);
+		const physics = c.position.physics;
+		const v = c.horizontal ? e.velocity.x : e.velocity.y;
+		const travelled = c.horizontal ? e.offset.x : e.offset.y;
+		const fling = Math.abs(v) > physics.minFlingVelocity() && Math.abs(travelled) > physics.minFlingDistance();
+		const max = physics.maxFlingVelocity();
+		this.padDragged = null;
+		this.padDrag = null;
+		this.padCandidates = [];
+		this.trackpad = TrackpadMode.Idle;
+		d.end({ sourceTimeStamp: now, primaryDelta: 0.0, primaryVelocity: fling ? Math.min(Math.max(v, -max), max) : 0.0, kind: PointerDeviceKind.Trackpad });
+	}
+
+	padLock(now: float64): void {
+		const vertical = Math.abs(this.padMovedY) > TOUCH_SLOP;
+		const horizontal = Math.abs(this.padMovedX) > TOUCH_SLOP;
+		if (!vertical && !horizontal) { return; }
+		let winner: Candidate | null = null;
+		for (const c of this.padCandidates) {
+			if ((c.horizontal && horizontal) || (!c.horizontal && vertical)) {
+				winner = c;
+				break;
+			}
+		}
+		if (winner === null) { return; }
+		for (const c of this.padCandidates) {
+			if (c !== winner) { this.letGo(c); }
+		}
+		this.trackpad = TrackpadMode.Dragging;
+		this.padDragged = winner;
+		this.padDrag = (winner as Candidate).position.drag({ sourceTimeStamp: now, primaryDelta: 0.0, primaryVelocity: 0.0, kind: PointerDeviceKind.Trackpad }, null);
+	}
+
+	passWheel(pixelX: float64, pixelY: float64, dx: float64, dy: float64, mods: BitSet<AreaKeyMod>): void {
+		deliverPointer(this.area, {
+			kind: AreaPointerKind.Wheel, pixelX, pixelY, button: 0 as int32, pressed: false, dx, dy, deltaMode: DOM_DELTA_PIXEL, mods,
+		});
 	}
 
 	pointer(kind: AreaPointerKind, pixelX: float64, pixelY: float64, pressed: boolean, dx: float64, dy: float64): void {

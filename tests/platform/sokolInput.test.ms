@@ -1,7 +1,7 @@
 import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../src/render/event";
-import { VoidAreaHandle, AreaKeyEvent } from "../../src/render/voidAreaHandle";
+import { VoidAreaHandle, AreaKeyEvent, AreaKeyMod } from "../../src/render/voidAreaHandle";
 import { Void, View, Text, ScrollView } from "../../src/components/primitives";
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
 import { flush } from "../../src/core/runtime";
@@ -19,6 +19,7 @@ import { NodeRef } from "../../../void/src/void2d/node";
 import { motionSettle } from "../../src/motion/settle";
 import { openDevScope, scopeTree, scopeDown, scopeMove, scopeUp } from "../../src/devtools/scope";
 import { VoidNode } from "../../src/platform/void/host";
+import { TrackpadPhase } from "../../src/platform/sokol/touch";
 import { HostNode } from "../../src/render/hostTypes";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { AppEvent, AppEventType, AppTouch } from "../../../void/src/host/window";
@@ -554,6 +555,75 @@ test "a scope's touch contact moved over its own event times flings, though the 
 	assert motionSettle().settleAt > clock.time + 200, `the fling settles ahead: ${motionSettle().settleAt - clock.time}`;
 	clock.runAll();
 	assert scrollOf(s) > released, `the fling scrolled after the up: ${released} then ${scrollOf(s)}`;
+	setFrameDriver(null);
+}
+
+
+function pad(s: SokolInput, phase: TrackpadPhase, momentum: boolean, dy: float64): void {
+	s.touch.trackpadScroll(phase, momentum, 80.0, 100.0, 0.0, dy, 0 as BitSet<AreaKeyMod>);
+}
+
+test "a trackpad scroll over a ScrollView drags it, its release flings, and the momentum events after it are dropped" {
+	const clock = useManualFrames();
+	const s = scroller([]);
+	pad(s, TrackpadPhase.Began, false, 0.0);
+	for (let i = 1; i <= 6; i += 1) {
+		clock.advance(16);
+		pad(s, TrackpadPhase.Changed, false, -20.0);
+	}
+	const dragged = scrollOf(s);
+	assert dragged > 30.0 && dragged <= 40.0, `four of six moves of 10 points past the slop: ${dragged}`;
+	pad(s, TrackpadPhase.Ended, false, 0.0);
+	clock.step(3 as int32);
+	for (let i = 1; i <= 20; i += 1) {
+		pad(s, i === 1 ? TrackpadPhase.Began : TrackpadPhase.Changed, true, -400.0);
+		clock.step(1 as int32);
+	}
+	pad(s, TrackpadPhase.Ended, true, 0.0);
+	clock.runAll();
+	const flung = scrollOf(s);
+	assert flung > dragged && flung < dragged + 400.0, `the fling coasted on its own, and twenty momentum events of 200 points moved nothing: ${dragged} then ${flung}`;
+	assert !framePending();
+	setFrameDriver(null);
+}
+
+test "a trackpad scroll over no ScrollView stays a wheel, momentum included" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = openCanvas(element(
+		<Void>
+			<View style={{ width: 200, height: 100 }} onWheel={(e: NeonEvent): void => { log.push(`${e.deltaY}`); }} />
+		</Void>
+	));
+	pad(s, TrackpadPhase.Began, false, 0.0);
+	pad(s, TrackpadPhase.Changed, false, 6.0);
+	clock.step(1 as int32);
+	pad(s, TrackpadPhase.Ended, false, 0.0);
+	pad(s, TrackpadPhase.Began, true, 4.0);
+	clock.step(1 as int32);
+	assert log.join("|") === "3|2", log.join("|");
+	setFrameDriver(null);
+}
+
+test "a trackpad drag past the top of a ScrollView resists and springs back where the platform bounces, and stops at 0 where it clamps" {
+	const clock = useManualFrames();
+	const s = scroller([]);
+	pad(s, TrackpadPhase.Began, false, 0.0);
+	let least = 0.0;
+	for (let i = 1; i <= 8; i += 1) {
+		clock.advance(16);
+		pad(s, TrackpadPhase.Changed, false, 40.0);
+		least = Math.min(least, scrollOf(s));
+	}
+	clock.advance(80);
+	pad(s, TrackpadPhase.Ended, false, 0.0);
+	when (macos || ios) {
+		assert least < -10.0 && least > -120.0, `six moves of 20 points pull the top down with resistance: ${least}`;
+		const frames = clock.runAll();
+		assert scrollOf(s) === 0.0 && frames < 60, `it springs back to the top within a second: ${scrollOf(s)} after ${frames} frames`;
+	} else {
+		assert least === 0.0, `a clamping platform stops at the top: ${least}`;
+	}
 	setFrameDriver(null);
 }
 

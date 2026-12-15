@@ -261,7 +261,7 @@ test "a fling on a held guest's ScrollView holds with the guest's clock, steps w
 	frames.step(30 as int32);
 	assert offset() === lifted, `the fling stands still while the guest's clock is held: ${lifted} -> ${offset()}`;
 	assert motionSettle().settleAt === frameNow(), "the host's own settle does not wait for the guest's fling";
-	assert guestNumber(p, "settleAhead") > 500, `the guest's settle waits for its fling: ${guestNumber(p, "settleAhead")}`;
+	assert guestNumber(p, "settleAhead") > 100, `the guest's settle waits for its fling: ${guestNumber(p, "settleAhead")}`;
 	const advanced = advanceGuestClock(p, at + 5000);
 	assert advanced.ok, advanced.ok ? "" : advanced.error;
 	frames.step(2 as int32);

@@ -2,7 +2,7 @@ import {
 	createWindow, requestX11, windowContentXid, defaultOptions, runLoop, windowRoot, windowDevice, commit, setImeRect,
 	setFramePolicy, requestFrame, FrameOnDemand, pixelWidth, pixelHeight, show,
 	onPointer, onKey, onText, onImePreedit, onFocus, onResize, onFrame, onDrop,
-	PointerEvent, DropEvent, PointerKind, DeltaMode, KeyEvent, KeyAction, Window, WindowOptions, keyName, setTitle,
+	PointerEvent, DropEvent, PointerKind, DeltaMode, ScrollPhase, KeyEvent, KeyAction, Window, WindowOptions, keyName, setTitle,
 	setOptionAsAlt as ionSetOptionAsAlt, OptionAsAltNeither, OptionAsAltLeft, OptionAsAltRight, OptionAsAltBoth,
 	setCursor, CursorArrow, CursorHand, CursorIbeam, CursorCross, CursorResizeH, CursorResizeV,
 	createCursor, setImageCursor, ImageCursor,
@@ -35,7 +35,7 @@ when (hcr) {
 	import { pollReload, RELOAD_POLL_MS } from "../reloadPoll";
 }
 import { VoidHost, familyFont } from "../void/host";
-import { TouchGesture } from "../sokol/touch";
+import { TouchGesture, TrackpadPhase } from "../sokol/touch";
 import {
 	WindowArea,
 	windowHost,
@@ -278,6 +278,16 @@ function areaKey(e: KeyEvent): AreaKeyEvent {
 	};
 }
 
+// NSEvent's scroll phase as Flutter's engine reads it (FlutterViewController.mm:606 @f101991): MayBegin and Began start a
+// pan-zoom, Changed moves it, Ended and Cancelled end it, Stationary moves nothing; a momentum event takes its momentum phase.
+function trackpadPhase(e: PointerEvent): TrackpadPhase | null {
+	const p = e.momentumPhase !== ScrollPhase.None ? e.momentumPhase : e.phase;
+	if (p === ScrollPhase.MayBegin || p === ScrollPhase.Began) { return TrackpadPhase.Began; }
+	if (p === ScrollPhase.Changed) { return TrackpadPhase.Changed; }
+	if (p === ScrollPhase.Ended || p === ScrollPhase.Cancelled) { return TrackpadPhase.Ended; }
+	return null;
+}
+
 export function areaPointer(e: PointerEvent): AreaPointerEvent {
 	return {
 		kind: match (e.kind) {
@@ -368,7 +378,15 @@ function wireInput(): void {
 	});
 	onPointer((e: PointerEvent): void => {
 		const a = areaOfWindow(e.window);
-		if (a !== null) { deliverPointer(a.area, areaPointer(e)); }
+		if (a === null) { return; }
+		if (e.kind === PointerKind.Wheel && (e.phase !== ScrollPhase.None || e.momentumPhase !== ScrollPhase.None)) {
+			const phase = trackpadPhase(e);
+			if (phase !== null) {
+				a.touch.trackpadScroll(phase as TrackpadPhase, e.momentumPhase !== ScrollPhase.None, e.x, e.y, e.dx, e.dy, (e.mods as uint16) as BitSet<AreaKeyMod>);
+			}
+			return;
+		}
+		deliverPointer(a.area, areaPointer(e));
 	});
 	onDrop((e: DropEvent): void => {
 		const a = areaOfWindow(e.window);
