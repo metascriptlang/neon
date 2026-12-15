@@ -10,6 +10,20 @@ import { Node, NodeKind, DeclKind, NodeFlag, stringValue } from "std/meta";
 		["alignContent",        "Align",             "word", "enum",   "ignore"],
 		["position",            "PositionType",      "word", "position", "ignore"],
 		["flexWrap",            "Wrap",              "word", "enum",   "ignore"],
+		["justifyItems",        "Justify",           "word", "enum",   "ignore"],
+		["justifySelf",         "Justify",           "word", "enum",   "ignore"],
+		["order",               "number",            "num",  "int",    "ignore"],
+		["gridTemplateColumns", "GridTemplate",      "gridTemplate", "enum", "ignore"],
+		["gridTemplateRows",    "GridTemplate",      "gridTemplate", "enum", "ignore"],
+		["gridAutoColumns",     "GridTrack[]",       "gridTracks", "enum", "ignore"],
+		["gridAutoRows",        "GridTrack[]",       "gridTracks", "enum", "ignore"],
+		["gridAutoFlow",        "GridAutoFlow",      "word", "enum",   "ignore"],
+		["gridTemplateAreas",   "GridTemplateAreas", "gridAreas", "enum", "ignore"],
+		["gridArea",            "string",            "word", "enum",   "ignore"],
+		["gridColumnStart",     "number | string",   "line", "line",   "ignore"],
+		["gridColumnEnd",       "number | string",   "line", "line",   "ignore"],
+		["gridRowStart",        "number | string",   "line", "line",   "ignore"],
+		["gridRowEnd",          "number | string",   "line", "line",   "ignore"],
 		["display",             "Display",           "word", "display", "ignore"],
 		["flex",                "number",            "num",  "num",    "ignore"],
 		["flexGrow",            "number",            "num",  "num",    "ignore"],
@@ -83,7 +97,7 @@ import { Node, NodeKind, DeclKind, NodeFlag, stringValue } from "std/meta";
 		["outlineColor",        "string",            "word", "ignore", "ignore"],
 		["outlineStyle",        "BorderStyle",       "word", "ignore", "ignore"],
 		["outlineOffset",       "number",            "len", "ignore", "ignore"],
-		["boxSizing",           "BoxSizing",         "word", "ignore", "ignore"],
+		["boxSizing",           "BoxSizing",         "word", "enum",   "ignore"],
 		["opacity",             "number",            "num",  "paint",  "paint"],
 		["color",               "string",            "word", "paint",  "paint"],
 		["fontSize",            "number",            "len",  "paint",  "ignore"],
@@ -169,23 +183,41 @@ const COL_BROWSER = 2;
 const COL_VOID = 3;
 const COL_TERMINAL = 4;
 
+@comptime function isObjectProjection(proj: string): boolean {
+	return proj === "gridTemplate" || proj === "gridTracks" || proj === "gridAreas";
+}
+
+
 export macro applyCssPropBody(node: Node): Node {
 	const table = styleTable();
 	const L = node.line;
 	const C = node.column;
+	function refusalBody(field: string): Node {
+		return {
+			kind: NodeKind.BlockStmt, line: L, column: C,
+			statements: [{
+				kind: NodeKind.ThrowStmt, line: L, column: C,
+				throwArg: {
+					kind: NodeKind.NewExpr, line: L, column: C,
+					newCallee: { kind: NodeKind.Identifier, line: L, column: C, name: "Error" },
+					newArguments: [{ kind: NodeKind.StringLiteral, line: L, column: C, value: "style field " + field + " holds a track list, which the per-property channel cannot carry: set it in the element's whole style object" }],
+				},
+			}],
+		};
+	}
 	const cases: Node[] = [];
 	for (let i = 0; i < table.length; i = i + 1) {
 		const row = table[i];
 		if (row.length !== 5) { error("style table row " + row[0] + " must carry a type and every host", node); }
 		const fieldName = row[0];
 		const proj = row[COL_BROWSER];
-		if (proj !== "word" && proj !== "num" && proj !== "len") { error("browser projection for " + fieldName + " must be word, num or len", node); }
+		if (proj !== "word" && proj !== "num" && proj !== "len" && proj !== "line" && !isObjectProjection(proj)) { error("browser projection for " + fieldName + " must be word, num, len, line, gridTemplate, gridTracks or gridAreas", node); }
 		const arg: Node = { kind: NodeKind.Identifier, line: L, column: C, name: "v" };
 		cases.push({
 			kind: NodeKind.MatchCase, line: L, column: C,
 			casePatterns: [{ kind: NodeKind.StringLiteral, line: L, column: C, value: fieldName }],
 			caseGuard: null,
-			caseBody: {
+			caseBody: isObjectProjection(proj) ? refusalBody(fieldName) : {
 				kind: NodeKind.BlockStmt, line: L, column: C,
 				statements: [{
 					kind: NodeKind.ExprStmt, line: L, column: C,
@@ -273,6 +305,38 @@ export macro applyCssBody(node: Node): Node {
 			object: { kind: NodeKind.Identifier, line: L, column: C, name: "s" },
 			property: fieldName, isOptional: false,
 		};
+		const proj = table[i][COL_BROWSER];
+		if (isObjectProjection(proj)) {
+			stmts.push({
+				kind: NodeKind.IfStmt, line: L, column: C,
+				condition: {
+					kind: NodeKind.BinaryExpr, line: L, column: C, operator: "!==",
+					left: read,
+					right: { kind: NodeKind.NullLiteral, line: L, column: C },
+				},
+				consequent: {
+					kind: NodeKind.BlockStmt, line: L, column: C,
+					statements: [{
+						kind: NodeKind.ExprStmt, line: L, column: C,
+						expr: {
+							kind: NodeKind.BinaryExpr, line: L, column: C, operator: "=",
+							left: {
+								kind: NodeKind.MemberExpr, line: L, column: C,
+								object: { kind: NodeKind.Identifier, line: L, column: C, name: "css" },
+								property: cssProperty(fieldName), isOptional: false,
+							},
+							right: {
+								kind: NodeKind.CallExpr, line: L, column: C,
+								callee: { kind: NodeKind.Identifier, line: L, column: C, name: proj },
+								arguments: [read], isDirectCall: false, resolvedOverloadIdx: -1,
+							},
+						},
+					}],
+				},
+				alternate: { kind: NodeKind.BlockStmt, line: L, column: C, statements: [] },
+			});
+			continue;
+		}
 		stmts.push({
 			kind: NodeKind.IfStmt, line: L, column: C,
 			condition: {
@@ -334,7 +398,7 @@ export macro asFlexStyleBody(node: Node): Node {
 		const fieldName = row[0];
 		const how = row[COL_VOID];
 		if (how === "paint" || how === "ignore") { continue; }
-		if (how !== "enum" && how !== "num" && how !== "dim" && how !== "position" && how !== "display" && how !== "overflow") { error("void projection for " + fieldName + " must be enum, num, dim, position, display, overflow, paint or ignore", node); }
+		if (how !== "enum" && how !== "num" && how !== "dim" && how !== "position" && how !== "display" && how !== "overflow" && how !== "int" && how !== "line") { error("void projection for " + fieldName + " must be enum, num, int, dim, line, position, display, overflow, paint or ignore", node); }
 		const read: Node = {
 			kind: NodeKind.MemberExpr, line: L, column: C,
 			object: { kind: NodeKind.Identifier, line: L, column: C, name: "s" },
@@ -491,6 +555,19 @@ export macro setStyleFieldBody(node: Node): Node {
 	const table = styleTable();
 	const L = node.line;
 	const C = node.column;
+	function refusalBody(field: string): Node {
+		return {
+			kind: NodeKind.BlockStmt, line: L, column: C,
+			statements: [{
+				kind: NodeKind.ThrowStmt, line: L, column: C,
+				throwArg: {
+					kind: NodeKind.NewExpr, line: L, column: C,
+					newCallee: { kind: NodeKind.Identifier, line: L, column: C, name: "Error" },
+					newArguments: [{ kind: NodeKind.StringLiteral, line: L, column: C, value: "style field " + field + " holds a track list, which the per-property channel cannot carry: set it in the element's whole style object" }],
+				},
+			}],
+		};
+	}
 	const cases: Node[] = [];
 	for (let i = 0; i < table.length; i = i + 1) {
 		const row = table[i];
@@ -500,7 +577,7 @@ export macro setStyleFieldBody(node: Node): Node {
 			kind: NodeKind.MatchCase, line: L, column: C,
 			casePatterns: [{ kind: NodeKind.StringLiteral, line: L, column: C, value: fieldName }],
 			caseGuard: null,
-			caseBody: {
+			caseBody: isObjectProjection(row[COL_BROWSER]) ? refusalBody(fieldName) : {
 				kind: NodeKind.BlockStmt, line: L, column: C,
 				statements: [{
 					kind: NodeKind.ExprStmt, line: L, column: C,
@@ -646,6 +723,10 @@ export macro styleToCssBody(node: Node): Node {
 		else if (proj === "num") { emitter = "cssRatio"; }
 		else if (proj === "len" && ty === "number") { emitter = "cssPx"; }
 		else if (proj === "len" && ty === "number | string") { emitter = "cssLen"; }
+		else if (proj === "line") { emitter = "cssLine"; }
+		else if (proj === "gridTemplate") { emitter = "cssGridTemplate"; }
+		else if (proj === "gridTracks") { emitter = "cssGridTracks"; }
+		else if (proj === "gridAreas") { emitter = "cssGridAreas"; }
 		else { error("no CSS emitter for " + fieldName + " (" + proj + " / " + ty + ")", node); }
 		const read: Node = { kind: NodeKind.MemberExpr, line: L, column: C, object: { kind: NodeKind.Identifier, line: L, column: C, name: "s" }, property: fieldName, isOptional: false };
 		const arg: Node = proj === "word" ? { kind: NodeKind.TypeAssertion, line: L, column: C, asExpr: read, asType: "string | null" } : read;

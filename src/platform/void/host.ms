@@ -532,6 +532,17 @@ function dim(v: number | string | null): float32 | string | null {
 	return (v as number) as float32;
 }
 
+function int(v: number | null): int32 | null {
+	if (v === null) { return null; }
+	return (v as number) as int32;
+}
+
+function line(v: number | string | null): int32 | string | null {
+	if (v === null) { return null; }
+	if (typeof v === "string") { return v as string; }
+	return (v as number) as int32;
+}
+
 function position(v: StylePositionType | null): PositionType | null {
 	if (v === null || v === "fixed" || v === "sticky") { return null; }
 	return v;
@@ -541,6 +552,7 @@ function display(v: StyleDisplay | null): Display | null {
 	if (v === null) { return null; }
 	return match (v) {
 		"flex" => "flex",
+		"grid" => "grid",
 		"none" => "none",
 		"contents" => "contents",
 		"block" | "inline" | "inline-block" | "inline-flex" => null,

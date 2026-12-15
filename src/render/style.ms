@@ -2,19 +2,25 @@
 //
 // Flat by design: one vocabulary covering layout + paint + text. Hosts project
 // the subset they understand (docs/STYLE.md §5), so there is no ViewStyle /
-// TextStyle split. This module must not import Yoga, void, or any host type.
+// TextStyle split. This module imports no Yoga or host code; the grid keys take their value
+// types (GridTemplate and its parts) from Yoga's typed layer by a type-only import, which
+// emits nothing on either backend.
 //
 // `null` means unset. Dimensions are `number | string`: a bare number is points,
 // a string is "50%" or "auto".
 
+import { GridTemplate, GridTrack, GridTemplateAreas } from "../../../yoga/src/style";
+import { GridAutoFlow } from "../../../yoga/src/enums";
 import { styleInterfaceBody, setStyleFieldBody, mergeStyleBody, sameLayoutBody } from "../macros/style/fields";
 
 export type FlexDirection = "row" | "column" | "row-reverse" | "column-reverse";
-export type Justify = "flex-start" | "flex-end" | "center" | "space-between" | "space-around" | "space-evenly";
-export type Align = "auto" | "flex-start" | "flex-end" | "center" | "stretch" | "baseline";
+export type Justify = "flex-start" | "flex-end" | "center" | "space-between" | "space-around" | "space-evenly"
+	| "stretch" | "start" | "end";
+export type Align = "auto" | "flex-start" | "flex-end" | "center" | "stretch" | "baseline"
+	| "space-between" | "space-around" | "space-evenly" | "start" | "end";
 export type PositionType = "static" | "relative" | "absolute" | "fixed" | "sticky";
 export type Wrap = "nowrap" | "wrap" | "wrap-reverse";
-export type Display = "flex" | "none" | "contents" | "block" | "inline" | "inline-block" | "inline-flex";
+export type Display = "flex" | "grid" | "none" | "contents" | "block" | "inline" | "inline-block" | "inline-flex";
 export type Overflow = "visible" | "hidden" | "scroll" | "clip" | "auto";
 export type Direction = "inherit" | "ltr" | "rtl";
 export type WritingDirection = "auto" | "ltr" | "rtl";
