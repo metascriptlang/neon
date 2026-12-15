@@ -1,6 +1,28 @@
 #import "modules.h"
 #import <UIKit/UIKit.h>
 
+static NSString *g_initialUrl = @"";
+
+NSString *niLinkingInitial(void) {
+	return g_initialUrl;
+}
+
+void niLinkingLaunched(NSDictionary *launchOptions) {
+	NSURL *url = launchOptions[UIApplicationLaunchOptionsURLKey];
+	if (url == nil) {
+		NSDictionary *activity = launchOptions[UIApplicationLaunchOptionsUserActivityDictionaryKey];
+		url = ((NSUserActivity *)activity[@"UIApplicationLaunchOptionsUserActivityKey"]).webpageURL;
+	}
+	g_initialUrl = url ? url.absoluteString : @"";
+}
+
+// UIKit posts the launch options with this notification whichever delegate the app runs (Neon's UIKit host or Void's),
+// so the initial URL needs nothing from the delegate.
+__attribute__((constructor)) static void niLinkingWatchLaunch(void) {
+	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil
+		usingBlock:^(NSNotification *note) { niLinkingLaunched(note.userInfo); }];
+}
+
 static NSString *call(NSString *name, NSString *arg) {
 	if ([name isEqualToString:@"linking.open"] || [name isEqualToString:@"linking.settings"]) {
 		NSURL *url = [name isEqualToString:@"linking.settings"] ? [NSURL URLWithString:UIApplicationOpenSettingsURLString] : [NSURL URLWithString:arg];

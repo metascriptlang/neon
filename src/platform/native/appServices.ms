@@ -10,6 +10,7 @@ import { CaptureServices, installCaptureServices } from "../../api/captureServic
 
 when (ios) {
 	@compile("../ios/app.m", "-fobjc-arc");
+	@compile("../ios/linking.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 	@compile("../ios/modules.m", "-fobjc-arc");
 	@compile("../ios/capture.m", "-fobjc-arc");

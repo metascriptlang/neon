@@ -9,7 +9,6 @@ static int g_event;
 static char *g_value;
 static int g_started;
 static NSString *g_state = @"active";
-static NSString *g_initialUrl = @"";
 static BOOL g_launched;
 
 static NSString *const FIELD = @"\x1f";
@@ -162,21 +161,8 @@ static NSString *imageSize(NSString *arg) {
 	return @"";
 }
 
-NSString *niLinkingInitial(void) {
-	return g_initialUrl;
-}
-
-void niLinkingLaunched(NSDictionary *launchOptions) {
-	NSURL *url = launchOptions[UIApplicationLaunchOptionsURLKey];
-	if (url == nil) {
-		NSDictionary *activity = launchOptions[UIApplicationLaunchOptionsUserActivityDictionaryKey];
-		url = ((NSUserActivity *)activity[@"UIApplicationLaunchOptionsUserActivityKey"]).webpageURL;
-	}
-	g_initialUrl = url ? url.absoluteString : @"";
-}
-
 void niLinkingOpened(NSURL *url) {
-	if (!g_launched && [url.absoluteString isEqualToString:g_initialUrl]) return;
+	if (!g_launched && [url.absoluteString isEqualToString:niLinkingInitial()]) return;
 	emit(NI_APP_URL, url.absoluteString);
 }
 
