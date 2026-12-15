@@ -20,6 +20,7 @@ reject_on() {
 }
 expect_reject() { reject_on --target=js "$1" "$2"; }
 expect_reject_both() { reject_on --target=js "$1" "$2"; reject_on "" "$1" "$2"; }
+expect_reject tests/macros/sheetTrackListRejected.ms "gridTemplateColumns holds a track list"
 expect_reject tests/macros/spreadMapRejected.ms "a spread needs an object type with named fields"
 expect_reject tests/macros/spreadCallRejected.ms "a spread needs a variable or a field, not an expression"
 expect_reject tests/macros/spreadChildrenRejected.ms "children cannot come from a spread"

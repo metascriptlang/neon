@@ -229,6 +229,9 @@ export macro createStyles(node: Node): Node {
 		for (const row of styleTable()) {
 			for (let b = 0; b < names.length; b += 1) {
 				if (names[b] !== row[0]) { continue; }
+				if (row[2] === "gridTemplate" || row[2] === "gridTracks" || row[2] === "gridAreas") {
+					error(names[b] + " holds a track list, which a createStyles sheet cannot bake into CSS text: set it in the element's style object", fields[b]);
+				}
 				const isText = foldsToText(fields[b], 0);
 				let folded = "";
 				if (tokens[b] === "") {
