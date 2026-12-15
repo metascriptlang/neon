@@ -4,6 +4,7 @@ import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../src/render/eve
 import { VoidAreaHandle, AreaKeyEvent, AreaKeyMod } from "../../src/render/voidAreaHandle";
 import { Void, View, Text, ScrollView } from "../../src/components/primitives";
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
+import { ListWheelScrollView, WheelRenderItemInfo } from "../../src/components/listWheel";
 import { flush } from "../../src/core/runtime";
 import { NeonNode } from "../../src/render/node";
 import { WindowArea, windowHost, windowNode, deliverResize, logicalWidth, logicalHeight, syncTextInput } from "../../src/platform/void/windowHost";
@@ -626,6 +627,31 @@ test "a trackpad drag past the top of a ScrollView resists and springs back wher
 	}
 	setFrameDriver(null);
 }
+
+
+test "a ListWheelScrollView on Void snaps to an item after a fling, through the momentum end the core fires" {
+	const clock = useManualFrames();
+	const labels: string[] = [];
+	for (let i = 0; i < 40; i += 1) { labels.push(`h${i}`); }
+	let selected: number = -1;
+	const s = openCanvas(element(
+		<Void>
+			<ListWheelScrollView data={labels} itemExtent={40} style={{ width: 200, height: 100 }}
+				onSelectedItemChanged={(index: number): void => { selected = index; }}
+				renderItem={(info: WheelRenderItemInfo<string>): NeonNode => element(<Text>{info.item}</Text>)} />
+		</Void>
+	));
+	s.area.vh.layout(s.area.logicalWidth(), s.area.logicalHeight());
+	flingUp(s, clock, 1 as int32);
+	for (let i = 0; i < 2000 && framePending(); i += 1) {
+		clock.step(1 as int32);
+		s.area.vh.layout(s.area.logicalWidth(), s.area.logicalHeight());
+	}
+	const at = scrollOf(s);
+	assert at > 0.0 && at % 40.0 === 0.0 && selected === Math.round(at / 40.0), `it came to rest on an item: ${at}, selected ${selected}`;
+	setFrameDriver(null);
+}
+
 
 interface GridCard {
 	id: string;
