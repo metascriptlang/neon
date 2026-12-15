@@ -215,6 +215,14 @@ lay out none of the start/end edges, `inset`, the per-side border widths, and la
 values as unset; the browser maps React Native's `*Horizontal`, `*Vertical`, `*Start`, `*End` and
 `start`/`end` to the logical CSS properties (`cssProperty` in the same file).
 
+CSS Grid (`display: "grid"`, `gridTemplateColumns/Rows`, `gridAutoColumns/Rows`, `gridAutoFlow`,
+`gridTemplateAreas`, `gridArea`, `gridColumn/RowStart/End`, `justifyItems/Self`, `order`, `boxSizing`)
+has no React Native counterpart, so the keys are CSS's. Track lists are Yoga's typed values
+(`GridTemplate`, `GridTrack`, `GridTemplateAreas`, `yoga/src/style.ms`): the yoga hosts pass them to
+Yoga, the browser and the string renderer write CSS text (`gridTemplateText` in `src/render/css.ms`),
+the terminal ignores them like every layout key. A track list cannot travel the per-property channel
+(`StyleValue`) or a `createStyles` sheet, so those refuse it by name; set it in the element's style object.
+
 Why this rather than adding `applyStyle(node, Style)` to the `Host` interface: the interface version
 forces **every** host to implement it and forces core to anticipate the projection. The protocol
 version is opt-in per host, keeps core blind to platforms, and gives N vocabularies × M hosts = **N+M**
