@@ -41,6 +41,8 @@ import { ScrollPosition } from "../../scroll/position";
 import { ScrollPhysics, BouncingScrollPhysics, NeverScrollableScrollPhysics } from "../../scroll/physics";
 import { defaultScrollPhysics } from "../../scroll/configuration";
 import { VoidScrollContext } from "./scrollContext";
+import { recordSvg } from "./svgPicture";
+import { setPicture } from "../../../../void/src/void2d/picture";
 import { bezier } from "pulse/src/easing";
 import { NodeClock, nodeClockOf } from "../../render/voidClock";
 import { FilterStep, FilterStepKind, cssFilterSteps } from "../../render/cssFilter";
@@ -106,6 +108,8 @@ export class VoidNode {
 	position: ScrollPosition | null = null;
 	contentWidth: float32 = 0.0;
 	contentHeight: float32 = 0.0;
+	svgList: string | null = null;
+	svgPicture: NodeRef | null = null;
 	image: SharedImage | null = null;
 	imageSource: string = "";
 	readAsset: AssetRead | null = null;
@@ -375,9 +379,27 @@ export function layoutGetMeasure(this l: VoidLayout): LayoutMeasure | null {
 	return (width: float32, widthMode: MeasureMode, height: float32, heightMode: MeasureMode): MeasureSize =>
 		measureParagraph(n, width, widthMode, height, heightMode);
 }
+// An <Svg>'s display list recorded at its frame's size, into the picture node it holds (made the first time).
+function drawSvg(n: VoidNode): void {
+	const list = n.svgList;
+	if (list === null) { return; }
+	const size = n.ref.content();
+	const p = recordSvg(list as string, size.w, size.h);
+	const held = n.svgPicture;
+	if (held !== null) {
+		(held as NodeRef).setPicture(p);
+		return;
+	}
+	const made = n.ref.scene.picture(p, size.w, size.h);
+	n.ref.addChild(made);
+	n.svgPicture = made;
+}
+
 export function layoutSetFrame(this l: VoidLayout, x: float32, y: float32, w: float32, h: float32): void {
 	const n = l.node;
+	const was = n.ref.content();
 	n.ref.setSize(w, h);
+	if (n.svgList !== null && (was.w !== w || was.h !== h)) { drawSvg(n); }
 	placeAt(n, x, y);
 	const s = n.scroller;
 	if (s !== null) { (s as NodeRef).setSize(w, h); }
@@ -1716,6 +1738,10 @@ export function createVoidHostWith(
 				n.ref.setTileWrap(value === "repeat");
 			} else if (name === "blurRadius") {
 				if (parseFloat(value) > 0) { throw new Error(`void host: Image blurRadius ${value} is not drawn in a Void area`); }
+			} else if (name === "displayList") {
+				if (n.tag !== "svg") { throw new Error(`void host: displayList belongs on an <svg>, not a <${n.tag}>`); }
+				n.svgList = value;
+				drawSvg(n);
 			} else if (name === "scrollEnabled") {
 				n.scrollEnabled = value !== "false";
 				if (n.position !== null) { repickPhysics(n); }
