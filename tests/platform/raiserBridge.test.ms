@@ -518,7 +518,7 @@ test "a saved guest loads from its bytes into a new guest and mounts the tree it
 }
 
 test "a saved guest calling a host routine registered without a signature does not load, and names the routine" {
-	implementRoutine("test.unsigned", (a) => boxInt(1));
+	implementRoutine("test.unsigned", (call, a) => boxInt(1));
 	const saved = saveGuest(opened(), "tests/platform/raiser/unsigned.ms");
 	assert saved.ok, saved.ok ? "" : saved.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n");
 	const got = loadSavedGuest(opened(), saved.value);

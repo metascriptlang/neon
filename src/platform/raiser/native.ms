@@ -4,7 +4,7 @@ import {
 	runDueTimers, runReadyWork, nextTimerDelayMs, nextTimerDueMs, dropPendingWork, pendingHostPromises, unboxValue, boxValue,
 	Interpreter, Routine, Diagnostic, System, RaiserValue, RaiserValueKind, RaiserHostValue,
 	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxFloat, unboxString, unboxBool,
-	hostValue, hostString, hostObject, hostArray,
+	hostValue, hostString, hostObject, hostArray, HostCall,
 } from "msc/embed/index";
 import { applyProjectConfig, ProjectOverlay } from "msc/compiler/options";
 import { builtNeonRoot } from "./here";
@@ -419,10 +419,10 @@ function forget(r: BridgeRoot, handle: int32): void {
 	}
 }
 
-function freedList(freed: int32[]): RaiserValue {
+function freedList(call: HostCall, freed: int32[]): RaiserValue {
 	const items: RaiserHostValue[] = [];
 	for (const handle of freed) { items.push(hostValue(boxInt(handle))); }
-	return boxValue(hostArray(items));
+	return boxValue(call, hostArray(items));
 }
 
 function removeFrom(r: BridgeRoot, parent: HostNode, node: HostNode): int32[] {
@@ -531,13 +531,13 @@ function touchTo(r: BridgeRoot, handler: int32): (name: string, e: NeonEvent) =>
 	return (name: string, e: NeonEvent): void => { deliverEvent(r, handler, name, e); };
 }
 
-function setSpans(r: BridgeRoot, args: RaiserValue[]): void {
+function setSpans(call: HostCall, r: BridgeRoot, args: RaiserValue[]): void {
 	const handle = unboxInt(args[1]) as int32;
 	const node = nodeAt(r, handle);
-	const texts = unboxValue(args[2]);
-	const styles = unboxValue(args[3]);
-	const presses = unboxValue(args[4]);
-	const touches = unboxValue(args[5]);
+	const texts = unboxValue(call, args[2]);
+	const styles = unboxValue(call, args[3]);
+	const presses = unboxValue(call, args[4]);
+	const touches = unboxValue(call, args[5]);
 	const spans: TextSpan[] = [];
 	for (let i: int32 = 0; i < texts.length(); i += 1) {
 		const span: TextSpan = { text: texts.at(i).text() };
@@ -581,7 +581,7 @@ function capabilitiesOf(host: Host): int32 {
 	return capabilities;
 }
 
-function measureOf(r: BridgeRoot, args: RaiserValue[]): RaiserValue {
+function measureOf(call: HostCall, r: BridgeRoot, args: RaiserValue[]): RaiserValue {
 	const node = nodeArg(r, args, 1);
 	const ancestor = unboxInt(args[2]) as int32;
 	const inWindow = r.host.measureInWindow;
@@ -600,14 +600,14 @@ function measureOf(r: BridgeRoot, args: RaiserValue[]): RaiserValue {
 		out.push(hostValue(boxFloat(MEASURE_ERRORS.indexOf(read.error) as number)));
 		for (let i = 0; i < 4; i += 1) { out.push(hostValue(boxFloat(0))); }
 	}
-	return boxValue(hostArray(out));
+	return boxValue(call, hostArray(out));
 }
 
-function measureTextOf(r: BridgeRoot, args: RaiserValue[]): RaiserValue {
+function measureTextOf(call: HostCall, r: BridgeRoot, args: RaiserValue[]): RaiserValue {
 	const measure = r.host.measureText;
 	if (measure === null) { throw new Error("the guest measured text on a host that measures none"); }
-	const m = measure(unboxString(args[1]), styleOf(unboxValue(args[2])));
-	return boxValue(hostArray([
+	const m = measure(unboxString(call, args[1]), styleOf(unboxValue(call, args[2])));
+	return boxValue(call, hostArray([
 		hostValue(boxFloat(m.width)), hostValue(boxFloat(m.height)),
 		hostValue(boxFloat(m.ascender)), hostValue(boxFloat(m.descender)),
 	]));
@@ -762,12 +762,12 @@ const UI_SIGNATURES: Map<string, string> = new Map<string, string>([
 	["ui.propMesh", "(int32, int32, string, number[], number[], int32, number[]) => void"],
 ]);
 
-function implementUiRoutine(name: string, impl: (a: RaiserValue[]) => RaiserValue): void {
+function implementUiRoutine(name: string, impl: (call: HostCall, a: RaiserValue[]) => RaiserValue): void {
 	const signature = UI_SIGNATURES.get(name);
 	if (signature === undefined) { throw new Error(`raiser bridge: ${name} has no signature in UI_SIGNATURES`); }
-	implementRoutine(name, (a: RaiserValue[]): RaiserValue => {
+	implementRoutine(name, (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		try {
-			return impl(a);
+			return impl(call, a);
 		} catch (error) {
 			const message = error instanceof Error ? (error as Error).message : `${error}`;
 			throw new Error(`${name}: ${message}`);
@@ -803,41 +803,41 @@ function faceScopeOf(r: BridgeRoot, key: int32): FontFaceScope {
 }
 
 function implementUi(): void {
-	implementUiRoutine("clock.hostMotionEnd", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("clock.hostMotionEnd", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const p = calling;
 		return boxFloat(p === null ? -1.0 : hostMotionEnd(p as GuestProgram));
 	});
-	implementUiRoutine("clock.frameHeld", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("clock.frameHeld", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const p = calling;
 		if (p === null || !(p as GuestProgram).held) { return boxBool(false); }
 		(p as GuestProgram).frameWanted = true;
 		return boxBool(true);
 	});
-	implementUiRoutine("ui.gltfMaterials", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.gltfMaterials", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const p = calling;
 		if (p === null) { throw new Error("no guest program is calling"); }
-		const infos = gltfMaterialsOf(assetReader(p as GuestProgram), unboxString(a[0]), unboxBool(a[1]));
-		return boxValue(hostArray(infos.map((n: number): RaiserHostValue => hostValue(boxFloat(n)))));
+		const infos = gltfMaterialsOf(assetReader(p as GuestProgram), unboxString(call, a[0]), unboxBool(a[1]));
+		return boxValue(call, hostArray(infos.map((n: number): RaiserHostValue => hostValue(boxFloat(n)))));
 	});
-		implementUiRoutine("ui.capabilities", (a: RaiserValue[]): RaiserValue => boxInt(capabilitiesOf(rootOf(a).host)));
-	implementUiRoutine("ui.createElement", (a: RaiserValue[]): RaiserValue => {
+		implementUiRoutine("ui.capabilities", (call: HostCall, a: RaiserValue[]): RaiserValue => boxInt(capabilitiesOf(rootOf(a).host)));
+	implementUiRoutine("ui.createElement", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		const tag = unboxString(a[1]);
+		const tag = unboxString(call, a[1]);
 		const node = tag === "image" ? withGuestAssets(r, (): HostNode => r.host.createElement(tag)) : r.host.createElement(tag);
 		if (tag === "image" || tag === "text") { routeErrors(r, node); }
 		return add(r, node);
 	});
-	implementUiRoutine("ui.declareFaces", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.declareFaces", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const outer = unboxInt(a[1]) as int32;
 		let parent: FontFaceScope | null = null;
 		if (outer !== 0) {
 			parent = faceScopeOf(r, outer);
 		}
-		const families = unboxValue(a[2]);
-		const weights = unboxValue(a[3]);
-		const italics = unboxValue(a[4]);
-		const srcs = unboxValue(a[5]);
+		const families = unboxValue(call, a[2]);
+		const weights = unboxValue(call, a[3]);
+		const italics = unboxValue(call, a[4]);
+		const srcs = unboxValue(call, a[5]);
 		const requests: FaceRequest[] = [];
 		for (let i: int32 = 0; i < families.length(); i += 1) {
 			requests.push(checkedFace(requests, {
@@ -851,9 +851,9 @@ function implementUi(): void {
 		r.faceScopes.set(key, scope);
 		return boxInt(key);
 	});
-	implementUiRoutine("ui.createScoped", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.createScoped", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		const tag = unboxString(a[1]);
+		const tag = unboxString(call, a[1]);
 		const key = unboxInt(a[2]) as int32;
 		const scope = faceScopeOf(r, key);
 		const node = runWithOwner(createOwner(), (): HostNode => {
@@ -863,33 +863,33 @@ function implementUi(): void {
 		if (r.scene === null) { routeErrors(r, node); }
 		return add(r, node);
 	});
-	implementUiRoutine("ui.createText", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.createText", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		return add(r, r.host.createText(unboxString(a[1])));
+		return add(r, r.host.createText(unboxString(call, a[1])));
 	});
-	implementUiRoutine("ui.setText", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.setText", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		r.host.setText(nodeArg(r, a, 1), unboxString(a[2]));
+		r.host.setText(nodeArg(r, a, 1), unboxString(call, a[2]));
 		return done();
 	});
-	implementUiRoutine("ui.setAttr", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.setAttr", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		r.host.setAttr(nodeArg(r, a, 1), unboxString(a[2]), unboxString(a[3]));
+		r.host.setAttr(nodeArg(r, a, 1), unboxString(call, a[2]), unboxString(call, a[3]));
 		return done();
 	});
-	implementUiRoutine("ui.removeAttr", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.removeAttr", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		r.host.removeAttr(nodeArg(r, a, 1), unboxString(a[2]));
+		r.host.removeAttr(nodeArg(r, a, 1), unboxString(call, a[2]));
 		return done();
 	});
-	implementUiRoutine("ui.setStyle", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.setStyle", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		r.host.setStyle(nodeArg(r, a, 1), styleOf(unboxValue(a[2])));
+		r.host.setStyle(nodeArg(r, a, 1), styleOf(unboxValue(call, a[2])));
 		return done();
 	});
-	implementUiRoutine("ui.addEvent", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.addEvent", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		const name = unboxString(a[2]);
+		const name = unboxString(call, a[2]);
 		const handler = unboxInt(a[3]) as int32;
 		if (r.scene !== null) {
 			setHandler(nodeArg(r, a, 1), name, (e: Pointer3DEvent): void => { deliverEvent(r, handler, name, e, e); });
@@ -901,7 +901,7 @@ function implementUi(): void {
 		r.host.addEvent(node, name, eventTo(r, handler, name));
 		return done();
 	});
-	implementUiRoutine("ui.append", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.append", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const parent = unboxInt(a[1]) as int32;
 		if (parent === REGION) {
@@ -911,7 +911,7 @@ function implementUi(): void {
 		}
 		return done();
 	});
-	implementUiRoutine("ui.insertBefore", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.insertBefore", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const parent = unboxInt(a[1]) as int32;
 		const before = unboxInt(a[3]) as int32;
@@ -919,11 +919,11 @@ function implementUi(): void {
 		r.host.insertBefore(nodeAt(r, parent), nodeArg(r, a, 2), at);
 		return done();
 	});
-	implementUiRoutine("ui.removeChild", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.removeChild", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		return freedList(removeFrom(r, nodeArg(r, a, 1), nodeArg(r, a, 2)));
+		return freedList(call, removeFrom(r, nodeArg(r, a, 1), nodeArg(r, a, 2)));
 	});
-	implementUiRoutine("ui.release", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.release", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const node = nodeArg(r, a, 1);
 		const freed: int32[] = [];
@@ -931,45 +931,45 @@ function implementUi(): void {
 		for (const handle of freed) { placeGone(r, handle); }
 		r.host.release(node);
 		for (const handle of freed) { forget(r, handle); }
-		return freedList(freed);
+		return freedList(call, freed);
 	});
-	implementUiRoutine("ui.parentOf", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.parentOf", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		return boxInt(handleOf(r, r.host.parentOf(nodeArg(r, a, 1))));
 	});
-	implementUiRoutine("ui.nextSibling", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.nextSibling", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		return boxInt(handleOf(r, ownedFrom(r, r.host.nextSibling(nodeArg(r, a, 1)))));
 	});
-	implementUiRoutine("ui.firstChild", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.firstChild", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		return boxInt(handleOf(r, firstChildOf(r, unboxInt(a[1]) as int32)));
 	});
-	implementUiRoutine("ui.setSpans", (a: RaiserValue[]): RaiserValue => {
-		setSpans(rootOf(a), a);
+	implementUiRoutine("ui.setSpans", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		setSpans(call, rootOf(a), a);
 		return done();
 	});
-	implementUiRoutine("ui.focus", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.focus", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const focus = r.host.focus;
 		if (focus === null) { throw new Error("the guest focused a node on a host that focuses none"); }
 		focus(nodeArg(r, a, 1), unboxBool(a[2]));
 		return done();
 	});
-	implementUiRoutine("ui.scrollTo", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.scrollTo", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const scroll = r.host.scrollTo;
 		if (scroll === null) { throw new Error("the guest scrolled a node on a host that scrolls none"); }
 		scroll(nodeArg(r, a, 1), unboxFloat(a[2]), unboxFloat(a[3]), unboxBool(a[4]));
 		return done();
 	});
-	implementUiRoutine("ui.measureText", (a: RaiserValue[]): RaiserValue => measureTextOf(rootOf(a), a));
-	implementUiRoutine("ui.measure", (a: RaiserValue[]): RaiserValue => measureOf(rootOf(a), a));
-	implementUiRoutine("ui.place", (a: RaiserValue[]): RaiserValue => {
-		declarePlace(rootOf(a), unboxInt(a[1]) as int32, unboxString(a[2]));
+	implementUiRoutine("ui.measureText", (call: HostCall, a: RaiserValue[]): RaiserValue => measureTextOf(call, rootOf(a), a));
+	implementUiRoutine("ui.measure", (call: HostCall, a: RaiserValue[]): RaiserValue => measureOf(call, rootOf(a), a));
+	implementUiRoutine("ui.place", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		declarePlace(rootOf(a), unboxInt(a[1]) as int32, unboxString(call, a[2]));
 		return done();
 	});
-	implementUiRoutine("ui.voidArea", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.voidArea", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const open = r.host.voidArea;
 		if (open === null) { throw new Error("the guest opened a Void on a host that has no Void area"); }
@@ -978,43 +978,43 @@ function implementUi(): void {
 		sub.area = area;
 		const program = r.program;
 		sub.areaFeeds.set("clock", setAreaClockSource(area.hub, (): number => nowOf(program)));
-		return boxValue(hostArray([
+		return boxValue(call, hostArray([
 			hostValue(boxFloat(sub.key)),
 			hostValue(boxFloat(area.hub.handle.pixelWidth())),
 			hostValue(boxFloat(area.hub.handle.pixelHeight())),
 			hostValue(boxFloat(area.hub.handle.scale())),
 		]));
 	});
-	implementUiRoutine("ui.areaListen", (a: RaiserValue[]): RaiserValue => {
-		listenArea(rootOf(a), unboxString(a[1]), unboxInt(a[2]) as int32);
+	implementUiRoutine("ui.areaListen", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		listenArea(rootOf(a), unboxString(call, a[1]), unboxInt(a[2]) as int32);
 		return done();
 	});
-	implementUiRoutine("ui.areaUnlisten", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.areaUnlisten", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		const kind = unboxString(a[1]);
+		const kind = unboxString(call, a[1]);
 		const off = r.areaFeeds.get(kind);
 		if (off === undefined) { throw new Error(`ui.areaUnlisten: guest root ${r.key} does not listen for ${kind}`); }
 		r.areaFeeds.delete(kind);
 		off();
 		return done();
 	});
-	implementUiRoutine("ui.areaFrame", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.areaFrame", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		areaOf(rootOf(a), "ui.areaFrame").hub.handle.requestFrame();
 		return done();
 	});
-	implementUiRoutine("ui.areaImeRect", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.areaImeRect", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		areaOf(rootOf(a), "ui.areaImeRect").hub.handle.setImeRect(
 			unboxInt(a[1]) as int32, unboxInt(a[2]) as int32, unboxInt(a[3]) as int32, unboxInt(a[4]) as int32,
 		);
 		return done();
 	});
-	implementUiRoutine("ui.closeRoot", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.closeRoot", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		if (r.outer === null) { throw new Error(`ui.closeRoot: guest root ${r.key} is a slot's root, which its slot closes`); }
 		closeSub(r);
 		return done();
 	});
-	implementUiRoutine("ui.openScene", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.openScene", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		areaOf(r, "Scene3D");
 		const scene = new GuestScene3D(assetReader(r.program));
@@ -1022,7 +1022,7 @@ function implementUi(): void {
 		sub.scene = scene;
 		return boxInt(sub.key);
 	});
-	implementUiRoutine("ui.mountScene", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.mountScene", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const sub = bridgeRoots.get(unboxInt(a[1]) as int32);
 		if (sub === undefined || sub.outer !== r || sub.scene === null) {
@@ -1031,23 +1031,23 @@ function implementUi(): void {
 		mountGuestScene(sub.scene as GuestScene3D, areaOf(r, "ui.mountScene"), nodeArg(r, a, 2));
 		return done();
 	});
-	implementUiRoutine("ui.prop", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.prop", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const kind = unboxInt(a[3]) as int32;
 		if (kind < 0 || kind >= PROP_KINDS.length) { throw new Error(`ui.prop: ${kind} names no prop kind`); }
-		setNumbers(sceneNode(r, a, "ui.prop"), unboxString(a[2]), PROP_KINDS[kind], numbersOf(unboxValue(a[4])));
+		setNumbers(sceneNode(r, a, "ui.prop"), unboxString(call, a[2]), PROP_KINDS[kind], numbersOf(unboxValue(call, a[4])));
 		return done();
 	});
-	implementUiRoutine("ui.propText", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.propText", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		setPropText(sceneNode(r, a, "ui.propText"), unboxString(a[2]), unboxString(a[3]));
+		setPropText(sceneNode(r, a, "ui.propText"), unboxString(call, a[2]), unboxString(call, a[3]));
 		return done();
 	});
-	implementUiRoutine("ui.propMesh", (a: RaiserValue[]): RaiserValue => {
+	implementUiRoutine("ui.propMesh", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		setMesh(
-			sceneNode(r, a, "ui.propMesh"), unboxString(a[2]), numbersOf(unboxValue(a[3])), numbersOf(unboxValue(a[4])),
-			unboxInt(a[5]) as int32, numbersOf(unboxValue(a[6])),
+			sceneNode(r, a, "ui.propMesh"), unboxString(call, a[2]), numbersOf(unboxValue(call, a[3])), numbersOf(unboxValue(call, a[4])),
+			unboxInt(a[5]) as int32, numbersOf(unboxValue(call, a[6])),
 		);
 		return done();
 	});
@@ -1109,8 +1109,8 @@ function hostMotionEnd(p: GuestProgram): number {
 }
 
 function supplyClock(p: GuestProgram): void {
-	implementRoutine(p.interp, "msPerformanceNow", (a: RaiserValue[]): RaiserValue => boxFloat(nowOf(p)), "() => number");
-	implementRoutine(p.interp, "msTimeNow", (a: RaiserValue[]): RaiserValue =>
+	implementRoutine(p.interp, "msPerformanceNow", (call: HostCall, a: RaiserValue[]): RaiserValue => boxFloat(nowOf(p)), "() => number");
+	implementRoutine(p.interp, "msTimeNow", (call: HostCall, a: RaiserValue[]): RaiserValue =>
 		boxFloat(p.held ? p.epoch + (p.heldNow - p.heldAt) : Date.now()), "() => number");
 }
 

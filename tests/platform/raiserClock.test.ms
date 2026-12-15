@@ -1,4 +1,4 @@
-import { unboxFloat, implementRoutine, hostPromise, hostPromiseValue, resolveHostPromise, HostPromise, RaiserValue } from "msc/embed/index";
+import { unboxFloat, implementRoutine, hostPromise, hostPromiseValue, resolveHostPromise, HostPromise, RaiserValue, HostCall } from "msc/embed/index";
 import {
 	GuestProgram, openGuest, loadGuest, callGuest, hostValue, boxFloat,
 	holdGuestClock, advanceGuestClock, releaseGuestClock, guestClockOf, refreshSavedGuest, landGuest, readGuest,
@@ -23,8 +23,8 @@ function load(): GuestProgram {
 	const made = openGuest({ projectRoot: "." });
 	if (!made.ok) { throw new Error(made.error); }
 	const p = made.value;
-	implementRoutine(p.interp, "clockTest.ask", (a: RaiserValue[]): RaiserValue => {
-		const promise = hostPromise();
+	implementRoutine(p.interp, "clockTest.ask", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const promise = hostPromise(call);
 		asked.push(promise);
 		return hostPromiseValue(promise);
 	});
