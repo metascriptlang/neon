@@ -549,8 +549,8 @@ function writeHot(label: string, boxFields: string, setup: string = ""): void {
 	mkdir("out");
 	mkdir(HOT_DIR);
 	written(`${HOT_DIR}/build.ms`, refreshInBuild
-		? `const config = { globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`
-		: `const config = {};\nexport default config;\n`);
+		? `const config = { deps: { neon: "file:${neonPath("")}" }, globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`
+		: `const config = { deps: { neon: "file:${neonPath("")}" } };\nexport default config;\n`);
 	written(`${HOT_DIR}/app.ms`, `import { mountGuest } from "${neonPath("src/platform/raiser/guest")}";
 import { createSignal } from "${neonPath("src/core/signal")}";
 import { NeonEvent } from "${neonPath("src/render/event")}";
@@ -614,7 +614,7 @@ function messages(r: Result<int32, Diagnostic[]>): string {
 function writeReaders(counterText: string, label: string): void {
 	mkdir("out");
 	mkdir(HOT_DIR);
-	written(`${HOT_DIR}/build.ms`, `const config = { globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`);
+	written(`${HOT_DIR}/build.ms`, `const config = { deps: { neon: "file:${neonPath("")}" }, globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`);
 	written(`${HOT_DIR}/app.ms`, `import { mountGuest } from "${neonPath("src/platform/raiser/guest")}";
 import { onRefreshDone, RefreshDone } from "${neonPath("src/render/refresh")}";
 import { NeonNode } from "${neonPath("src/render/hostTypes")}";
