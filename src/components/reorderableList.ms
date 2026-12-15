@@ -105,7 +105,7 @@ export function ReorderableFlatList<T>(props: {
 	const averageHeight = (): number => {
 		let total = 0.0;
 		let count = 0;
-		for (const item of heights) {
+		for (const item of heights.keys()) {
 			total += heights.get(item) as number;
 			count += 1;
 		}

@@ -815,7 +815,7 @@ function gridItemNodes(root: MockNode): Map<string, MockNode> {
 
 function keptNodes(before: Map<string, MockNode>, after: Map<string, MockNode>): string {
 	let out = "";
-	for (const id of before) {
+	for (const id of before.keys()) {
 		if (after.has(id) && after.get(id) === before.get(id)) { out += id; }
 	}
 	return out;

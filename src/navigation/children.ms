@@ -84,7 +84,7 @@ export function createChildren<C, T>(
 		disposed = true;
 		const previous = owned;
 		owned = new Map<string, OwnedChild<C, T>>();
-		for (const key of previous) { (previous.get(key) as OwnedChild<C, T>).dispose(); }
+		for (const child of previous.values()) { child.dispose(); }
 		state.set([]);
 		children.set([]);
 	};
@@ -114,7 +114,7 @@ export function createChildren<C, T>(
 		}
 		try {
 			flush((): void => {
-				for (const key of owned) {
+				for (const key of owned.keys()) {
 					if (!desired.has(key)) { (owned.get(key) as OwnedChild<C, T>).dispose(); }
 				}
 				const snapshot: ChildState<C>[] = [];

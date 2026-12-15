@@ -37,7 +37,7 @@ export function createIonStorage(directory: string): StorageServices {
 		const json: JsonValue[] = [];
 		for (const value of entries.values()) { json.push(jsonString(value)); }
 		const temp = manifest + ".tmp";
-		const written = writeFile(temp, stringify(jsonObject(entries.keys(), json)));
+		const written = writeFile(temp, stringify(jsonObject(Array.from(entries.keys()), json)));
 		if (!written.ok) { throw failure("write", temp, written.error.message); }
 		const moved = rename(temp, manifest);
 		if (!moved.ok) { throw failure("replace", manifest, moved.error.message); }
@@ -75,7 +75,7 @@ export function createIonStorage(directory: string): StorageServices {
 		},
 		storageKeys: (): string[] => {
 			load();
-			return entries.keys();
+			return Array.from(entries.keys());
 		},
 	};
 }

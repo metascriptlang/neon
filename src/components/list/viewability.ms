@@ -125,10 +125,10 @@ export class ViewabilityHelper<T> {
 			nextItems.set(item, { item, index: index as number, isViewable: true });
 		}
 		const changed: ViewToken<T>[] = [];
-		for (const item of nextItems) {
+		for (const item of nextItems.keys()) {
 			if (!this.viewableItems.has(item)) { changed.push(nextItems.get(item) as ViewToken<T>); }
 		}
-		for (const item of this.viewableItems) {
+		for (const item of this.viewableItems.keys()) {
 			if (!nextItems.has(item)) {
 				const previous = this.viewableItems.get(item) as ViewToken<T>;
 				changed.push({ item: previous.item, index: previous.index, isViewable: false });
@@ -136,7 +136,7 @@ export class ViewabilityHelper<T> {
 		}
 		if (changed.length === 0) { return; }
 		this.viewableItems = nextItems;
-		callback({ viewableItems: nextItems.values(), changed, viewabilityConfig: this.config });
+		callback({ viewableItems: Array.from(nextItems.values()), changed, viewabilityConfig: this.config });
 	}
 }
 

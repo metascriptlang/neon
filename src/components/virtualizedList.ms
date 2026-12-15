@@ -533,7 +533,7 @@ export function listEngine<T, D>(props: {
 	onCleanup((): void => {
 		updateTimeout.cancel();
 		for (const tuple of viewables) { tuple.helper.dispose(); }
-		for (const item of gridItems) { (gridItems.get(item) as GridItem).dispose(); }
+		for (const entry of gridItems.values()) { entry.dispose(); }
 		gridItems = new Map<T, GridItem>();
 	});
 
@@ -758,7 +758,7 @@ export function listEngine<T, D>(props: {
 			}
 		}
 		itemCells = nextItems;
-		for (const item of gridItems) {
+		for (const item of gridItems.keys()) {
 			const entry = gridItems.get(item) as GridItem;
 			if (!nextGridItems.has(item) || nextGridItems.get(item) !== entry) { entry.dispose(); }
 		}
