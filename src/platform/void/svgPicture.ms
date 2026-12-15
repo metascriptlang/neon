@@ -9,6 +9,7 @@ import { FillRule } from "../../../../void/src/void2d/fillTessellator";
 import { Transform2D } from "../../../../void/src/void2d/types";
 import { rgba } from "../../../../void/src/void2d/color";
 
+const MAX_STOPS: int32 = 16;
 const IDENTITY: Transform2D = { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 };
 
 // p -> outer(inner(p)), as CGContextConcatCTM(outer) then CGContextConcatCTM(inner) maps a point.
@@ -68,6 +69,7 @@ function readPaint(t: Tokens): Paint | null {
 	const geometry: float32[] = [];
 	for (let k: int32 = 0; k < (kind === "l" ? 4 : 5); k += 1) { geometry.push(t.num()); }
 	const count = t.int();
+	if (count > MAX_STOPS) { throw new Error(`void host: an <Svg> gradient has ${count} stops; a Void picture paints at most ${MAX_STOPS}`); }
 	const stops: GradientStop[] = [];
 	for (let s: int32 = 0; s < count; s += 1) {
 		const offset = t.num();
@@ -77,7 +79,20 @@ function readPaint(t: Tokens): Paint | null {
 		stops.push({ offset, color: rgba(r / 255.0, g / 255.0, b / 255.0, t.num()) });
 	}
 	if (kind === "l") { return Paint.linear(space, geometry[0], geometry[1], geometry[2], geometry[3], stops); }
-	return Paint.radial(space, geometry[0], geometry[1], geometry[2], geometry[3], geometry[4], stops);
+	const focal = focalInside(geometry[0], geometry[1], geometry[2], geometry[3], geometry[4]);
+	return Paint.radial(space, geometry[0], geometry[1], geometry[2], focal[0], focal[1], stops);
+}
+
+// SVG 1.1 §13.2.3 moves a focal point outside the circle onto it; Void needs it strictly inside, so it goes to
+// r * 0.999 along the same line, as resvg's usvg prepare_focal does.
+function focalInside(cx: float32, cy: float32, r: float32, fx: float32, fy: float32): float32[] {
+	const dx = fx - cx;
+	const dy = fy - cy;
+	const distance = Math.sqrt(dx * dx + dy * dy) as float32;
+	const limit: float32 = r - r * 0.001;
+	if (distance <= limit) { return [fx, fy]; }
+	const k: float32 = limit / distance;
+	return [cx + dx * k, cy + dy * k];
 }
 
 export function recordSvg(list: string, width: float32, height: float32): Picture {

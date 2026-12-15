@@ -7,7 +7,7 @@ import { flush } from "../../src/core/runtime";
 import { createVoidHost, VoidNode } from "../../src/platform/void/host";
 import { recordSvg, viewBoxMatrix } from "../../src/platform/void/svgPicture";
 import { Svg, Path, Circle } from "../../src/components/svg/elements";
-import { Picture, StrokeCap, StrokeJoin, StrokeStyle } from "../../../void/src/void2d/pictureData";
+import { Picture, PaintKind, StrokeCap, StrokeJoin, StrokeStyle } from "../../../void/src/void2d/pictureData";
 import { NodeRef } from "../../../void/src/void2d/node";
 
 function near(a: float32, b: float32): boolean { return Math.abs(a - b) < 1e-4; }
@@ -44,6 +44,23 @@ test "an op encodeScene does not write, and Svg text, are refused by name" {
 	let text = "";
 	try { recordSvg("T 0 0", 10.0, 10.0); } catch (e) { text = (e as Error).message; }
 	assert text.includes("T op"), text;
+}
+
+test "a linear and a radial gradient reach the picture as Void paints; a focal point outside the circle moves inside it" {
+	const p = recordSvg(
+		"F l 1 0 0 1 0 0 0 0 10 0 2 0 255 0 0 1 1 0 0 255 1 S n M 0 0 L 10 0 L 10 10 Z O " +
+		"F r 1 0 0 1 0 0 5 5 2 15 5 2 0 255 255 255 1 1 0 0 0 1 S n M 0 0 L 10 0 L 10 10 Z O", 10.0, 10.0);
+	assert p.draws.length === 2, `two fills: ${p.draws.length}`;
+	const linear = p.draws[0].paint;
+	assert linear.kind === PaintKind.Linear && linear.stops.length === 2 && near(linear.geometry[2], 10.0), `${linear.kind}`;
+	const radial = p.draws[1].paint;
+	assert radial.kind === PaintKind.Radial && near(radial.geometry[2], 2.0), `${radial.kind}`;
+	assert near(radial.geometry[3], 5.0 + 2.0 * 0.999) && near(radial.geometry[4], 5.0), `focal at r * 0.999 on its line: ${radial.geometry[3]} ${radial.geometry[4]}`;
+	let many = "";
+	let stops = "";
+	for (let i: int32 = 0; i < 17; i += 1) { stops += " 1 0 0 0 1"; }
+	try { recordSvg(`F l 1 0 0 1 0 0 0 0 10 0 17${stops} S n M 0 0 L 10 0 Z O`, 10.0, 10.0); } catch (e) { many = (e as Error).message; }
+	assert many.includes("17 stops"), many;
 }
 
 test "an <Svg> on the Void host draws its display list as a picture, and records it again when its frame changes" {
