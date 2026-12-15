@@ -646,6 +646,7 @@ function dispatchPointer(a: WindowArea, e: AreaPointerEvent): void {
 		if (a.held === e.button) { a.held = 0 as int32; }
 		a.vh.pointerUp(x, y, e.button, mods);
 	} else if (e.kind === AreaPointerKind.Leave) {
+		a.held = 0 as int32;
 		a.vh.pointerLeave();
 	}
 }
