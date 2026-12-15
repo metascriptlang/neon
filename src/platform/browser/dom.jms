@@ -140,7 +140,6 @@ extern class Node {
 	extern appendChild(child: Node): void;
 	extern insertBefore(node: Node, ref: Node | null): void;
 	extern moveBefore(node: Node, ref: Node | null): void;
-	isConnected: boolean;
 	extern removeChild(child: Node): void;
 	extern replaceChild(node: Node, old: Node): void;
 	value: string;

@@ -769,10 +769,14 @@ export macro cssStyleExternBody(node: Node): Node {
 	const L = node.line;
 	const C = node.column;
 	const body: Node[] = [];
+	const declared: string[] = [];
 	for (let i = 0; i < table.length; i = i + 1) {
 		const row = table[i];
 		if (row.length !== 5) { error("style table row " + row[0] + " must carry a type and every host", node); }
-		body.push({ kind: NodeKind.PropertyDecl, line: L, column: C, propName: cssProperty(row[0]), propType: "string", propIsStatic: false, propIsReadonly: false, propVisibility: "", propInitializer: null as unknown as Node });
+		const property = cssProperty(row[0]);
+		if (declared.includes(property)) { continue; }
+		declared.push(property);
+		body.push({ kind: NodeKind.PropertyDecl, line: L, column: C, propName: property, propType: "string", propIsStatic: false, propIsReadonly: false, propVisibility: "", propInitializer: null as unknown as Node });
 	}
 	body.push({ kind: NodeKind.PropertyDecl, line: L, column: C, propName: "cssText", propType: "string", propIsStatic: false, propIsReadonly: false, propVisibility: "", propInitializer: null as unknown as Node });
 	const cls: Node = { kind: NodeKind.ClassDecl, line: L, column: C, className: "CssStyle", classExtends: "", classBody: body, nameLocation: { line: L, column: C } };
