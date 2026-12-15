@@ -51,3 +51,21 @@ test "Presence reversed mid-exit returns without unmounting" {
 	assert mockToString(root) === "<root><view><text>x</text></view></root>" && (root.children[0].style as Style).opacity === 1;
 	setFrameDriver(null);
 }
+
+test "Presence with appear plays its entrance on mount, with the caller's easing" {
+	const clock = useManualFrames();
+	const root: MockNode = mockNode("root");
+	const linear = (t: number): number => t;
+	render(element(<Presence when={true} appear={true} type="slide-right" duration={160} distance={25} easing={linear}>
+		<Text>block</Text>
+	</Presence>), mockHost(), root as unknown as HostNode);
+	flush();
+	const box = root.children[0];
+	assert (box.style as Style).opacity === 0 && (box.style as Style).transform === "translateX(-25px)", (box.style as Style).transform as string;
+	clock.step(5);
+	const mid = (box.style as Style).opacity as number;
+	assert mid > 0.2 && mid < 0.6, `linear, not the default ease-out cubic: ${mid}`;
+	clock.runAll();
+	assert (box.style as Style).opacity === 1 && (box.style as Style).transform === "translateX(0px)", (box.style as Style).transform as string;
+	setFrameDriver(null);
+}
