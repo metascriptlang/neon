@@ -254,12 +254,27 @@ test "a hold past the long-press timeout presses, and the drag that follows move
 	const s = canvas(log);
 	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 60.0);
 	clock.step(30 as int32);
-	assert log.length === 0, "480 ms is not a long press yet: " + log.join("|");
+	assert log.join("|") === "down 20,30 b1|focus", "pressed in at 100 ms, no long press at 480 ms: " + log.join("|");
 	clock.step(2 as int32);
 	touch(s, AppEventType.TouchesMoved, 1 as int32, 80.0, 60.0);
 	assert s.area.held === (1 as int32), "the button is held while the finger drags";
 	touch(s, AppEventType.TouchesEnded, 1 as int32, 80.0, 60.0);
 	assert log.join("|") === "down 20,30 b1|focus|move 40,30|up 40,30 b1", log.join("|");
+	assert s.area.held === (0 as int32), "the lift released the button";
+	setFrameDriver(null);
+}
+
+test "a held touch presses in at Flutter's kPressTimeout, 100 ms, before it lifts" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = canvas(log);
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 60.0);
+	clock.step(6 as int32);
+	assert log.length === 0, "96 ms is before the press-in: " + log.join("|");
+	clock.step(1 as int32);
+	assert log.join("|") === "down 20,30 b1|focus", "pressed in at 112 ms: " + log.join("|");
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 60.0);
+	assert log.join("|") === "down 20,30 b1|focus|up 20,30 b1", log.join("|");
 	assert s.area.held === (0 as int32), "the lift released the button";
 	setFrameDriver(null);
 }
@@ -342,7 +357,8 @@ function scroller(log: string[]): SokolInput {
 			<ScrollView style={{ width: 200, height: 100 }}>
 				<View style={{ width: 200, height: 1000 }}
 					onPointerDown={(e: NeonEvent): void => { log.push(`down ${e.x},${e.y}`); }}
-					onPointerUp={(e: NeonEvent): void => { log.push(`up ${e.x},${e.y}`); }} />
+					onPointerUp={(e: NeonEvent): void => { log.push(`up ${e.x},${e.y}`); }}
+					onTouchCancel={(e: NeonEvent): void => { log.push("cancel"); }} />
 			</ScrollView>
 		</Void>
 	));
@@ -384,6 +400,26 @@ test "a touch drag past the slop drags the ScrollView under it and presses nothi
 	clock.runAll();
 	assert scrollOf(s) === dragged && log.length === 0, `a finger that stopped before it lifted leaves no fling, and nothing was pressed: ${scrollOf(s)} ${log.join("|")}`;
 	assert !framePending();
+	setFrameDriver(null);
+}
+
+test "a drag that wins after the press-in cancels the press, clicks nothing, and drags the ScrollView" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = scroller(log);
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 180.0);
+	clock.step(7 as int32);
+	assert log.join("|") === "down 20,90", "pressed in: " + log.join("|");
+	touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 140.0);
+	assert log.join("|") === "down 20,90|cancel", "the drag cancels the press: " + log.join("|");
+	for (let i = 1; i <= 4; i += 1) {
+		clock.advance(16);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, (140 - 20 * i) as float32);
+	}
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 60.0);
+	clock.runAll();
+	assert scrollOf(s) > 30.0 && log.join("|") === "down 20,90|cancel", `dragged ${scrollOf(s)}, no up: ${log.join("|")}`;
+	assert s.area.held === (0 as int32), "the cancel released the button";
 	setFrameDriver(null);
 }
 

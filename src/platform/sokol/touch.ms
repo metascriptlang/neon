@@ -16,6 +16,7 @@ import { PolynomialFit, solveLeastSquares } from "../../scroll/lsqSolver";
 // Flutter's touch gestures (gestures/constants.dart, monodrag.dart) and its iOS and macOS fling velocity trackers
 // (velocity_tracker.dart). Change a value there first, then here.
 const TOUCH_SLOP = 18.0;
+const PRESS_TIMEOUT_MS = 100.0;
 const LONG_PRESS_MS = 500.0;
 const FLING_SAMPLES: int32 = 20;
 const POINTER_STOPPED_MS = 40.0;
@@ -206,6 +207,7 @@ export class TouchGesture {
 	fingers: Finger[] = [];
 	primary: int64 = 0 as int64;
 	tapAlive: boolean = false;
+	pressedIn: boolean = false;
 	originX: float64 = 0.0;
 	originY: float64 = 0.0;
 	downAt: float64 = 0.0;
@@ -310,6 +312,7 @@ export class TouchGesture {
 		this.phase = TouchPhase.Pending;
 		this.primary = f.id;
 		this.tapAlive = !ignored;
+		this.pressedIn = false;
 		this.originX = f.pixelX;
 		this.originY = f.pixelY;
 		this.downAt = now;
@@ -339,6 +342,7 @@ export class TouchGesture {
 					const from = this.logical(f.pixelX - this.originX, f.pixelY - this.originY);
 					if (this.tapAlive && f.id === this.primary && Math.sqrt(from.x * from.x + from.y * from.y) > TOUCH_SLOP) {
 						this.dropTap();
+						this.cancelPressIn();
 					}
 				},
 				TouchPhase.Pressing => {
@@ -381,6 +385,7 @@ export class TouchGesture {
 		}
 		if (winner === null) { return; }
 		this.dropTap();
+		this.cancelPressIn();
 		this.phase = TouchPhase.Panning;
 		this.dragged = winner;
 		for (const c of this.candidates) {
@@ -428,8 +433,11 @@ export class TouchGesture {
 			TouchPhase.Pending => {
 				if (this.tapAlive && f.id === this.primary) {
 					this.dropTap();
-					if (!cancelled) {
-						this.pointer(AreaPointerKind.Button, this.originX, this.originY, true, 0.0, 0.0);
+					if (cancelled) {
+						this.cancelPressIn();
+					} else {
+						if (!this.pressedIn) { this.pointer(AreaPointerKind.Button, this.originX, this.originY, true, 0.0, 0.0); }
+						this.pressedIn = false;
 						this.pointer(AreaPointerKind.Button, x, y, false, 0.0, 0.0);
 					}
 				}
@@ -471,19 +479,35 @@ export class TouchGesture {
 		this.deadline = -1;
 	}
 
+	// A touch that dies by moving after its press-in reaches the area as a leave, which cancels the press with no click,
+	// as Flutter's tap recognizer calls onTapCancel once a drag wins the arena.
+	cancelPressIn(): void {
+		if (!this.pressedIn) { return; }
+		this.pressedIn = false;
+		this.pointer(AreaPointerKind.Leave, this.originX, this.originY, false, 0.0, 0.0);
+	}
+
+	// Flutter's tap recognizer presses in at kPressTimeout and stays in the arena, so a drag can still win; at
+	// kLongPressTimeout the long press wins and every scroller lets go.
 	watchDeadline(): void {
+		const pressIn = this.downAt + PRESS_TIMEOUT_MS;
 		const due = this.downAt + LONG_PRESS_MS;
 		const wait = (time: number): void => {
 			this.deadline = -1;
 			if (this.phase !== TouchPhase.Pending || !this.tapAlive) { return; }
-			if (this.now() < due) {
+			const now = this.now();
+			if (!this.pressedIn && now >= pressIn) {
+				this.pressedIn = true;
+				this.pointer(AreaPointerKind.Button, this.originX, this.originY, true, 0.0, 0.0);
+			}
+			if (now < due) {
 				this.deadline = requestFrame(wait);
 				return;
 			}
 			this.tapAlive = false;
+			this.pressedIn = false;
 			this.phase = TouchPhase.Pressing;
 			this.letGoAll();
-			this.pointer(AreaPointerKind.Button, this.originX, this.originY, true, 0.0, 0.0);
 		};
 		this.deadline = requestFrame(wait);
 	}
