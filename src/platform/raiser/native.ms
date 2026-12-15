@@ -439,6 +439,10 @@ function styleOf(v: RaiserHostValue): Style {
 	for (const row of STYLE_TABLE) {
 		const value = v.field(row[0]);
 		const kind = value.root.kind;
+		if ((row[2] == "gridTemplate" || row[2] == "gridTracks" || row[2] == "gridAreas")
+			&& (kind == RaiserValueKind.Object || kind == RaiserValueKind.Array)) {
+			throw new Error("a guest style sets " + row[0] + ", a track list the guest bridge does not carry: use a host-side style");
+		}
 		if (kind == RaiserValueKind.String) {
 			setStyleField(style, row[0], value.text());
 		} else if (kind == RaiserValueKind.Int || kind == RaiserValueKind.Float) {
