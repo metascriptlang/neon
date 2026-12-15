@@ -45,6 +45,8 @@ and the invariants that outlived them were moved to the head of the test that pi
     `~/metascript/.inbox/neon/2026-11-12-ionsystemface-red-on-windows.md`.
   - `tests/platform/voidFont` "a fallback family the host cannot find … is refused by name"
     (`missing fallback: ` empty), on rtx and d87. Not traced.
+  - `tests/render/scene2d`: the run stops with `Error: unreachable` after `TileGroup: first/count must be nonnegative`
+    halts reactivity, on d87 and rtx with msc `864310add1fe`, identical on main `08791178`'s sources (2026-12-15). Not traced.
   - Device programs on this Mac, identical on main `17c29519` with msc `e3c1f01c8c6e` (2026-12-09; `raiserTable` passes
     since msc 3ca7333b47d4, 2026-12-11): `renderTexture` (does not build:
     `Scene2D.context` drift, like `tests/platform/voidRetain`), `voidLayerOrder` (prints neither PASS nor FAIL). Not traced.
