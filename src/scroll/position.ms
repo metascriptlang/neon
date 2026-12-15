@@ -4,8 +4,9 @@ import { AxisDirection, Axis, ScrollMetrics, axisOf, outOfRange } from "./metric
 import { ScrollPhysics } from "./physics";
 import {
 	ScrollActivity, ScrollActivityDelegate, IdleScrollActivity, HoldScrollActivity, ScrollDragController, DragScrollActivity,
-	BallisticScrollActivity, DragDetails, PRECISION_ERROR_TOLERANCE,
+	BallisticScrollActivity, DrivenScrollActivity, InterpolationSimulation, DragDetails, PRECISION_ERROR_TOLERANCE,
 } from "./activity";
+import { EasingFunction } from "pulse/src/easing";
 import { TickerProvider } from "./ticker";
 
 const DEFAULT_TOLERANCE_DISTANCE = 1e-3;
@@ -16,6 +17,8 @@ export abstract class ScrollContext {
 	abstract devicePixelRatio(): float64;
 	abstract setIgnorePointer(value: boolean): void;
 	abstract setCanDrag(value: boolean): void;
+	// Where Flutter dispatches its scroll notifications from beginActivity, the RN events a host fires from the activity left and the one begun.
+	abstract didChangeActivity(old: ScrollActivity | null, begun: ScrollActivity): void;
 }
 
 function nearEqual(a: float64 | null, b: float64, epsilon: float64): boolean {
@@ -173,6 +176,7 @@ export class ScrollPosition extends ScrollActivityDelegate {
 		const drag = this.currentDrag;
 		if (drag !== null) { drag.dispose(); }
 		this.currentDrag = null;
+		this.context.didChangeActivity(old, newActivity);
 	}
 
 	applyUserOffset(delta: float64): void {
@@ -188,6 +192,15 @@ export class ScrollPosition extends ScrollActivityDelegate {
 		} else {
 			this.goIdle();
 		}
+	}
+
+	animateTo(to: float64, durationMs: float64, curve: EasingFunction, done: (() => void) | null = null): void {
+		if (nearEqual(to, this.pixels, this.physics.toleranceFor(this.metrics()).distance)) {
+			this.jumpTo(to);
+			if (done !== null) { done(); }
+			return;
+		}
+		this.beginActivity(new DrivenScrollActivity(this, new InterpolationSimulation(this.pixels, to, durationMs, curve), this.context.vsync(), done));
 	}
 
 	jumpTo(value: float64): void {

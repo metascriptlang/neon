@@ -10,7 +10,7 @@ import {
 	Scene2D, NodeRef, DrawKind, group, label, mask, addChild, addChildAt, getChildIndex, dispose, kind,
 	setPosition, setSize, setX, setZIndex, setAlpha, setVisible, setColor, setBackground, clearBackground,
 	setText, text as labelText, setOutline, setFont, textStyle, setTextStyle, setCursorIndex, setCursorBlinkTime,
-	local, content, scroll, Scroll2D, setTransform3d, scrollTo as scrollNodeTo, setScrollBounds, localToGlobal, globalToLocal,
+	local, content, scroll, setTransform3d, scrollTo as scrollNodeTo, localToGlobal, globalToLocal,
 	setTextRuns, setMaxWidth, setTextAlign, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
 	setRotation, setScaleX, setScaleY, setPivot, sprite, setTile, setTileWrap, setImageStyle,
 } from "../../../../void/src/void2d/node";
@@ -37,6 +37,12 @@ import { parseColor as parseCssColor } from "../../components/svg/color";
 import { I18nManager } from "../../api/i18nManager";
 import { DevNode } from "../../devtools/driver";
 import { NativeTransform, nativeTransform, transformMatrix } from "../native/contract";
+import { ScrollPosition } from "../../scroll/position";
+import { ScrollPhysics, BouncingScrollPhysics, NeverScrollableScrollPhysics } from "../../scroll/physics";
+import { defaultScrollPhysics } from "../../scroll/configuration";
+import { VoidScrollContext } from "./scrollContext";
+import { bezier } from "pulse/src/easing";
+import { NodeClock, nodeClockOf } from "../../render/voidClock";
 import { FilterStep, FilterStepKind, cssFilterSteps } from "../../render/cssFilter";
 import { Filter, colorMatrixFilter, blurFilter, dropShadowFilter } from "../../../../void/src/void2d/types";
 import { Mat4 } from "../../../../void/src/math/math3d";
@@ -96,6 +102,10 @@ export class VoidNode {
 	transform3d: string | null = null;
 	filterCss: string | null = null;
 	scrollEnabled: boolean = true;
+	scroll: VoidScrollContext | null = null;
+	position: ScrollPosition | null = null;
+	contentWidth: float32 = 0.0;
+	contentHeight: float32 = 0.0;
 	image: SharedImage | null = null;
 	imageSource: string = "";
 	readAsset: AssetRead | null = null;
@@ -658,7 +668,8 @@ function deepestAt(tree: VoidTree, n: VoidNode, x: float32, y: float32, accepts:
 	if (mode === "none") { return null; }
 	if (n.style !== null && (n.style as Style).display === "none") { return null; }
 	if ((n.clip !== null || n.scroller !== null) && !n.ref.hitTest(vec2(x, y))) { return null; }
-	if (mode !== "box-only") {
+	const scrolling = n.scroll;
+	if (mode !== "box-only" && (scrolling === null || !scrolling.ignoringPointer)) {
 		const kids = tree.childrenOf(n);
 		for (let i = kids.length - 1; i >= 0; i -= 1) {
 			const c = kids[i];
@@ -672,8 +683,19 @@ function deepestAt(tree: VoidTree, n: VoidNode, x: float32, y: float32, accepts:
 	return n.ref.hitTest(vec2(x, y)) ? n : null;
 }
 
+function bounces(physics: ScrollPhysics | null): boolean {
+	let link = physics;
+	while (link !== null) {
+		if (link instanceof BouncingScrollPhysics) { return true; }
+		link = (link as ScrollPhysics).parent;
+	}
+	return false;
+}
+
 function markDisposed(tree: VoidTree, n: VoidNode): void {
 	n.disposed = true;
+	const p = n.position;
+	if (p !== null) { p.dispose(); }
 	for (const c of tree.childrenOf(n)) { markDisposed(tree, c); }
 }
 
@@ -1025,6 +1047,7 @@ export function createVoidHostWith(
 	const clients: ClientEntry[] = [];
 	const fields: Field[] = [];
 	const scrollers: VoidNode[] = [];
+	let laidScale: float32 = 1.0;
 	const images: VoidNode[] = [];
 	let loads: ImageLoad[] = [];
 	const tree = new VoidTree();
@@ -1114,19 +1137,41 @@ export function createVoidHostWith(
 		return due.length > 0;
 	};
 
-	// RN's onScroll after every move of the offset: the offset, the viewport and the content size (the bounds fitScrollers set).
-	const scrolled = (n: VoidNode, was: Scroll2D): void => {
+	// RN's scroll event: the offset, the viewport and the content size fitScrollers measured.
+	const scrollEvent = (n: VoidNode): NeonEvent => {
 		const now = (n.scroller as NodeRef).scroll();
-		if (now.x === was.x && now.y === was.y) { return; }
 		const own = n.ref.content();
 		const e = neonEvent("scroll");
 		e.x = now.x;
 		e.y = now.y;
 		e.width = own.w;
 		e.height = own.h;
-		e.contentWidth = now.bounded ? now.bounds.xMax : own.w;
-		e.contentHeight = now.bounded ? now.bounds.yMax : own.h;
-		fire(n, "onScroll", e);
+		e.contentWidth = n.contentWidth > own.w ? n.contentWidth : own.w;
+		e.contentHeight = n.contentHeight > own.h ? n.contentHeight : own.h;
+		return e;
+	};
+
+	// The position's pixels on the void2d scroll, which Neon leaves unbounded because the position owns the clamp (Flutter's
+	// viewport paints at whatever offset its position gives), and RN's onScroll after each move.
+	const showScroll = (n: VoidNode): void => {
+		const p = n.position as ScrollPosition;
+		const m = n.scroller as NodeRef;
+		const was = wasDirty();
+		const from = m.scroll();
+		const px = p.pixels as float32;
+		if ((n.scroll as VoidScrollContext).horizontal) { m.scrollNodeTo(px, 0.0); } else { m.scrollNodeTo(0.0, px); }
+		woke(was);
+		const now = m.scroll();
+		if (now.x !== from.x || now.y !== from.y) { fire(n, "onScroll", scrollEvent(n)); }
+	};
+
+	const physicsOf = (n: VoidNode): ScrollPhysics =>
+		n.scrollEnabled ? defaultScrollPhysics() : new NeverScrollableScrollPhysics(defaultScrollPhysics());
+
+	const repickPhysics = (n: VoidNode): void => {
+		const p = n.position as ScrollPosition;
+		p.physics = physicsOf(n);
+		p.didChangeViewportDimensionOrReceiveCorrection = true;
 	};
 
 	const pathFrom = (n: VoidNode | null): VoidNode[] => {
@@ -1557,6 +1602,17 @@ export function createVoidHostWith(
 				const m = scene.mask(0.0, 0.0);
 				n.ref.addChild(m);
 				n.scroller = m;
+				const scroller = n;
+				const context = new VoidScrollContext(
+					(): float64 => laidScale as float64,
+					(): NodeClock | null => nodeClockOf(pathFrom(scroller).map((v: VoidNode): HostNode => v as unknown as HostNode)),
+					(name: string): void => { fire(scroller, name, scrollEvent(scroller)); },
+				);
+				n.scroll = context;
+				const position = new ScrollPosition(physicsOf(n), context);
+				context.position = position;
+				n.position = position;
+				position.addListener((): void => { showScroll(scroller); });
 				scrollers.push(n);
 			} else if (tag === "image") {
 				n = new VoidNode(scene.sprite(whiteTile(0.0, 0.0)));
@@ -1650,6 +1706,12 @@ export function createVoidHostWith(
 				if (parseFloat(value) > 0) { throw new Error(`void host: Image blurRadius ${value} is not drawn in a Void area`); }
 			} else if (name === "scrollEnabled") {
 				n.scrollEnabled = value !== "false";
+				if (n.position !== null) { repickPhysics(n); }
+			} else if (name === "horizontal") {
+				const context = n.scroll;
+				if (context === null) { throw new Error(`void host: horizontal belongs on a ScrollView, not a <${n.tag}>`); }
+				(context as VoidScrollContext).horizontal = value === "true";
+				(n.position as ScrollPosition).didChangeViewportDimensionOrReceiveCorrection = true;
 			} else if (name === "imeRect") {
 				n.imeBox = parseCaretRect(value);
 				if (focusedNode === n && dirtyListener !== null) { (dirtyListener as () => void)(); }
@@ -1668,7 +1730,10 @@ export function createVoidHostWith(
 			if (name === "style") { n.flex = parseFlexStyle(""); }
 			else if (name === "focusable") { n.focusAttr = false; }
 			else if (name === "imeRect") { n.imeBox = null; }
-			else if (name === "scrollEnabled") { n.scrollEnabled = true; }
+			else if (name === "scrollEnabled") {
+				n.scrollEnabled = true;
+				if (n.position !== null) { repickPhysics(n); }
+			}
 			else if (name === "numberOfLines") {
 				n.singleLine = false;
 				applyTruncate(n);
@@ -1824,15 +1889,23 @@ export function createVoidHostWith(
 			if (focused) { focus(n); }
 			else if (focusedNode === n) { focus(null); }
 		},
+		// RN's scrollTo: a jump, or Flutter's animateTo with the status-bar scroll's duration and curve of the platform's look,
+		// Cupertino's where the physics bounces (cupertino/page_scaffold.dart:131 @f101991, Curves.linearToEaseOut) and
+		// Material's where it clamps (material/scaffold.dart:2766, Curves.easeOutCirc).
 		scrollTo: (node: HostNode, x: number, y: number, animated: boolean): void => {
 			const n = live(node, "scrollTo");
-			const m = n.scroller;
-			if (m === null) { throw new Error("void host: scrollTo needs a scroll view, and this node is not one"); }
-			const was = wasDirty();
-			const from = (m as NodeRef).scroll();
-			(m as NodeRef).scrollNodeTo(x as float32, y as float32);
-			woke(was);
-			scrolled(n, from);
+			const p = n.position;
+			if (p === null) { throw new Error("void host: scrollTo needs a scroll view, and this node is not one"); }
+			const target = (n.scroll as VoidScrollContext).horizontal ? x : y;
+			if (!animated) {
+				(p as ScrollPosition).jumpTo(target);
+				return;
+			}
+			if (bounces((p as ScrollPosition).physics)) {
+				(p as ScrollPosition).animateTo(target, 500.0, bezier(0.35, 0.91, 0.33, 0.97));
+			} else {
+				(p as ScrollPosition).animateTo(target, 1000.0, bezier(0.075, 0.82, 0.165, 1.0));
+			}
 		},
 		measureText: (text: string, style: Style): TextMeasure => {
 			const size: float32 = style.fontSize !== null ? style.fontSize as float32 : TEXT_SIZE;
@@ -2201,27 +2274,27 @@ export function createVoidHostWith(
 		pointerUp(x, y, 1 as int32);
 	};
 
-	// The point a scroll would land on: void2d clamps a bounded scroll to its bounds less its frame (node.ms putScroll).
-	const clampedScroll = (m: NodeRef, x: float32, y: float32): Vec2 => {
-		const s = m.scroll();
-		if (!s.bounded) { return vec2(x, y); }
-		const c = m.content();
-		const cx: float32 = x < s.bounds.xMin ? s.bounds.xMin : (x > s.bounds.xMax - c.w ? s.bounds.xMax - c.w : x);
-		const cy: float32 = y < s.bounds.yMin ? s.bounds.yMin : (y > s.bounds.yMax - c.h ? s.bounds.yMax - c.h : y);
-		return vec2(cx, cy);
+	// The scroll offset a wheel asks of a scroller along its axis (Flutter scrollable.dart _pointerSignalEventDelta): one
+	// notch is 120 points, and dy > 0 is away from the user (src/render/event.ms).
+	const wheelDelta = (n: VoidNode, dx: float32, dy: float32, deltaMode: number): float64 => {
+		const k: float32 = deltaMode === DOM_DELTA_LINE ? WHEEL_NOTCH_POINTS : 1.0;
+		return (n.scroll as VoidScrollContext).horizontal ? (dx * k) as float64 : (0.0 - dy * k) as float64;
 	};
 
 	// RNW's OnPointerWheelChanged, as the native Windows host takes it (docs/WINDOWS.md §Wheel): from the node under the
 	// pointer up to the root, the first enabled ScrollView that can move scrolls, one notch being 120 points, and one at
 	// its limit passes the wheel to the one above. dy > 0 is away from the user (src/render/event.ms).
+	// Flutter's pointer signal resolver: the innermost Scrollable whose physics accepts a user offset and whose clamped
+	// target moves takes the wheel (scrollable.dart _receivedPointerSignal), so one at its limit passes it on.
 	const wheelScroller = (under: VoidNode | null, dx: float32, dy: float32, deltaMode: number): VoidNode | null => {
-		const k: float32 = deltaMode === DOM_DELTA_LINE ? WHEEL_NOTCH_POINTS : 1.0;
 		for (const n of pathFrom(under)) {
-			const m = n.scroller;
-			if (m === null || !n.scrollEnabled) { continue; }
-			const now = (m as NodeRef).scroll();
-			const to = clampedScroll(m as NodeRef, now.x + dx * k, now.y - dy * k);
-			if (to.x !== now.x || to.y !== now.y) { return n; }
+			const p = n.position;
+			if (p === null || !(p as ScrollPosition).haveDimensions) { continue; }
+			const m = (p as ScrollPosition).metrics();
+			if (!(p as ScrollPosition).physics.shouldAcceptUserOffset(m)) { continue; }
+			const delta = wheelDelta(n, dx, dy, deltaMode);
+			const target = Math.min(Math.max(m.pixels + delta, m.minScrollExtent), m.maxScrollExtent);
+			if (delta !== 0.0 && target !== m.pixels) { return n; }
 		}
 		return null;
 	};
@@ -2229,13 +2302,7 @@ export function createVoidHostWith(
 	const scrollUnder = (under: VoidNode | null, dx: float32, dy: float32, deltaMode: number): boolean => {
 		const n = wheelScroller(under, dx, dy, deltaMode);
 		if (n === null) { return false; }
-		const k: float32 = deltaMode === DOM_DELTA_LINE ? WHEEL_NOTCH_POINTS : 1.0;
-		const m = (n as VoidNode).scroller as NodeRef;
-		const was = wasDirty();
-		const now = m.scroll();
-		m.scrollNodeTo(now.x + dx * k, now.y - dy * k);
-		woke(was);
-		scrolled(n as VoidNode, now);
+		((n as VoidNode).position as ScrollPosition).pointerScroll(wheelDelta(n as VoidNode, dx, dy, deltaMode));
 		return true;
 	};
 
@@ -2338,6 +2405,8 @@ export function createVoidHostWith(
 		return { x: at.x, y: at.y, w: c.w, h: c.h };
 	};
 
+	// Each scroller's viewport and content extent to its position, until its physics accepts them as Flutter's
+	// RenderViewport does (at most 10 corrections, viewport.dart _maxLayoutCyclesPerChild), then its pixels on the scroll.
 	const fitScrollers = (): void => {
 		for (const n of scrollers) {
 			const own = frameOf(n);
@@ -2348,11 +2417,22 @@ export function createVoidHostWith(
 				if (f.x + f.w > right) { right = f.x + f.w; }
 				if (f.y + f.h > bottom) { bottom = f.y + f.h; }
 			}
-			(n.scroller as NodeRef).setScrollBounds({ xMin: 0.0, yMin: 0.0, xMax: right, yMax: bottom });
+			n.contentWidth = right;
+			n.contentHeight = bottom;
+			const p = n.position as ScrollPosition;
+			const horizontal = (n.scroll as VoidScrollContext).horizontal;
+			const viewport = (horizontal ? own.w : own.h) as float64;
+			const extent = (horizontal ? right : bottom) as float64;
+			p.applyViewportDimension(viewport);
+			let corrections: int32 = 0;
+			while (!p.applyContentDimensions(0.0, Math.max(0.0, extent - viewport))) {
+				corrections += 1;
+				if (corrections >= 10) { throw new Error(`void host: a ScrollView's position corrected its offset ${corrections} times in one layout`); }
+			}
+			showScroll(n);
 		}
 	};
 
-	let laidScale: float32 = 1.0;
 	let islands: IslandBox[] = [];
 	const layoutIslands = (n: VoidNode): void => {
 		for (const c of tree.childrenOf(n)) {

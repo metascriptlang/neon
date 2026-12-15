@@ -4,6 +4,7 @@
 
 import { createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
+import { useManualFrames, setFrameDriver } from "../../src/animation/frame";
 import { element } from "../../src/macros/ui/element";
 import { render, HostNode } from "../../src/render/host";
 import { createVoidHost, layoutOf, layoutPassAt, parseColor, parseFlexStyle, VoidHost, VoidNode } from "../../src/platform/void/host";
@@ -351,9 +352,11 @@ test "a scroll view paints its background behind the content it scrolls" {
 }
 
 test "scrollTo moves a scroll view and refuses a plain view by name" {
+	const frames = useManualFrames();
 	const vh = createVoidHost();
+	let momentumEnds: int32 = 0;
 	render(element(
-		<ScrollView style={{ width: 100, height: 50 }}>
+		<ScrollView style={{ width: 100, height: 50 }} onMomentumScrollEnd={(e: NeonEvent): void => { momentumEnds += 1; }}>
 			<View style={{ width: 100, height: 200 }} />
 		</ScrollView>
 	), vh.host, vh.root);
@@ -363,14 +366,42 @@ test "scrollTo moves a scroll view and refuses a plain view by name" {
 	scrollTo(area, 0, 40, false);
 	const mask = (area as VoidNode).scroller as NodeRef;
 	assert mask.scroll().y === 40.0, "the mask scrolled";
-	scrollTo(area, 0, 900, true);
-	assert mask.scroll().y === 150.0, "the offset stops at the end of the content";
+	scrollTo(area, 0, 900, false);
+	frames.runAll();
+	assert mask.scroll().y === 150.0, `a jump past the end settles back at the end of the content, as Flutter's jumpTo then goBallistic does: ${mask.scroll().y}`;
+	assert momentumEnds === 0, "a jump has no momentum";
+	scrollTo(area, 0, 100, true);
+	assert mask.scroll().y === 150.0, "an animated scrollTo moves over frames, not at once";
+	frames.runAll();
+	assert mask.scroll().y === 100.0 && momentumEnds === 1, `it arrives at the target and ends its momentum once: ${mask.scroll().y} ${momentumEnds}`;
 	const plain = vh.host.createElement("view");
 	let caught = "";
 	try {
 		scrollTo(plain, 0, 10, false);
 	} catch (e) { caught = e.toString(); }
 	assert caught.includes("scrollTo"), "the error names the op: " + caught;
+	setFrameDriver(null);
+}
+
+test "B1: content that shrinks under a ScrollView's offset resettles it at the new end, and onScroll reports it" {
+	const vh = createVoidHost();
+	const [tall, setTall] = createSignal<number>(400);
+	let heard: number = -1;
+	render(element(
+		<ScrollView style={{ width: 100, height: 100 }} onScroll={(e: NeonEvent): void => { heard = e.y; }}>
+			<View style={{ width: 100, height: tall() }} />
+		</ScrollView>
+	), vh.host, vh.root);
+	vh.layout(100.0, 100.0);
+	const area = vh.host.firstChild(vh.root) as HostNode;
+	const scrollTo = vh.host.scrollTo as (node: HostNode, x: number, y: number, animated: boolean) => void;
+	scrollTo(area, 0, 300, false);
+	const mask = (area as VoidNode).scroller as NodeRef;
+	assert mask.scroll().y === 300.0 && heard === 300, `${mask.scroll().y} ${heard}`;
+	setTall(120);
+	flush();
+	vh.layout(100.0, 100.0);
+	assert mask.scroll().y === 20.0 && heard === 20, `the offset follows the end, not the blank past it: ${mask.scroll().y} ${heard}`;
 }
 
 function rectOf(r: Result<MeasureRect, MeasureError>): string {

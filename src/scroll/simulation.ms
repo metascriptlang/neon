@@ -26,7 +26,7 @@ export class ClampingSimulation extends Simulation {
 	isDone(tMs: float64): boolean { return this.s.isDone(tMs); }
 }
 
-export class SpringSimulation extends Simulation {
+export class ScrollSpring extends Simulation {
 	s: ScrollSpringSimulation;
 	constructor(s: ScrollSpringSimulation) { super(); this.s = s; }
 	x(tMs: float64): float64 { return this.s.position(tMs); }

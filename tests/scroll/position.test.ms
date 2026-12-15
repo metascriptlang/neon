@@ -4,7 +4,7 @@ import { AxisDirection, ScrollMetrics } from "../../src/scroll/metrics";
 import { ScrollPhysics, BouncingScrollPhysics, ClampingScrollPhysics, RangeMaintainingScrollPhysics } from "../../src/scroll/physics";
 import { ScrollPosition, ScrollContext } from "../../src/scroll/position";
 import {
-	IdleScrollActivity, HoldScrollActivity, DragScrollActivity, BallisticScrollActivity, DragDetails, PointerDeviceKind,
+	ScrollActivity, IdleScrollActivity, HoldScrollActivity, DrivenScrollActivity, DragScrollActivity, BallisticScrollActivity, DragDetails, PointerDeviceKind,
 } from "../../src/scroll/activity";
 import { Simulation } from "../../src/scroll/simulation";
 import { Ticker, TickerProvider } from "../../src/scroll/ticker";
@@ -62,12 +62,14 @@ class TestContext extends ScrollContext {
 	frames: SteppedFrames = new SteppedFrames();
 	ignoring: boolean = false;
 	canDrag: boolean = false;
+	changes: int32 = 0;
 
 	axisDirection(): AxisDirection { return AxisDirection.Down; }
 	vsync(): TickerProvider { return this.frames; }
 	devicePixelRatio(): float64 { return 1.0; }
 	setIgnorePointer(value: boolean): void { this.ignoring = value; }
 	setCanDrag(value: boolean): void { this.canDrag = value; }
+	didChangeActivity(old: ScrollActivity | null, begun: ScrollActivity): void { this.changes += 1; }
 }
 
 class LinearSimulation extends Simulation {
@@ -203,4 +205,22 @@ test "a short list on plain Bouncing cannot be dragged, as shouldAcceptUserOffse
 	assert !context.canDrag;
 	const [q, other] = laidOut(new BouncingScrollPhysics(), 50.0);
 	assert other.canDrag && q.pixels === 0.0;
+}
+
+test "animateTo drives the offset along its curve to the target, then goes idle" {
+	const [p, context] = laidOut(new ClampingScrollPhysics());
+	p.animateTo(400.0, 500.0, (t: number): number => t);
+	assert p.activity instanceof DrivenScrollActivity && context.ignoring;
+	context.frames.frame(16.0);
+	context.frames.frame(250.0);
+	assert Math.abs(p.pixels - 200.0) < 1e-9, `half way: ${p.pixels}`;
+	context.frames.frame(260.0);
+	assert p.pixels === 400.0 && p.activity instanceof IdleScrollActivity && context.frames.running() === 0, `${p.pixels}`;
+}
+
+test "animateTo to where the offset already is jumps and runs no frames" {
+	const [p, context] = laidOut(new ClampingScrollPhysics());
+	let done: int32 = 0;
+	p.animateTo(0.5, 500.0, (t: number): number => t, (): void => { done += 1; });
+	assert p.pixels === 0.5 && done === 1 && context.frames.running() === 0, `${p.pixels}`;
 }

@@ -3,6 +3,7 @@
 import { AxisDirection, axisDirectionIsReversed } from "./metrics";
 import { Simulation } from "./simulation";
 import { Ticker, TickerProvider } from "./ticker";
+import { EasingFunction } from "pulse/src/easing";
 
 export const PRECISION_ERROR_TOLERANCE = 1e-10;
 
@@ -232,6 +233,83 @@ export class BallisticScrollActivity extends ScrollActivity {
 	}
 
 	dispose(): void {
+		this.ticker.stop();
+		super.dispose();
+	}
+}
+
+const INTERPOLATION_EPSILON_MS = 1.0;
+
+// AnimationController's _InterpolationSimulation (animation/animation_controller.dart:966 @f101991).
+export class InterpolationSimulation extends Simulation {
+	begin: float64;
+	end: float64;
+	durationMs: float64;
+	curve: EasingFunction;
+
+	constructor(begin: float64, end: float64, durationMs: float64, curve: EasingFunction) {
+		super();
+		if (!(durationMs > 0.0)) { throw new Error(`InterpolationSimulation: the duration ${durationMs} ms is not positive`); }
+		this.begin = begin;
+		this.end = end;
+		this.durationMs = durationMs;
+		this.curve = curve;
+	}
+
+	x(tMs: float64): float64 {
+		const t = Math.min(Math.max(tMs / this.durationMs, 0.0), 1.0);
+		if (t === 0.0) { return this.begin; }
+		if (t === 1.0) { return this.end; }
+		return this.begin + (this.end - this.begin) * this.curve(t);
+	}
+
+	dx(tMs: float64): float64 {
+		return (this.x(tMs + INTERPOLATION_EPSILON_MS) - this.x(tMs - INTERPOLATION_EPSILON_MS)) * 1000.0 / (2.0 * INTERPOLATION_EPSILON_MS);
+	}
+
+	isDone(tMs: float64): boolean { return tMs > this.durationMs; }
+}
+
+export class DrivenScrollActivity extends ScrollActivity {
+	simulation: Simulation;
+	ticker: Ticker;
+	lastElapsedMs: float64 = 0.0;
+	done: (() => void) | null;
+
+	constructor(delegate: ScrollActivityDelegate, simulation: Simulation, vsync: TickerProvider, done: (() => void) | null) {
+		super(delegate);
+		this.simulation = simulation;
+		this.done = done;
+		this.ticker = vsync.createTicker((elapsedMs: float64): void => { this.tick(elapsedMs); });
+		this.ticker.start();
+	}
+
+	tick(elapsedMs: float64): void {
+		this.lastElapsedMs = elapsedMs;
+		const finished = this.simulation.isDone(elapsedMs);
+		if (finished) { this.ticker.stop(); }
+		if (!this.applyMoveTo(this.simulation.x(elapsedMs))) {
+			this.delegate.goIdle();
+			return;
+		}
+		if (finished && !this.isDisposed) { this.delegate.goBallistic(this.velocity()); }
+	}
+
+	applyMoveTo(value: float64): boolean {
+		return Math.abs(this.delegate.setPixels(value)) < PRECISION_ERROR_TOLERANCE;
+	}
+
+	shouldIgnorePointer(): boolean { return true; }
+	isScrolling(): boolean { return true; }
+
+	velocity(): float64 {
+		return this.ticker.isActive() ? this.simulation.dx(this.lastElapsedMs) : 0.0;
+	}
+
+	dispose(): void {
+		const done = this.done;
+		this.done = null;
+		if (done !== null) { done(); }
 		this.ticker.stop();
 		super.dispose();
 	}

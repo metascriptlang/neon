@@ -1,7 +1,7 @@
 // Flutter's scroll physics (widgets/scroll_physics.dart @f101991), each a link in a parent chain that defers what it
 // does not decide to its parent.
 import { ScrollMetrics, outOfRange } from "./metrics";
-import { Simulation, BouncingSimulation, ClampingSimulation, SpringSimulation } from "./simulation";
+import { Simulation, BouncingSimulation, ClampingSimulation, ScrollSpring } from "./simulation";
 import { Tolerance } from "pulse/src/friction";
 import {
 	ScrollDecelerationRate, bouncingScrollSpring, rubberBandSpring, scrollTolerance, createBouncingScroll, createClampingScroll,
@@ -214,7 +214,7 @@ export class ClampingScrollPhysics extends ScrollPhysics {
 		const tolerance = this.toleranceFor(position);
 		if (position.outOfRange()) {
 			const end = position.pixels > position.maxScrollExtent ? position.maxScrollExtent : position.minScrollExtent;
-			return new SpringSimulation(createScrollSpring(this.spring(), position.pixels, end, Math.min(0.0, velocity), tolerance));
+			return new ScrollSpring(createScrollSpring(this.spring(), position.pixels, end, Math.min(0.0, velocity), tolerance));
 		}
 		if (Math.abs(velocity) < tolerance.velocity) { return null; }
 		if (velocity > 0.0 && position.pixels >= position.maxScrollExtent) { return null; }
