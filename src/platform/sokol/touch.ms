@@ -1,23 +1,19 @@
 import { AreaKeyMod, AreaPointerKind } from "../../render/voidAreaHandle";
-import { DOM_DELTA_PIXEL } from "../../render/event";
 import { WindowArea, deliverFramePointer, setScriptedTouch } from "../void/windowHost";
 import { TouchStep } from "../../devtools/scope";
 import { AppEventType, AppTouch } from "../../../../void/src/host/window";
 import { requestFrame, cancelFrame, frameNow } from "../../animation/frame";
-import { settleMotion } from "../../motion/settle";
 import { NodeClock, nodeClockOf } from "../../render/voidClock";
 import { HostNode } from "../../render/hostTypes";
 import { VoidNode } from "../void/host";
+import { VoidScrollContext } from "../void/scrollContext";
+import { ScrollPosition } from "../../scroll/position";
+import { HoldScrollActivity, ScrollDragController, PointerDeviceKind } from "../../scroll/activity";
 
-// Flutter's touch gestures on iOS: gestures/constants.dart, BouncingScrollPhysics and
-// IOSScrollViewFlingVelocityTracker. Change a value there first, then here.
+// Flutter's touch gestures (gestures/constants.dart, monodrag.dart) and IOSScrollViewFlingVelocityTracker
+// (velocity_tracker.dart). Change a value there first, then here.
 const TOUCH_SLOP = 18.0;
-const PAN_SLOP = 36.0;
 const LONG_PRESS_MS = 500.0;
-const MIN_FLING_VELOCITY = 100.0;
-const MIN_FLING_DISTANCE = 18.0;
-const MAX_FLING_VELOCITY = 8000.0;
-const FRICTION_DRAG = 0.135;
 const FLING_SAMPLES: int32 = 20;
 const POINTER_STOPPED_MS = 40.0;
 
@@ -113,25 +109,22 @@ enum TouchPhase {
 	Spent,
 }
 
-function flingVelocity(e: VelocityEstimate): Offset | null {
-	const speed = Math.sqrt(e.velocity.x * e.velocity.x + e.velocity.y * e.velocity.y);
-	const travelled = e.offset.x * e.offset.x + e.offset.y * e.offset.y;
-	if (speed <= MIN_FLING_VELOCITY || travelled <= MIN_FLING_DISTANCE * MIN_FLING_DISTANCE) { return null; }
-	const scale = speed > MAX_FLING_VELOCITY ? MAX_FLING_VELOCITY / speed : 1.0;
-	return { x: e.velocity.x * scale, y: e.velocity.y * scale };
-}
-
-// Seconds until a fling of this speed falls under the tolerance, as the tick decides it stopped.
-function stopsAfter(velocity: float64, tolerance: float64): float64 {
-	const speed = Math.abs(velocity);
-	return speed <= tolerance ? 0.0 : Math.log(tolerance / speed) / Math.log(FRICTION_DRAG);
-}
-
-function frictionAt(velocity: float64, seconds: float64): float64 {
-	return velocity * (Math.pow(FRICTION_DRAG, seconds) - 1.0) / Math.log(FRICTION_DRAG);
-}
-
 const SCRIPTED_TOUCH: int64 = -7 as int64;
+
+// A Void scroller the touch began over, as Flutter's Scrollable sees it through its drag recognizer: held at the down
+// (Scrollable _handleDragDown), dragged once its axis wins the slop, cancelled when another gesture wins.
+class Candidate {
+	node: VoidNode;
+	position: ScrollPosition;
+	horizontal: boolean;
+	hold: HoldScrollActivity | null = null;
+
+	constructor(node: VoidNode, position: ScrollPosition, horizontal: boolean) {
+		this.node = node;
+		this.position = position;
+		this.horizontal = horizontal;
+	}
+}
 
 export class TouchGesture {
 	area: WindowArea;
@@ -142,16 +135,13 @@ export class TouchGesture {
 	originX: float64 = 0.0;
 	originY: float64 = 0.0;
 	downAt: float64 = 0.0;
-	travelled: float64 = 0.0;
+	movedX: float64 = 0.0;
+	movedY: float64 = 0.0;
 	mods: BitSet<AreaKeyMod> = 0 as BitSet<AreaKeyMod>;
 	deadline: int32 = -1;
-	momentum: int32 = -1;
-	fling: Offset = { x: 0.0, y: 0.0 };
-	flingStart: float64 = -1.0;
-	flung: Offset = { x: 0.0, y: 0.0 };
-	flingDoneX: boolean = false;
-	flingDoneY: boolean = false;
-	settled: (() => void) | null = null;
+	candidates: Candidate[] = [];
+	dragged: Candidate | null = null;
+	drag: ScrollDragController | null = null;
 	clock: NodeClock | null = null;
 
 	constructor(area: WindowArea) {
@@ -192,17 +182,16 @@ export class TouchGesture {
 		return clock !== null ? (clock as NodeClock).now() as float64 : frameNow() as float64;
 	}
 
-	// The clock of the program that owns the node under a new touch: its fling and long press hold and step with it.
-	clockAt(pixelX: float64, pixelY: float64): NodeClock | null {
+	pathAt(pixelX: float64, pixelY: float64): VoidNode[] {
 		const at = this.logical(pixelX, pixelY);
 		const vh = this.area.vh;
-		const path: HostNode[] = [];
+		const path: VoidNode[] = [];
 		let n = vh.hitAt(at.x as float32, at.y as float32);
 		while (n !== null) {
-			path.push(n as unknown as HostNode);
+			path.push(n as VoidNode);
 			n = vh.tree.parentOf(n as VoidNode);
 		}
-		return nodeClockOf(path);
+		return path;
 	}
 
 	logical(pixelX: float64, pixelY: float64): Offset {
@@ -217,24 +206,41 @@ export class TouchGesture {
 		throw new Error(`sokol touch: touch ${id} ${what} but never began`);
 	}
 
+	// The hit test at the down decides, as Flutter's does: a scroller that ignores the pointer (its touch drag or
+	// ballistic is running) keeps the touch from its content, so that touch is no tap; every scroller under it holds.
 	began(t: AppTouch, at: float64 | null = null): void {
 		for (const f of this.fingers) {
 			if (f.id === t.id) { throw new Error(`sokol touch: touch ${t.id} began twice`); }
 		}
-		if (this.phase === TouchPhase.Idle) { this.clock = this.clockAt(t.x as float64, t.y as float64); }
+		const path = this.phase === TouchPhase.Idle ? this.pathAt(t.x as float64, t.y as float64) : [];
+		if (this.phase === TouchPhase.Idle) {
+			this.clock = nodeClockOf(path.map((n: VoidNode): HostNode => n as unknown as HostNode));
+		}
 		const now = at ?? this.now();
 		const f = new Finger(t.id, t.x as float64, t.y as float64);
 		f.tracker.add(now, this.logical(f.pixelX, f.pixelY));
 		this.fingers.push(f);
 		if (this.phase !== TouchPhase.Idle) { return; }
-		const stoppedMomentum = this.stopMomentum();
+		let ignored = false;
+		this.candidates = [];
+		for (const n of path) {
+			const context = n.scroll;
+			const position = n.position;
+			if (context === null || position === null) { continue; }
+			if ((context as VoidScrollContext).ignoringPointer) { ignored = true; }
+			if ((context as VoidScrollContext).canDrag) {
+				this.candidates.push(new Candidate(n, position as ScrollPosition, (context as VoidScrollContext).horizontal));
+			}
+		}
+		for (const c of this.candidates) { c.hold = c.position.hold(null); }
 		this.phase = TouchPhase.Pending;
 		this.primary = f.id;
-		this.tapAlive = !stoppedMomentum;
+		this.tapAlive = !ignored;
 		this.originX = f.pixelX;
 		this.originY = f.pixelY;
 		this.downAt = now;
-		this.travelled = 0.0;
+		this.movedX = 0.0;
+		this.movedY = 0.0;
 		if (this.tapAlive) { this.watchDeadline(); }
 	}
 
@@ -254,14 +260,11 @@ export class TouchGesture {
 			const step = this.logical(dx, dy);
 			match (this.phase) {
 				TouchPhase.Pending => {
-					this.travelled += Math.sqrt(step.x * step.x + step.y * step.y);
+					panX += step.x;
+					panY += step.y;
 					const from = this.logical(f.pixelX - this.originX, f.pixelY - this.originY);
 					if (this.tapAlive && f.id === this.primary && Math.sqrt(from.x * from.x + from.y * from.y) > TOUCH_SLOP) {
 						this.dropTap();
-					}
-					if (this.travelled > PAN_SLOP) {
-						this.dropTap();
-						this.phase = TouchPhase.Panning;
 					}
 				},
 				TouchPhase.Pressing => {
@@ -275,7 +278,70 @@ export class TouchGesture {
 				TouchPhase.Idle => { throw new Error(`sokol touch: touch ${t.id} moved while no touch was down`); },
 			}
 		}
-		if (this.phase === TouchPhase.Panning && (panX !== 0.0 || panY !== 0.0)) { this.wheel(panX / count, panY / count); }
+		if (this.phase === TouchPhase.Pending) {
+			this.movedX += panX / count;
+			this.movedY += panY / count;
+			this.lockAxis(now);
+			return;
+		}
+		const c = this.dragged;
+		const d = this.drag;
+		if (this.phase === TouchPhase.Panning && c !== null && d !== null) {
+			const delta = (c as Candidate).horizontal ? panX / count : panY / count;
+			(d as ScrollDragController).update({ sourceTimeStamp: now, primaryDelta: delta, primaryVelocity: 0.0, kind: PointerDeviceKind.Touch });
+		}
+	}
+
+	// Flutter's vertical and horizontal drag recognizers each accept once the touch moved past the slop along their own
+	// axis; the first to accept wins the arena, the innermost scroller of that axis drags, and every other one lets go.
+	lockAxis(now: float64): void {
+		const vertical = Math.abs(this.movedY) > TOUCH_SLOP;
+		const horizontal = Math.abs(this.movedX) > TOUCH_SLOP;
+		if (!vertical && !horizontal) { return; }
+		let winner: Candidate | null = null;
+		for (const c of this.candidates) {
+			if ((c.horizontal && horizontal) || (!c.horizontal && vertical)) {
+				winner = c;
+				break;
+			}
+		}
+		if (winner === null) { return; }
+		this.dropTap();
+		this.phase = TouchPhase.Panning;
+		this.dragged = winner;
+		for (const c of this.candidates) {
+			if (c !== winner) { this.letGo(c); }
+		}
+		this.drag = (winner as Candidate).position.drag({ sourceTimeStamp: now, primaryDelta: 0.0, primaryVelocity: 0.0, kind: PointerDeviceKind.Touch }, null);
+	}
+
+	letGo(c: Candidate): void {
+		const h = c.hold;
+		c.hold = null;
+		if (h !== null && c.position.activity === h) { (h as HoldScrollActivity).cancel(); }
+	}
+
+	letGoAll(): void {
+		for (const c of this.candidates) { this.letGo(c); }
+		this.candidates = [];
+	}
+
+	// Flutter's DragGestureRecognizer._checkEnd: a fling when the release is fast and far enough along the axis, its
+	// velocity clamped by the scroller's physics; the drag controller then starts the ballistic.
+	endDrag(f: Finger, now: float64): void {
+		const c = this.dragged as Candidate;
+		const d = this.drag as ScrollDragController;
+		const e = f.tracker.estimate(now);
+		const physics = c.position.physics;
+		const v = c.horizontal ? e.velocity.x : e.velocity.y;
+		const travelled = c.horizontal ? e.offset.x : e.offset.y;
+		const fling = Math.abs(v) > physics.minFlingVelocity() && Math.abs(travelled) > physics.minFlingDistance();
+		const max = physics.maxFlingVelocity();
+		const primaryVelocity = fling ? Math.min(Math.max(v, -max), max) : 0.0;
+		this.dragged = null;
+		this.drag = null;
+		this.candidates = [];
+		d.end({ sourceTimeStamp: now, primaryDelta: 0.0, primaryVelocity, kind: PointerDeviceKind.Touch });
 	}
 
 	ended(t: AppTouch, cancelled: boolean, at: float64 | null = null): void {
@@ -293,7 +359,10 @@ export class TouchGesture {
 						this.pointer(AreaPointerKind.Button, x, y, false, 0.0, 0.0);
 					}
 				}
-				if (last) { this.phase = TouchPhase.Idle; }
+				if (last) {
+					this.letGoAll();
+					this.phase = TouchPhase.Idle;
+				}
 			},
 			TouchPhase.Pressing => {
 				if (f.id === this.primary) {
@@ -304,8 +373,7 @@ export class TouchGesture {
 			TouchPhase.Panning => {
 				if (last) {
 					this.phase = TouchPhase.Idle;
-					const v = flingVelocity(f.tracker.estimate(at ?? this.now()));
-					if (v !== null) { this.startMomentum(v as Offset); }
+					if (cancelled) { this.cancelDrag(); } else { this.endDrag(f, at ?? this.now()); }
 				}
 			},
 			TouchPhase.Spent => {
@@ -313,6 +381,14 @@ export class TouchGesture {
 			},
 			TouchPhase.Idle => { throw new Error(`sokol touch: touch ${t.id} ended while no touch was down`); },
 		}
+	}
+
+	cancelDrag(): void {
+		const d = this.drag;
+		this.drag = null;
+		this.dragged = null;
+		this.candidates = [];
+		if (d !== null) { (d as ScrollDragController).cancel(); }
 	}
 
 	dropTap(): void {
@@ -332,72 +408,18 @@ export class TouchGesture {
 			}
 			this.tapAlive = false;
 			this.phase = TouchPhase.Pressing;
+			this.letGoAll();
 			this.pointer(AreaPointerKind.Button, this.originX, this.originY, true, 0.0, 0.0);
 		};
 		this.deadline = requestFrame(wait);
 	}
 
-	startMomentum(velocity: Offset): void {
-		this.fling = velocity;
-		this.flingStart = -1.0;
-		this.flung = { x: 0.0, y: 0.0 };
-		this.flingDoneX = false;
-		this.flingDoneY = false;
-		const tolerance = 1.0 / (0.050 * (this.area.scale as float64));
-		this.unsettle();
-		const clock = this.clock;
-		const settle = clock !== null ? (clock as NodeClock).settle : settleMotion;
-		this.settled = settle((): float64 | null => {
-			if (this.momentum < 0) { return null; }
-			const start = this.flingStart < 0.0 ? this.now() : this.flingStart;
-			const x = this.flingDoneX ? 0.0 : stopsAfter(this.fling.x, tolerance);
-			const y = this.flingDoneY ? 0.0 : stopsAfter(this.fling.y, tolerance);
-			return start + Math.max(x, y) * 1000.0;
-		});
-		const tick = (time: number): void => {
-			this.momentum = -1;
-			const now = this.now();
-			if (this.flingStart < 0.0) {
-				this.flingStart = now;
-				this.momentum = requestFrame(tick);
-				return;
-			}
-			const seconds = (now - this.flingStart) / 1000.0;
-			const at: Offset = {
-				x: this.flingDoneX ? this.flung.x : frictionAt(this.fling.x, seconds),
-				y: this.flingDoneY ? this.flung.y : frictionAt(this.fling.y, seconds),
-			};
-			const stepX = at.x - this.flung.x;
-			const stepY = at.y - this.flung.y;
-			this.flung = at;
-			const decay = Math.pow(FRICTION_DRAG, seconds);
-			this.flingDoneX = this.flingDoneX || Math.abs(this.fling.x * decay) < tolerance;
-			this.flingDoneY = this.flingDoneY || Math.abs(this.fling.y * decay) < tolerance;
-			if (stepX !== 0.0 || stepY !== 0.0) { this.wheel(stepX, stepY); }
-			if (!this.flingDoneX || !this.flingDoneY) { this.momentum = requestFrame(tick); } else { this.unsettle(); }
-		};
-		this.momentum = requestFrame(tick);
-	}
-
 	stop(): void {
 		this.dropTap();
-		this.stopMomentum();
+		this.cancelDrag();
+		this.letGoAll();
 		this.fingers = [];
 		this.phase = TouchPhase.Idle;
-	}
-
-	unsettle(): void {
-		const off = this.settled;
-		this.settled = null;
-		if (off !== null) { (off as () => void)(); }
-	}
-
-	stopMomentum(): boolean {
-		this.unsettle();
-		if (this.momentum < 0) { return false; }
-		cancelFrame(this.momentum);
-		this.momentum = -1;
-		return true;
 	}
 
 	pointer(kind: AreaPointerKind, pixelX: float64, pixelY: float64, pressed: boolean, dx: float64, dy: float64): void {
@@ -409,21 +431,6 @@ export class TouchGesture {
 			pressed,
 			dx,
 			dy,
-			mods: this.mods,
-		});
-	}
-
-	wheel(x: float64, y: float64): void {
-		const scale = this.area.scale as float64;
-		deliverFramePointer(this.area, {
-			kind: AreaPointerKind.Wheel,
-			pixelX: this.originX,
-			pixelY: this.originY,
-			button: 0 as int32,
-			pressed: false,
-			dx: 0.0 - x * scale,
-			dy: y * scale,
-			deltaMode: DOM_DELTA_PIXEL,
 			mods: this.mods,
 		});
 	}

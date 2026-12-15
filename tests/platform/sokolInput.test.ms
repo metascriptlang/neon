@@ -14,7 +14,8 @@ import {
 	flushKey,
 	sokolKeyName,
 } from "../../src/platform/sokol/input";
-import { useManualFrames, setFrameDriver, framePending } from "../../src/animation/frame";
+import { ManualFrames, useManualFrames, setFrameDriver, framePending } from "../../src/animation/frame";
+import { NodeRef } from "../../../void/src/void2d/node";
 import { motionSettle } from "../../src/motion/settle";
 import { openDevScope, scopeTree, scopeDown, scopeMove, scopeUp } from "../../src/devtools/scope";
 import { VoidNode } from "../../src/platform/void/host";
@@ -232,15 +233,6 @@ function touch(s: SokolInput, type: AppEventType, id: int32, x: float32, y: floa
 	deliverAppEvent(s, { ...event(type), touches: [point(id, x, y)] });
 }
 
-function wheelsOf(log: string[]): number[] {
-	const dys: number[] = [];
-	for (const line of log) {
-		if (!line.startsWith("wheel ")) { throw new Error(`a touch pan delivered "${line}"`); }
-		dys.push(parseFloat(line.split(",")[1]));
-	}
-	return dys;
-}
-
 test "a tap is a press and a release where the finger touched and lifted" {
 	const clock = useManualFrames();
 	const log: string[] = [];
@@ -270,54 +262,7 @@ test "a hold past the long-press timeout presses, and the drag that follows move
 	setFrameDriver(null);
 }
 
-test "a drag past the pan slop without a hold scrolls the area under its start and presses nothing" {
-	const clock = useManualFrames();
-	const log: string[] = [];
-	const s = canvas(log);
-	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 100.0);
-	touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 140.0);
-	assert log.length === 0, "20 points is inside the pan slop: " + log.join("|");
-	touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 180.0);
-	assert log.length === 0, "the move that crosses the slop starts the pan and scrolls nothing: " + log.join("|");
-	touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 190.0);
-	touch(s, AppEventType.TouchesMoved, 1 as int32, 20.0, 170.0);
-	clock.advance(50);
-	touch(s, AppEventType.TouchesEnded, 1 as int32, 20.0, 170.0);
-	clock.step(40 as int32);
-	assert log.join("|") === "wheel 0,5|wheel 10,-10", log.join("|");
-	assert !framePending(), "a finger that stopped before it lifted leaves no momentum";
-	setFrameDriver(null);
-}
-
-test "a pan released with speed keeps scrolling with deltas that decay to a stop" {
-	const clock = useManualFrames();
-	const log: string[] = [];
-	const s = canvas(log);
-	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 20.0);
-	for (let i = 1; i <= 6; i += 1) {
-		clock.advance(16);
-		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, (20 + 20 * i) as float32);
-	}
-	assert log.join("|") === "wheel 0,10|wheel 0,10", log.join("|");
-	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 140.0);
-	const mark = log.length;
-	clock.step(1 as int32);
-	assert log.length === mark, "the first momentum frame only starts the clock";
-	const frames = clock.runAll();
-	const dys = wheelsOf(log.slice(mark));
-	let total = 0.0;
-	for (let i = 0; i < dys.length; i += 1) {
-		assert dys[i] > 0.0, `momentum keeps the drag's direction: ${dys[i]}`;
-		if (i > 0) { assert dys[i] < dys[i - 1], `momentum decays: ${dys[i - 1]} then ${dys[i]}`; }
-		total += dys[i];
-	}
-	assert dys.length > 100 && dys.length < 160, `momentum runs about two seconds of frames: ${dys.length}`;
-	assert total > 295.0 && total < 315.0, `625 points/s under iOS friction travels about 307 points: ${total}`;
-	assert frames === dys.length && !framePending(), "momentum stops once it is slower than the tolerance";
-	setFrameDriver(null);
-}
-
-test "a touch pan scrolls in layout points and a mouse wheel in notches" {
+test "a touch pan reaches no onWheel, which hears a mouse wheel in notches: only a ScrollView takes a touch drag" {
 	const clock = useManualFrames();
 	const log: string[] = [];
 	const s = openCanvas(element(
@@ -330,55 +275,9 @@ test "a touch pan scrolls in layout points and a mouse wheel in notches" {
 	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 100.0);
 	touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 140.0);
 	touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 180.0);
-	touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 190.0);
-	touch(s, AppEventType.TouchesMoved, 1 as int32, 20.0, 170.0);
-	touch(s, AppEventType.TouchesEnded, 1 as int32, 20.0, 170.0);
-	assert log.join("|") === "line -1,2|pixel 0,5|pixel 10,-10", log.join("|");
-	setFrameDriver(null);
-}
-
-test "a touch during momentum stops it and is not a tap" {
-	const clock = useManualFrames();
-	const log: string[] = [];
-	const s = canvas(log);
-	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 20.0);
-	for (let i = 1; i <= 6; i += 1) {
-		clock.advance(16);
-		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, (20 + 20 * i) as float32);
-	}
-	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 140.0);
-	clock.step(5 as int32);
-	touch(s, AppEventType.TouchesBegan, 2 as int32, 40.0, 60.0);
-	const mark = log.length;
-	clock.step(5 as int32);
-	touch(s, AppEventType.TouchesEnded, 2 as int32, 40.0, 60.0);
-	clock.step(40 as int32);
-	assert log.length === mark, "the touch stopped the momentum and pressed nothing: " + log.slice(mark).join("|");
-	assert !framePending(), "nothing keeps running";
-	setFrameDriver(null);
-}
-
-test "two fingers scroll by their average and never press, even when only one of them moves" {
-	const clock = useManualFrames();
-	const log: string[] = [];
-	const s = canvas(log);
-	deliverAppEvent(s, { ...event(AppEventType.TouchesBegan), touches: [point(1 as int32, 40.0, 100.0), point(2 as int32, 100.0, 100.0)] });
-	for (let i = 1; i <= 3; i += 1) {
-		const y = (100 + 20 * i) as float32;
-		deliverAppEvent(s, { ...event(AppEventType.TouchesMoved), touches: [point(1 as int32, 40.0, y), point(2 as int32, 100.0, y)] });
-	}
-	clock.advance(50);
-	deliverAppEvent(s, { ...event(AppEventType.TouchesEnded), touches: [point(1 as int32, 40.0, 160.0), point(2 as int32, 100.0, 160.0)] });
-	assert log.join("|") === "wheel 0,10", log.join("|");
-	deliverAppEvent(s, { ...event(AppEventType.TouchesBegan), touches: [point(3 as int32, 40.0, 100.0), point(4 as int32, 100.0, 180.0)] });
-	for (let i = 1; i <= 5; i += 1) {
-		touch(s, AppEventType.TouchesMoved, 4 as int32, 100.0, (180 - 20 * i) as float32);
-	}
-	clock.advance(50);
-	touch(s, AppEventType.TouchesEnded, 3 as int32, 40.0, 100.0);
-	touch(s, AppEventType.TouchesEnded, 4 as int32, 100.0, 80.0);
-	clock.step(40 as int32);
-	assert log.join("|") === "wheel 0,10|wheel 0,-5", log.join("|");
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 180.0);
+	clock.step(2 as int32);
+	assert log.join("|") === "line -1,2", log.join("|");
 	setFrameDriver(null);
 }
 
@@ -433,26 +332,178 @@ test "the window's text input is on while a node that places the IME holds focus
 	setFrameDriver(null);
 }
 
-test "a released area stops its momentum and a pending long press" {
-	const clock = useManualFrames();
-	const log: string[] = [];
-	const flinging = canvas(log);
-	touch(flinging, AppEventType.TouchesBegan, 1 as int32, 40.0, 20.0);
+
+// A 200 x 100 point window holding a vertical ScrollView of 1000 points, whose content logs the presses it hears.
+function scroller(log: string[]): SokolInput {
+	return openCanvas(element(
+		<Void>
+			<ScrollView style={{ width: 200, height: 100 }}>
+				<View style={{ width: 200, height: 1000 }}
+					onPointerDown={(e: NeonEvent): void => { log.push(`down ${e.x},${e.y}`); }}
+					onPointerUp={(e: NeonEvent): void => { log.push(`up ${e.x},${e.y}`); }} />
+			</ScrollView>
+		</Void>
+	));
+}
+
+function scrollOf(s: SokolInput): number {
+	const vh = s.area.vh;
+	const view = vh.tree.childrenOf(vh.root as VoidNode)[0];
+	return ((view.scroller as NodeRef).scroll().y) as number;
+}
+
+// Six moves of 10 points up, 16 ms apart, from y = 90 points, the last at 30: about 625 points/s when the finger lifts.
+function flingUp(s: SokolInput, clock: ManualFrames, id: int32): void {
+	touch(s, AppEventType.TouchesBegan, id, 40.0, 180.0);
 	for (let i = 1; i <= 6; i += 1) {
 		clock.advance(16);
-		touch(flinging, AppEventType.TouchesMoved, 1 as int32, 40.0, (20 + 20 * i) as float32);
+		touch(s, AppEventType.TouchesMoved, id, 40.0, (180 - 20 * i) as float32);
 	}
-	touch(flinging, AppEventType.TouchesEnded, 1 as int32, 40.0, 140.0);
+	touch(s, AppEventType.TouchesEnded, id, 40.0, 60.0);
+}
+
+test "a touch drag past the slop drags the ScrollView under it and presses nothing" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = scroller(log);
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 180.0);
+	touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 150.0);
+	assert scrollOf(s) === 0.0, "15 points is inside the slop";
+	touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 140.0);
+	assert scrollOf(s) === 0.0, "the move that crosses the slop starts the drag and moves nothing, as Flutter's DragStartBehavior.start";
+	for (let i = 1; i <= 4; i += 1) {
+		clock.advance(16);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, (140 - 20 * i) as float32);
+	}
+	const dragged = scrollOf(s);
+	assert dragged > 30.0 && dragged <= 40.0, `four moves of 10 points, less what the physics' motion threshold eats: ${dragged}`;
+	clock.advance(60);
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 60.0);
+	clock.runAll();
+	assert scrollOf(s) === dragged && log.length === 0, `a finger that stopped before it lifted leaves no fling, and nothing was pressed: ${scrollOf(s)} ${log.join("|")}`;
+	assert !framePending();
+	setFrameDriver(null);
+}
+
+test "a drag released with speed flings the ScrollView, which coasts farther and stops" {
+	const clock = useManualFrames();
+	const s = scroller([]);
+	flingUp(s, clock, 1 as int32);
+	const released = scrollOf(s);
+	clock.step(10 as int32);
+	const coasting = scrollOf(s);
+	assert coasting > released, `the fling keeps the drag's direction: ${released} then ${coasting}`;
+	const frames = clock.runAll();
+	assert scrollOf(s) > coasting && frames > 5 && !framePending(), `it coasts, then stops running frames: ${scrollOf(s)} after ${frames}`;
+	setFrameDriver(null);
+}
+
+test "B4: a touch during the fling stops it and is no tap; a tap once it stopped lands" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = scroller(log);
+	flingUp(s, clock, 1 as int32);
 	clock.step(5 as int32);
-	flinging.touch.stop();
-	let mark = log.length;
-	clock.step(60 as int32);
-	assert log.length === mark, "no momentum reaches the released area: " + log.slice(mark).join("|");
-	assert !framePending(), "no momentum frame stays requested";
-	const holding = canvas(log);
+	touch(s, AppEventType.TouchesBegan, 2 as int32, 40.0, 100.0);
+	const caught = scrollOf(s);
+	clock.step(5 as int32);
+	touch(s, AppEventType.TouchesEnded, 2 as int32, 40.0, 100.0);
+	clock.runAll();
+	assert scrollOf(s) === caught && log.length === 0, `the touch held the fling and pressed nothing: ${caught} ${scrollOf(s)} ${log.join("|")}`;
+	touch(s, AppEventType.TouchesBegan, 3 as int32, 40.0, 100.0);
+	touch(s, AppEventType.TouchesEnded, 3 as int32, 40.0, 100.0);
+	assert log.length === 2 && log[0].startsWith("down "), `the next tap lands: ${log.join("|")}`;
+	assert !framePending();
+	setFrameDriver(null);
+}
+
+test "B2: a mostly vertical pan over a horizontal ScrollView inside a vertical one scrolls the vertical one" {
+	const clock = useManualFrames();
+	const s = openCanvas(element(
+		<Void>
+			<ScrollView style={{ width: 200, height: 100 }}>
+				<ScrollView horizontal style={{ width: 200, height: 60 }}>
+					<View style={{ width: 600, height: 60 }} />
+				</ScrollView>
+				<View style={{ width: 200, height: 900 }} />
+			</ScrollView>
+		</Void>
+	));
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 100.0);
+	for (let i = 1; i <= 5; i += 1) {
+		clock.advance(16);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, (40 - 2 * i) as float32, (100 - 20 * i) as float32);
+	}
+	clock.advance(60);
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 30.0, 0.0);
+	const vh = s.area.vh;
+	const outer = vh.tree.childrenOf(vh.root as VoidNode)[0];
+	const inner = vh.tree.childrenOf(vh.tree.childrenOf(outer)[0])[0];
+	assert (inner.scroller as NodeRef).scroll().x === 0.0, `the horizontal list kept still: ${(inner.scroller as NodeRef).scroll().x}`;
+	assert (outer.scroller as NodeRef).scroll().y > 20.0, `the vertical one took the pan: ${(outer.scroller as NodeRef).scroll().y}`;
+	setFrameDriver(null);
+}
+
+test "B3: a fling that reaches the end of an inner ScrollView stops there, and the outer one never moves" {
+	const clock = useManualFrames();
+	const s = openCanvas(element(
+		<Void>
+			<ScrollView style={{ width: 200, height: 100 }}>
+				<ScrollView style={{ width: 200, height: 100 }}>
+					<View style={{ width: 200, height: 140 }} />
+				</ScrollView>
+				<View style={{ width: 200, height: 900 }} />
+			</ScrollView>
+		</Void>
+	));
+	flingUp(s, clock, 1 as int32);
+	clock.runAll();
+	const vh = s.area.vh;
+	const outer = vh.tree.childrenOf(vh.root as VoidNode)[0];
+	const inner = vh.tree.childrenOf(vh.tree.childrenOf(outer)[0])[0];
+	assert (inner.scroller as NodeRef).scroll().y === 40.0, `the inner list ends at its end: ${(inner.scroller as NodeRef).scroll().y}`;
+	assert (outer.scroller as NodeRef).scroll().y === 0.0, `nothing chained to the outer one: ${(outer.scroller as NodeRef).scroll().y}`;
+	assert !framePending(), "and no frames run on";
+	setFrameDriver(null);
+}
+
+test "two fingers drag the ScrollView by their average" {
+	const clock = useManualFrames();
+	const s = scroller([]);
+	deliverAppEvent(s, { ...event(AppEventType.TouchesBegan), touches: [point(1 as int32, 40.0, 180.0), point(2 as int32, 100.0, 180.0)] });
+	for (let i = 1; i <= 4; i += 1) {
+		clock.advance(16);
+		const y = (180 - 20 * i) as float32;
+		deliverAppEvent(s, { ...event(AppEventType.TouchesMoved), touches: [point(1 as int32, 40.0, y), point(2 as int32, 100.0, y)] });
+	}
+	const both = scrollOf(s);
+	for (let i = 1; i <= 2; i += 1) {
+		clock.advance(16);
+		touch(s, AppEventType.TouchesMoved, 2 as int32, 100.0, (100 - 20 * i) as float32);
+	}
+	const one = scrollOf(s) - both;
+	assert one > 9.0 && one <= 10.0, `one finger of two moving 20 points drags by half of it: ${one}`;
+	clock.advance(60);
+	deliverAppEvent(s, { ...event(AppEventType.TouchesEnded), touches: [point(1 as int32, 40.0, 100.0), point(2 as int32, 100.0, 60.0)] });
+	setFrameDriver(null);
+}
+
+test "a released area cancels its drag and a pending long press" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = scroller(log);
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 180.0);
+	for (let i = 1; i <= 4; i += 1) {
+		clock.advance(16);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, (180 - 20 * i) as float32);
+	}
+	s.touch.stop();
+	clock.runAll();
+	assert !framePending(), "the cancelled drag settles without a fling";
+	const holding = scroller(log);
 	touch(holding, AppEventType.TouchesBegan, 2 as int32, 80.0, 60.0);
 	holding.touch.stop();
-	mark = log.length;
+	const mark = log.length;
 	clock.step(60 as int32);
 	assert log.length === mark, "no long press reaches the released area: " + log.slice(mark).join("|");
 	assert !framePending(), "no long-press frame stays requested";
@@ -461,17 +512,17 @@ test "a released area stops its momentum and a pending long press" {
 
 test "a fling is part of what motionSettle waits for, until it stops" {
 	const clock = useManualFrames();
-	const log: string[] = [];
-	const s = canvas(log);
-	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 20.0);
+	const s = scroller([]);
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 180.0);
 	for (let i = 1; i <= 6; i += 1) {
 		clock.advance(16);
-		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, (20 + 20 * i) as float32);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, (180 - 20 * i) as float32);
 	}
 	assert motionSettle().settleAt === clock.time, "a held finger is no motion";
-	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 140.0);
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 60.0);
+	clock.step(1 as int32);
 	const flung = motionSettle().settleAt - clock.time;
-	assert flung > 1500 && flung < 3000, `a fling of 625 points/s settles in about two seconds: ${flung}`;
+	assert flung > 100 && flung < 5000, `a fling of 625 points/s settles ahead, sooner under macOS's fast deceleration: ${flung}`;
 	clock.runAll();
 	assert motionSettle().settleAt === clock.time, `a fling that stopped settles now: ${motionSettle().settleAt - clock.time}`;
 	setFrameDriver(null);
@@ -479,8 +530,7 @@ test "a fling is part of what motionSettle waits for, until it stops" {
 
 test "a scope's touch contact moved over its own event times flings, though the clock never moved" {
 	const clock = useManualFrames();
-	const log: string[] = [];
-	const s = canvas(log);
+	const s = scroller([]);
 	const vh = s.area.vh;
 	const view = vh.tree.childrenOf(vh.root as VoidNode)[0];
 	const opened = openDevScope(vh.host, view as unknown as HostNode);
@@ -493,16 +543,17 @@ test "a scope's touch contact moved over its own event times flings, though the 
 	const contact = down.value;
 	const start = clock.time;
 	for (let i = 1; i <= 6; i += 1) {
-		const moved = scopeMove(contact, contact.x, contact.y + 10.0, start + 16 * i);
+		const moved = scopeMove(contact, contact.x, (contact.y - 10.0 * i) as float32, start + 16 * i);
 		if (!moved.ok) { throw new Error(moved.error.detail); }
 	}
 	assert clock.time === start, "the moves did not move the clock";
 	const up = scopeUp(contact);
 	if (!up.ok) { throw new Error(up.error.detail); }
-	assert motionSettle().settleAt > clock.time + 500, `the fling settles ahead: ${motionSettle().settleAt - clock.time}`;
-	const mark = log.length;
+	const released = scrollOf(s);
+	clock.step(1 as int32);
+	assert motionSettle().settleAt > clock.time + 200, `the fling settles ahead: ${motionSettle().settleAt - clock.time}`;
 	clock.runAll();
-	assert log.length > mark + 10, `the fling scrolled after the up: ${log.length - mark} events`;
+	assert scrollOf(s) > released, `the fling scrolled after the up: ${released} then ${scrollOf(s)}`;
 	setFrameDriver(null);
 }
 
