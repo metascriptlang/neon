@@ -1188,6 +1188,8 @@ void *niImageCreate(void) {
 	return view;
 }
 
+int niImagesLoading(void) { return -1; }
+
 void *createInput(bool multiline, const char *what) {
 	requireAttached(what);
 	View *view = new View();

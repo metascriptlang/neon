@@ -1302,7 +1302,7 @@ function installBridge(): void {
 	bridgeInstalled = true;
 	countImageLoads((): int32 => {
 		const n = niImagesLoading() as int32;
-		if (n < 0) { throw new Error("imagesLoading: this native host does not count its image fetches (Android loads them in Java)"); }
+		if (n < 0) { throw new Error("imagesLoading: this native host does not count its image fetches (Android and Windows)"); }
 		return n;
 	});
 	niSetTouchHandler(onTouch);

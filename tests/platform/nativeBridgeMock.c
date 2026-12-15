@@ -132,6 +132,7 @@ static void *createControl(int kind) {
 void *niSwitchCreate(void) { return createControl(2); }
 void *niIndicatorCreate(void) { return createControl(3); }
 void *niImageCreate(void) { return createControl(4); }
+int niImagesLoading(void) { return 0; }
 void *niModalCreate(void) { return createControl(5); }
 void *niInputAccessoryViewCreate(void) { return createControl(13); }
 void *niWebViewCreate(void) { return createControl(10); }
