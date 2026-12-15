@@ -723,36 +723,6 @@ JNIEXPORT void JNICALL Java_dev_metascript_app_NativeApp_newIntent(JNIEnv *e, jc
 	check(e, "App.newIntent");
 }
 
-typedef struct {
-	const char *name;
-	jclass cls;
-	jmethodID init;
-} ViewClass;
-
-static void *newClassView(ViewClass *view) {
-	if (!view->cls) {
-		view->cls = niAndroidClass(view->name);
-		view->init = method(env(), view->cls, "<init>", "(Landroid/content/Context;)V");
-	}
-	return newView(view->cls, view->init);
-}
-
-static ViewClass s_toggle = { "dev.metascript.neon.Toggle" };
-static ViewClass s_spinner = { "dev.metascript.neon.Spinner" };
-static ViewClass s_overlay = { "dev.metascript.neon.Overlay" };
-static ViewClass s_web = { "dev.metascript.neon.Web" };
-static ViewClass s_movie = { "dev.metascript.neon.Movie" };
-static ViewClass s_camera = { "dev.metascript.neon.CameraPreview" };
-static ViewClass s_svg = { "dev.metascript.neon.SvgView" };
-
-void *niSwitchCreate(void) { return newClassView(&s_toggle); }
-void *niIndicatorCreate(void) { return newClassView(&s_spinner); }
-void *niModalCreate(void) { return newClassView(&s_overlay); }
-void *niWebViewCreate(void) { return newClassView(&s_web); }
-void *niVideoCreate(void) { return newClassView(&s_movie); }
-void *niCameraCreate(void) { return newClassView(&s_camera); }
-void *niSvgCreate(void) { return newClassView(&s_svg); }
-
 void niControlSetTag(void *control, int32_t tag) {
 	JNIEnv *e = env();
 	(*e)->CallStaticVoidMethod(e, J.props, J.propsSetTag, (jobject)control, tag);

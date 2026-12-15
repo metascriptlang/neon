@@ -1,6 +1,7 @@
 import { registerNativeElement } from "./elements";
 import { androidLibrary } from "../../../../ion/src/android";
 import { niVideoCreate } from "./components.h";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/video.m", "-fobjc-arc");
@@ -10,6 +11,7 @@ when (ios) {
 	@passL("-framework CoreMedia");
 } else when (android) {
 	androidLibrary("../android/video");
+	@compile("../android/widgets.c");
 } else when (macos && !testBuild) {
 	import "../macos/library";
 	@compile("../macos/video.m", "-fobjc-arc");

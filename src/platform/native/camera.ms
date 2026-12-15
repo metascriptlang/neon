@@ -1,6 +1,7 @@
 import { registerNativeElement } from "./elements";
 import { androidLibrary } from "../../../../ion/src/android";
 import { niCameraCreate } from "./components.h";
+import "../android/library";
 
 when (ios) {
 	@compile("../ios/camera.m", "-fobjc-arc");
@@ -8,6 +9,7 @@ when (ios) {
 	@passL("-framework AVFoundation");
 } else when (android) {
 	androidLibrary("../android/camera");
+	@compile("../android/widgets.c");
 } else when (macos && !testBuild) {
 	import "../macos/library";
 	@compile("../macos/camera.m", "-fobjc-arc");
