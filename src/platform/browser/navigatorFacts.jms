@@ -1,0 +1,5 @@
+// The navigator fields Flutter's web engine reads to name the browser's OS (ui_web/browser_detection.dart:150 @f101991),
+// joined by U+001F.
+extern function navigatorFactsJs(unused: int32): string from "(#, [navigator.platform || '', String(navigator.maxTouchPoints || 0), navigator.userAgent || ''].join(String.fromCharCode(31)))";
+
+export function navigatorFacts(): string { return navigatorFactsJs(0 as int32); }
