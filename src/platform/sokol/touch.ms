@@ -10,6 +10,8 @@ import { VoidNode } from "../void/host";
 import { VoidScrollContext } from "../void/scrollContext";
 import { ScrollPosition } from "../../scroll/position";
 import { HoldScrollActivity, ScrollDragController, PointerDeviceKind } from "../../scroll/activity";
+import { TargetPlatform, targetPlatform } from "../../scroll/platform";
+import { PolynomialFit, solveLeastSquares } from "../../scroll/lsqSolver";
 
 // Flutter's touch gestures (gestures/constants.dart, monodrag.dart) and its iOS and macOS fling velocity trackers
 // (velocity_tracker.dart). Change a value there first, then here.
@@ -18,16 +20,8 @@ const LONG_PRESS_MS = 500.0;
 const FLING_SAMPLES: int32 = 20;
 const POINTER_STOPPED_MS = 40.0;
 
-// The weights of the last three sample velocities: MacOSScrollViewFlingVelocityTracker on macOS, iOS's elsewhere.
-when (macos) {
-	const WEIGHT_OLD = 0.15;
-	const WEIGHT_MID = 0.65;
-	const WEIGHT_NEW = 0.2;
-} else {
-	const WEIGHT_OLD = 0.6;
-	const WEIGHT_MID = 0.35;
-	const WEIGHT_NEW = 0.05;
-}
+const HORIZON_MS = 100.0;
+const MIN_SAMPLE_SIZE: int32 = 3;
 
 struct Offset {
 	x: float64;
@@ -78,10 +72,58 @@ class FlingTracker {
 		};
 	}
 
+	// ScrollBehavior.velocityTrackerBuilder (widgets/scroll_configuration.dart:213): iOS and macOS weigh the last sample
+	// velocities, every other platform fits a least-squares quadratic.
 	estimate(now: float64): VelocityEstimate {
 		if (now - this.last > POINTER_STOPPED_MS) {
 			return { velocity: { x: 0.0, y: 0.0 }, offset: { x: 0.0, y: 0.0 } };
 		}
+		const platform = targetPlatform();
+		if (platform === TargetPlatform.IOS) { return this.weighted(0.6, 0.35, 0.05); }
+		if (platform === TargetPlatform.MacOS) { return this.weighted(0.15, 0.65, 0.2); }
+		return this.leastSquares();
+	}
+
+	// VelocityTracker.getVelocityEstimate (gestures/velocity_tracker.dart): the samples of the last 100 ms with no gap over
+	// 40 ms, newest first, fit by a quadratic in time whose slope is the velocity.
+	leastSquares(): VelocityEstimate {
+		const xs: float64[] = [];
+		const ys: float64[] = [];
+		const ws: float64[] = [];
+		const ts: float64[] = [];
+		let index = this.index;
+		if (!this.filled[index]) { return { velocity: { x: 0.0, y: 0.0 }, offset: { x: 0.0, y: 0.0 } }; }
+		const newestTime = this.times[index];
+		const newest = this.points[index];
+		let previousTime = newestTime;
+		let oldest = newest;
+		let count: int32 = 0;
+		while (count < FLING_SAMPLES) {
+			if (!this.filled[index]) { break; }
+			const age = newestTime - this.times[index];
+			const delta = Math.abs(this.times[index] - previousTime);
+			previousTime = this.times[index];
+			if (age > HORIZON_MS || delta > POINTER_STOPPED_MS) { break; }
+			oldest = this.points[index];
+			xs.push(this.points[index].x);
+			ys.push(this.points[index].y);
+			ws.push(1.0);
+			ts.push(-age);
+			index = wrapSample(index - 1);
+			count += 1;
+		}
+		const offset: Offset = { x: newest.x - oldest.x, y: newest.y - oldest.y };
+		if (count >= MIN_SAMPLE_SIZE) {
+			const xFit = solveLeastSquares(ts, xs, ws, 2 as int32);
+			const yFit = solveLeastSquares(ts, ys, ws, 2 as int32);
+			if (xFit !== null && yFit !== null) {
+				return { velocity: { x: (xFit as PolynomialFit).coefficients[1] * 1000.0, y: (yFit as PolynomialFit).coefficients[1] * 1000.0 }, offset };
+			}
+		}
+		return { velocity: { x: 0.0, y: 0.0 }, offset };
+	}
+
+	weighted(old: float64, mid: float64, newer: float64): VelocityEstimate {
 		const a = this.velocityAt(-2 as int32);
 		const b = this.velocityAt(-1 as int32);
 		const c = this.velocityAt(0 as int32);
@@ -94,7 +136,7 @@ class FlingTracker {
 			}
 		}
 		return {
-			velocity: { x: a.x * WEIGHT_OLD + b.x * WEIGHT_MID + c.x * WEIGHT_NEW, y: a.y * WEIGHT_OLD + b.y * WEIGHT_MID + c.y * WEIGHT_NEW },
+			velocity: { x: a.x * old + b.x * mid + c.x * newer, y: a.y * old + b.y * mid + c.y * newer },
 			offset: { x: this.points[this.index].x - this.points[oldest].x, y: this.points[this.index].y - this.points[oldest].y },
 		};
 	}
