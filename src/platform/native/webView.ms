@@ -4,6 +4,7 @@ import { niWebViewCreate } from "./components.h";
 
 when (ios) {
 	@compile("../ios/webView.m", "-fobjc-arc");
+	@compile("../ios/layerTracks.m", "-fobjc-arc");
 	@passL("-framework WebKit");
 } else when (android) {
 	androidLibrary("../android/webView");

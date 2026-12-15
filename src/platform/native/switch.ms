@@ -4,6 +4,8 @@ import { niSwitchCreate } from "./components.h";
 
 when (ios) {
 	@compile("../ios/switch.m", "-fobjc-arc");
+	@compile("../ios/css.m", "-fobjc-arc");
+	@compile("../ios/layerTracks.m", "-fobjc-arc");
 } else when (android) {
 	androidLibrary("../android/switch");
 } else when (macos && !testBuild) {

@@ -15,6 +15,7 @@ when (ios) {
 	@compile("../ios/capture.m", "-fobjc-arc");
 	@compile("../ios/audio.m", "-fobjc-arc");
 	@compile("../ios/actionSheet.m", "-fobjc-arc");
+	@compile("../ios/css.m", "-fobjc-arc");
 	@compile("../ios/settings.m", "-fobjc-arc");
 	@passL("-framework PhotosUI");
 	@passL("-framework UniformTypeIdentifiers");

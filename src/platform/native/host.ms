@@ -33,6 +33,8 @@ when (hcr || testBuild) {
 
 when (ios) {
 	@compile("../ios/bridge.m", "-fobjc-arc");
+	@compile("../ios/layerTracks.m", "-fobjc-arc");
+	@compile("../ios/css.m", "-fobjc-arc");
 	@passL("-framework UIKit");
 	@passL("-framework Foundation");
 	@passL("-framework CoreGraphics");

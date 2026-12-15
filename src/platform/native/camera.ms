@@ -4,6 +4,7 @@ import { niCameraCreate } from "./components.h";
 
 when (ios) {
 	@compile("../ios/camera.m", "-fobjc-arc");
+	@compile("../ios/layerTracks.m", "-fobjc-arc");
 	@passL("-framework AVFoundation");
 } else when (android) {
 	androidLibrary("../android/camera");

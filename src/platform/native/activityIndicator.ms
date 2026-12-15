@@ -4,6 +4,8 @@ import { niIndicatorCreate } from "./components.h";
 
 when (ios) {
 	@compile("../ios/activityIndicator.m", "-fobjc-arc");
+	@compile("../ios/css.m", "-fobjc-arc");
+	@compile("../ios/layerTracks.m", "-fobjc-arc");
 } else when (android) {
 	androidLibrary("../android/activityIndicator");
 } else when (macos && !testBuild) {

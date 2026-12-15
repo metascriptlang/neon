@@ -6,6 +6,7 @@
 #include "../native/bridge.h"
 #import "component.h"
 #import "modules.h"
+#import "layerTracks.h"
 #include "../native/loop.h"
 #include "../native/layerMotion.h"
 #include <stdio.h>
@@ -530,20 +531,6 @@ void niImageFetch(NSString *uri, void (^done)(UIImage *image, NSString *error)) 
 
 static NSString *neonText(const char *text) { return [NSString stringWithUTF8String:text ? text : ""]; }
 
-UIColor *neonCssColor(const char *css, UIColor *fallback) {
-	if (!css || css[0] != '#') return fallback;
-	char hex[7];
-	size_t n = strlen(css + 1);
-	if (n == 3) {
-		for (int i = 0; i < 3; i++) hex[2 * i] = hex[2 * i + 1] = css[1 + i];
-	} else if (n == 6) memcpy(hex, css + 1, 6);
-	else return fallback;
-	hex[6] = '\0';
-	char *end = NULL;
-	unsigned long rgb = strtoul(hex, &end, 16);
-	if (end != hex + 6) return fallback;
-	return [UIColor colorWithRed:((rgb >> 16) & 0xff) / 255.0 green:((rgb >> 8) & 0xff) / 255.0 blue:(rgb & 0xff) / 255.0 alpha:1];
-}
 
 // RN RCTNSWritingDirectionFromWritingDirection (RCTTextPrimitivesConversions.h:30, react-native 693e9628e8c):
 // auto is Natural, and a value it does not know is Natural too (conversions.h:630).
@@ -1616,65 +1603,8 @@ void niLayerWrite(void *view, int32_t property, const double *values, int64_t co
 	[CATransaction commit];
 }
 
-// Under niLayerHold an animation is installed as a copy held at its local time, as Exact holds a managed
-// animation (SvgScene.swift:81-99): speed 0, timeOffset the local time, beginTime 0. The record keeps the live one.
-@interface NeonHeldLayerTrack : NSObject
-@property(nonatomic, strong) CAKeyframeAnimation *animation;
-@property(nonatomic, weak) CALayer *layer;
-@property(nonatomic, copy) NSString *key;
-@property(nonatomic) double motionBegin, heldOffset;
-@end
-
-@implementation NeonHeldLayerTrack
-@end
-
 static double g_heldMs = NAN;
 static NSMutableArray<NeonHeldLayerTrack *> *g_heldTracks;
-static char kNeonLayerTracksKey;
-
-static BOOL layerTrackHeld(NeonHeldLayerTrack *track) { return !isnan(track.heldOffset); }
-
-static CAKeyframeAnimation *heldLayerAnimation(NeonHeldLayerTrack *track) {
-	if (!layerTrackHeld(track)) return track.animation;
-	CAKeyframeAnimation *held = [track.animation copy];
-	held.speed = 0;
-	held.timeOffset = track.heldOffset;
-	held.beginTime = 0;
-	return held;
-}
-
-static NSMutableDictionary<NSString *, NeonHeldLayerTrack *> *layerTracksOf(UIView *v, BOOL create) {
-	NSMutableDictionary *tracks = objc_getAssociatedObject(v, &kNeonLayerTracksKey);
-	if (!tracks && create) {
-		tracks = [NSMutableDictionary dictionary];
-		objc_setAssociatedObject(v, &kNeonLayerTracksKey, tracks, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-	}
-	return tracks;
-}
-
-static CFTimeInterval layerTrackEnd(CAKeyframeAnimation *animation) {
-	float repeats = animation.repeatCount > 0 ? animation.repeatCount : 1;
-	double active = animation.duration * repeats * (animation.autoreverses ? 2 : 1);
-	return animation.beginTime + active / animation.speed;
-}
-
-// UIKit drops a layer's animations when its view leaves the window (observed on the simulator, 2026-12-02); re-add them
-// on return from the record niLayerAnimate keeps, as macOS does (macos/bridge.m rehandLayerTracks) and as Exact
-// re-applies a view's retained animation specs when it reappears (SvgScene.swift:674-678).
-void neonRehandLayerTracks(UIView *v) {
-	NSMutableDictionary<NSString *, NeonHeldLayerTrack *> *tracks = layerTracksOf(v, NO);
-	if (!tracks.count || !v.window) return;
-	CALayer *layer = v.layer;
-	CFTimeInterval now = [layer convertTime:CACurrentMediaTime() fromLayer:nil];
-	for (NSString *key in tracks.allKeys) {
-		NeonHeldLayerTrack *track = tracks[key];
-		if (!layerTrackHeld(track) && now >= layerTrackEnd(track.animation)) {
-			[tracks removeObjectForKey:key];
-			continue;
-		}
-		if (![layer animationForKey:key]) [layer addAnimation:heldLayerAnimation(track) forKey:key];
-	}
-}
 
 // A view class that can be handed a track without its own didMoveToWindow loses the track when its view leaves the window:
 // at launch every class the host creates, the bridge's own and each NeonComponentView, must get that method from a Neon
@@ -1735,7 +1665,7 @@ void niLayerHold(double timeMs) {
 		double offset = heldOffsetAt(track, timeMs);
 		if (offset == track.heldOffset) continue;
 		track.heldOffset = offset;
-		[track.layer addAnimation:heldLayerAnimation(track) forKey:track.key];
+		[track.layer addAnimation:neonHeldLayerAnimation(track) forKey:track.key];
 	}
 	[CATransaction commit];
 }
@@ -1783,15 +1713,15 @@ void niLayerAnimate(void *view, int32_t property, const double *keyTimes, int64_
 	track.key = layerKey(property);
 	track.motionBegin = held ? animation.beginTime : NAN;
 	track.heldOffset = held ? heldOffsetAt(track, g_heldMs) : NAN;
-	[layer addAnimation:heldLayerAnimation(track) forKey:track.key];
-	layerTracksOf((__bridge UIView *)view, YES)[track.key] = track;
+	[layer addAnimation:neonHeldLayerAnimation(track) forKey:track.key];
+	neonLayerTracksOf((__bridge UIView *)view, YES)[track.key] = track;
 	if (held) [g_heldTracks addObject:track];
 }
 
 void niLayerRemove(void *view, int32_t property) {
 	CALayer *layer = ((__bridge UIView *)view).layer;
 	forgetHeldTrack(layer, layerKey(property));
-	[layerTracksOf((__bridge UIView *)view, NO) removeObjectForKey:layerKey(property)];
+	[neonLayerTracksOf((__bridge UIView *)view, NO) removeObjectForKey:layerKey(property)];
 	[layer removeAnimationForKey:layerKey(property)];
 }
 

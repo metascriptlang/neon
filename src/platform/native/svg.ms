@@ -4,6 +4,7 @@ import { niSvgCreate } from "./components.h";
 
 when (ios) {
 	@compile("../ios/svg.m", "-fobjc-arc");
+	@compile("../ios/layerTracks.m", "-fobjc-arc");
 } else when (android) {
 	androidLibrary("../android/svg");
 } else when (macos && !testBuild) {
