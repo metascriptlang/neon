@@ -2,6 +2,7 @@ package dev.metascript.neon;
 
 import android.app.Activity;
 import android.content.ContentResolver;
+import android.content.Context;
 import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.Build;
@@ -35,7 +36,7 @@ final class Accessibility {
 		}
 	}
 
-	static void observe(Activity a) {
+	static void observe(Context a) {
 		ContentResolver resolver = a.getContentResolver();
 		publish("invertColorsChanged", invertColors(a));
 		publish("grayscaleChanged", grayscale(a));
@@ -70,21 +71,21 @@ final class Accessibility {
 		return on ? "1" : "0";
 	}
 
-	private static AccessibilityManager manager(Activity a) {
+	private static AccessibilityManager manager(Context a) {
 		return (AccessibilityManager) a.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
 	}
 
-	private static boolean invertColors(Activity a) {
+	private static boolean invertColors(Context a) {
 		return Settings.Secure.getInt(a.getContentResolver(), Settings.Secure.ACCESSIBILITY_DISPLAY_INVERSION_ENABLED, 0) == 1;
 	}
 
 	// Grayscale is the colour-correction setting switched on with mode 0 (AccessibilityInfoModule.kt isGrayscaleEnabledValue).
-	private static boolean grayscale(Activity a) {
+	private static boolean grayscale(Context a) {
 		ContentResolver resolver = a.getContentResolver();
 		return Settings.Secure.getInt(resolver, DALTONIZER_ENABLED, 0) == 1 && Settings.Secure.getInt(resolver, DALTONIZER_MODE, -1) == 0;
 	}
 
-	private static boolean highTextContrast(Activity a) {
+	private static boolean highTextContrast(Context a) {
 		return Settings.Secure.getInt(a.getContentResolver(), HIGH_TEXT_CONTRAST, 0) != 0;
 	}
 

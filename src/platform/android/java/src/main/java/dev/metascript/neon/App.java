@@ -98,7 +98,7 @@ public final class App {
 	}
 
 	static Activity activity(Context context) {
-		if (activity == null && context instanceof Activity) {
+		if (context instanceof Activity && context != activity) {
 			Activity a = (Activity) context;
 			activity = a;
 			onUi(() -> attach(a));
@@ -146,17 +146,25 @@ public final class App {
 		}
 	}
 
+	private static boolean watchingApp;
+
+	// A process can outlive its activity and meet a new one (a Void canvas app reopened): what watches the application is
+	// registered once, what belongs to the activity's window again for each.
 	private static void attach(Activity a) {
-		a.getApplication().registerActivityLifecycleCallbacks(new Lifecycle());
-		a.registerComponentCallbacks(new ComponentCallbacks2() {
-			@Override public void onTrimMemory(int level) {
-				if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) event(MEMORY_WARNING, "");
-			}
-			@Override public void onConfigurationChanged(Configuration config) {}
-			@Override public void onLowMemory() { event(MEMORY_WARNING, ""); }
-		});
-		accessibility(a).addTouchExplorationStateChangeListener(enabled -> event(SCREEN_READER, enabled ? "1" : "0"));
-		Accessibility.observe(a);
+		if (!watchingApp) {
+			watchingApp = true;
+			Context app = a.getApplicationContext();
+			a.getApplication().registerActivityLifecycleCallbacks(new Lifecycle());
+			app.registerComponentCallbacks(new ComponentCallbacks2() {
+				@Override public void onTrimMemory(int level) {
+					if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) event(MEMORY_WARNING, "");
+				}
+				@Override public void onConfigurationChanged(Configuration config) {}
+				@Override public void onLowMemory() { event(MEMORY_WARNING, ""); }
+			});
+			accessibility(app).addTouchExplorationStateChangeListener(enabled -> event(SCREEN_READER, enabled ? "1" : "0"));
+			Accessibility.observe(app);
+		}
 		interceptBack(a);
 	}
 
@@ -307,11 +315,11 @@ public final class App {
 		return text != null ? text.toString() : "";
 	}
 
-	private static AccessibilityManager accessibility(Activity a) {
+	private static AccessibilityManager accessibility(Context a) {
 		return (AccessibilityManager) a.getSystemService(Context.ACCESSIBILITY_SERVICE);
 	}
 
-	static boolean reduceMotion(Activity a) {
+	static boolean reduceMotion(Context a) {
 		float scale = Settings.Global.getFloat(a.getContentResolver(), Settings.Global.TRANSITION_ANIMATION_SCALE, 1f);
 		return scale == 0f;
 	}
