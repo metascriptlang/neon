@@ -5,9 +5,11 @@ import { View } from "../../src/components/primitives";
 import { Scene3DHandle } from "../../src/components/scene3d";
 import { GuestProgram, GuestSlot, openGuest, loadGuest } from "../../src/platform/raiser/native";
 import { guestScenes } from "../../src/platform/raiser/scene3dHost";
+import { GLOW_WEIGHT } from "../platform/raiser/scene3dViews";
 import { gfxSetup } from "../../../void/src/host/gpu";
 import { beginScreenPass } from "../../../void/src/gpu/target";
 import { endPass, commit } from "../../../void/src/gpu/door";
+import { FilterMode, Wrap } from "../../../void/src/gpu/state";
 
 @include("../../../void/src/host/bridge.h");
 extern function voidRun(w: int32, h: int32, init: () => void, frame: () => void): void;
@@ -42,12 +44,21 @@ function frame(): void {
 		const handle: Scene3DHandle = scenes[0];
 		let tiles = 0;
 		for (const data of handle.context.textureData) {
-			if (data.width === 8 && data.height === 8) { tiles += 1; }
+			if (data.width === 8 && data.height === 8 && data.filter == FilterMode.Nearest && data.wrap == Wrap.Repeat) { tiles += 1; }
 		}
-		if (tiles !== 1) { fail(`the guest card uploaded ${tiles} 8x8 tiles, not one`); return; }
+		if (tiles !== 1) { fail(`the guest card uploaded ${tiles} 8x8 tiles with the Nearest filter and Repeat wrap its useTexture named, not one`); return; }
 		let named = "";
 		for (const child of handle.scene.nodes[handle.scene.root].children) { named = named + handle.scene.nodes[child].name + " "; }
-		if (named.indexOf("card") < 0 || named.indexOf("board") < 0) { fail(`the guest scene holds [${named}]`); return; }
+		if (named.indexOf("card") < 0 || named.indexOf("board") < 0 || named.indexOf("glow") < 0) { fail(`the guest scene holds [${named}]`); return; }
+		const scene = handle.scene;
+		let glow = -1;
+		for (let i = 0; i < scene.nodes.length; i += 1) {
+			if (scene.nodes[i].name === "glow") { glow = i; }
+		}
+		const material = scene.meshes[scene.nodes[glow].payload].material;
+		const block = handle.context.materials[material.index].appBlock;
+		const weight = handle.context.uniforms.values[block.offset + 3];
+		if (weight !== GLOW_WEIGHT) { fail(`the guest's appMaterial block reads ${weight} where the guest wrote ${GLOW_WEIGHT}`); return; }
 	}
 	beginScreenPass({ x: 0.02, y: 0.04, z: 0.1, w: 1.0 });
 	endPass(); commit();
@@ -56,7 +67,7 @@ function frame(): void {
 		const dispose = cleanup;
 		if (dispose !== null) { dispose(); }
 		if (guestScenes().length !== 0) { fail("closing the slot left its scene mounted"); return; }
-		console.log("PASS raiserTable device: a guest's textured card uploads its tile on the GPU, its glTF board mounts, and closing the slot closes the scene");
+		console.log("PASS raiserTable device: a guest's textured card uploads its tile on the GPU with the sampling its useTexture named, its appMaterial glow links with the block the guest wrote, its glTF board mounts, and closing the slot closes the scene");
 		process.exit(0);
 	}
 }

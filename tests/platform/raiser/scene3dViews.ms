@@ -4,7 +4,7 @@ import { element } from "../../../src/macros/ui/element";
 import { For } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
-	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, whiteMaterialBlock,
+	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, appSegments, whiteMaterialBlock,
 	gltfMaterials, editGltf, GltfMaterialEdit, GltfNodeEdit, Particles,
 } from "../../../src/components/scene3d";
 import { FontFaces } from "../../../src/render/fontFaces";
@@ -22,6 +22,9 @@ import { ShadowSamplingKind } from "../../../../void/src/void3d/shadowSamplingKi
 import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/camera";
 import { vec3, eulerQuat } from "../../../../void/src/math/math3d";
 import { MeshData, addBox, addPlane } from "../../../../void/src/void3d/meshData";
+import { appMaterial } from "../../../../void/src/void3d/appMaterial";
+import { SurfaceIncoming } from "../../../../void/src/void3d/shader3d";
+import { Vec4f, vec4f } from "../../../../void/src/shader/std";
 
 const TILE = "examples/windowsNative/tile.png";
 const GLB = "../void/tests/fixtures/gltf/texturedScene.glb";
@@ -60,12 +63,39 @@ function floor(): MeshData {
 }
 
 function Card(): NeonNode {
-	const art = useTexture(TILE);
+	const art = useTexture(TILE, { filter: FilterMode.Nearest, wrap: Wrap.Repeat });
 	const paint = createMaterial({
 		unlit: accessor((): boolean => true), texture: art,
 		kind: accessor((): MaterialKind => MaterialKind.AlphaKill), alphaKill: accessor((): float32 => 0.05),
 	});
 	return element(<Mesh name={"card"} geometry={floor()} material={paint()} />);
+}
+
+struct GlowBlock {
+	glow: Vec4f;
+}
+
+struct GlowBindings {
+	glowParams: GlowBlock;
+}
+
+function glowing(surface: SurfaceIncoming, b: GlowBindings): SurfaceIncoming {
+	return {
+		normal: surface.normal, position: surface.position,
+		albedo: surface.albedo * b.glowParams.glow.w, alpha: surface.alpha,
+		emission: b.glowParams.glow.xyz,
+	};
+}
+
+appMaterial(glowFamily, ["lit"], [glowing]);
+
+export const GLOW_WEIGHT: float32 = 0.25;
+
+function Glow(): NeonNode {
+	const paint = createMaterial({
+		appMaterial: appSegments<GlowBlock>(glowFamily, accessor((): GlowBlock => ({ glow: vec4f(1.0, 0.5, 0.0, GLOW_WEIGHT) }))),
+	});
+	return element(<Mesh name={"glow"} geometry={floor()} material={paint()} />);
 }
 
 function Board(): NeonNode {
@@ -109,6 +139,7 @@ export function TableContent(): NeonNode {
 	return element(<>
 		<Camera3D position={vec3(0.0, 4.0, 9.0)} pitch={0.4} />
 		<Card />
+		<Glow />
 		<Board />
 	</>);
 }

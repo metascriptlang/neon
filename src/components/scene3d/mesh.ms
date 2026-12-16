@@ -1,3 +1,4 @@
+import { MeshMaterial } from "./material";
 import { Accessor, untrack } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
@@ -15,7 +16,7 @@ import { NodeProps, SceneState, SharedGeometry, mountOwned, requireScene, localO
 export interface MeshProps extends PointerProps {
 	geometry?: Accessor<MeshData> | null;
 	mesh?: Accessor<MeshId> | null;
-	material?: Accessor<MaterialId> | null;
+	material?: MeshMaterial | null;
 	castShadow?: Accessor<boolean> | null;
 	receiveShadow?: Accessor<boolean> | null;
 }

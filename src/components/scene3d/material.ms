@@ -410,7 +410,11 @@ function addOwned(context: DrawContext, material: Material, values: Vec<float32>
 	return [made.value, appBlock];
 }
 
-export function createMaterial(props: MaterialProps): Accessor<MaterialId> {
+// What a Mesh's material prop takes, on this target and in a Raiser guest alike (platform/raiser/scene3d.ms), so a
+// struct that keeps materials is one source on both.
+export type MeshMaterial = Accessor<MaterialId>;
+
+export function createMaterial(props: MaterialProps): MeshMaterial {
 	const state = requireScene("createMaterial").state;
 	const context = state.handle.context;
 	const app = props.appMaterial ?? null;

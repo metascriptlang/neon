@@ -1,3 +1,4 @@
+import { MeshMaterial } from "./material";
 import { Accessor, untrack } from "../../core/signal";
 import { createMemo } from "../../core/memo";
 import { createRenderEffect } from "../../core/effect";
@@ -12,7 +13,7 @@ import {
 import { requireScene } from "./core";
 import { useTexture } from "./assets";
 
-export function describedMaterial(description: Accessor<MaterialDescription>): Accessor<MaterialId> {
+export function describedMaterial(description: Accessor<MaterialDescription>): MeshMaterial {
 	const state = requireScene("describedMaterial").state;
 	const context = state.handle.context;
 	let last: MaterialDescription | null = null;

@@ -17,6 +17,10 @@ import { Color } from "../../../../void/src/void2d/color";
 import { MaterialKind } from "../../../../void/src/void3d/materialKind";
 import { MaterialDescription } from "../../../../void/src/void3d/materialDescription";
 import { ShadowSamplingKind } from "../../../../void/src/void3d/shadowSamplingKind";
+import { NO_TEXTURE, TextureId } from "../../../../void/src/void3d/texture";
+import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
+import { AppMaterialFamily } from "../../../../void/src/void3d/appMaterial";
+import { uniformSize, writeUniform } from "../../../../void/src/shader/uniform";
 import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/camera";
 import { GuestScene, Pointer3DEvent, openScene, mountScene, closeScene, sendProp, sendText, sendMesh, addEvent3D } from "./guest";
 import { PropKind, DESCRIPTION_HEAD, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
@@ -59,8 +63,30 @@ export interface Scene3DProps {
 	children?: NeonNode | null;
 }
 
-export struct TextureRef {
+export interface TextureOptions {
+	filter?: FilterMode | null;
+	wrap?: Wrap | null;
+}
+
+// A guest's useTexture hands back a Void TextureId, as the host's does, so the author's code is one source; its index
+// names a row of this table, which the material prop sends to the host's own useTexture.
+struct GuestTexture {
 	path: string;
+	filter: FilterMode;
+	wrap: Wrap;
+}
+
+const GUEST_TEXTURE_STORE: int32 = 1;
+const guestTextures: GuestTexture[] = [];
+
+const NO_GUEST_TEXTURE: GuestTexture = { path: "", filter: FilterMode.Linear, wrap: Wrap.Clamp };
+
+function guestTextureOf(id: TextureId, prop: string): GuestTexture {
+	if (id.store === NO_TEXTURE.store && id.index === NO_TEXTURE.index && id.generation === NO_TEXTURE.generation) { return NO_GUEST_TEXTURE; }
+	if (id.store !== GUEST_TEXTURE_STORE || id.generation !== 1 || id.index < 0 || id.index >= (guestTextures.length as int32)) {
+		throw new Error(`${prop}: the TextureId {${id.store}, ${id.index}, ${id.generation}} is not one this guest's useTexture made`);
+	}
+	return guestTextures[id.index];
 }
 
 export struct GltfRef {
@@ -77,7 +103,7 @@ export interface MaterialProps {
 	doubleSided?: Accessor<boolean> | null;
 	castShadow?: Accessor<boolean> | null;
 	receiveShadow?: Accessor<boolean> | null;
-	texture?: Accessor<TextureRef> | null;
+	texture?: Accessor<TextureId> | null;
 	color?: Accessor<Color> | null;
 	alphaKill?: Accessor<float32> | null;
 	metalness?: Accessor<float32> | null;
@@ -85,6 +111,62 @@ export interface MaterialProps {
 	emissive?: Accessor<Color> | null;
 	emissiveIntensity?: Accessor<float32> | null;
 	description?: Accessor<MaterialDescription> | null;
+	appMaterial?: AppSegments | null;
+}
+
+// The guest's half of an appMaterial (components/scene3d/material.ms AppSegments): the family as void3d/appMaterial
+// declares it under --target=raiser, the block's words and the textures its segments declare, which the host links
+// and draws as it draws its own.
+export struct AppSegments {
+	family: AppMaterialFamily;
+	words: () => Vec<float32>;
+	textures: Accessor<Vec<TextureId>> | null;
+}
+
+export function appSegments<T>(family: AppMaterialFamily, block: Accessor<T>, textures: Accessor<Vec<TextureId>> | null = null): AppSegments {
+	return {
+		family,
+		textures,
+		words: (): Vec<float32> => {
+			let values: Vec<float32> = [];
+			for (let i: int32 = 0; i < uniformSize<T>() / 4; i += 1) { values.push(0.0); }
+			const value = block();
+			writeUniform<T>(values, 0, value);
+			return values;
+		},
+	};
+}
+
+const FIELD = "\u001e";
+
+function appProps(node: HostNode, app: AppSegments | null): void {
+	if (app === null) { return; }
+	const segments = app as AppSegments;
+	const family = segments.family;
+	sendText(node, "material.app.name", family.name);
+	sendText(node, "material.app.rows", family.rows.join(FIELD));
+	sendText(node, "material.app.segments", family.segments.join(FIELD));
+	follow<Vec<float32>>(node, "material.app.block", PropKind.List, accessor(segments.words), (words: Vec<float32>): number[] => {
+		const out: number[] = [];
+		for (const w of words) { out.push(w as number); }
+		return out;
+	});
+	if (segments.textures === null) { return; }
+	const read = segments.textures as () => Vec<TextureId>;
+	textProp(node, "material.app.textures", accessor((): string => {
+		const paths: string[] = [];
+		for (const id of read()) { paths.push(guestTextureOf(id, "appMaterial textures").path); }
+		return paths.join(FIELD);
+	}));
+	follow<Vec<TextureId>>(node, "material.app.sampling", PropKind.List, accessor(read), (ids: Vec<TextureId>): number[] => {
+		const out: number[] = [];
+		for (const id of ids) {
+			const row = guestTextureOf(id, "appMaterial textures");
+			out.push((row.filter as int32) as number);
+			out.push((row.wrap as int32) as number);
+		}
+		return out;
+	});
 }
 
 export interface GltfProps extends PointerProps {
@@ -94,7 +176,7 @@ export interface GltfProps extends PointerProps {
 
 export interface MeshProps extends PointerProps {
 	geometry?: Accessor<MeshData> | null;
-	material?: Accessor<MaterialProps> | null;
+	material?: MeshMaterial | null;
 	castShadow?: Accessor<boolean> | null;
 	receiveShadow?: Accessor<boolean> | null;
 }
@@ -227,10 +309,12 @@ function kindProp(node: HostNode, name: string, read: Accessor<MaterialKind> | n
 	num<MaterialKind>(node, name, read, (kind: MaterialKind): number => (kind as int32) as number);
 }
 
-function textureProp(node: HostNode, name: string, read: Accessor<TextureRef> | null): void {
+function textureProp(node: HostNode, name: string, read: Accessor<TextureId> | null): void {
 	if (read === null) { return; }
-	const get = read as () => TextureRef;
-	textProp(node, name, accessor((): string => get().path));
+	const get = read as () => TextureId;
+	textProp(node, name, accessor((): string => guestTextureOf(get(), name).path));
+	num<TextureId>(node, `${name}Filter`, read, (id: TextureId): number => (guestTextureOf(id, name).filter as int32) as number);
+	num<TextureId>(node, `${name}Wrap`, read, (id: TextureId): number => (guestTextureOf(id, name).wrap as int32) as number);
 }
 
 function projectionProp(node: HostNode, read: Accessor<CameraProjection> | null): void {
@@ -349,9 +433,20 @@ function element3D(tag: string, bind: (node: HostNode) => void, children: NeonNo
 	};
 }
 
-export function useTexture(path: string): Accessor<TextureRef> {
-	const texture: TextureRef = { path };
-	return accessor((): TextureRef => texture);
+export function useTexture(path: string, options: TextureOptions = {}): Accessor<TextureId> {
+	const filter = options.filter === null ? FilterMode.Linear : options.filter as FilterMode;
+	const wrap = options.wrap === null ? Wrap.Clamp : options.wrap as Wrap;
+	let index = -1;
+	for (let i = 0; i < guestTextures.length; i += 1) {
+		const row = guestTextures[i];
+		if (row.path === path && row.filter === filter && row.wrap === wrap) { index = i; }
+	}
+	if (index < 0) {
+		index = guestTextures.length;
+		guestTextures.push({ path, filter, wrap });
+	}
+	const texture: TextureId = { store: GUEST_TEXTURE_STORE, index: index as int32, generation: 1 };
+	return accessor((): TextureId => texture);
 }
 
 export function useGltf(path: string, load: GltfLoad = {}): GltfRef {
@@ -366,11 +461,14 @@ export function editGltf(model: GltfRef, edits: GltfMaterialEdit[]): GltfRef {
 	return { path: model.path, pbr: model.pbr, edits: model.edits.concat(edits) };
 }
 
-export function createMaterial(props: MaterialProps): Accessor<MaterialProps> {
+// What a Mesh's material prop takes in a guest; components/scene3d/material.ms names the host's.
+export type MeshMaterial = Accessor<MaterialProps>;
+
+export function createMaterial(props: MaterialProps): MeshMaterial {
 	return accessor((): MaterialProps => props);
 }
 
-export function describedMaterial(description: Accessor<MaterialDescription>): Accessor<MaterialProps> {
+export function describedMaterial(description: Accessor<MaterialDescription>): MeshMaterial {
 	const props: MaterialProps = { description };
 	return accessor((): MaterialProps => props);
 }
@@ -414,6 +512,7 @@ function materialProps(node: HostNode, read: Accessor<MaterialProps> | null): vo
 	real(node, "material.roughness", props.roughness);
 	colorProp(node, "material.emissive", props.emissive);
 	real(node, "material.emissiveIntensity", props.emissiveIntensity);
+	appProps(node, props.appMaterial);
 }
 
 export function Scene3D(props: Scene3DProps): NeonNode {

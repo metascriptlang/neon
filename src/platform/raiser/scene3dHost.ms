@@ -29,7 +29,9 @@ import { DirectionalLight, PointLight } from "../../components/scene3d/light";
 import { Label3D } from "../../components/scene3d/label3d";
 import { Gltf } from "../../components/scene3d/gltf";
 import { Pointer3DEvent } from "../../components/scene3d/pointer";
-import { createMaterial } from "../../components/scene3d/material";
+import { AppSegments, createMaterial } from "../../components/scene3d/material";
+import { linkAppMaterial } from "../../../../void/src/void3d/appMaterialLink";
+import { TextureId } from "../../../../void/src/void3d/texture";
 import { describedMaterial } from "../../components/scene3d/describedMaterial";
 import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
 import { Program } from "../../../../void/src/void3d/program";
@@ -319,6 +321,78 @@ function unpackTiles(values: number[]): Vec<AtlasTile> {
 	return out;
 }
 
+const FIELD = "\u001e";
+
+// The props of a guest's appMaterial, taken when the mesh's props are read so none goes unread.
+struct AppWire {
+	name: Accessor<string>;
+	rows: Accessor<string> | null;
+	segments: Accessor<string> | null;
+	block: Accessor<number[]> | null;
+	textures: Accessor<string> | null;
+	sampling: Accessor<number[]> | null;
+}
+
+function appWireOf(b: PropBag, name: Accessor<string>): AppWire {
+	return {
+		name,
+		rows: b.text("material.app.rows"),
+		segments: b.text("material.app.segments"),
+		block: b.list("material.app.block"),
+		textures: b.text("material.app.textures"),
+		sampling: b.list("material.app.sampling"),
+	};
+}
+
+// A guest's appMaterial, linked from the family the guest sent (void3d/appMaterialLink.ms) and drawn as the host's own:
+// its block follows the guest's words, its textures load as the guest's useTexture named them.
+function appSegmentsOf(wire: AppWire): AppSegments {
+	if (wire.rows === null || wire.segments === null || wire.block === null) {
+		throw new Error("<mesh> appMaterial: the guest sent a family without its rows, segments or block");
+	}
+	const family = fixedPath("mesh", "material.app.name", wire.name);
+	const rows = fixedPath("mesh", "material.app.rows", wire.rows as Accessor<string>);
+	const segments = fixedPath("mesh", "material.app.segments", wire.segments as Accessor<string>);
+	const linked = linkAppMaterial(family, rows.split(FIELD), segments === "" ? [] : segments.split(FIELD));
+	if (!linked.ok) { throw new Error(`<mesh> appMaterial: ${linked.error}`); }
+	const words = wire.block as () => number[];
+	let textures: Accessor<Vec<TextureId>> | null = null;
+	if (wire.textures !== null) {
+		if (wire.sampling === null) { throw new Error(`<mesh> appMaterial ${family}: the guest sent textures without their sampling`); }
+		const listed = fixedPath("mesh", "material.app.textures", wire.textures as Accessor<string>);
+		const sampling = untrack(wire.sampling as () => number[]);
+		let ids: Vec<TextureId> = [];
+		const each = listed === "" ? [] : listed.split(FIELD);
+		for (let i = 0; i < each.length; i += 1) {
+			const loaded = useTexture(each[i], { filter: (sampling[2 * i] as int32) as FilterMode, wrap: (sampling[2 * i + 1] as int32) as Wrap });
+			ids.push(untrack(loaded));
+		}
+		textures = accessor((): Vec<TextureId> => ids);
+	}
+	return {
+		family: linked.value,
+		textures,
+		words: (): Vec<float32> => {
+			let out: Vec<float32> = [];
+			for (const w of words()) { out.push(w as float32); }
+			return out;
+		},
+	};
+}
+
+function fixedWhole(tag: string, name: string, read: Accessor<int32> | null): int32 {
+	if (read === null) { throw new Error(`<${tag}> ${name}: the guest sent a texture without its ${name}`); }
+	const first = untrack(read as () => int32);
+	createRenderEffect<int32>(
+		(prev: int32 | null): int32 => (read as () => int32)(),
+		(value: int32, prev: int32 | null): Cleanup | null => {
+			if (value !== first) { throw new Error(`<${tag}> ${name}: the guest changed it from ${first} to ${value} after the texture loaded`); }
+			return null;
+		},
+	);
+	return first;
+}
+
 function fixedPath(tag: string, name: string, read: Accessor<string>): string {
 	const first = untrack(read as () => string);
 	createRenderEffect<string>(
@@ -365,14 +439,25 @@ function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
 	const roughness = b.real("material.roughness");
 	const emissive = b.color("material.emissive");
 	const emissiveIntensity = b.real("material.emissiveIntensity");
+	const textureFilter = b.whole("material.textureFilter");
+	const textureWrap = b.whole("material.textureWrap");
+	const app = b.text("material.app.name");
+	const appWire = app === null ? null : appWireOf(b, app as Accessor<string>);
 	if (unlit === null && kind === null && doubleSided === null && castShadow === null && receiveShadow === null && texture === null && color === null && alphaKill === null
-		&& metalness === null && roughness === null && emissive === null && emissiveIntensity === null) {
+		&& metalness === null && roughness === null && emissive === null && emissiveIntensity === null && app === null) {
 		return null;
 	}
-	return (): Accessor<MaterialId> => createMaterial({
-		unlit, kind, doubleSided, castShadow, receiveShadow, color, alphaKill, metalness, roughness, emissive, emissiveIntensity,
-		texture: texture === null ? null : useTexture(fixedPath("mesh", "material.texture", texture as Accessor<string>)),
-	});
+	return (): Accessor<MaterialId> => {
+		const path = texture === null ? "" : fixedPath("mesh", "material.texture", texture as Accessor<string>);
+		return createMaterial({
+			unlit, kind, doubleSided, castShadow, receiveShadow, color, alphaKill, metalness, roughness, emissive, emissiveIntensity,
+			appMaterial: appWire === null ? null : appSegmentsOf(appWire as AppWire),
+			texture: path === "" ? null : useTexture(path, {
+				filter: fixedWhole("mesh", "material.textureFilter", textureFilter) as FilterMode,
+				wrap: fixedWhole("mesh", "material.textureWrap", textureWrap) as Wrap,
+			}),
+		});
+	};
 }
 
 function filterOf(read: Accessor<int32> | null): Accessor<ShadowSamplingKind> | null {
