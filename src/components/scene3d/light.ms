@@ -16,6 +16,7 @@ import {
 	NodeProps, LightShadow, LightSlot, SceneState, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren, valueOr,
 } from "./core";
 import { DEFAULT_SHADOW_BIAS, ShadowSamplingKind } from "../../../../void/src/void3d/dirShadowMap";
+import { DEFAULT_LAMP_SHADOW_FILTER, DEFAULT_SUN_SHADOW_FILTER } from "../../../../void/src/void3d/shadowSamplingKind";
 
 export interface LightProps extends NodeProps {
 	kind: Accessor<LightKind>;
@@ -35,6 +36,13 @@ export interface LightProps extends NodeProps {
 
 const DEFAULT_SHADOW_MAP_SIZE: int32 = 512;
 const DEFAULT_SHADOW_RADIUS: float32 = 1.0;
+
+// Void's filter for a light whose author names none: on a phone the cheap one, as Godot's `.mobile` settings. A
+// shadowRadius asks for Pcf's spread, so it keeps Pcf.
+function defaultShadowFilter(kind: LightKind, radiusGiven: boolean): ShadowSamplingKind {
+	if (radiusGiven) { return ShadowSamplingKind.Pcf; }
+	return kind === LightKind.Directional ? DEFAULT_SUN_SHADOW_FILTER : DEFAULT_LAMP_SHADOW_FILTER;
+}
 const NO_SHAPE: LightShape = { angle: 0.0, verticalAngle: 0.0, falloff: 0.0, width: 0.0, height: 0.0, length: 0.0, capsuleRadius: 0.0 };
 const AHEAD: Vec3 = vec3(0.0, 0.0, 1.0);
 const RIGHT: Vec3 = vec3(1.0, 0.0, 0.0);
@@ -173,7 +181,7 @@ export function Light(props: LightProps): NeonNode {
 						normalBias: valueOr<float32>(props.shadowNormalBias, 0.0),
 						radius: valueOr<float32>(props.shadowRadius, DEFAULT_SHADOW_RADIUS),
 						opacity: valueOr<float32>(props.shadowOpacity, 1.0),
-						filter: valueOr<ShadowSamplingKind>(props.shadowFilter, ShadowSamplingKind.Pcf),
+						filter: valueOr<ShadowSamplingKind>(props.shadowFilter, defaultShadowFilter(kind, props.shadowRadius !== null)),
 					} : null,
 					(value: LightShadow | null, prev: LightShadow | null | null): Cleanup | null => {
 						if (kind !== LightKind.Directional && (value !== null) !== light.shadows) {
