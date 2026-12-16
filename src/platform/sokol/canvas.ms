@@ -32,6 +32,27 @@ when (android) {
 	androidLibrary("../../../../void/src/host/android/app");
 }
 
+when (ios) {
+	@compile("../ios/canvasUrls.m", "-fobjc-arc");
+}
+
+// A URL that opens the running app reaches Linking through Void's own handler, as the Ion window host's deeplink does.
+when (ios || android) {
+	import { urlEvent } from "../../api/linkingServices";
+	import { niCanvasOpenedUrl } from "./canvasUrls.h";
+
+	extern function niCanvasWatchUrls(handler: () => void): void;
+
+	function watchUrls(): void {
+		niCanvasWatchUrls((): void => {
+			urlEvent(niCanvasOpenedUrl() as string);
+			running().owed = true;
+		});
+	}
+} else {
+	function watchUrls(): void {}
+}
+
 extern function voidRun(w: int32, h: int32, init: () => void, frame: () => void): void;
 extern function voidRunConfigured(w: int32, h: int32, sampleCount: int32, highDpi: int32, init: () => void, frame: () => void): void;
 extern function msRunOnce(timeoutMs: int32): boolean;
@@ -185,6 +206,7 @@ export function runCanvas(opts: CanvasOptions, app: () => NeonNode): int32 {
 	}
 	const family = opts.fontFamily !== null ? opts.fontFamily as string : opts.font;
 	_canvas = { app, font: font.value, family, area: null, input: null, owed: true, dispose: null, frameFires: [] };
+	watchUrls();
 	if (opts.samples === null) {
 		voidRun(opts.width as int32, opts.height as int32, initCanvas, frameCanvas);
 	} else {
