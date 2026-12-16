@@ -4,7 +4,7 @@ import {
 	runDueTimers, runReadyWork, nextTimerDelayMs, nextTimerDueMs, dropPendingWork, pendingHostPromises, unboxValue, boxValue,
 	Interpreter, Routine, Diagnostic, System, RaiserValue, RaiserValueKind, RaiserHostValue,
 	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxFloat, unboxString, unboxBool,
-	hostValue, hostString, hostObject, hostArray, HostCall,
+	hostValue, hostString, hostObject, hostArray, HostCall, HostDeclaration, declareRoutine,
 } from "msc/embed/index";
 import { applyProjectConfig, ProjectOverlay } from "msc/compiler/options";
 import { builtNeonRoot } from "./here";
@@ -722,45 +722,55 @@ function done(): RaiserValue {
 }
 
 // The type each ui.* extern in guest.ms declares, as a saved program records it; a saved guest loads only when they match.
-const UI_SIGNATURES: Map<string, string> = new Map<string, string>([
-	["ui.capabilities", "(int32) => int32"],
-	["ui.createElement", "(int32, string) => int32"],
-	["clock.frameHeld", "() => boolean"],
-	["clock.hostMotionEnd", "() => number"],
-	["ui.gltfMaterials", "(string, boolean) => number[]"],
-	["ui.declareFaces", "(int32, int32, string[], int32[], boolean[], string[]) => int32"],
-	["ui.createScoped", "(int32, string, int32) => int32"],
-	["ui.createText", "(int32, string) => int32"],
-	["ui.setText", "(int32, int32, string) => void"],
-	["ui.setAttr", "(int32, int32, string, string) => void"],
-	["ui.removeAttr", "(int32, int32, string) => void"],
-	["ui.setStyle", "(int32, int32, Style) => void"],
-	["ui.addEvent", "(int32, int32, string, int32) => void"],
-	["ui.append", "(int32, int32, int32) => void"],
-	["ui.insertBefore", "(int32, int32, int32, int32) => void"],
-	["ui.removeChild", "(int32, int32, int32) => int32[]"],
-	["ui.release", "(int32, int32) => int32[]"],
-	["ui.parentOf", "(int32, int32) => int32"],
-	["ui.nextSibling", "(int32, int32) => int32"],
-	["ui.firstChild", "(int32, int32) => int32"],
-	["ui.setSpans", "(int32, int32, string[], (Style | null)[], int32[], int32[]) => void"],
-	["ui.focus", "(int32, int32, boolean) => void"],
-	["ui.scrollTo", "(int32, int32, number, number, boolean) => void"],
-	["ui.measureText", "(int32, string, Style) => number[]"],
-	["ui.measure", "(int32, int32, int32) => number[]"],
-	["ui.place", "(int32, int32, string) => void"],
-	["ui.voidArea", "(int32, int32) => number[]"],
-	["ui.areaFrame", "(int32) => void"],
-	["ui.areaListen", "(int32, string, int32) => void"],
-	["ui.areaUnlisten", "(int32, string) => void"],
-	["ui.areaImeRect", "(int32, int32, int32, int32, int32) => void"],
-	["ui.closeRoot", "(int32) => void"],
-	["ui.openScene", "(int32) => int32"],
-	["ui.mountScene", "(int32, int32, int32) => void"],
-	["ui.prop", "(int32, int32, string, int32, number[]) => void"],
-	["ui.propText", "(int32, int32, string, string) => void"],
-	["ui.propMesh", "(int32, int32, string, number[], number[], int32, number[]) => void"],
-]);
+function uiDeclarations(): HostDeclaration[] {
+	return [
+		{ name: "ui.capabilities", signature: "(int32) => int32" },
+		{ name: "ui.createElement", signature: "(int32, string) => int32" },
+		{ name: "clock.frameHeld", signature: "() => boolean" },
+		{ name: "clock.hostMotionEnd", signature: "() => number" },
+		{ name: "ui.gltfMaterials", signature: "(string, boolean) => number[]" },
+		{ name: "ui.declareFaces", signature: "(int32, int32, string[], int32[], boolean[], string[]) => int32" },
+		{ name: "ui.createScoped", signature: "(int32, string, int32) => int32" },
+		{ name: "ui.createText", signature: "(int32, string) => int32" },
+		{ name: "ui.setText", signature: "(int32, int32, string) => void" },
+		{ name: "ui.setAttr", signature: "(int32, int32, string, string) => void" },
+		{ name: "ui.removeAttr", signature: "(int32, int32, string) => void" },
+		{ name: "ui.setStyle", signature: "(int32, int32, Style) => void" },
+		{ name: "ui.addEvent", signature: "(int32, int32, string, int32) => void" },
+		{ name: "ui.append", signature: "(int32, int32, int32) => void" },
+		{ name: "ui.insertBefore", signature: "(int32, int32, int32, int32) => void" },
+		{ name: "ui.removeChild", signature: "(int32, int32, int32) => int32[]" },
+		{ name: "ui.release", signature: "(int32, int32) => int32[]" },
+		{ name: "ui.parentOf", signature: "(int32, int32) => int32" },
+		{ name: "ui.nextSibling", signature: "(int32, int32) => int32" },
+		{ name: "ui.firstChild", signature: "(int32, int32) => int32" },
+		{ name: "ui.setSpans", signature: "(int32, int32, string[], (Style | null)[], int32[], int32[]) => void" },
+		{ name: "ui.focus", signature: "(int32, int32, boolean) => void" },
+		{ name: "ui.scrollTo", signature: "(int32, int32, number, number, boolean) => void" },
+		{ name: "ui.measureText", signature: "(int32, string, Style) => number[]" },
+		{ name: "ui.measure", signature: "(int32, int32, int32) => number[]" },
+		{ name: "ui.place", signature: "(int32, int32, string) => void" },
+		{ name: "ui.voidArea", signature: "(int32, int32) => number[]" },
+		{ name: "ui.areaFrame", signature: "(int32) => void" },
+		{ name: "ui.areaListen", signature: "(int32, string, int32) => void" },
+		{ name: "ui.areaUnlisten", signature: "(int32, string) => void" },
+		{ name: "ui.areaImeRect", signature: "(int32, int32, int32, int32, int32) => void" },
+		{ name: "ui.closeRoot", signature: "(int32) => void" },
+		{ name: "ui.openScene", signature: "(int32) => int32" },
+		{ name: "ui.mountScene", signature: "(int32, int32, int32) => void" },
+		{ name: "ui.prop", signature: "(int32, int32, string, int32, number[]) => void" },
+		{ name: "ui.propText", signature: "(int32, int32, string, string) => void" },
+		{ name: "ui.propMesh", signature: "(int32, int32, string, number[], number[], int32, number[]) => void" },
+	];
+}
+
+const UI_SIGNATURES: Map<string, string> = signaturesOf(uiDeclarations());
+
+function signaturesOf(declarations: HostDeclaration[]): Map<string, string> {
+	const out = new Map<string, string>();
+	for (const d of declarations) { out.set(d.name, d.signature); }
+	return out;
+}
 
 function implementUiRoutine(name: string, impl: (call: HostCall, a: RaiserValue[]) => RaiserValue): void {
 	const signature = UI_SIGNATURES.get(name);
@@ -1108,6 +1118,10 @@ function hostMotionEnd(p: GuestProgram): number {
 	return end;
 }
 
+function clockDeclarations(): HostDeclaration[] {
+	return [{ name: "msPerformanceNow", signature: "() => number" }, { name: "msTimeNow", signature: "() => number" }];
+}
+
 function supplyClock(p: GuestProgram): void {
 	implementRoutine(p.interp, "msPerformanceNow", (call: HostCall, a: RaiserValue[]): RaiserValue => boxFloat(nowOf(p)), "() => number");
 	implementRoutine(p.interp, "msTimeNow", (call: HostCall, a: RaiserValue[]): RaiserValue =>
@@ -1243,11 +1257,8 @@ export function guestClockOf(p: GuestProgram): GuestClock {
 	return { held: p.held, nowMs: nowOf(p), heldAtMs: p.held ? p.heldAt : null };
 }
 
-export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
-	if (!registered) {
-		implementUi();
-		registered = true;
-	}
+// The interpreter a guest compiles in: the project's configuration, with Neon's refresh pass when asked.
+function configuredInterpreter(options: GuestOptions, entry: string): Result<Interpreter, string> {
 	const runtimeRoot = options.runtimeRoot ?? `${homeDir()}/.metascript`;
 	const made = createInterpreter(runtimeRoot, [], options.system ?? null);
 	if (!made.ok) { return Result.err(made.error); }
@@ -1257,11 +1268,33 @@ export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 		const converters = `${neonRoot}/src/converters.ms`;
 		const system = options.system ?? null;
 		const present = system !== null ? (system as System).isFile(converters) : exists(converters);
-		if (!present) { return Result.err(`openGuest: refresh needs Neon's converters at ${converters}, which does not exist; pass neonRoot, the Neon checkout the guest imports`); }
+		if (!present) { return Result.err(`${entry}: refresh needs Neon's converters at ${converters}, which does not exist; pass neonRoot, the Neon checkout the guest imports`); }
 		overlay = refreshOverlay(neonRoot);
 	}
 	const configured = applyProjectConfig(made.value.opts, realpath(options.projectRoot), overlay);
 	if (!configured.ok) { return Result.err(configured.error); }
+	return Result.ok(made.value);
+}
+
+// The program loadGuest would run from `path`, compiled and saved as saveGuest saves it, with no GuestProgram, clock or
+// state of this module, so a task off the window thread can call it; loadSavedGuest runs the bytes on a GuestProgram.
+// The interpreter only declares the routines a guest calls, each with the signature the running side implements.
+export function compileGuest(options: GuestOptions, path: string, targetOs: string = ""): Result<Uint8Array, Diagnostic[]> {
+	const made = configuredInterpreter(options, "compileGuest");
+	if (!made.ok) { return Result.err([guestError(path, made.error)]); }
+	const interp = made.value;
+	for (const d of uiDeclarations()) { declareRoutine(interp, d.name, d.signature); }
+	for (const d of clockDeclarations()) { declareRoutine(interp, d.name, d.signature); }
+	return saveProgram(interp, path, targetOs);
+}
+
+export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
+	if (!registered) {
+		implementUi();
+		registered = true;
+	}
+	const made = configuredInterpreter(options, "openGuest");
+	if (!made.ok) { return Result.err(made.error); }
 	const p = new GuestProgram(made.value, options.system ?? null);
 	p.root = realpath(options.projectRoot);
 	supplyClock(p);

@@ -13,7 +13,7 @@ import { homeDir } from "std/os";
 import { writeFile, mkdir, realpath } from "std/fs";
 import {
 	GuestProgram, GuestSlot, SlotHandle, SlotOutcome, SlotShown, SlotRoot,
-	openGuest, loadGuest, callGuest, openSlot, closeSlot, closeGuest, slotStatus, saveGuest, loadSavedGuest, reloadSavedGuest, refreshSavedGuest, Diagnostic,
+	openGuest, compileGuest, loadGuest, callGuest, openSlot, closeSlot, closeGuest, slotStatus, saveGuest, loadSavedGuest, reloadSavedGuest, refreshSavedGuest, Diagnostic,
 	hostString, hostValue, boxBool, boxInt, unboxInt, RaiserHostValue,
 } from "../../src/platform/raiser/native";
 import { Card } from "./raiser/views";
@@ -676,6 +676,22 @@ test "an edit inside an imported component remounts that component alone, and an
 	assert errors.length === 0, errors.join("\n");
 	unmount();
 	closeGuest(editor);
+	closeGuest(phone);
+}
+
+test "a guest compiled by compileGuest, with no GuestProgram, loads into an opened guest and mounts" {
+	errors.length = 0;
+	writeHot("v1", "a: int32 = 1;");
+	const compiled = compileGuest({ projectRoot: HOT_DIR }, `${HOT_DIR}/app.ms`);
+	assert compiled.ok, compiled.ok ? "" : compiled.error.map((d) => d.message).join("\n");
+	const phone = hotOpened();
+	const loaded = loadSavedGuest(phone, compiled.value);
+	assert loaded.ok, messages(loaded);
+	const root = mockNode("root");
+	const unmount = render(element(<GuestSlot program={phone} view="counter" args={[]} />), mockHost(), root as unknown as HostNode);
+	assert mockToString(root).includes("<text>v1</text>"), mockToString(root);
+	assert errors.length === 0, errors.join("\n");
+	unmount();
 	closeGuest(phone);
 }
 
