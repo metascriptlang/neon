@@ -29,7 +29,7 @@ final class Accessibility {
 			case "a11y.accessibilityService": return flag(manager(a).isEnabled());
 			case "a11y.timeout": return Integer.toString(recommendedTimeout(a, Integer.parseInt(arg)));
 			case "a11y.announceQueue":
-				a.getWindow().getDecorView().announceForAccessibility(arg.substring(arg.indexOf('\u001f') + 1));
+				App.onUi(() -> a.getWindow().getDecorView().announceForAccessibility(arg.substring(arg.indexOf('\u001f') + 1)));
 				return "";
 			default: throw new IllegalArgumentException("unknown accessibility command " + name);
 		}

@@ -123,8 +123,10 @@ final class Permissions {
 		arguments.putStringArray("permissions", permissions);
 		arguments.putInt("code", code);
 		requester.setArguments(arguments);
-		fragments.beginTransaction().add(requester, TAG + code).commit();
-		fragments.executePendingTransactions();
+		App.onUi(() -> {
+			fragments.beginTransaction().add(requester, TAG + code).commit();
+			fragments.executePendingTransactions();
+		});
 	}
 
 	private static String request(Activity a, String id, String name) {

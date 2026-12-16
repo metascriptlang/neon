@@ -116,8 +116,10 @@ final class Capture {
 		arguments.putInt("code", request.code);
 		requester.setArguments(arguments);
 		FragmentManager fragments = a.getFragmentManager();
-		fragments.beginTransaction().add(requester, TAG + request.code).commit();
-		fragments.executePendingTransactions();
+		App.onUi(() -> {
+			fragments.beginTransaction().add(requester, TAG + request.code).commit();
+			fragments.executePendingTransactions();
+		});
 		return "";
 	}
 

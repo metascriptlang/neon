@@ -13,6 +13,8 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
@@ -49,6 +51,24 @@ public final class App {
 	static native int event(int kind, String value);
 	static native void framesEnabled(boolean enabled);
 
+	private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+	static boolean onMainThread() {
+		return Looper.myLooper() == Looper.getMainLooper();
+	}
+
+	// A call from the program's thread, which a Void canvas app runs apart from the UI thread, posts what touches a View,
+	// the window or a Dialog there and never waits for it; on the UI thread it runs at once.
+	static void onUi(Runnable run) {
+		if (onMainThread()) run.run();
+		else MAIN.post(run);
+	}
+
+	// The program did not take a back press the Void host consumed for it, so the activity goes back as it would have.
+	public static void backUnhandled() {
+		onUi(() -> { if (activity != null) activity.onBackPressed(); });
+	}
+
 	// Choreographer keeps firing behind the home screen (Seeker, 2026-12-02), so frames stop on onStop and restart on onResume,
 	// Flutter's paused and resumed (FlutterActivityAndFragmentDelegate.java onStop, onResume).
 	static void holdFramesWhileStopped(Context context) {
@@ -78,7 +98,11 @@ public final class App {
 	}
 
 	static Activity activity(Context context) {
-		if (activity == null && context instanceof Activity) attach((Activity) context);
+		if (activity == null && context instanceof Activity) {
+			Activity a = (Activity) context;
+			activity = a;
+			onUi(() -> attach(a));
+		}
 		return activity;
 	}
 
@@ -92,7 +116,7 @@ public final class App {
 			case "fontScale": return Float.toString(a.getResources().getConfiguration().fontScale);
 			case "screen": return screen(a);
 			case "appState": return state;
-			case "keyboard.dismiss": dismissKeyboard(a); return "";
+			case "keyboard.dismiss": onUi(() -> dismissKeyboard(a)); return "";
 			case "alert": return alert(a, arg);
 			case "linking.open": return open(a, new Intent(Intent.ACTION_VIEW, Uri.parse(arg)));
 			case "linking.canOpen": return canOpen(a, arg);
@@ -109,8 +133,8 @@ public final class App {
 			case "a11y.invertColors": case "a11y.grayscale": case "a11y.highTextContrast":
 			case "a11y.accessibilityService": case "a11y.timeout": case "a11y.announceQueue":
 				return Accessibility.call(a, name, arg);
-			case "a11y.announce": a.getWindow().getDecorView().announceForAccessibility(arg); return "";
-			case "exitApp": a.onBackPressed(); return "";
+			case "a11y.announce": onUi(() -> a.getWindow().getDecorView().announceForAccessibility(arg)); return "";
+			case "exitApp": onUi(a::onBackPressed); return "";
 			case "image.size": {
 				String[] fields = arg.split(FIELD, -1);
 				if (fields.length < 2) return "";
@@ -123,7 +147,6 @@ public final class App {
 	}
 
 	private static void attach(Activity a) {
-		activity = a;
 		a.getApplication().registerActivityLifecycleCallbacks(new Lifecycle());
 		a.registerComponentCallbacks(new ComponentCallbacks2() {
 			@Override public void onTrimMemory(int level) {
@@ -211,17 +234,25 @@ public final class App {
 			else builder.setNeutralButton(text, (dialog, which) -> event(ALERT, id + FIELD + index));
 		}
 		builder.setOnCancelListener(dialog -> event(ALERT, id + FIELD + "-1"));
-		builder.show();
+		onUi(builder::show);
 		return "";
 	}
 
-	private static String open(Activity a, Intent intent) {
+	private static boolean start(Activity a, Intent intent) {
 		try {
 			a.startActivity(intent);
-			return "1";
+			return true;
 		} catch (ActivityNotFoundException | SecurityException e) {
-			return "0";
+			return false;
 		}
+	}
+
+	// Off the UI thread the answer is whether an activity resolves, since the start itself is posted there.
+	private static String open(Activity a, Intent intent) {
+		if (onMainThread()) return start(a, intent) ? "1" : "0";
+		if (intent.resolveActivity(a.getPackageManager()) == null) return "0";
+		MAIN.post(() -> start(a, intent));
+		return "1";
 	}
 
 	private static String canOpen(Activity a, String url) {

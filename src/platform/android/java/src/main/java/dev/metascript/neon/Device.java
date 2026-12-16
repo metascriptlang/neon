@@ -68,7 +68,7 @@ final class Device {
 	}
 
 	private static String haptic(Activity a, int constant) {
-		a.getWindow().getDecorView().performHapticFeedback(constant);
+		App.onUi(() -> a.getWindow().getDecorView().performHapticFeedback(constant));
 		return "";
 	}
 
