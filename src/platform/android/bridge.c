@@ -947,5 +947,8 @@ double niMeasurementW(void) { return g_measurement[2] / g_density; }
 double niMeasurementH(void) { return g_measurement[3] / g_density; }
 
 JNIEnv *niAndroidEnv(void) { return env(); }
+
+int niAppRunEvent(int kind, const char *value);
+int niAppEventArrived(int kind, const char *value) { return niAppRunEvent(kind, value); }
 jobject niAndroidContext(void) { return g_context; }
 void niInvokeClosure(msClosure c) { call0(c); }

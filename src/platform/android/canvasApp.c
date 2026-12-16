@@ -63,3 +63,37 @@ void niCanvasWatchUrls(msClosure handler) {
 const char *niCanvasOpenedUrl(void) {
 	return g_url ? g_url : "";
 }
+
+int niAppRunEvent(int kind, const char *value);
+
+typedef struct {
+	int kind;
+	char *value;
+} PostedEvent;
+
+static void runPosted(JNIEnv *e, void *arg) {
+	PostedEvent *posted = (PostedEvent *)arg;
+	const int taken = niAppRunEvent(posted->kind, posted->value);
+	if (posted->kind == NI_APP_BACK_PRESS && !taken) {
+		jclass app = niAndroidClass("dev.metascript.neon.App");
+		jmethodID back = (*e)->GetStaticMethodID(e, app, "backUnhandled", "()V");
+		(*e)->CallStaticVoidMethod(e, app, back);
+		if ((*e)->ExceptionCheck(e)) {
+			(*e)->ExceptionDescribe(e);
+			__android_log_print(ANDROID_LOG_FATAL, "Neon", "App.backUnhandled threw");
+			abort();
+		}
+	}
+	free(posted->value);
+	free(posted);
+}
+
+// Java raises app events on the UI thread; the program runs on Void's app thread, so the event waits there in order.
+// A back press is consumed at once and goes back to the activity if the program does not take it.
+int niAppEventArrived(int kind, const char *value) {
+	PostedEvent *posted = (PostedEvent *)malloc(sizeof(PostedEvent));
+	posted->kind = kind;
+	posted->value = strdup(value);
+	voidAndroidPostToApp(runPosted, posted);
+	return kind == NI_APP_BACK_PRESS ? 1 : 0;
+}

@@ -75,15 +75,24 @@ int niLastAppEvent(void) { return g_event; }
 const char *niLastAppValue(void) { return g_value ? g_value : ""; }
 void niSetAppEventResult(int result) { g_result = result; }
 
-JNIEXPORT jint JNICALL Java_dev_metascript_neon_App_event(JNIEnv *e, jclass cls, jint kind, jstring value) {
-	(void)cls;
+int niAppRunEvent(int kind, const char *value) {
 	if (!s_app.fn) return 0;
-	const char *utf = value ? (*e)->GetStringUTFChars(e, value, NULL) : NULL;
 	free(g_value);
-	g_value = strdup(utf ? utf : "");
-	if (utf) (*e)->ReleaseStringUTFChars(e, value, utf);
+	g_value = strdup(value);
 	g_event = kind;
 	g_result = 0;
 	niInvokeClosure(s_app);
 	return g_result;
+}
+
+// The host decides where the program hears the event: Neon's own host at once (bridge.c), a Void canvas app on its
+// program thread (canvasApp.c).
+int niAppEventArrived(int kind, const char *value);
+
+JNIEXPORT jint JNICALL Java_dev_metascript_neon_App_event(JNIEnv *e, jclass cls, jint kind, jstring value) {
+	(void)cls;
+	const char *utf = value ? (*e)->GetStringUTFChars(e, value, NULL) : NULL;
+	int result = niAppEventArrived(kind, utf ? utf : "");
+	if (utf) (*e)->ReleaseStringUTFChars(e, value, utf);
+	return result;
 }
