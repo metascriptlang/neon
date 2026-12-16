@@ -59,6 +59,10 @@ extern function msRunOnce(timeoutMs: int32): boolean;
 
 when (emcc || (windows && !voidGlCore)) {
 	function skippedFrameKeepsPicture(): boolean { return true; }
+} else when ((macos || linux || ios || android) && !voidDummy) {
+	import { skipFrame } from "../../../../void/src/host/gpu";
+
+	function skippedFrameKeepsPicture(): boolean { return skipFrame(); }
 } else {
 	function skippedFrameKeepsPicture(): boolean { return false; }
 }
