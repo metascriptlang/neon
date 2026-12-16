@@ -141,3 +141,21 @@ test "a Scene3D whose frame fails shows the Errored around it, and a reset lets 
 	flush();
 	assert caught.length === 2, "after the reset the scene is prepared again: " + caught.length.toString();
 }
+
+test "a Scene3D renderScale outside (0, 1] is refused by name" {
+	for (const scale of [0.0, 1.5, -0.5]) {
+		const root: MockNode = mockNode("root");
+		const caught: Error[] = [];
+		render(element(<Void>
+			<Errored fallback={(err: Accessor<Error>, reset: () => void): NeonNode => {
+				caught.push(err());
+				return element(<View />);
+			}}>
+				<Scene3D renderScale={scale as float32} />
+			</Errored>
+		</Void>), mockHost(), root as unknown as HostNode);
+		flush();
+		assert caught.length === 1 && caught[0].message.includes(`renderScale ${scale as float32} is outside (0, 1]`),
+			caught.length === 1 ? caught[0].message : `${caught.length} errors for ${scale}`;
+	}
+}

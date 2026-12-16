@@ -10,8 +10,9 @@ import { Host, HostNode, NeonNode, VoidArea } from "../../render/hostTypes";
 import { Vec3, Vec4 } from "../../../../void/src/math/math3d";
 import { VERTEX_UNIFORM_LENGTH, LIGHT_UNIFORM_LENGTH } from "../../../../void/src/void3d/gpu3d";
 import { DrawContext, DrawItem, releaseMaterial, closeContext, buryDoomed } from "../../../../void/src/void3d/draw";
+import { FilterMode } from "../../../../void/src/gpu/state";
 import {
-	ForwardRenderer, ForwardError, create, createHdrWhere, prepareFrame, drawOverScreen, closeForward,
+	ForwardRenderer, ForwardError, create, createHdrWhere, prepareFrame, drawOverScreen, drawOverScreenScaled, closeForward,
 	setOutlineBlend, setOutlineSettings, setBloom,
 } from "../../../../void/src/void3d/forwardRenderer";
 import {
@@ -41,9 +42,19 @@ export interface Scene3DProps {
 	bloom?: Accessor<BloomSettings | null> | null;
 	toneMapping?: Accessor<ToneMode> | null;
 	exposure?: Accessor<float32> | null;
+	// The fraction of the area's pixels per axis the scene renders at, stretched to fill it; what void2d draws over it
+	// stays at full size. Godot's scaling_3d_scale; 1.0 on every platform unless the app asks.
+	renderScale?: Accessor<float32> | null;
 	onPressMissed?: ((e: NeonEvent) => void) | null;
 	ref?: ((handle: Scene3DHandle) => void) | null;
 	children?: NeonNode | null;
+}
+
+function renderScaleOf(read: Accessor<float32> | null): float32 {
+	if (read === null) { return 1.0; }
+	const scale = (read as () => float32)();
+	if (!(scale > 0.0 && scale <= 1.0)) { throw new Error(`Scene3D: renderScale ${scale} is outside (0, 1]`); }
+	return scale;
 }
 
 function slotIndex(slot: LightSlot): int32 {
@@ -166,11 +177,21 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 				(seconds: float64): void => { unspentSeconds += seconds; },
 			);
 			const pointer = createPointer3D(state, area.handle, props.onPressMissed);
+			let screenWidth: int32 = 0;
+			let screenHeight: int32 = 0;
+			let scaled = false;
+			renderScaleOf(props.renderScale);
 			const layer: AreaLayer = {
 				anchor,
 				layout: (pixelWidth: int32, pixelHeight: int32): void => {},
 				prepare: (pixelWidth: int32, pixelHeight: int32): void => {
 					prepared = false;
+					const scale = renderScaleOf(props.renderScale);
+					screenWidth = pixelWidth;
+					screenHeight = pixelHeight;
+					scaled = scale < 1.0;
+					const width = scaled ? Math.max(1, Math.round(pixelWidth * scale)) as int32 : pixelWidth;
+					const height = scaled ? Math.max(1, Math.round(pixelHeight * scale)) as int32 : pixelHeight;
 					if (!deviceChecked) {
 						if (!formatRenderable(PixelFormat.Rgba16f)) { throw new Error("Scene3D: hdr needs a device that renders Rgba16f"); }
 						deviceChecked = true;
@@ -181,7 +202,7 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 					if (!lights.ok) { throw new Error("Scene3D: collectLights failed: " + lights.error.toString()); }
 					const world = viewCamera(handle);
 					if (!world.ok) { throw new Error("Scene3D: the active camera has no world pose: " + world.error.toString()); }
-					const view = world.value.resolve(pixelWidth, pixelHeight);
+					const view = world.value.resolve(width, height);
 					if (!view.ok) { throw new Error("Scene3D: the active camera does not resolve: " + view.error.toString()); }
 					view.value.writeCameraBlock(cameraBlock);
 					setCameraView(renderer.core, view.value);
@@ -189,7 +210,7 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 					const buried = buryDoomed(context, contextGeneration());
 					setElapsedTime(renderer.core, unspentSeconds);
 					unspentSeconds = 0.0;
-					const frame = prepareFrame(renderer, items, cameraBlock, lightBlock, pixelWidth, pixelHeight);
+					const frame = prepareFrame(renderer, items, cameraBlock, lightBlock, width, height);
 					if (!frame.ok) { throw new Error("Scene3D: prepareFrame failed: " + frame.error.toString()); }
 					prepared = true;
 					wakeTime();
@@ -197,7 +218,8 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 				draw: (): void => {
 					if (!prepared) { return; }
 					prepared = false;
-					drawOverScreen(renderer);
+					if (scaled) { drawOverScreenScaled(renderer, screenWidth, screenHeight, FilterMode.Linear); }
+					else { drawOverScreen(renderer); }
 				},
 				hit: pointer.hit,
 			};
