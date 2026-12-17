@@ -88,6 +88,8 @@ export function editGltf(model: GltfData, edits: GltfMaterialEdit[]): GltfData {
 		}
 		const strength = edit.emissiveStrength;
 		if (strength !== undefined) { edited.materials[edit.index].emissiveStrength = strength as float32; }
+		const unlit = edit.unlit;
+		if (unlit !== undefined) { edited.materials[edit.index].unlit = unlit as boolean; }
 	}
 	return edited;
 }

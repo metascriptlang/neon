@@ -7,6 +7,8 @@ import { useGltf, gltfMaterials, editGltf, assetScope, AssetRead, GltfMaterialEd
 import { packEdits, unpackEdits } from "../../src/components/scene3d/gltfEdit";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
 import { GltfData } from "../../../void/src/void3d/gltf";
+import { gltfProgramOf } from "../../../void/src/void3d/gltfScene";
+import { Program } from "../../../void/src/void3d/program";
 
 const EMISSIVE = "tests/render/fixtures/emissive.glb";
 const BLACK: uint32 = 0xFF000000;
@@ -60,6 +62,17 @@ test "editGltf drops a material's PBR, gives it a one-texel base and sets its em
 	assert model.materials[0].pbr !== null && model.textures.length === textures, "the model given is unchanged";
 }
 
+test "editGltf switches a material to unlit and back, as KHR_materials_unlit does, leaving the model it was given" {
+	const model = loaded(true);
+	assert !model.materials[2].unlit && gltfProgramOf(model.materials[2]).program != Program.UnlitTextured, "the file's material is lit";
+	const flat = editGltf(model, [{ index: 2, unlit: true }]);
+	assert flat.materials[2].unlit && gltfProgramOf(flat.materials[2]).program == Program.UnlitTextured, "the edit draws it unlit";
+	assert !model.materials[2].unlit, "the model given is unchanged";
+	const lit = editGltf(flat, [{ index: 2, unlit: false }]);
+	assert !lit.materials[2].unlit && gltfProgramOf(lit.materials[2]).program != Program.UnlitTextured, "unlit: false switches it back";
+	assert editGltf(flat, [{ index: 2 }]).materials[2].unlit, "an edit without unlit keeps what it was given";
+}
+
 test "an edit of a material the model lacks names it" {
 	const message = thrown((): void => { editGltf(loaded(true), [{ index: 9, emissiveStrength: 1 }]); });
 	assert message === "editGltf: material 9 is not in the model, which has 5", message;
@@ -70,4 +83,7 @@ test "edits cross the bridge as numbers and come back the same" {
 	const back = unpackEdits(packEdits(edits));
 	assert back.length === 2 && back[0].index === 3 && back[0].pbr === false && back[0].baseTexel === BLACK && back[0].emissiveStrength === undefined;
 	assert back[1].pbr === true && back[1].baseTexel === undefined && back[1].emissiveStrength === 0.25;
+	assert back[0].unlit === undefined && back[1].unlit === undefined, "an edit without unlit crosses without one";
+	const flat = unpackEdits(packEdits([{ index: 0, unlit: true }, { index: 1, unlit: false }]));
+	assert flat[0].unlit === true && flat[1].unlit === false, "unlit true and false cross as given";
 }

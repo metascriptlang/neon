@@ -16,6 +16,7 @@ export interface GltfMaterialEdit {
 	pbr?: boolean;
 	baseTexel?: uint32;
 	emissiveStrength?: float32;
+	unlit?: boolean;
 }
 
 export interface GltfNodeEdit {
@@ -27,7 +28,7 @@ export interface GltfNodeEdit {
 	scale?: Vec3;
 }
 
-const EDIT_WIDTH = 6;
+const EDIT_WIDTH = 8;
 const NODE_WIDTH = 13;
 const CAST = 1;
 const RECEIVE = 2;
@@ -42,10 +43,12 @@ export function packEdits(edits: GltfMaterialEdit[]): number[] {
 	for (const edit of edits) {
 		const texel = edit.baseTexel;
 		const strength = edit.emissiveStrength;
+		const unlit = edit.unlit;
 		const fields: number[] = [
 			edit.index as number, edit.pbr === false ? 0 : 1,
 			texel === undefined ? 0 : 1, texel === undefined ? 0 : texel as number,
 			strength === undefined ? 0 : 1, strength === undefined ? 0 : strength as number,
+			unlit === undefined ? 0 : 1, unlit === true ? 1 : 0,
 		];
 		for (const field of fields) { out.push(field); }
 	}
@@ -59,6 +62,7 @@ export function unpackEdits(values: number[]): GltfMaterialEdit[] {
 		const edit: GltfMaterialEdit = { index: values[i] as int32, pbr: values[i + 1] !== 0 };
 		if (values[i + 2] !== 0) { edit.baseTexel = values[i + 3] as uint32; }
 		if (values[i + 4] !== 0) { edit.emissiveStrength = values[i + 5] as float32; }
+		if (values[i + 6] !== 0) { edit.unlit = values[i + 7] !== 0; }
 		out.push(edit);
 	}
 	return out;
