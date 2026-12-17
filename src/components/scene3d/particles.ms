@@ -14,11 +14,12 @@ import {
 import { AtlasTile } from "../../../../void/src/void3d/billboard";
 import { NodeId3D, Transform3D, addGroup, addMeshNode, setMaterialOf, remove, worldOf } from "../../../../void/src/void3d/scene";
 import { CameraView } from "../../../../void/src/void3d/camera";
+import { MeshMaterial } from "./material";
 import { NodeProps, SceneState, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren, onBeforeRefresh, valueOr } from "./core";
 
 export interface ParticlesProps extends NodeProps {
 	effect: Accessor<ParticleEffect>;
-	material: Accessor<MaterialId>;
+	material: MeshMaterial;
 	frames?: Accessor<Vec<AtlasTile>> | null;
 	playing?: Accessor<boolean> | null;
 	paused?: Accessor<boolean> | null;

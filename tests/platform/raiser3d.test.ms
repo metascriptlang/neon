@@ -127,6 +127,24 @@ test "a guest signal moves its 3D node, and a For change adds and drops nodes in
 	dispose();
 }
 
+test "a guest Scene3D's renderScale reaches the host, which refuses one outside (0, 1] by name" {
+	const p = program();
+	const before = errors.length;
+	let thrown = "";
+	let dispose: (() => void) | null = null;
+	try {
+		dispose = render(element(<View>
+			<GuestSlot program={p} view="scaledScene" args={[]} />
+		</View>), mockHost(), mockNode("root") as unknown as HostNode);
+		flush();
+	} catch (e) { thrown = String(e); }
+	const seen = thrown + errors.slice(before).join("\n");
+	errors.splice(before, errors.length - before);
+	if (dispose !== null) { (dispose as () => void)(); }
+	flush();
+	assert seen.includes("renderScale 2 is outside (0, 1]"), seen;
+}
+
 test "closing the guest's slot closes its scene" {
 	const p = program();
 	setItems(p, "a");

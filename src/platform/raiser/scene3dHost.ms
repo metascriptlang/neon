@@ -39,7 +39,7 @@ import { Program } from "../../../../void/src/void3d/program";
 import { AssetRead, assetScope, useTexture, useGltf, editGltf, gltfMaterials } from "../../components/scene3d/assets";
 import { GltfNodeEdit, packInfos, unpackEdits, unpackNodes } from "../../components/scene3d/gltfEdit";
 import { gltfData } from "../../components/scene3d/gltf";
-import { GltfMaterialImport, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
+import { GltfData, GltfMaterialImport, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
 import { MaterialKind } from "../../../../void/src/void3d/material";
 import { MaterialId } from "../../../../void/src/void3d/draw";
 import { Color } from "../../../../void/src/void2d/types";
@@ -421,6 +421,36 @@ function descriptionOf(packed: number[], texture: string): MaterialDescription {
 	};
 }
 
+// Sets the weights a guest's GltfGraph sent (raiser/scene3d.ms packMorphWeights) on the host graph's morphs; a morph
+// the guest named but has not weighted yet is left as the file has it.
+function guestMorphs(names: Accessor<string>, weights: Accessor<number[]>): (graph: GltfGraph) => void {
+	return (graph: GltfGraph): void => {
+		const resolved = new Map<string, GltfMorph>();
+		createRenderEffect<[string, number[]]>(
+			(prev: [string, number[]] | null): [string, number[]] => [names(), weights()],
+			(value: [string, number[]], prev: [string, number[]] | null): Cleanup | null => {
+				const list = value[0] === "" ? [] : value[0].split(FIELD);
+				const packed = value[1];
+				let at = 0;
+				for (const name of list) {
+					if (at >= packed.length) { break; }
+					const count = packed[at] as int32;
+					const ws = packed.slice(at + 1, at + 1 + count);
+					at = at + 1 + count;
+					if (count === 0) { continue; }
+					let morph = resolved.get(name);
+					if (morph === undefined) {
+						morph = graph.morph(name);
+						resolved.set(name, morph as GltfMorph);
+					}
+					(morph as GltfMorph).setWeights(ws);
+				}
+				return null;
+			},
+		);
+	};
+}
+
 function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
 	const described = b.list("material.description");
 	if (described !== null) {
@@ -543,6 +573,10 @@ function componentOf(p: Proxy3D): NeonNode {
 		const nodeValues = b.list("gltf.nodes");
 		const nodes = nodeNames === null || nodeValues === null ? null : accessor((): GltfNodeEdit[] =>
 			unpackNodes((nodeNames as () => string)(), (nodeValues as () => number[])()));
+		const morphNames = b.text("gltf.morphNames");
+		const morphWeights = b.list("gltf.morphWeights");
+		const graph = morphNames === null || morphWeights === null ? null
+			: guestMorphs(morphNames as Accessor<string>, morphWeights as Accessor<number[]>);
 		const onPress = b.handler("onPress");
 		const onPressIn = b.handler("onPressIn");
 		const onPressOut = b.handler("onPressOut");
@@ -554,10 +588,10 @@ function componentOf(p: Proxy3D): NeonNode {
 		if (src === null) { throw new Error("<gltf> needs data"); }
 		made = (host: Host, parent: HostNode, before: HostNode | null): void => {
 			const loaded = useGltf(fixedPath("gltf", "data", src as Accessor<string>), { pbr: pbr === null ? false : untrack(pbr as () => boolean) });
-			const data = edits === null ? loaded : editGltf(loaded, unpackEdits(untrack(edits as () => number[])));
+			const data: Accessor<GltfData> = edits === null ? accessor((): GltfData => loaded)
+				: createMemo<GltfData>((prev: GltfData | null): GltfData => editGltf(loaded, unpackEdits((edits as () => number[])())));
 			Gltf({
-				position, rotation, scale, visible, pickable, layers, renderOrder, name, children, nodes,
-				data: accessor(() => data),
+				position, rotation, scale, visible, pickable, layers, renderOrder, name, children, nodes, graph, data,
 				onPress, onPressIn, onPressOut, onLongPress, onHoverIn, onHoverOut, onPointerMove, onWheel,
 			})(host, parent, before);
 		};
@@ -703,12 +737,14 @@ export class GuestScene3D {
 	proxy: Proxy3D = new Proxy3D(SCENE);
 	host: Host;
 	read: AssetRead;
+	report: (message: string) => void;
 	dispose: Dispose | null = null;
 	handle: Scene3DHandle | null = null;
 
 	constructor(read: AssetRead, report: (message: string) => void) {
 		this.host = proxyHost();
 		this.read = read;
+		this.report = report;
 	}
 }
 
@@ -727,6 +763,19 @@ export function sceneRegion(scene: GuestScene3D): HostNode {
 	return scene.proxy as unknown as HostNode;
 }
 
+// An error the guest's props raise in the host's scene (a wrong morph weight count, a renderScale out of range) goes
+// to the guest program's onError and takes its scene down, as an Errored boundary does, rather than halting the host's
+// reactivity under every other guest and the editor around them.
+function guestFailures(scene: GuestScene3D, view: NeonNode): NeonNode {
+	return Errored({
+		children: view,
+		fallback: (error: Accessor<Error>, reset: () => void): NeonNode => {
+			scene.report(`Scene3D: ${error().message}`);
+			return (host: Host, parent: HostNode, before: HostNode | null): void => {};
+		},
+	});
+}
+
 export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: HostNode): void {
 	if (scene.dispose !== null) { throw new Error("Scene3D: the guest mounted one scene twice"); }
 	const parent = area.host.parentOf(marker);
@@ -734,17 +783,15 @@ export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: Hos
 	const b = scene.proxy.bag;
 	const view = Scene3D({
 		ambient: b.vector("ambient"), background: b.vec4("background"), hdr: b.flag("hdr"),
-		exposure: b.real("exposure"), outlineBlend: b.real("outlineBlend"),
+		exposure: b.real("exposure"), outlineBlend: b.real("outlineBlend"), renderScale: b.real("renderScale"),
 		ref: (handle: Scene3DHandle): void => { scene.handle = handle; },
 		children: childrenOf(scene.proxy),
-	report: (message: string) => void;
 	});
 	checkUsed(scene.proxy);
 	area.hub.enter((): void => {
 		scene.dispose = createRoot((dispose: Dispose): Dispose => {
 			getVoidScopeContext().provider({
 				value: accessor((): VoidSpace => VoidSpace.Area),
-		this.report = report;
 				children: getVoidAreaContext().provider({
 					value: accessor((): VoidArea | null => area),
 					children: assetScope.provider({ value: accessor((): AssetRead => scene.read), children: guestFailures(scene, view) }),
@@ -763,19 +810,6 @@ export function closeGuestScene(scene: GuestScene3D): void {
 	scene.dispose = null;
 	scene.handle = null;
 	if (dispose !== null) { dispose(); }
-// An error the guest's props raise in the host's scene (a wrong morph weight count, a renderScale out of range) goes
-// to the guest program's onError and takes its scene down, as an Errored boundary does, rather than halting the host's
-// reactivity under every other guest and the editor around them.
-function guestFailures(scene: GuestScene3D, view: NeonNode): NeonNode {
-	return Errored({
-		children: view,
-		fallback: (error: Accessor<Error>, reset: () => void): NeonNode => {
-			scene.report(`Scene3D: ${error().message}`);
-			return (host: Host, parent: HostNode, before: HostNode | null): void => {};
-		},
-	});
-}
-
 	free(scene.proxy);
 }
 

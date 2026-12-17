@@ -2,7 +2,7 @@ import { ParticleEffect } from "../../../../void/src/particles/asset";
 import { AtlasTile } from "../../../../void/src/void3d/billboard";
 import { FontWeight, FontStyle } from "../../render/style";
 import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit, packEdits, packNodes, packNodeNames, unpackInfos } from "../../components/scene3d/gltfEdit";
-import { Accessor, untrack, accessor } from "../../core/signal";
+import { Accessor, untrack, accessor, createSignal } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
 import { onCleanup } from "../../core/cleanup";
@@ -60,6 +60,7 @@ export interface Scene3DProps {
 	hdr?: Accessor<boolean> | null;
 	exposure?: Accessor<float32> | null;
 	outlineBlend?: Accessor<float32> | null;
+	renderScale?: Accessor<float32> | null;
 	children?: NeonNode | null;
 }
 
@@ -169,9 +170,66 @@ function appProps(node: HostNode, app: AppSegments | null): void {
 	});
 }
 
+// The guest's half of the host's GltfGraph (components/scene3d/gltf.ms): the morph targets of a named node, whose
+// weights the host sets on its own graph; root and find name host scene rows, which a guest cannot hold.
+export interface GltfMorph {
+	setWeights: (weights: number[]) => void;
+}
+
+export interface GltfGraph {
+	morph: (name: string) => GltfMorph;
+}
+
 export interface GltfProps extends PointerProps {
 	data: Accessor<GltfRef>;
 	nodes?: Accessor<GltfNodeEdit[]> | null;
+	graph?: ((graph: GltfGraph) => void) | null;
+}
+
+struct GuestMorph {
+	name: string;
+	weights: number[];
+}
+
+// Each morph as its weight count, then its weights, in the order of gltf.morphNames.
+function packMorphWeights(morphs: GuestMorph[]): number[] {
+	const out: number[] = [];
+	for (const m of morphs) {
+		out.push(m.weights.length);
+		for (const w of m.weights) { out.push(w); }
+	}
+	return out;
+}
+
+function guestGraph(node: HostNode, graph: (graph: GltfGraph) => void): void {
+	const [morphs, setMorphs] = createSignal<GuestMorph[]>([]);
+	textProp(node, "gltf.morphNames", accessor((): string => {
+		const names: string[] = [];
+		for (const m of morphs()) { names.push(m.name); }
+		return names.join(FIELD);
+	}));
+	follow<GuestMorph[]>(node, "gltf.morphWeights", PropKind.List, morphs, packMorphWeights);
+	const withWeights = (name: string, weights: number[] | null): void => {
+		const next: GuestMorph[] = [];
+		let found = false;
+		for (const m of untrack<GuestMorph[]>(morphs)) {
+			if (m.name === name) {
+				found = true;
+				next.push(weights === null ? m : { name, weights: [...(weights as number[])] });
+			} else {
+				next.push(m);
+			}
+		}
+		if (!found) { next.push({ name, weights: weights === null ? [] : [...(weights as number[])] }); }
+		setMorphs(next);
+	};
+	graph({
+		morph: (name: string): GltfMorph => {
+			if (name === "" || name.includes(FIELD)) { throw new Error(`Gltf: morph("${name}") is not a node name a guest can send`); }
+			withWeights(name, null);
+			return { setWeights: (weights: number[]): void => { withWeights(name, weights); } };
+		},
+	});
 }
 
 export interface MeshProps extends PointerProps {
@@ -222,7 +280,7 @@ export interface PointLightProps extends NodeProps {
 
 export interface ParticlesProps extends NodeProps {
 	effect: Accessor<ParticleEffect>;
-	material: Accessor<MaterialProps>;
+	material: MeshMaterial;
 	frames?: Accessor<Vec<AtlasTile>> | null;
 	playing?: Accessor<boolean> | null;
 	paused?: Accessor<boolean> | null;
@@ -527,6 +585,7 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 		flag(region, "hdr", props.hdr);
 		real(region, "exposure", props.exposure);
 		real(region, "outlineBlend", props.outlineBlend);
+		real(region, "renderScale", props.renderScale);
 		const children = props.children;
 		if (children !== null) {
 			inScene.provider({ value: accessor((): boolean => true), children: children as NeonNode })(scene.host, region, null);
@@ -647,5 +706,7 @@ export function Gltf(props: GltfProps): NeonNode {
 			textProp(node, "gltf.nodeNames", accessor((): string => packNodeNames(read())));
 			follow<GltfNodeEdit[]>(node, "gltf.nodes", PropKind.List, read, packNodes);
 		}
+		const graph = props.graph;
+		if (graph !== null && graph !== undefined) { guestGraph(node, graph as (graph: GltfGraph) => void); }
 	}, props.children);
 }

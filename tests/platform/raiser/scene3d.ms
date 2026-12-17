@@ -2,7 +2,7 @@ import { createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { GraphContent, DrawnContent, TableContent, ShadowContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene } from "./scene3dViews";
+import { GraphContent, DrawnContent, TableContent, ShadowContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, MorphFlagContent } from "./scene3dViews";
 import { element } from "../../../src/macros/ui/element";
 import { View, Void } from "../../../src/components/primitives";
 import { useContext } from "../../../src/render/context";
@@ -28,6 +28,23 @@ export function table(root: int32): void {
 }
 
 const [shadowRed, setShadowRedValue] = createSignal<float32>(1.0);
+
+const [flagWeights, setFlagWeightList] = createSignal<number[]>([]);
+
+export function morphFlag(root: int32): void {
+	mountGuest(root, (): NeonNode => InScene(MorphFlagContent(flagWeights)));
+}
+
+export function setFlagWeights(list: string): void {
+	const out: number[] = [];
+	for (const w of list.split(",")) { out.push(parseFloat(w)); }
+	setFlagWeightList(out);
+	flush();
+}
+
+export function scaledScene(root: int32): void {
+	mountGuest(root, (): NeonNode => ScaledScene(2.0));
+}
 
 export function shadowCard(root: int32): void {
 	mountGuest(root, (): NeonNode => InScene(ShadowContent(shadowRed)));

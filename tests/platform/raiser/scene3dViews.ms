@@ -1,11 +1,13 @@
 import { Accessor, accessor } from "../../../src/core/signal";
+import { createRenderEffect } from "../../../src/core/effect";
+import { Cleanup } from "../../../src/core/types";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { element } from "../../../src/macros/ui/element";
 import { For } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
 	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, appSegments, whiteMaterialBlock,
-	gltfMaterials, editGltf, GltfMaterialEdit, GltfNodeEdit, Particles,
+	gltfMaterials, editGltf, GltfMaterialEdit, GltfNodeEdit, Particles, GltfGraph,
 } from "../../../src/components/scene3d";
 import { FontFaces } from "../../../src/render/fontFaces";
 import { ParticleEffect, ParticleSystemAsset } from "../../../../void/src/particles/asset";
@@ -29,6 +31,7 @@ import { Vec4f, vec4f } from "../../../../void/src/shader/std";
 const TILE = "examples/windowsNative/tile.png";
 const GLB = "../void/tests/fixtures/gltf/texturedScene.glb";
 const EMISSIVE = "tests/render/fixtures/emissive.glb";
+const FLAG_MORPH = "tests/device/assets/flagMorph.glb";
 
 export function EditedModelContent(badIndex: boolean, turn: Accessor<float32>): NeonNode {
 	const model = useGltf(EMISSIVE, { pbr: true });
@@ -188,6 +191,23 @@ export function ParticlesContent(): NeonNode {
 	return element(<Group name={"sparks"}>
 		<Particles name={"spark"} effect={effect} material={spark()} frames={WHOLE} />
 	</Group>);
+}
+
+export function ScaledScene(scale: float32): NeonNode {
+	return element(<Void>
+		<Scene3D renderScale={scale}>{BareContent()}</Scene3D>
+	</Void>);
+}
+
+// The flag node's two morph targets, weighted once the weights are not empty: one source for a guest and the host.
+export function MorphFlagContent(weights: Accessor<number[]>): NeonNode {
+	const model = useGltf(FLAG_MORPH);
+	return element(<Gltf name={"flag"} data={model} graph={(g: GltfGraph): void => {
+		createRenderEffect<number[]>((prev: number[] | null): number[] => weights(), (next: number[], prev: number[] | null): Cleanup | null => {
+			if (next.length > 0) { g.morph("flag").setWeights(next); }
+			return null;
+		});
+	}} />);
 }
 
 export function BareContent(): NeonNode {
