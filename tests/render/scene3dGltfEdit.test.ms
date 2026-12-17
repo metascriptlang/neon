@@ -6,13 +6,14 @@ import { NeonNode, Host } from "../../src/render/hostTypes";
 import { useGltf, gltfMaterials, editGltf, assetScope, AssetRead, GltfMaterialEdit } from "../../src/components/scene3d";
 import { packEdits, unpackEdits } from "../../src/components/scene3d/gltfEdit";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
-import { GltfData, GltfAlphaMode, NO_TEXTURE_INDEX } from "../../../void/src/void3d/gltf";
+import { GltfData, GltfAlphaMode, GltfMaterial, NO_TEXTURE_INDEX } from "../../../void/src/void3d/gltf";
 import { gltfProgramOf } from "../../../void/src/void3d/gltfScene";
-import { stride, vertexCount } from "../../../void/src/void3d/meshData";
+import { MeshData, stride, vertexCount } from "../../../void/src/void3d/meshData";
 import { Program } from "../../../void/src/void3d/program";
 
 const EMISSIVE = "tests/render/fixtures/emissive.glb";
 const MAPPED = "tests/render/fixtures/mappedTile.glb";
+const MAPPED_UNLIT = "tests/render/fixtures/mappedTileUnlit.glb";
 const BLACK: uint32 = 0xFF000000;
 
 function loaded(pbr: boolean | null, path: string = EMISSIVE): GltfData {
@@ -101,24 +102,56 @@ test "an unlit or PBR-less edit gives its meshes the layout Void's loader builds
 	assert back === "editGltf: material 0 is unlit in the model given, so its lit maps were never read; apply unlit: false to the model as loaded", back;
 }
 
-test "an unlit edit of an untextured material gives it a white texel and relays its morph base with the mesh, colour kept" {
-	const model = loaded(true, MAPPED);
-	assert !model.meshes[1].hasUvs && model.morphs.length === 1 && !model.morphs[0].data.primitives[0].base.hasUvs, "the flag is loaded untextured, with a morph base";
-	const edited = editGltf(model, [{ index: 1, unlit: true }]);
-	const white = edited.textures[edited.materials[1].texture];
-	assert white.width === 1 && white.height === 1 && white.pixels[0] === 0xFFFFFFFF, "the untextured material samples white";
-	const mesh = edited.meshes[1];
-	const base = edited.morphs[0].data.primitives[0].base;
-	assert mesh.hasUvs && base.hasUvs && base.stride() === mesh.stride() && base.vertexCount() === mesh.vertexCount(), "the morph base takes the mesh's layout";
-	const loadedBase = model.morphs[0].data.primitives[0].base;
-	for (let v = 0; v < base.vertexCount(); v++) {
-		for (let k = 0; k < 10; k++) {
-			assert base.vertices[v * 12 + k] === loadedBase.vertices[v * 10 + k], `morph base vertex ${v} field ${k} moved`;
-			assert mesh.vertices[v * 12 + k] === model.meshes[1].vertices[v * 10 + k], `mesh vertex ${v} field ${k} moved`;
+function textureText(d: GltfData, t: int32): string {
+	if (t < 0) { return "none"; }
+	const x = d.textures[t];
+	return `${x.width}x${x.height} ${x.filter} ${x.wrap} ${x.pixels.join(",")}`;
+}
+
+function materialText(d: GltfData, m: GltfMaterial): string {
+	return `unlit ${m.unlit} base ${textureText(d, m.texture)} emissive ${textureText(d, m.emissiveTexture)} ${m.emissive.x},${m.emissive.y},${m.emissive.z} x${m.emissiveStrength} `
+		+ `normal ${textureText(d, m.normalTexture)} pbr ${m.pbr !== null} maps ${m.pbrMaps !== null} uv ${JSON.stringify(m.uvTransform)} alpha ${m.alphaMode} ${m.alphaKill} sides ${m.doubleSided}`;
+}
+
+function meshDifference(label: string, want: Readonly<MeshData>, got: Readonly<MeshData>): string | null {
+	if (want.hasUvs !== got.hasUvs || want.hasTangents !== got.hasTangents || want.hasUvB !== got.hasUvB || want.hasSkin !== got.hasSkin
+		|| want.vertices.length !== got.vertices.length || want.indices.length !== got.indices.length) {
+		return `${label}: layout or size differs`;
+	}
+	for (let k = 0; k < want.vertices.length; k++) {
+		if (Math.abs(want.vertices[k] - got.vertices[k]) > 1e-6) { return `${label}: float ${k} is ${got.vertices[k]}, the loader's ${want.vertices[k]}`; }
+	}
+	for (let k = 0; k < want.indices.length; k++) {
+		if (want.indices[k] !== got.indices[k]) { return `${label}: index ${k} differs`; }
+	}
+	return null;
+}
+
+// Every difference between what an edit built and what Void's loader builds from the KHR_materials_unlit twin.
+function differences(want: GltfData, got: GltfData): string[] {
+	const out: string[] = [];
+	for (let i = 0; i < want.materials.length; i++) {
+		const a = materialText(want, want.materials[i]);
+		const b = materialText(got, got.materials[i]);
+		if (a !== b) { out.push(`material ${i}: ${b}, the loader's ${a}`); }
+	}
+	for (let i = 0; i < want.meshes.length; i++) {
+		const d = meshDifference(`mesh ${i}`, want.meshes[i], got.meshes[i]);
+		if (d !== null) { out.push(d as string); }
+	}
+	for (let m = 0; m < want.morphs.length; m++) {
+		for (let p = 0; p < want.morphs[m].data.primitives.length; p++) {
+			const d = meshDifference(`morph ${m} base ${p}`, want.morphs[m].data.primitives[p].base, got.morphs[m].data.primitives[p].base);
+			if (d !== null) { out.push(d as string); }
 		}
 	}
-	assert Math.abs(mesh.vertices[6] - mesh.vertices[7]) > 0.05 && mesh.vertices[9] === 1, "the non-white factor stays in the vertex colour";
-	assert edited.morphs[0].data.primitives[0].targetVertexXyz.length === model.morphs[0].data.primitives[0].targetVertexXyz.length, "the targets stay";
+	return out;
+}
+
+test "an unlit edit builds what Void's loader builds from the same file with KHR_materials_unlit: materials, meshes and morph bases" {
+	const edits: GltfMaterialEdit[] = [{ index: 0, unlit: true }, { index: 1, unlit: true }];
+	const found = differences(loaded(true, MAPPED_UNLIT), editGltf(loaded(true, MAPPED), edits));
+	assert found.length === 0, found.join("; ");
 }
 
 test "an edit of a material the model lacks names it" {

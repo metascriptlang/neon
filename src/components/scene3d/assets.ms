@@ -7,7 +7,7 @@ import { TextureId } from "../../../../void/src/void3d/texture";
 import { addTexture, releaseTexture } from "../../../../void/src/void3d/draw";
 import { GltfData, GltfMaterialImport, GltfSkinMesh, IDENTITY_TEXTURE_TRANSFORM, NO_TEXTURE_INDEX, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
 import { MorphData, MorphPrimitiveData } from "../../../../void/src/void3d/morphGeometry";
-import { MeshData, LIT_VERTEX_STRIDE, copy, stride, vertexCount } from "../../../../void/src/void3d/meshData";
+import { MeshData, copy, stride, vertexCount } from "../../../../void/src/void3d/meshData";
 import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./gltfEdit";
 import { SceneState, requireScene } from "./core";
 import { gltfData } from "./gltf";
@@ -72,26 +72,31 @@ export function gltfMaterials(model: GltfData): GltfMaterialInfo[] {
 
 const WHITE_TEXEL: uint32 = 0xFFFFFFFF;
 
-// A vertex as Void lays it out (meshData.ms stride): position, normal and colour, then uv, tangent, uv B and skin, each
-// only when the mesh has it.
+const POSITION_NORMAL = 6;
+const COLOUR = 4;
+
+// A vertex as Void lays it out (meshData.ms addVertex, addTexturedVertex, interleaveTangents, addUvB,
+// addSkinAttributes): position and normal, the uv when the mesh has one, the colour, then tangent, uv B and skin, each
+// only when the mesh has it. A uv the mesh did not have is 0, 0, as the loader writes for a material with no image.
 function relaid(mesh: Readonly<MeshData>, uvs: boolean, tangents: boolean, uvB: boolean, why: string): MeshData {
 	if ((tangents && !mesh.hasTangents) || (uvB && !mesh.hasUvB)) {
 		throw new Error(`editGltf: ${why} needs tangents or a second uv set the mesh was not loaded with`);
 	}
 	const stride = mesh.stride();
 	const count = mesh.vertexCount();
-	const uvAt = LIT_VERTEX_STRIDE;
-	const tangentAt = uvAt + (mesh.hasUvs ? 2 : 0);
+	const colourAt = POSITION_NORMAL + (mesh.hasUvs ? 2 : 0);
+	const tangentAt = colourAt + COLOUR;
 	const uvBAt = tangentAt + (mesh.hasTangents ? 4 : 0);
 	const skinAt = uvBAt + (mesh.hasUvB ? 2 : 0);
 	let vertices: Vec<float32> = [];
 	for (let v = 0; v < count; v++) {
 		const base = v * stride;
-		for (let k = 0; k < LIT_VERTEX_STRIDE; k++) { vertices.push(mesh.vertices[base + k]); }
+		for (let k = 0; k < POSITION_NORMAL; k++) { vertices.push(mesh.vertices[base + k]); }
 		if (uvs) {
-			vertices.push(mesh.hasUvs ? mesh.vertices[base + uvAt] : 0.0);
-			vertices.push(mesh.hasUvs ? mesh.vertices[base + uvAt + 1] : 0.0);
+			vertices.push(mesh.hasUvs ? mesh.vertices[base + POSITION_NORMAL] : 0.0);
+			vertices.push(mesh.hasUvs ? mesh.vertices[base + POSITION_NORMAL + 1] : 0.0);
 		}
+		for (let k = 0; k < COLOUR; k++) { vertices.push(mesh.vertices[base + colourAt + k]); }
 		if (tangents) { for (let k = 0; k < 4; k++) { vertices.push(mesh.vertices[base + tangentAt + k]); } }
 		if (uvB) { for (let k = 0; k < 2; k++) { vertices.push(mesh.vertices[base + uvBAt + k]); } }
 		if (mesh.hasSkin) { for (let k = 0; k < 8; k++) { vertices.push(mesh.vertices[base + skinAt + k]); } }
@@ -178,7 +183,8 @@ export function editGltf(model: GltfData, edits: GltfMaterialEdit[]): GltfData {
 		if (unlit !== undefined) { edited.materials[edit.index].unlit = unlit as boolean; }
 		if (unlit === true) {
 			// What Void's loader builds for a KHR_materials_unlit material (gltf.ms readMaterial, substituteWhites): the
-			// base colour and its texture only, white when it has none, with the base texture's own transform.
+			// base colour and its texture only, white (Linear, Clamp: sharedSampling's default) when it has none, with the base
+			// texture's own transform.
 			edited.materials[edit.index].pbr = null;
 			edited.materials[edit.index].pbrMaps = null;
 			edited.materials[edit.index].emissiveTexture = NO_TEXTURE_INDEX;
@@ -187,7 +193,7 @@ export function editGltf(model: GltfData, edits: GltfMaterialEdit[]): GltfData {
 			edited.materials[edit.index].normalTexture = NO_TEXTURE_INDEX;
 			if (edited.materials[edit.index].texture === NO_TEXTURE_INDEX) {
 				edited.materials[edit.index].uvTransform = IDENTITY_TEXTURE_TRANSFORM;
-				edited.textures.push({ pixels: [WHITE_TEXEL], width: 1, height: 1, filter: FilterMode.Linear, wrap: Wrap.Repeat });
+				edited.textures.push({ pixels: [WHITE_TEXEL], width: 1, height: 1, filter: FilterMode.Linear, wrap: Wrap.Clamp });
 				edited.materials[edit.index].texture = (edited.textures.length as int32) - 1;
 			}
 		}

@@ -1,4 +1,5 @@
-"""Writes mappedTile.glb beside this script.
+"""Writes mappedTile.glb beside this script, and mappedTileUnlit.glb: the same file with KHR_materials_unlit on every
+material, which Void's loader reads as the reference for an unlit edit.
 
 Node "tile": one triangle whose material has a base texture, metalRough, a normal map, occlusion
 on TEXCOORD_1, an emissive map and alphaMode MASK (cutoff 0.25).
@@ -83,11 +84,22 @@ doc = {
     ],
 }
 
-text = json.dumps(doc, separators=(",", ":")).encode()
-while len(text) % 4:
-    text += b" "
-total = 12 + 8 + len(text) + 8 + len(blob)
-out = (struct.pack("<III", 0x46546C67, 2, total) + struct.pack("<II", len(text), 0x4E4F534A) + text
-       + struct.pack("<II", len(blob), 0x004E4942) + blob)
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mappedTile.glb"), "wb") as f:
-    f.write(out)
+
+
+def write(name, document):
+    text = json.dumps(document, separators=(",", ":")).encode()
+    while len(text) % 4:
+        text += b" "
+    total = 12 + 8 + len(text) + 8 + len(blob)
+    out = (struct.pack("<III", 0x46546C67, 2, total) + struct.pack("<II", len(text), 0x4E4F534A) + text
+           + struct.pack("<II", len(blob), 0x004E4942) + blob)
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), "wb") as f:
+        f.write(out)
+
+
+write("mappedTile.glb", doc)
+unlit = json.loads(json.dumps(doc))
+for material in unlit["materials"]:
+    material["extensions"] = {"KHR_materials_unlit": {}}
+unlit["extensionsUsed"] = ["KHR_materials_unlit"]
+write("mappedTileUnlit.glb", unlit)
