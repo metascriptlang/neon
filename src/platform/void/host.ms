@@ -1186,7 +1186,8 @@ export function createVoidHostWith(
 	};
 
 	// The position's pixels on the void2d scroll, which Neon leaves unbounded because the position owns the clamp (Flutter's
-	// viewport paints at whatever offset its position gives), and RN's onScroll after each move.
+	// viewport paints at whatever offset its position gives), and RN's onScroll after each move. The offset is paint, not a
+	// layout input, so fitScrollers calling this at the end of a pass leaves the layout fresh.
 	const showScroll = (n: VoidNode): void => {
 		const p = n.position as ScrollPosition;
 		const m = n.scroller as NodeRef;
@@ -1194,7 +1195,7 @@ export function createVoidHostWith(
 		const from = m.scroll();
 		const px = p.pixels as float32;
 		if ((n.scroll as VoidScrollContext).horizontal) { m.scrollNodeTo(px, 0.0); } else { m.scrollNodeTo(0.0, px); }
-		woke(was);
+		wokePaint(was);
 		const now = m.scroll();
 		if (now.x !== from.x || now.y !== from.y) { fire(n, "onScroll", scrollEvent(n)); }
 	};

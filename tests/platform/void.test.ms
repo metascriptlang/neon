@@ -351,6 +351,19 @@ test "a scroll view paints its background behind the content it scrolls" {
 	assert area.ref.kind() === DrawKind.Group, "dropping the background demotes the box, not the mask";
 }
 
+test "a host holding a ScrollView is laid out after layout(), as one without is, so a pick and the next frame take the short path" {
+	const plain = createVoidHost();
+	render(element(<View style={{ width: 300, height: 100 }}><View style={{ width: 10, height: 10 }} /></View>), plain.host, plain.root);
+	plain.layout(300.0, 100.0);
+	assert plain.laidOut() && !plain.layoutPending(), "a host with no scroller is laid out";
+	const scrolling = createVoidHost();
+	render(element(<View style={{ width: 300, height: 100 }}><ScrollView style={{ width: 300, height: 100 }}>
+		<View style={{ width: 300, height: 400 }} />
+	</ScrollView></View>), scrolling.host, scrolling.root);
+	scrolling.layout(300.0, 100.0);
+	assert scrolling.laidOut() && !scrolling.layoutPending(), "the pass that placed the scroller left the layout stale";
+}
+
 test "scrollTo moves a scroll view and refuses a plain view by name" {
 	const frames = useManualFrames();
 	const vh = createVoidHost();
