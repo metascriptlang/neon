@@ -1276,16 +1276,24 @@ function configuredInterpreter(options: GuestOptions, entry: string): Result<Int
 	return Result.ok(made.value);
 }
 
-// The program loadGuest would run from `path`, compiled and saved as saveGuest saves it, with no GuestProgram, clock or
-// state of this module, so a task off the window thread can call it; loadSavedGuest runs the bytes on a GuestProgram.
-// The interpreter only declares the routines a guest calls, each with the signature the running side implements.
-export function compileGuest(options: GuestOptions, path: string, targetOs: string = ""): Result<Uint8Array, Diagnostic[]> {
-	const made = configuredInterpreter(options, "compileGuest");
-	if (!made.ok) { return Result.err([guestError(path, made.error)]); }
+// An interpreter that compiles guests and runs none, with no GuestProgram, clock or state of this module, so a task off
+// the window thread can hold it: it declares the routines a guest calls, each with the signature the running side
+// implements, and each saveProgram on it after an edit checks again only what the edit reached. loadSavedGuest runs
+// the bytes on a GuestProgram.
+export function openGuestCompiler(options: GuestOptions): Result<Interpreter, string> {
+	const made = configuredInterpreter(options, "openGuestCompiler");
+	if (!made.ok) { return made; }
 	const interp = made.value;
 	for (const d of uiDeclarations()) { declareRoutine(interp, d.name, d.signature); }
 	for (const d of clockDeclarations()) { declareRoutine(interp, d.name, d.signature); }
-	return saveProgram(interp, path, targetOs);
+	return Result.ok(interp);
+}
+
+// The program loadGuest would run from `path`, compiled and saved as saveGuest saves it, once, on a fresh compiler.
+export function compileGuest(options: GuestOptions, path: string, targetOs: string = ""): Result<Uint8Array, Diagnostic[]> {
+	const made = openGuestCompiler(options);
+	if (!made.ok) { return Result.err([guestError(path, made.error)]); }
+	return saveProgram(made.value, path, targetOs);
 }
 
 export function openGuest(options: GuestOptions): Result<GuestProgram, string> {

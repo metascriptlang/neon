@@ -13,11 +13,11 @@ import { homeDir } from "std/os";
 import { writeFile, mkdir, realpath } from "std/fs";
 import {
 	GuestProgram, GuestSlot, SlotHandle, SlotOutcome, SlotShown, SlotRoot,
-	openGuest, compileGuest, loadGuest, callGuest, openSlot, closeSlot, closeGuest, slotStatus, saveGuest, loadSavedGuest, reloadSavedGuest, refreshSavedGuest, Diagnostic,
+	openGuest, compileGuest, openGuestCompiler, loadGuest, callGuest, openSlot, closeSlot, closeGuest, slotStatus, saveGuest, loadSavedGuest, reloadSavedGuest, refreshSavedGuest, Diagnostic,
 	hostString, hostValue, boxBool, boxInt, unboxInt, RaiserHostValue,
 } from "../../src/platform/raiser/native";
 import { Card } from "./raiser/views";
-import { implementRoutine } from "msc/embed/index";
+import { implementRoutine, saveProgram } from "msc/embed/index";
 
 const errors: string[] = [];
 let shared: GuestProgram | null = null;
@@ -693,6 +693,24 @@ test "a guest compiled by compileGuest, with no GuestProgram, loads into an open
 	assert errors.length === 0, errors.join("\n");
 	unmount();
 	closeGuest(phone);
+}
+
+test "a kept guest compiler saves again after an edit, checking again only the edited module" {
+	writeHot("v1", "a: int32 = 1;");
+	const opened = openGuestCompiler({ projectRoot: HOT_DIR });
+	assert opened.ok, opened.ok ? "" : opened.error;
+	const compiler = opened.value;
+	const first = saveProgram(compiler, `${HOT_DIR}/app.ms`);
+	assert first.ok, first.ok ? "" : first.error.map((d) => d.message).join("\n");
+	const cold = compiler.session.check.rechecked.size;
+	writeHot("v2", "a: int32 = 1;");
+	const second = saveProgram(compiler, `${HOT_DIR}/app.ms`);
+	assert second.ok, second.ok ? "" : second.error.map((d) => d.message).join("\n");
+	const warm: string[] = [];
+	for (const path of compiler.session.check.rechecked) { warm.push(path); }
+	let edited = warm.length > 0;
+	for (const path of warm) { if (!path.endsWith("/app.ms") && !path.endsWith("/view.ms")) { edited = false; } }
+	assert cold > 10 && edited, `the first save checked ${cold} modules, the second ${warm.join(", ")}; writeHot rewrote only app.ms and view.ms`;
 }
 
 test "a saved guest reloaded in place shows the edited text and keeps a component's state; a layout change is refused by name" {
