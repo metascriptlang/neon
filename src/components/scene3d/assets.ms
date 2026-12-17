@@ -5,8 +5,9 @@ import { decodeImage } from "../../../../void/src/assets/image";
 import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 import { TextureId } from "../../../../void/src/void3d/texture";
 import { addTexture, releaseTexture } from "../../../../void/src/void3d/draw";
-import { GltfData, GltfMaterialImport, IDENTITY_TEXTURE_TRANSFORM, NO_TEXTURE_INDEX, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
-import { MeshData, LIT_VERTEX_STRIDE, stride, vertexCount } from "../../../../void/src/void3d/meshData";
+import { GltfData, GltfMaterialImport, GltfSkinMesh, IDENTITY_TEXTURE_TRANSFORM, NO_TEXTURE_INDEX, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
+import { MorphData, MorphPrimitiveData } from "../../../../void/src/void3d/morphGeometry";
+import { MeshData, LIT_VERTEX_STRIDE, copy, stride, vertexCount } from "../../../../void/src/void3d/meshData";
 import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./gltfEdit";
 import { SceneState, requireScene } from "./core";
 import { gltfData } from "./gltf";
@@ -73,7 +74,7 @@ const WHITE_TEXEL: uint32 = 0xFFFFFFFF;
 
 // A vertex as Void lays it out (meshData.ms stride): position, normal and colour, then uv, tangent, uv B and skin, each
 // only when the mesh has it.
-function relaid(mesh: MeshData, uvs: boolean, tangents: boolean, uvB: boolean, why: string): MeshData {
+function relaid(mesh: Readonly<MeshData>, uvs: boolean, tangents: boolean, uvB: boolean, why: string): MeshData {
 	if ((tangents && !mesh.hasTangents) || (uvB && !mesh.hasUvB)) {
 		throw new Error(`editGltf: ${why} needs tangents or a second uv set the mesh was not loaded with`);
 	}
@@ -95,7 +96,7 @@ function relaid(mesh: MeshData, uvs: boolean, tangents: boolean, uvB: boolean, w
 		if (uvB) { for (let k = 0; k < 2; k++) { vertices.push(mesh.vertices[base + uvBAt + k]); } }
 		if (mesh.hasSkin) { for (let k = 0; k < 8; k++) { vertices.push(mesh.vertices[base + skinAt + k]); } }
 	}
-	let out = mesh;
+	let out = mesh.copy();
 	out.vertices = vertices;
 	out.hasUvs = uvs;
 	out.hasTangents = tangents;
@@ -103,8 +104,10 @@ function relaid(mesh: MeshData, uvs: boolean, tangents: boolean, uvB: boolean, w
 	return out;
 }
 
-// Gives each mesh drawn with an edited material the attributes Void's loader builds for that material (gltfScene.ms
-// isConsistent): uvs for a base texture, tangents for a normal map, a second uv set for occlusion read from it.
+// Gives each primitive drawn with an edited material the attributes Void's loader builds for that material
+// (gltfScene.ms isConsistent): uvs for a base texture, tangents for a normal map, a second uv set for occlusion read from
+// it. Every copy of the primitive's vertices takes it: the mesh, its skinned copy and its morph base, which a morphed
+// node draws from.
 function conformMeshes(edited: GltfData, touched: Set<int32>): GltfData {
 	let out = edited;
 	for (let i = 0; i < out.meshes.length; i++) {
@@ -115,9 +118,33 @@ function conformMeshes(edited: GltfData, touched: Set<int32>): GltfData {
 		const uvs = material.texture !== NO_TEXTURE_INDEX;
 		const tangents = material.normalTexture !== NO_TEXTURE_INDEX;
 		const uvB = maps !== null && maps.occlusionUvB;
+		const why = `material ${index} on mesh ${i}`;
 		const mesh = out.meshes[i];
-		if (mesh.hasUvs === uvs && mesh.hasTangents === tangents && mesh.hasUvB === uvB) { continue; }
-		out.meshes[i] = relaid(mesh, uvs, tangents, uvB, `material ${index} on mesh ${i}`);
+		if (mesh.hasUvs !== uvs || mesh.hasTangents !== tangents || mesh.hasUvB !== uvB) {
+			out.meshes[i] = relaid(mesh, uvs, tangents, uvB, why);
+		}
+		if (i < out.skinMeshes.length) {
+			const skinned = out.skinMeshes[i];
+			if (skinned !== null) {
+				let copy = skinned as GltfSkinMesh;
+				copy.mesh = relaid(copy.mesh, uvs, tangents, uvB, why + " (skinned)");
+				out.skinMeshes[i] = copy;
+			}
+		}
+		for (let m = 0; m < out.morphs.length; m++) {
+			const first = out.morphs[m].firstPrimitive;
+			const primitives = out.morphs[m].data.primitives;
+			if (i < first || i >= first + (primitives.length as int32)) { continue; }
+			let rebuilt: Vec<MorphPrimitiveData> = [];
+			for (let p = 0; p < primitives.length; p++) {
+				const base = p === i - first ? relaid(primitives[p].base, uvs, tangents, uvB, why + " (morph base)") : primitives[p].base;
+				let offsets: Vec<float32> = [];
+				for (const value of primitives[p].targetVertexXyz) { offsets.push(value); }
+				rebuilt.push({ base: base.copy(), targetVertexXyz: offsets });
+			}
+			const data: MorphData = { targetCount: out.morphs[m].data.targetCount, primitives: rebuilt };
+			out.morphs[m].data = data;
+		}
 	}
 	return out;
 }

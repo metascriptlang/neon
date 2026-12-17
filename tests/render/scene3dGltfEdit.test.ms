@@ -101,6 +101,26 @@ test "an unlit or PBR-less edit gives its meshes the layout Void's loader builds
 	assert back === "editGltf: material 0 is unlit in the model given, so its lit maps were never read; apply unlit: false to the model as loaded", back;
 }
 
+test "an unlit edit of an untextured material gives it a white texel and relays its morph base with the mesh, colour kept" {
+	const model = loaded(true, MAPPED);
+	assert !model.meshes[1].hasUvs && model.morphs.length === 1 && !model.morphs[0].data.primitives[0].base.hasUvs, "the flag is loaded untextured, with a morph base";
+	const edited = editGltf(model, [{ index: 1, unlit: true }]);
+	const white = edited.textures[edited.materials[1].texture];
+	assert white.width === 1 && white.height === 1 && white.pixels[0] === 0xFFFFFFFF, "the untextured material samples white";
+	const mesh = edited.meshes[1];
+	const base = edited.morphs[0].data.primitives[0].base;
+	assert mesh.hasUvs && base.hasUvs && base.stride() === mesh.stride() && base.vertexCount() === mesh.vertexCount(), "the morph base takes the mesh's layout";
+	const loadedBase = model.morphs[0].data.primitives[0].base;
+	for (let v = 0; v < base.vertexCount(); v++) {
+		for (let k = 0; k < 10; k++) {
+			assert base.vertices[v * 12 + k] === loadedBase.vertices[v * 10 + k], `morph base vertex ${v} field ${k} moved`;
+			assert mesh.vertices[v * 12 + k] === model.meshes[1].vertices[v * 10 + k], `mesh vertex ${v} field ${k} moved`;
+		}
+	}
+	assert Math.abs(mesh.vertices[6] - mesh.vertices[7]) > 0.05 && mesh.vertices[9] === 1, "the non-white factor stays in the vertex colour";
+	assert edited.morphs[0].data.primitives[0].targetVertexXyz.length === model.morphs[0].data.primitives[0].targetVertexXyz.length, "the targets stay";
+}
+
 test "an edit of a material the model lacks names it" {
 	const message = thrown((): void => { editGltf(loaded(true), [{ index: 9, emissiveStrength: 1 }]); });
 	assert message === "editGltf: material 9 is not in the model, which has 5", message;
