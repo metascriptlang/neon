@@ -5,7 +5,8 @@ import { decodeImage } from "../../../../void/src/assets/image";
 import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 import { TextureId } from "../../../../void/src/void3d/texture";
 import { addTexture, releaseTexture } from "../../../../void/src/void3d/draw";
-import { GltfData, GltfMaterialImport, NO_TEXTURE_INDEX, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
+import { GltfData, GltfMaterialImport, IDENTITY_TEXTURE_TRANSFORM, NO_TEXTURE_INDEX, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
+import { MeshData, LIT_VERTEX_STRIDE, stride, vertexCount } from "../../../../void/src/void3d/meshData";
 import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./gltfEdit";
 import { SceneState, requireScene } from "./core";
 import { gltfData } from "./gltf";
@@ -68,9 +69,64 @@ export function gltfMaterials(model: GltfData): GltfMaterialInfo[] {
 	return out;
 }
 
+const WHITE_TEXEL: uint32 = 0xFFFFFFFF;
+
+// A vertex as Void lays it out (meshData.ms stride): position, normal and colour, then uv, tangent, uv B and skin, each
+// only when the mesh has it.
+function relaid(mesh: MeshData, uvs: boolean, tangents: boolean, uvB: boolean, why: string): MeshData {
+	if ((tangents && !mesh.hasTangents) || (uvB && !mesh.hasUvB)) {
+		throw new Error(`editGltf: ${why} needs tangents or a second uv set the mesh was not loaded with`);
+	}
+	const stride = mesh.stride();
+	const count = mesh.vertexCount();
+	const uvAt = LIT_VERTEX_STRIDE;
+	const tangentAt = uvAt + (mesh.hasUvs ? 2 : 0);
+	const uvBAt = tangentAt + (mesh.hasTangents ? 4 : 0);
+	const skinAt = uvBAt + (mesh.hasUvB ? 2 : 0);
+	let vertices: Vec<float32> = [];
+	for (let v = 0; v < count; v++) {
+		const base = v * stride;
+		for (let k = 0; k < LIT_VERTEX_STRIDE; k++) { vertices.push(mesh.vertices[base + k]); }
+		if (uvs) {
+			vertices.push(mesh.hasUvs ? mesh.vertices[base + uvAt] : 0.0);
+			vertices.push(mesh.hasUvs ? mesh.vertices[base + uvAt + 1] : 0.0);
+		}
+		if (tangents) { for (let k = 0; k < 4; k++) { vertices.push(mesh.vertices[base + tangentAt + k]); } }
+		if (uvB) { for (let k = 0; k < 2; k++) { vertices.push(mesh.vertices[base + uvBAt + k]); } }
+		if (mesh.hasSkin) { for (let k = 0; k < 8; k++) { vertices.push(mesh.vertices[base + skinAt + k]); } }
+	}
+	let out = mesh;
+	out.vertices = vertices;
+	out.hasUvs = uvs;
+	out.hasTangents = tangents;
+	out.hasUvB = uvB;
+	return out;
+}
+
+// Gives each mesh drawn with an edited material the attributes Void's loader builds for that material (gltfScene.ms
+// isConsistent): uvs for a base texture, tangents for a normal map, a second uv set for occlusion read from it.
+function conformMeshes(edited: GltfData, touched: Set<int32>): GltfData {
+	let out = edited;
+	for (let i = 0; i < out.meshes.length; i++) {
+		const index = out.meshMaterials[i];
+		if (!touched.has(index)) { continue; }
+		const material = out.materials[index];
+		const maps = material.pbrMaps;
+		const uvs = material.texture !== NO_TEXTURE_INDEX;
+		const tangents = material.normalTexture !== NO_TEXTURE_INDEX;
+		const uvB = maps !== null && maps.occlusionUvB;
+		const mesh = out.meshes[i];
+		if (mesh.hasUvs === uvs && mesh.hasTangents === tangents && mesh.hasUvB === uvB) { continue; }
+		out.meshes[i] = relaid(mesh, uvs, tangents, uvB, `material ${index} on mesh ${i}`);
+	}
+	return out;
+}
+
 export function editGltf(model: GltfData, edits: GltfMaterialEdit[]): GltfData {
 	let edited = model;
+	const touched = new Set<int32>();
 	for (const edit of edits) {
+		touched.add(edit.index);
 		if (edit.index < 0 || edit.index >= edited.materials.length) {
 			throw new Error(`editGltf: material ${edit.index} is not in the model, which has ${edited.materials.length}`);
 		}
@@ -89,17 +145,25 @@ export function editGltf(model: GltfData, edits: GltfMaterialEdit[]): GltfData {
 		const strength = edit.emissiveStrength;
 		if (strength !== undefined) { edited.materials[edit.index].emissiveStrength = strength as float32; }
 		const unlit = edit.unlit;
+		if (unlit === false && edited.materials[edit.index].unlit) {
+			throw new Error(`editGltf: material ${edit.index} is unlit in the model given, so its lit maps were never read; apply unlit: false to the model as loaded`);
+		}
 		if (unlit !== undefined) { edited.materials[edit.index].unlit = unlit as boolean; }
 		if (unlit === true) {
-			// What Void's loader reads for a KHR_materials_unlit material (gltf.ms readMaterial): the base colour and its
-			// texture only, so the unlit program is not handed maps it has no slot for.
+			// What Void's loader builds for a KHR_materials_unlit material (gltf.ms readMaterial, substituteWhites): the
+			// base colour and its texture only, white when it has none, with the base texture's own transform.
 			edited.materials[edit.index].pbr = null;
 			edited.materials[edit.index].pbrMaps = null;
 			edited.materials[edit.index].emissiveTexture = NO_TEXTURE_INDEX;
 			edited.materials[edit.index].emissive = { x: 0.0, y: 0.0, z: 0.0 };
 			edited.materials[edit.index].emissiveStrength = 1.0;
 			edited.materials[edit.index].normalTexture = NO_TEXTURE_INDEX;
+			if (edited.materials[edit.index].texture === NO_TEXTURE_INDEX) {
+				edited.materials[edit.index].uvTransform = IDENTITY_TEXTURE_TRANSFORM;
+				edited.textures.push({ pixels: [WHITE_TEXEL], width: 1, height: 1, filter: FilterMode.Linear, wrap: Wrap.Repeat });
+				edited.materials[edit.index].texture = (edited.textures.length as int32) - 1;
+			}
 		}
 	}
-	return edited;
+	return conformMeshes(edited, touched);
 }
