@@ -9,6 +9,7 @@ export struct GltfMaterialInfo {
 	metallic: float32;
 	emissiveTexture: boolean;
 	emissiveStrength: float32;
+	baseTexture: boolean;
 }
 
 export interface GltfMaterialEdit {
@@ -36,7 +37,7 @@ const POSITION = 4;
 const ROTATION = 8;
 const SCALE = 16;
 const NAME_SEPARATOR = "\n";
-const INFO_WIDTH = 3;
+const INFO_WIDTH = 4;
 
 export function packEdits(edits: GltfMaterialEdit[]): number[] {
 	const out: number[] = [];
@@ -74,6 +75,7 @@ export function packInfos(infos: GltfMaterialInfo[]): number[] {
 		out.push(info.metallic as number);
 		out.push(info.emissiveTexture ? 1 : 0);
 		out.push(info.emissiveStrength as number);
+		out.push(info.baseTexture ? 1 : 0);
 	}
 	return out;
 }
@@ -84,7 +86,7 @@ export function unpackInfos(values: number[]): GltfMaterialInfo[] {
 	for (let i = 0; i < values.length; i += INFO_WIDTH) {
 		out.push({
 			index: (i / INFO_WIDTH) as int32, metallic: values[i] as float32,
-			emissiveTexture: values[i + 1] !== 0, emissiveStrength: values[i + 2] as float32,
+			emissiveTexture: values[i + 1] !== 0, emissiveStrength: values[i + 2] as float32, baseTexture: values[i + 3] !== 0,
 		});
 	}
 	return out;

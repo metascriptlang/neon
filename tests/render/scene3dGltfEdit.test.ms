@@ -4,7 +4,7 @@ import { Dispose } from "../../src/core/types";
 import { HostNode, mockNode, mockHost } from "../../src/render/host";
 import { NeonNode, Host } from "../../src/render/hostTypes";
 import { useGltf, gltfMaterials, editGltf, assetScope, AssetRead, GltfMaterialEdit } from "../../src/components/scene3d";
-import { packEdits, unpackEdits } from "../../src/components/scene3d/gltfEdit";
+import { packEdits, unpackEdits, packInfos, unpackInfos } from "../../src/components/scene3d/gltfEdit";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
 import { GltfData, GltfAlphaMode, GltfMaterial, NO_TEXTURE_INDEX } from "../../../void/src/void3d/gltf";
 import { gltfProgramOf } from "../../../void/src/void3d/gltfScene";
@@ -48,6 +48,12 @@ test "gltfMaterials names each material's metal, emissive texture and strength" 
 	assert infos[0].index === 0 && infos[0].metallic === 1 && infos[0].emissiveTexture && Math.abs(infos[0].emissiveStrength - 0.6) < 1e-6;
 	assert infos[4].metallic === 0 && infos[4].emissiveTexture && Math.abs(infos[4].emissiveStrength - 0.3) < 1e-6;
 	assert !infos[1].emissiveTexture, "material 1 has no emissive texture";
+	const tile = gltfMaterials(loaded(true, MAPPED));
+	assert tile[0].baseTexture && !tile[1].baseTexture, "the tile samples its base image, the flag has none";
+	const crossed = unpackInfos(packInfos(tile));
+	assert crossed[0].baseTexture && !crossed[1].baseTexture, "baseTexture crosses the Raiser bridge";
+	const flat = gltfMaterials(editGltf(loaded(true, MAPPED), [{ index: 1, unlit: true }]));
+	assert !flat[1].baseTexture, "the white texel an unlit edit gives the flag is no base image";
 }
 
 test "editGltf drops a material's PBR, gives it a one-texel base and sets its emission, leaving the model it was given" {

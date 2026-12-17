@@ -57,6 +57,16 @@ export function useGltf(path: string, load: GltfLoad = {}): GltfData {
 	return gltfData(loadGlbDetailed(read(path), path, materials));
 }
 
+const WHITE_TEXEL: uint32 = 0xFFFFFFFF;
+
+// Whether a material's base colour samples an image: the 1x1 white texel Void's loader gives a material with none
+// (gltf.ms substituteWhites) draws as no texture, so it is not one.
+function sampledImage(model: GltfData, texture: int32): boolean {
+	if (texture < 0) { return false; }
+	const t = model.textures[texture];
+	return !(t.width === 1 && t.height === 1 && t.pixels[0] === WHITE_TEXEL);
+}
+
 export function gltfMaterials(model: GltfData): GltfMaterialInfo[] {
 	const out: GltfMaterialInfo[] = [];
 	for (let i = 0; i < model.materials.length; i++) {
@@ -65,12 +75,11 @@ export function gltfMaterials(model: GltfData): GltfMaterialInfo[] {
 		out.push({
 			index: i as int32, metallic: pbr === null ? 0 : pbr.metallic,
 			emissiveTexture: material.emissiveTexture >= 0, emissiveStrength: material.emissiveStrength,
+			baseTexture: sampledImage(model, material.texture),
 		});
 	}
 	return out;
 }
-
-const WHITE_TEXEL: uint32 = 0xFFFFFFFF;
 
 const POSITION_NORMAL = 6;
 const COLOUR = 4;
