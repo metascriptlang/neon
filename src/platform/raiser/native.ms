@@ -1027,7 +1027,7 @@ function implementUi(): void {
 	implementUiRoutine("ui.openScene", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		areaOf(r, "Scene3D");
-		const scene = new GuestScene3D(assetReader(r.program));
+		const scene = new GuestScene3D(assetReader(r.program), (message: string): void => { r.program.onError(message); });
 		const sub = openSub(r, scene.host, sceneRegion(scene));
 		sub.scene = scene;
 		return boxInt(sub.key);

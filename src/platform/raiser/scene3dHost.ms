@@ -27,7 +27,8 @@ import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/ca
 import { ShadowSamplingKind } from "../../../../void/src/void3d/dirShadowMap";
 import { DirectionalLight, PointLight } from "../../components/scene3d/light";
 import { Label3D } from "../../components/scene3d/label3d";
-import { Gltf } from "../../components/scene3d/gltf";
+import { Gltf, GltfGraph, GltfMorph } from "../../components/scene3d/gltf";
+import { Errored } from "../../macros/ui/flow";
 import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { AppSegments, createMaterial } from "../../components/scene3d/material";
 import { linkAppMaterial } from "../../../../void/src/void3d/appMaterialLink";
@@ -705,7 +706,7 @@ export class GuestScene3D {
 	dispose: Dispose | null = null;
 	handle: Scene3DHandle | null = null;
 
-	constructor(read: AssetRead) {
+	constructor(read: AssetRead, report: (message: string) => void) {
 		this.host = proxyHost();
 		this.read = read;
 	}
@@ -736,15 +737,17 @@ export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: Hos
 		exposure: b.real("exposure"), outlineBlend: b.real("outlineBlend"),
 		ref: (handle: Scene3DHandle): void => { scene.handle = handle; },
 		children: childrenOf(scene.proxy),
+	report: (message: string) => void;
 	});
 	checkUsed(scene.proxy);
 	area.hub.enter((): void => {
 		scene.dispose = createRoot((dispose: Dispose): Dispose => {
 			getVoidScopeContext().provider({
 				value: accessor((): VoidSpace => VoidSpace.Area),
+		this.report = report;
 				children: getVoidAreaContext().provider({
 					value: accessor((): VoidArea | null => area),
-					children: assetScope.provider({ value: accessor((): AssetRead => scene.read), children: view }),
+					children: assetScope.provider({ value: accessor((): AssetRead => scene.read), children: guestFailures(scene, view) }),
 				}),
 			})(area.host, parent as HostNode, marker);
 			return dispose;
@@ -760,6 +763,19 @@ export function closeGuestScene(scene: GuestScene3D): void {
 	scene.dispose = null;
 	scene.handle = null;
 	if (dispose !== null) { dispose(); }
+// An error the guest's props raise in the host's scene (a wrong morph weight count, a renderScale out of range) goes
+// to the guest program's onError and takes its scene down, as an Errored boundary does, rather than halting the host's
+// reactivity under every other guest and the editor around them.
+function guestFailures(scene: GuestScene3D, view: NeonNode): NeonNode {
+	return Errored({
+		children: view,
+		fallback: (error: Accessor<Error>, reset: () => void): NeonNode => {
+			scene.report(`Scene3D: ${error().message}`);
+			return (host: Host, parent: HostNode, before: HostNode | null): void => {};
+		},
+	});
+}
+
 	free(scene.proxy);
 }
 
