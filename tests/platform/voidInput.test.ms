@@ -331,6 +331,33 @@ test "a text field keeps its text color when it has a background" {
 	assert labelOf(f).paint().color.r === 1.0, "the label keeps the text color, got r=" + labelOf(f).paint().color.r.toString();
 }
 
+test "an empty text field draws its placeholder in the placeholder colour, and its value once typed" {
+	const vh = host();
+	const [value, setValue] = createSignal("");
+	render(element(
+		<TextInput value={value()} placeholder="Find" placeholderTextColor="#ff0000" style={{ color: "#00ff00" }} />
+	), vh.host, vh.root);
+	const label = labelOf(top(vh));
+	assert label.text() === "Find", "the empty field shows its placeholder, got " + label.text();
+	assert label.paint().color.r === 1.0 && label.paint().color.g === 0.0, "in placeholderTextColor";
+	setValue("ab");
+	flush();
+	assert label.text() === "ab" && label.paint().color.g === 1.0 && label.paint().color.r === 0.0, "a value replaces it, in the text colour";
+	setValue("");
+	flush();
+	assert label.text() === "Find", "and clearing the value brings it back";
+}
+
+test "a placeholder with no placeholderTextColor draws grey, and placeholder on a View is refused" {
+	const vh = host();
+	render(element(<TextInput placeholder="Name" />), vh.host, vh.root);
+	const grey = labelOf(top(vh)).paint().color;
+	assert Math.abs(grey.r - 0x88 / 255.0) < 0.001 && grey.r === grey.g && grey.g === grey.b, "the default is #888888, got r=" + grey.r.toString();
+	let thrown = "";
+	try { vh.host.setAttr(vh.root, "placeholder", "x"); } catch (e) { thrown = String(e); }
+	assert thrown.indexOf("placeholder belongs on a TextInput") >= 0, thrown;
+}
+
 test "a Text's color and fontSize reach its paragraph, and follow a style change" {
 	const vh = host();
 	const [red, setRed] = createSignal(true);

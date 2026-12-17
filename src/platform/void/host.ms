@@ -607,6 +607,8 @@ const CLEANUP_HANDLERS = ["onPointerCancel", "onTouchCancel", "onPointerLeave"];
 export const GUARD_NESTED = "a scoped operation is already running";
 const CARET_WIDTH: float32 = 1.0;
 const WHITE: Color = rgba(1.0, 1.0, 1.0, 1.0);
+// The Android host's hint colour, #888888: a mid grey that reads on a light or a dark field.
+const PLACEHOLDER_COLOR: Color = rgba(0x88 / 255.0, 0x88 / 255.0, 0x88 / 255.0, 1.0);
 const CLEAR: Color = rgba(0.0, 0.0, 0.0, 0.0);
 const BLACK: Color = rgba(0.0, 0.0, 0.0, 1.0);
 
@@ -640,6 +642,9 @@ interface Field {
 	label: NodeRef;
 	committed: string;
 	caret: int32;
+	color: Color;
+	placeholder: string;
+	placeholderColor: Color;
 }
 
 function live(node: HostNode, op: string): VoidNode {
@@ -1247,6 +1252,12 @@ export function createVoidHostWith(
 		return null;
 	};
 
+	const placeholderField = (n: VoidNode, name: string): Field => {
+		const f = fieldOf(n);
+		if (f === null) { throw new Error(`void host: ${name} belongs on a TextInput, not a <${n.tag}>`); }
+		return f as Field;
+	};
+
 	const focusable = (n: VoidNode): boolean => {
 		if (clientOf(n) !== null || n.focusAttr) { return true; }
 		for (const name of FOCUS_HANDLERS) {
@@ -1260,7 +1271,9 @@ export function createVoidHostWith(
 	};
 
 	const showField = (f: Field, v: TextEditingValue): void => {
-		f.label.setText(v.text);
+		const hint = v.text === "" && f.placeholder !== "";
+		f.label.setText(hint ? f.placeholder : v.text);
+		f.label.setColor(hint ? f.placeholderColor : f.color);
 		f.caret = v.selection.end;
 		f.label.setCursorIndex(windowFocused && focusedNode === f.node ? f.caret : -1, WHITE);
 	};
@@ -1324,7 +1337,10 @@ export function createVoidHostWith(
 		inner.setCursorBlinkTime(0.0);
 		inner.setCursorIndex(-1, WHITE);
 		node.ref.addChild(inner);
-		const f: Field = { node, label: inner, committed: "", caret: 0 };
+		const f: Field = {
+			node, label: inner, committed: "", caret: 0,
+			color: WHITE, placeholder: "", placeholderColor: PLACEHOLDER_COLOR,
+		};
 		fields.push(f);
 		attachTextInput(node, {
 			updateEditingValue: (v: TextEditingValue): void => {
@@ -1760,6 +1776,16 @@ export function createVoidHostWith(
 					(f as Field).committed = value;
 					setValue(clientOf(n) as ClientEntry, editingValue(value));
 				}
+			} else if (name === "placeholder") {
+				const f = placeholderField(n, name);
+				f.placeholder = value;
+				showField(f, (clientOf(n) as ClientEntry).value);
+			} else if (name === "placeholderTextColor") {
+				const f = placeholderField(n, name);
+				const c = parseColor(value);
+				if (c === null) { throw new Error(`void host: placeholderTextColor ${value} is not a colour`); }
+				f.placeholderColor = c as Color;
+				showField(f, (clientOf(n) as ClientEntry).value);
 			}
 			woke(was);
 		},
@@ -1769,6 +1795,11 @@ export function createVoidHostWith(
 			if (name === "style") { n.flex = parseFlexStyle(""); }
 			else if (name === "focusable") { n.focusAttr = false; }
 			else if (name === "imeRect") { n.imeBox = null; }
+			else if (name === "placeholder" || name === "placeholderTextColor") {
+				const f = placeholderField(n, name);
+				if (name === "placeholder") { f.placeholder = ""; } else { f.placeholderColor = PLACEHOLDER_COLOR; }
+				showField(f, (clientOf(n) as ClientEntry).value);
+			}
 			else if (name === "scrollEnabled") {
 				n.scrollEnabled = true;
 				if (n.position !== null) { repickPhysics(n); }
@@ -1809,6 +1840,7 @@ export function createVoidHostWith(
 			const f = fieldOf(n);
 			if (f !== null) {
 				applyTextPaint((f as Field).label, style);
+				(f as Field).color = colorOr(style.color, WHITE);
 				showField(f as Field, (clientOf(n) as ClientEntry).value);
 			}
 			if (paintOnly) { wokePaint(was); } else { woke(was); }
