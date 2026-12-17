@@ -34,6 +34,8 @@ when (android) {
 
 when (ios) {
 	@compile("../ios/canvasUrls.m", "-fobjc-arc");
+	@compile("../ios/linking.m", "-fobjc-arc");
+	@compile("../ios/wire.m", "-fobjc-arc");
 }
 
 // A URL that opens the running app reaches Linking through Void's own handler, as the Ion window host's deeplink does.
