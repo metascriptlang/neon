@@ -22,7 +22,16 @@ import { Scene2D, NodeRef } from "../../../../void/src/void2d/node";
 import { SPAN_HOST } from "../../render/spanHost";
 import { create, close, prepare, drawScreen, drawScreenUntil, paintedSlots, isClosed } from "../../../../void/src/void2d/scene";
 when (voidProfiler) {
-	import { profilerPrepare, profilerDraw } from "../../../../void/src/void2d/profilerOverlay";
+	import { profilerPrepare, profilerDraw, profilerOverlaySetMode } from "../../../../void/src/void2d/profilerOverlay";
+	import { OverlayMode } from "../../../../void/src/void2d/profiler";
+
+	// The overlay an app opens with, chosen in its build as Godot's debug settings are: -d:voidProfilerFull or
+	// -d:voidProfilerMinimal; without either it starts Hidden and a key cycles it.
+	when (voidProfilerFull) {
+		profilerOverlaySetMode(OverlayMode.Full);
+	} else when (voidProfilerMinimal) {
+		profilerOverlaySetMode(OverlayMode.Minimal);
+	}
 }
 import { fbWidth, fbHeight, dpiScale } from "../../../../void/src/host/gpu";
 import { beginScreenPassWith, endPass, commit } from "../../../../void/src/gpu/door";
@@ -778,6 +787,7 @@ export function drawArea(a: WindowArea): boolean {
 	if (scene.isClosed()) { return false; }
 	for (const layer of a.hub.layers()) { a.vh.layerSlot(layer.anchor); }
 	scene.prepare((width as float32) / dpi, (height as float32) / dpi, dpi);
+	when (voidProfiler) { profilerPrepare((width as float32) / dpi, (height as float32) / dpi, dpi); }
 	a.painted = scene.paintedSlots();
 	const due = layersInPaintOrder(a.vh, a.hub.layers(), a.painted);
 	const order: AreaLayer[] = [];
@@ -787,6 +797,7 @@ export function drawArea(a: WindowArea): boolean {
 	beginScreenPassWith(scene.clear.r, scene.clear.g, scene.clear.b, scene.clear.a);
 	a.hub.drawLayers((layer: AreaLayer): void => { scene.drawScreenUntil(due[order.indexOf(layer)].slot); });
 	scene.drawScreen();
+	when (voidProfiler) { profilerDraw(); }
 	endPass();
 	commitDrawn(a);
 	return true;
