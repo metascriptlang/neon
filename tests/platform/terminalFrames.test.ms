@@ -38,7 +38,7 @@ function start(app: NeonNode, columns: int32 = 20, rows: int32 = 6): [TerminalRu
 	setFrameDriver(null);
 	const fake = new FakeSurface(columns, rows);
 	const terminal = new ManualTerminal();
-	const run = runTerminal(app, { surface: fake.surface(), clock: terminal.clock() });
+	const run = runTerminal(app, { surface: fake.surface(), clock: terminal.clock(), frameMs: FRAME_MS });
 	return [run, fake, terminal];
 }
 
@@ -90,6 +90,19 @@ test "a terminal app presents one screen per frame while a value animates and sl
 	const settled = fake.writes.length;
 	terminal.advance(5000);
 	assert fake.writes.length === settled, "an idle app writes nothing";
+	run.stop();
+}
+
+test "a terminal app with no frameMs caps at 60 frames a second" {
+	setFrameDriver(null);
+	const fake = new FakeSurface(20, 6);
+	const terminal = new ManualTerminal();
+	const run = runTerminal(<Meter />, { surface: fake.surface(), clock: terminal.clock() });
+	const first = fake.writes.length;
+	terminal.advance(16);
+	assert fake.writes.length === first, "16 ms is short of a 60 Hz frame";
+	terminal.advance(1);
+	assert fake.writes.length === first + 1, "17 ms reaches it";
 	run.stop();
 }
 
@@ -202,7 +215,7 @@ test "a frame wake that fires early does not run the frame before its interval i
 			return base.wakeAt(time, wake);
 		},
 	};
-	const run = runTerminal(<Text>hello</Text>, { surface: fake.surface(), clock });
+	const run = runTerminal(<Text>hello</Text>, { surface: fake.surface(), clock, frameMs: FRAME_MS });
 	let ran = 0;
 	early = true;
 	requestFrame((time: number): void => { ran += 1; });
@@ -234,7 +247,7 @@ function screenTimes(frameCosts: number[], writeMs: number): number[] {
 		crash: real.crash,
 	};
 	const [count, setCount] = createSignal<int32>(0);
-	const run = runTerminal(<Text>{"n " + count().toString()}</Text>, { surface: timed, clock: terminal.clock(), input: false });
+	const run = runTerminal(<Text>{"n " + count().toString()}</Text>, { surface: timed, clock: terminal.clock(), input: false, frameMs: FRAME_MS });
 	let frame = 0;
 	const tick = (time: number): void => {
 		terminal.time += frameCosts[frame % frameCosts.length];

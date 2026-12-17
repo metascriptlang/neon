@@ -23,8 +23,17 @@ interface DeferredFrame {
 	request: FrameRequest;
 }
 
-const NATIVE_FRAME_MS = 16;
+// The fallback frame rate when no display rate can be read: 60 Hz, on a grid of wall-clock times so it never drifts.
+const NATIVE_FRAME_MS = 1000.0 / 60.0;
+// A test's frame: whole milliseconds, so a test reads its times as written (six steps are 96 ms).
+const MANUAL_FRAME_MS = 16;
 const MAX_TIMER_DELAY_MS = 2147483647;
+
+// The next frame of the fallback driver after `now`: the next mark of its 60 Hz grid, so a late timer does not push
+// the frames after it.
+export function nextNativeFrameAt(now: number): number {
+	return (Math.floor(now / NATIVE_FRAME_MS) + 1) * NATIVE_FRAME_MS;
+}
 
 export function wallClockWake(time: number, wake: () => void): () => void {
 	const delay = Math.min(MAX_TIMER_DELAY_MS, Math.max(0, time - performance.now()));
@@ -50,7 +59,8 @@ when (js) {
 		return {
 			now: (): number => performance.now(),
 			schedule: (fire: (target: number) => void): void => {
-				setTimeout((): void => { fire(performance.now()); }, NATIVE_FRAME_MS);
+				const now = performance.now();
+				setTimeout((): void => { fire(performance.now()); }, nextNativeFrameAt(now) - now);
 			},
 			wakeAt: wallClockWake,
 		};
@@ -352,14 +362,14 @@ export class ManualFrames {
 	}
 
 	step(count: int32): void {
-		for (let i = 0; i < count; i += 1) { this.advance(NATIVE_FRAME_MS); }
+		for (let i = 0; i < count; i += 1) { this.advance(MANUAL_FRAME_MS); }
 	}
 
 	runAll(): int32 {
 		let ran: int32 = 0;
 		while ((this.fire !== null || this.wake !== null) && ran < 100000) {
-			const delay = this.fire !== null ? NATIVE_FRAME_MS :
-				Math.max(NATIVE_FRAME_MS, this.wakeTime - this.time);
+			const delay = this.fire !== null ? MANUAL_FRAME_MS :
+				Math.max(MANUAL_FRAME_MS, this.wakeTime - this.time);
 			this.advance(delay);
 			ran += 1;
 		}

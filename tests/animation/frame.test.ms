@@ -11,7 +11,7 @@ import { View, Text } from "../../src/components/primitives";
 import {
 	FrameDriver, useManualFrames, framePending, frameRequested, setFrameDriver, wallClockWake,
 	requestFrame, requestFrameAt, requestInputFrame, subscribeFrame, frameMemo, installFrameDriver, frameDriverChosen, cancelFrame, frameClockIsWall, frameNow, onFrameDriverChange, ManualFrames,
-} from "../../src/animation/frame";
+nextNativeFrameAt } from "../../src/animation/frame";
 import { useFrame } from "../../src/render/voidClock";
 
 function framed(fn: (dt: number, time: number) => void): NeonNode {
@@ -582,4 +582,11 @@ test "frameMemo reads its source once per frame for every subscriber, and on eve
 	clock.advance(16);
 	assert reads === outside + 2 && seen[2] === seen[3] && seen[2] !== seen[0], "a new frame reads again: " + seen.join(",");
 	setFrameDriver(null);
+}
+
+test "the fallback driver ticks at 60 Hz on a wall-clock grid, so a late frame does not move the ones after it" {
+	const period = 1000.0 / 60.0;
+	assert nextNativeFrameAt(0) === period, `${nextNativeFrameAt(0)}`;
+	assert Math.abs(nextNativeFrameAt(period + 5) - 2 * period) < 1e-9, "a frame 5 ms late still targets the next mark";
+	assert Math.abs(nextNativeFrameAt(999) - 1000) < 1e-6, "the sixtieth mark is one second";
 }

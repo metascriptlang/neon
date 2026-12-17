@@ -25,7 +25,7 @@ function start(app: NeonNode, columns: int32 = 30, rows: int32 = 8): [TerminalRu
 	setFrameDriver(null);
 	const fake = new FakeSurface(columns, rows);
 	const terminal = new ManualTerminal();
-	const run = runTerminal(app, { surface: fake.surface(), clock: terminal.clock() });
+	const run = runTerminal(app, { surface: fake.surface(), clock: terminal.clock(), frameMs: FRAME_MS });
 	return [run, fake, terminal];
 }
 

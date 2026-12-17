@@ -27,7 +27,8 @@ export interface TerminalRun {
 	stop: () => void;
 }
 
-const TERMINAL_FRAME_MS = 16;
+// A terminal has no refresh rate to read, so it is capped at 60 frames a second.
+const TERMINAL_FRAME_MS = 1000.0 / 60.0;
 const NEOVIM_TTIMEOUTLEN_MS = 50;
 
 function wallClock(): TerminalClock {

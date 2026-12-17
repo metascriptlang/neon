@@ -1,4 +1,4 @@
-import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
+import { frameDriverChosen, installFrameDriver, wallClockWake, nextNativeFrameAt } from "../../animation/frame";
 import { settleMotion } from "../../motion/settle";
 import {
 	Host, HostNode, NeonNode, TextSpan, TextMeasure, MeasureRect, MeasureError, VoidArea,
@@ -393,7 +393,6 @@ export function declareGuestFaces(parent: HostNode, requests: FaceRequest[], out
 	return uiDeclareFaces(at.key, outer, families, weights, italics, srcs);
 }
 
-const GUEST_FRAME_MS = 16;
 let heldFrame: ((target: number) => void) | null = null;
 
 if (!frameDriverChosen()) {
@@ -404,7 +403,8 @@ if (!frameDriverChosen()) {
 				heldFrame = fire;
 				return;
 			}
-			setTimeout((): void => { fire(performance.now()); }, GUEST_FRAME_MS);
+			const now = performance.now();
+			setTimeout((): void => { fire(performance.now()); }, nextNativeFrameAt(now) - now);
 		},
 		wakeAt: wallClockWake,
 	});
