@@ -6,17 +6,19 @@ import { NeonNode, Host } from "../../src/render/hostTypes";
 import { useGltf, gltfMaterials, editGltf, assetScope, AssetRead, GltfMaterialEdit } from "../../src/components/scene3d";
 import { packEdits, unpackEdits } from "../../src/components/scene3d/gltfEdit";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
-import { GltfData, NO_TEXTURE_INDEX } from "../../../void/src/void3d/gltf";
+import { GltfData, GltfAlphaMode, NO_TEXTURE_INDEX } from "../../../void/src/void3d/gltf";
 import { gltfProgramOf } from "../../../void/src/void3d/gltfScene";
+import { stride, vertexCount } from "../../../void/src/void3d/meshData";
 import { Program } from "../../../void/src/void3d/program";
 
 const EMISSIVE = "tests/render/fixtures/emissive.glb";
+const MAPPED = "tests/render/fixtures/mappedTile.glb";
 const BLACK: uint32 = 0xFF000000;
 
-function loaded(pbr: boolean | null): GltfData {
+function loaded(pbr: boolean | null, path: string = EMISSIVE): GltfData {
 	const out: GltfData[] = [];
 	const Probe: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
-		out.push(pbr === null ? useGltf(EMISSIVE) : useGltf(EMISSIVE, { pbr: pbr as boolean }));
+		out.push(pbr === null ? useGltf(path) : useGltf(path, { pbr: pbr as boolean }));
 	};
 	createRoot((dispose: Dispose): void => {
 		assetScope.provider({ value: accessor((): AssetRead => (path: string): Buffer => readFileBytes(path)), children: Probe })(
@@ -76,6 +78,27 @@ test "editGltf switches a material to unlit as KHR_materials_unlit loads one, ba
 	const lit = editGltf(model, [{ index: 0, unlit: false }]);
 	assert !lit.materials[0].unlit && lit.materials[0].pbr !== null, "unlit: false on the loaded model keeps it lit with its maps";
 	assert editGltf(flat, [{ index: 0 }]).materials[0].unlit, "an edit without unlit keeps what it was given";
+}
+
+test "an unlit or PBR-less edit gives its meshes the layout Void's loader builds for the edited material" {
+	const model = loaded(true, MAPPED);
+	const mesh = model.meshes[0];
+	assert mesh.hasUvs && mesh.hasTangents && mesh.hasUvB, "the tile is loaded with tangents and a second uv set";
+	const tile = editGltf(model, [{ index: 0, unlit: true }]);
+	assert tile.materials[0].alphaMode === GltfAlphaMode.Mask && tile.materials[0].alphaKill === 0.25, "unlit keeps MASK and its cutoff, as the loader reads them for an unlit material";
+	const flat = tile.meshes[0];
+	assert flat.hasUvs && !flat.hasTangents && !flat.hasUvB && !flat.hasSkin, "unlit keeps the base uvs only";
+	assert flat.vertices.length === flat.vertexCount() * 12 && flat.vertexCount() === mesh.vertexCount(), `${flat.vertices.length} floats`;
+	for (let v = 0; v < flat.vertexCount(); v++) {
+		for (let k = 0; k < 12; k++) {
+			assert flat.vertices[v * 12 + k] === mesh.vertices[v * mesh.stride() + k], `vertex ${v} field ${k} moved`;
+		}
+	}
+	const plain = editGltf(model, [{ index: 0, pbr: false }]).meshes[0];
+	assert plain.hasTangents && !plain.hasUvB, "dropping PBR drops the occlusion uv set and keeps the normal map's tangents";
+	assert model.meshes[0].hasTangents && model.meshes[0].hasUvB, "the model given is unchanged";
+	const back = thrown((): void => { editGltf(tile, [{ index: 0, unlit: false }]); });
+	assert back === "editGltf: material 0 is unlit in the model given, so its lit maps were never read; apply unlit: false to the model as loaded", back;
 }
 
 test "an edit of a material the model lacks names it" {
