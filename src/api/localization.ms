@@ -2,7 +2,7 @@ import { LocaleFields, LocaleSnapshot, localizationServices } from "./localizati
 
 when (js && !server) {
 	import "../platform/browser/localization";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/localization";
 }
 

@@ -3,9 +3,9 @@ import { Alert, AlertButton } from "./alert";
 
 when (js && !server) {
 	import "../platform/browser/permissions";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/permissions";
-} else when (!js && (macos || windows || linux)) {
+} else when (!raiser && !js && (macos || windows || linux)) {
 	import "../platform/ion/permissions";
 }
 

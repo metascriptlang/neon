@@ -2,7 +2,7 @@ import { BatterySnapshot, DeviceSnapshot, deviceInfoServices } from "./deviceInf
 
 when (js && !server) {
 	import "../platform/browser/deviceInfo";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/deviceInfo";
 }
 

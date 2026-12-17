@@ -7,9 +7,9 @@ import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
 	import "../platform/browser/notifications";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/notifications";
-} else when (!js && (macos || windows || linux)) {
+} else when (!raiser && !js && (macos || windows || linux)) {
 	import "../platform/ion/notifications";
 }
 

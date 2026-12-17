@@ -11,7 +11,7 @@ import {
 
 when (js && !server) {
 	import "../platform/browser/accessibilityInfo";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/accessibilityInfo";
 }
 

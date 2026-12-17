@@ -3,9 +3,9 @@ import { vibrationServices } from "./vibrationServices";
 
 when (js && !server) {
 	import "../platform/browser/vibration";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/vibration";
-} else when (!js && (macos || windows || linux)) {
+} else when (!raiser && !js && (macos || windows || linux)) {
 	import "../platform/ion/vibration";
 }
 

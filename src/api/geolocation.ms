@@ -4,7 +4,7 @@ import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
 	import "../platform/browser/geolocation";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/geolocation";
 }
 

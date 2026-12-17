@@ -2,7 +2,7 @@ import { i18nServices } from "./i18nServices";
 
 when (js && !server) {
 	import "../platform/browser/i18n";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/i18n";
 }
 

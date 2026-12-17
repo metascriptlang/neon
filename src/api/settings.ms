@@ -2,7 +2,7 @@ import { INT32_MAX, checkedInt32 } from "./hostCodec";
 import { SettingsServices, installedSettingsServices, listenSettings } from "./settingsServices";
 import { EventSubscription, Listeners } from "./subscription";
 
-when (ios) {
+when (!raiser && ios) {
 	import "../platform/native/settings";
 }
 

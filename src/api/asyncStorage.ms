@@ -2,9 +2,9 @@ import { storageServices } from "./storageServices";
 
 when (js && !server) {
 	import "../platform/browser/asyncStorage";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/asyncStorage";
-} else when (!js && (macos || windows)) {
+} else when (!raiser && !js && (macos || windows)) {
 	import "../platform/ion/storage";
 }
 

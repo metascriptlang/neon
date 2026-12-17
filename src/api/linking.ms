@@ -3,9 +3,9 @@ import { linkingServices, listenUrls } from "./linkingServices";
 
 when (js && !server) {
 	import "../platform/browser/linking";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/linking";
-} else when (!js && (macos || windows || linux)) {
+} else when (!raiser && !js && (macos || windows || linux)) {
 	import "../platform/ion/linking";
 }
 

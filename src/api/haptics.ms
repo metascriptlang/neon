@@ -2,9 +2,9 @@ import { hapticsServices } from "./hapticsServices";
 
 when (js && !server) {
 	import "../platform/browser/haptics";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/haptics";
-} else when (!js && (macos || windows || linux)) {
+} else when (!raiser && !js && (macos || windows || linux)) {
 	import "../platform/ion/haptics";
 }
 

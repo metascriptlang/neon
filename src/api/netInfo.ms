@@ -7,7 +7,7 @@ import {
 
 when (js && !server) {
 	import "../platform/browser/netInfo";
-} else when (ios || android) {
+} else when (!raiser && (ios || android)) {
 	import "../platform/native/netInfo";
 }
 
