@@ -6,7 +6,7 @@ import { NeonNode, Host } from "../../src/render/hostTypes";
 import { useGltf, gltfMaterials, editGltf, assetScope, AssetRead, GltfMaterialEdit } from "../../src/components/scene3d";
 import { packEdits, unpackEdits } from "../../src/components/scene3d/gltfEdit";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
-import { GltfData } from "../../../void/src/void3d/gltf";
+import { GltfData, NO_TEXTURE_INDEX } from "../../../void/src/void3d/gltf";
 import { gltfProgramOf } from "../../../void/src/void3d/gltfScene";
 import { Program } from "../../../void/src/void3d/program";
 
@@ -62,15 +62,20 @@ test "editGltf drops a material's PBR, gives it a one-texel base and sets its em
 	assert model.materials[0].pbr !== null && model.textures.length === textures, "the model given is unchanged";
 }
 
-test "editGltf switches a material to unlit and back, as KHR_materials_unlit does, leaving the model it was given" {
+test "editGltf switches a material to unlit as KHR_materials_unlit loads one, base colour only, leaving the model it was given" {
 	const model = loaded(true);
-	assert !model.materials[2].unlit && gltfProgramOf(model.materials[2]).program != Program.UnlitTextured, "the file's material is lit";
-	const flat = editGltf(model, [{ index: 2, unlit: true }]);
-	assert flat.materials[2].unlit && gltfProgramOf(flat.materials[2]).program == Program.UnlitTextured, "the edit draws it unlit";
-	assert !model.materials[2].unlit, "the model given is unchanged";
-	const lit = editGltf(flat, [{ index: 2, unlit: false }]);
-	assert !lit.materials[2].unlit && gltfProgramOf(lit.materials[2]).program != Program.UnlitTextured, "unlit: false switches it back";
-	assert editGltf(flat, [{ index: 2 }]).materials[2].unlit, "an edit without unlit keeps what it was given";
+	assert model.materials[0].emissiveTexture !== NO_TEXTURE_INDEX && model.materials[0].pbr !== null, "the metal has an emissive texture and PBR";
+	assert gltfProgramOf(model.materials[0]).program != Program.UnlitTextured, "the file's material is lit";
+	const flat = editGltf(model, [{ index: 0, unlit: true, emissiveStrength: 3 }]);
+	const m = flat.materials[0];
+	assert m.unlit && gltfProgramOf(m).program == Program.UnlitTextured, "the edit draws it unlit";
+	assert m.pbr === null && m.pbrMaps === null && m.emissiveTexture === NO_TEXTURE_INDEX && m.normalTexture === NO_TEXTURE_INDEX,
+		"and keeps none of the maps the unlit program has no slot for";
+	assert m.emissiveStrength === 1 && m.emissive.x === 0 && m.texture === model.materials[0].texture, "emission is dropped, the base texture kept";
+	assert !model.materials[0].unlit && model.materials[0].emissiveTexture !== NO_TEXTURE_INDEX, "the model given is unchanged";
+	const lit = editGltf(model, [{ index: 0, unlit: false }]);
+	assert !lit.materials[0].unlit && lit.materials[0].pbr !== null, "unlit: false on the loaded model keeps it lit with its maps";
+	assert editGltf(flat, [{ index: 0 }]).materials[0].unlit, "an edit without unlit keeps what it was given";
 }
 
 test "an edit of a material the model lacks names it" {

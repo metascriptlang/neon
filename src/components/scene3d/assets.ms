@@ -5,7 +5,7 @@ import { decodeImage } from "../../../../void/src/assets/image";
 import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 import { TextureId } from "../../../../void/src/void3d/texture";
 import { addTexture, releaseTexture } from "../../../../void/src/void3d/draw";
-import { GltfData, GltfMaterialImport, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
+import { GltfData, GltfMaterialImport, NO_TEXTURE_INDEX, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
 import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./gltfEdit";
 import { SceneState, requireScene } from "./core";
 import { gltfData } from "./gltf";
@@ -90,6 +90,16 @@ export function editGltf(model: GltfData, edits: GltfMaterialEdit[]): GltfData {
 		if (strength !== undefined) { edited.materials[edit.index].emissiveStrength = strength as float32; }
 		const unlit = edit.unlit;
 		if (unlit !== undefined) { edited.materials[edit.index].unlit = unlit as boolean; }
+		if (unlit === true) {
+			// What Void's loader reads for a KHR_materials_unlit material (gltf.ms readMaterial): the base colour and its
+			// texture only, so the unlit program is not handed maps it has no slot for.
+			edited.materials[edit.index].pbr = null;
+			edited.materials[edit.index].pbrMaps = null;
+			edited.materials[edit.index].emissiveTexture = NO_TEXTURE_INDEX;
+			edited.materials[edit.index].emissive = { x: 0.0, y: 0.0, z: 0.0 };
+			edited.materials[edit.index].emissiveStrength = 1.0;
+			edited.materials[edit.index].normalTexture = NO_TEXTURE_INDEX;
+		}
 	}
 	return edited;
 }
