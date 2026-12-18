@@ -13,11 +13,11 @@ import { homeDir } from "std/os";
 import { writeFile, mkdir, realpath } from "std/fs";
 import {
 	GuestProgram, GuestSlot, SlotHandle, SlotOutcome, SlotShown, SlotRoot,
-	openGuest, compileGuest, openGuestCompiler, loadGuest, callGuest, openSlot, closeSlot, closeGuest, slotStatus, saveGuest, loadSavedGuest, reloadSavedGuest, refreshSavedGuest, Diagnostic,
+	openGuest, compileGuest, openGuestCompiler, loadGuest, callGuest, openSlot, closeSlot, closeGuest, slotStatus, saveGuest, loadSavedGuest, reloadSavedGuest, refreshSavedGuest, Diagnostic, GuestOptions,
 	hostString, hostValue, boxBool, boxInt, unboxInt, RaiserHostValue,
 } from "../../src/platform/raiser/native";
 import { Card } from "./raiser/views";
-import { declareRoutine, implementRoutine, saveProgram } from "msc/embed/index";
+import { declareRoutine, implementRoutine, saveProgram, HostCall, RaiserValue } from "msc/embed/index";
 
 const errors: string[] = [];
 let shared: GuestProgram | null = null;
@@ -526,6 +526,44 @@ test "a saved guest calling a host routine registered without a signature does n
 	const got = loadSavedGuest(opened(), saved.value);
 	assert !got.ok, "an unsigned host routine loads";
 	assert !got.ok && got.error[0].message.includes("test.unsigned"), got.ok ? "" : got.error[0].message;
+}
+
+function hostApp(): GuestOptions {
+	return {
+		projectRoot: ".",
+		routines: [{ name: "test.hostAnswer", signature: "() => int32", routine: (call: HostCall, a: RaiserValue[]): RaiserValue => boxInt(41) }],
+	};
+}
+
+function answerOf(p: GuestProgram): int32 {
+	const got = callGuest(p, "answer", []);
+	if (!got.ok) { throw new Error(got.error); }
+	return unboxInt(got.value.root) as int32;
+}
+
+test "a host app's own routines reach every interpreter of its guest: opened, saved and loaded, and compiled" {
+	const made = openGuest(hostApp());
+	assert made.ok, made.ok ? "" : made.error;
+	const p = made.value;
+	const loadedHere = loadGuest(p, "tests/platform/raiser/hostRoutine.ms");
+	assert loadedHere.ok, loadedHere.ok ? "" : loadedHere.error.map((d) => d.message).join("\n");
+	assert answerOf(p) === 42, `the opened guest called the host routine: ${answerOf(p)}`;
+	const saved = saveGuest(p, "tests/platform/raiser/hostRoutine.ms");
+	assert saved.ok, saved.ok ? "" : saved.error.map((d) => d.message).join("\n");
+	const copy = openGuest(hostApp());
+	assert copy.ok, copy.ok ? "" : copy.error;
+	const got = loadSavedGuest(copy.value, saved.value);
+	assert got.ok, got.ok ? "" : got.error.map((d) => d.message).join("\n");
+	assert answerOf(copy.value) === 42, "the saved program's new interpreter has the host routine";
+	const compiled = compileGuest(hostApp(), "tests/platform/raiser/hostRoutine.ms");
+	assert compiled.ok, compiled.ok ? "" : compiled.error.map((d) => d.message).join("\n");
+	closeGuest(p);
+	closeGuest(copy.value);
+}
+
+test "a host routine named as one Neon gives every guest is refused by name" {
+	const made = openGuest({ projectRoot: ".", routines: [{ name: "ui.setStyle", signature: "", routine: (call: HostCall, a: RaiserValue[]): RaiserValue => boxInt(0) }] });
+	assert !made.ok && made.error === "openGuest: the host routine ui.setStyle is one Neon gives every guest", made.ok ? "opened" : made.error;
 }
 
 test "a guest saved for another OS does not load on this one, and the refusal names the OS it was saved for" {

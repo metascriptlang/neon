@@ -51,6 +51,7 @@ const STYLE_TABLE: string[][] = styleTable();
 export class GuestProgram {
 	nextFaceScope: int32 = 1;
 	interp: Interpreter;
+	hostRoutines: HostRoutine[] = [];
 	system: System | null;
 	root: string = ".";
 	generation: int32 = 0;
@@ -1088,6 +1089,21 @@ export interface GuestOptions {
 	// The Neon checkout the guest imports, whose converters carry the pass: the tree a device unpacks its work into,
 	// or by default the checkout this host was built from.
 	neonRoot?: string | null;
+	// The host app's own routines, given to every interpreter of this guest beside Neon's: openGuest implements them,
+	// loadSavedGuest passes them to loadProgram and openGuestCompiler declares them, since msc reads only an
+	// interpreter's own routines.
+	routines?: HostRoutine[] | null;
+}
+
+// A host routine named as one Neon gives every guest would shadow it, so it is refused by name.
+function hostRoutinesOf(options: GuestOptions, op: string): Result<HostRoutine[], string> {
+	const given = options.routines ?? [];
+	for (const r of given) {
+		if (UI_SIGNATURES.has(r.name) || clockDeclarations().some((d: HostDeclaration): boolean => d.name === r.name)) {
+			return Result.err(`${op}: the host routine ${r.name} is one Neon gives every guest`);
+		}
+	}
+	return Result.ok(given);
 }
 
 function refreshOverlay(neonRoot: string): ProjectOverlay {
@@ -1139,7 +1155,7 @@ function guestRoutines(p: GuestProgram): HostRoutine[] {
 		implementUi();
 		registered = true;
 	}
-	return [...uiRoutines, ...clockRoutines(p)];
+	return [...uiRoutines, ...clockRoutines(p), ...p.hostRoutines];
 }
 
 const FIRE_LIMIT: int32 = 4096;
@@ -1295,11 +1311,14 @@ function configuredInterpreter(options: GuestOptions, entry: string): Result<Int
 // implements, and each saveProgram on it after an edit checks again only what the edit reached. loadSavedGuest runs
 // the bytes on a GuestProgram.
 export function openGuestCompiler(options: GuestOptions): Result<Interpreter, string> {
+	const own = hostRoutinesOf(options, "openGuestCompiler");
+	if (!own.ok) { return Result.err(own.error); }
 	const made = configuredInterpreter(options, "openGuestCompiler");
 	if (!made.ok) { return made; }
 	const interp = made.value;
 	for (const d of uiDeclarations()) { declareRoutine(interp, d.name, d.signature); }
 	for (const d of clockDeclarations()) { declareRoutine(interp, d.name, d.signature); }
+	for (const r of own.value) { declareRoutine(interp, r.name, r.signature); }
 	return Result.ok(interp);
 }
 
@@ -1311,10 +1330,13 @@ export function compileGuest(options: GuestOptions, path: string, targetOs: stri
 }
 
 export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
+	const own = hostRoutinesOf(options, "openGuest");
+	if (!own.ok) { return Result.err(own.error); }
 	const made = configuredInterpreter(options, "openGuest");
 	if (!made.ok) { return Result.err(made.error); }
 	const p = new GuestProgram(made.value, options.system ?? null);
 	p.root = realpath(options.projectRoot);
+	p.hostRoutines = own.value;
 	for (const r of guestRoutines(p)) { implementRoutine(p.interp, r.name, r.routine, r.signature); }
 	p.unclock = setNodeClock({
 		owns: (node: HostNode): boolean => ownsNode(p, node),
