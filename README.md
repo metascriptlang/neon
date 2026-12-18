@@ -36,11 +36,11 @@ Everything in Neon follows from three priorities.
 A coding agent should be able to write a real app, run it, see it, operate it and verify it,
 on every platform, without a person in the loop. Neon takes its own route there:
 
-- **No new language to learn.** Exact, Expo's agent-native framework, writes UI in Contract, a
-  new language its author says is "not in the weights of any AI model". Neon goes the other way:
-  its surface is TypeScript, JSX, function components, React Native's components and events
-  (`View`, `Text`, `Pressable`, `onPress`, `StyleSheet`) and Solid's signals, the vocabulary
-  models have read millions of times. An agent writes Neon from what it already knows.
+- **No new language to learn.** A language invented for agents is one no model has in its
+  weights. Neon's surface is TypeScript, JSX, function components, React Native's components and
+  events (`View`, `Text`, `Pressable`, `onPress`, `StyleSheet`) and Solid's signals, the
+  vocabulary models have read millions of times. An agent writes Neon from what it already
+  knows.
 - **A compiler that teaches back.** Where TypeScript would let a mistake through to a blank
   screen, MetaScript's checker and Neon's macros refuse it at compile time, naming the mistake
   and the form to write: `a .map row that takes an index is written <For each={xs}>`,
@@ -127,7 +127,7 @@ export function Counter(): NeonNode {
 ## The agent loop
 
 What an agent does at each step, and what carries it. Protocol, limits and measurements are in
-[docs/DEVTOOLS.md](docs/DEVTOOLS.md); each step mapped against Exact's is in
+[docs/DEVTOOLS.md](docs/DEVTOOLS.md); each concept with its mechanism and limits is in
 [docs/AGENT-NATIVE.md](docs/AGENT-NATIVE.md).
 
 | step | what the agent does | in Neon |
