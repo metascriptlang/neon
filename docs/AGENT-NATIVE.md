@@ -21,6 +21,26 @@ what Neon does not have yet.
   MCP server that an agent such as Claude Code calls) is Alloium's, built on these primitives:
   `~/metascript/alloium/docs/MCP.md` (`scene`, `look`, `interact`, `run`, `log`).
 
+## The README's tools and what carries them
+
+The README names each agent tool as a TypeScript call. The done ones run on these today;
+"socket" is the control channel (`src/devtools/control.ms`, `docs/DEVTOOLS.md`), the rest are
+in-process calls an embedding tool such as Alloium's MCP server makes.
+
+| tool | socket method | in-process |
+|---|---|---|
+| `getTree()` | `tree` | `scopeTree` (`src/devtools/scope.ms`) |
+| `captureFrame()` | — | `scopeCapture` |
+| `press(target)` | `press` | `scopePress` |
+| `typeText(text)` | `type` (Void windows) | `scopeType` |
+| `drag(points)` | — | `scopeDown`, `scopeMove`, `scopeUp`, `scopeCancel` |
+| `scroll(dx, dy)` | — | `scopeScroll` |
+| `elementFromPoint(x, y)` | — | `scopeHitAt` |
+| `getState()` | `components` | `refreshMounted` (`src/render/refresh.ms`) |
+| `version()` | — | `scopeVersion` |
+| `clock.hold()`, `clock.advance(ms)`, `clock.release()` | — | `holdNativeClock`, `advanceNativeClock`, `releaseNativeClock` (`src/animation/nativeClock.ms`); `motionSettle` (`src/motion/settle.ms`), `imagesLoading` (`src/render/imageLoads.ms`) |
+| `subscribe(listener)` | `subscribe` | `NEON_EVENTS`; `msc run --hcr --events` for the build |
+
 ## Concept by concept
 
 | Exact | in Exact | in Neon | limit |
