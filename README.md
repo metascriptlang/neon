@@ -7,8 +7,8 @@ React Native's components and events (`View`, `Text`, `Pressable`, `onPress`, `S
 on Solid's fine-grained signals. Underneath it, outside the browser, there is no JavaScript at
 all: Neon is written in [MetaScript](https://metascriptlang.org), which compiles to C, so an app
 runs as native code on native views, and a `<Void>` element opens a GPU area in the same tree for
-2D, 3D, shaders and games. One codebase reaches iOS, Android, macOS, Windows, the browser and the
-terminal. The goal and its rules are in [docs/VISION.md](docs/VISION.md).
+2D, 3D, shaders and games. One codebase reaches iOS, Android, macOS, Windows, Linux, the browser
+and the terminal. The goal and its rules are in [docs/VISION.md](docs/VISION.md).
 
 ```tsx
 export function Counter(): NeonNode {
@@ -75,7 +75,7 @@ by Void.
 | on iOS, Android and desktop | your JS, in a JS engine, calling native through JSI | the same source compiled to C; no JS engine |
 | in the browser | React and react-native-web on the DOM | the same source compiled to plain JavaScript on the DOM; no React runtime |
 | GPU, 3D, games | separate libraries (Skia, three.js over expo-gl), each its own root | `<Void>` in the same tree; signals, context and owners cross it |
-| platforms | iOS and Android in core; Windows, macOS and web as separate projects | iOS, Android, macOS, Windows, browser and terminal hosts in this repo |
+| platforms | iOS and Android in core; Windows, macOS and web as separate projects; no Linux | iOS, Android, macOS, Windows, Linux, browser and terminal hosts in this repo |
 | updates | re-render a component and diff its output | a signal updates the one spot that reads it; JSX compiles to mount code, no runtime tree |
 
 ## How it works
@@ -105,7 +105,7 @@ by Void.
 | Android | `android.view.View` / `TextView` | runs on a physical phone, signed APK and AAB ([docs/ANDROID.md](docs/ANDROID.md)) |
 | macOS | AppKit views on an Ion window | [docs/MACOS.md](docs/MACOS.md) |
 | Windows | Neon's own views on DirectComposition | primitives only; other components abort by name ([docs/WINDOWS.md](docs/WINDOWS.md)) |
-| Linux | GTK4 widgets (decided) | not written; waits on Ion's GTK4 port. A full-window `<Void>` runs on Ion |
+| Linux | void2d, in a full-window `<Void>` on an Ion window | runs, drawn by Void into Ion's X11 content window; native GTK4 widgets are decided, not written, and wait on Ion's GTK4 port |
 | Browser | DOM, with SSR, hydration and an edge lane in workerd | `tests/browser/` in real Chrome, `tests/edge/` |
 | Void | void2d / void3d on Metal, D3D12, Vulkan, GL / GLES3, WebGPU, WebGL2 | full-window on an Ion window or Void's own app window, browser canvas included; embedded `<Void>` beside native views on iOS only |
 | Terminal | ANSI boxes, keyboard and mouse | `runTerminal`, `tests/terminal/` |
