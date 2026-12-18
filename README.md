@@ -63,8 +63,11 @@ by Void.
   `createStyles` entry against `Style`; a prop name no host knows aborts naming it. An agent reads
   the message and fixes the line.
 - **The running app is an API.** With `--hcr`, an edit reloads into the running app on every
-  target, and the app serves a JSON-RPC control channel: an agent reads the UI tree and
-  components, presses, types and subscribes to events ([docs/DEVTOOLS.md](docs/DEVTOOLS.md)).
+  target, keeping its state. An agent reads the UI tree and the kept state, presses, drags,
+  types and scrolls through the same input path a person's touch takes, captures the drawn frame,
+  and holds the clock, advancing it instead of sleeping, so a read never races an animation.
+  Concept by concept against Expo's Exact, with what is still missing:
+  [docs/AGENT-NATIVE.md](docs/AGENT-NATIVE.md).
 
 ## Compared with React Native
 
