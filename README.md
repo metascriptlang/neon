@@ -126,43 +126,68 @@ export function Counter(): NeonNode {
 
 ## The agent loop
 
-What an agent does at each step, and what carries it. Protocol, limits and measurements are in
-[docs/DEVTOOLS.md](docs/DEVTOOLS.md); each concept with its mechanism and limits is in
-[docs/AGENT-NATIVE.md](docs/AGENT-NATIVE.md).
+A Neon app in development is something an agent operates, not something it guesses about. The
+agent writes TypeScript and JSX, builds, and then sees, operates and holds time in the running
+app until the result is verified, through one set of tools the app serves itself.
 
-| step | what the agent does | in Neon |
+- **One set of tools on every host.** The same tools are meant to drive iOS, Android, macOS,
+  Windows, Linux and the browser. Today they run on Void windows and the native host.
+- **Time moves when the agent moves it.** With the clock held, the agent advances it and then
+  reads, so a screenshot or a state read never races an animation, a timer or a transition.
+- **Input takes the person's path.** Taps, typing, drags and scrolls go through the host's own
+  input path, so what they prove holds for a person's finger, and an operation that cannot land
+  is refused by name.
+- **Edits land in the running app.** `msc run --hcr` reloads each edit on every target and keeps
+  component state; the agent hears what was kept, rebuilt and remounted.
+- **Mistakes are named at compile time.** The checker and the macros refuse a wrong line with the
+  form to write, and a failed build reports its diagnostics as data.
+- **One command verifies.** Build, run the tests and judge every screen in one structured report
+  (WIP).
+
+### The tools
+
+| tool | what the agent gets | status |
 |---|---|---|
-| write | TypeScript and JSX, React Native's components | the language surface; no DSL |
-| build | reads why a line is wrong and what to write | compile-time refusals that name the fix; `msc run --hcr --events=<path>` writes `build.done` / `build.failed` with diagnostics as JSON Lines |
-| run | edits the source while the app keeps running | `msc run --hcr` reloads each edit into the running app, keeping component state, on every target |
-| see | reads the UI tree, the kept state, the drawn frame | control channel `tree` (tag, text, value, focus, frame) and `components` (kept state); `scopeCapture` reads a [Void](https://github.com/metascriptlang/void) area's next drawn frame |
-| operate | presses, drags, types, scrolls | control channel `press` and `type`; dev scopes `scopePress`, `scopeDown` / `scopeMove` / `scopeUp`, `scopeType`, `scopeScroll`, through the host's own input path, each refusal named |
-| hold time | advances the clock instead of sleeping | `holdNativeClock` / `advanceNativeClock`: timers, `performance.now()` and frames stop until the agent moves them; `motionSettle` and `imagesLoading` say what is still moving |
-| verify | asserts on what mounted | `msc test` mounts on `mockHost()` and asserts on `mockToString`, headless, native and JS |
+| `getTree()` | the UI tree: tag, text, value, focus, whether it presses, frame in logical pixels; a node's id is its child path (`0.1.2`) | done: socket `tree`, `scopeTree` |
+| `captureFrame()` | the next drawn frame, numbered, with its pixels readable | done for Void areas: `scopeCapture` |
+| `press(target)` | a press on a node by id or by its text | done: socket `press`, `scopePress` |
+| `typeText(text)` | text into the focused field | done on Void windows: socket `type`, `scopeType`; native host WIP |
+| `drag(points)` | a finger held across calls, its moves carrying their own times, so a drag or a fling runs on the held clock | done: `scopeDown`, `scopeMove`, `scopeUp`, `scopeCancel` |
+| `scroll(dx, dy)` | a ScrollView moved through the area's own wheel path | done: `scopeScroll` |
+| `elementFromPoint(x, y)` | the node under a point, delivering nothing | done: `scopeHitAt` |
+| `getState()` | each mounted component and the values a reload keeps for it | done: socket `components` |
+| `version()` | whether anything changed since the last read | done: `scopeVersion` |
+| `clock.hold()`, `clock.advance(ms)`, `clock.release()` | time held and advanced by the agent: timers, `performance.now()` and frames move only when it moves them, and it can ask what is still animating or decoding | done in debug builds on the C backend: `holdNativeClock`, `advanceNativeClock`, `releaseNativeClock`, `motionSettle`, `imagesLoading` |
+| `subscribe(listener)` | reloads, refreshes and build results as JSON Lines | done: socket `subscribe`, `NEON_EVENTS`, `msc run --hcr --events` |
+| `measure(target)` | a node's computed box, padding, margins and measured text | WIP |
+| `readConsole(cursor)` | the app's console output, paged by a cursor | WIP |
+| `evaluate(code)` | code run inside the running app | WIP |
+| `emulate(options)` | color scheme, font scale, window width, locale and reduced motion, set on the running app | WIP |
+| `profile()` | frame pacing and where each frame's time goes | WIP |
+| `record(options)` | motion recorded on the held clock, as a contact sheet or an animation | WIP |
+| `matchScreenshot(reference)` | a screen compared with a reference picture, node by node | WIP |
+| `getAccessibilityTree()` | the accessibility tree, with unnamed or unreachable controls flagged | WIP |
+| `test(name, steps)` | scripted steps (press, type, advance the clock, expect) that run unchanged on every host | WIP |
+| `verify()` | one command: build, run the tests, and judge each screen in light and dark, at several widths and at the largest text size | WIP |
 
-The control channel is JSON-RPC 2.0 over a local socket, one message per line, the shape MCP
-speaks:
+**Socket** is the control channel: JSON-RPC 2.0 over a local socket, one message per line, the
+shape MCP speaks, open to any agent. The `scope…` and clock tools are an in-process API
+(`src/devtools/scope.ms`, `src/animation/nativeClock.ms`) that Alloium's MCP server serves to an
+agent today; moving them onto the socket is WIP. Protocol, limits and measurements:
+[docs/DEVTOOLS.md](docs/DEVTOOLS.md); each concept with its mechanism:
+[docs/AGENT-NATIVE.md](docs/AGENT-NATIVE.md). Written for agents building an app, not working on
+Neon: a start-here page, `AGENTS.md` and stable diagnostic IDs are WIP.
 
-```bash
-NEON_CONTROL=7777 NEON_EVENTS=events.jsonl msc run --hcr app.ms
-# from the agent:
-{"jsonrpc":"2.0","id":1,"method":"tree"}
-{"jsonrpc":"2.0","id":2,"method":"press","params":{"target":"text:Buy"}}
-{"jsonrpc":"2.0","id":3,"method":"components"}
+```text
+$ NEON_CONTROL=7777 NEON_EVENTS=events.jsonl msc run --hcr app.ms
+
+→ {"jsonrpc":"2.0","id":1,"method":"ping"}
+← {"jsonrpc":"2.0","id":1,"result":{"protocol":1,"host":"Ion window"}}
+→ {"jsonrpc":"2.0","id":2,"method":"press","params":{"target":"text:tap"}}
+← {"jsonrpc":"2.0","id":2,"result":{"x":…,"y":…}}
+→ {"jsonrpc":"2.0","id":3,"method":"components"}
+← {"jsonrpc":"2.0","id":3,"result":[{"component":"Counter","module":…,"state":{"count":"6"}}]}
 ```
-
-The dev scopes and the held clock are an in-process API; Alloium's MCP server
-(`scene`, `look`, `interact`, `run`, `log`) is the agent-facing tool built on them.
-
-**Not yet:**
-- **One driver for every host.** The control channel runs on
-  [Void](https://github.com/metascriptlang/void) windows and the native host; the browser serves
-  none, and the native host has no `type`.
-- **Held time on every backend.** The clock holds in debug builds on the C backend only.
-- **One `verify` command** that judges every screen in light and dark, at several widths, at the
-  largest text size, and against the accessibility tree.
-- **Stable diagnostic IDs**, and a start-here page plus `AGENTS.md` written for an agent building
-  an app rather than for one working on Neon.
 
 ---
 
@@ -234,7 +259,7 @@ on it, Windows renders the primitives only, and Linux draws through
   [Void](https://github.com/metascriptlang/void) areas with `Scene2D` and `Scene3D` in macOS,
   Windows and Linux windows, the browser canvas and inside an iOS app; the terminal host; hot
   reload on every target; the control channel, dev scopes and held clock.
-- **Not yet:** the agent-loop items above; Android and desktop `<Void>` beside native views; more
+- **Not yet:** the tools marked WIP above; Android and desktop `<Void>` beside native views; more
   than one `<Void>` per [Ion](https://github.com/metascriptlang/ion) window; Linux native widgets;
   the components Windows still aborts on.
 - **Where the order lives:** [docs/ROADMAP.md](docs/ROADMAP.md). Open framework bugs and the
