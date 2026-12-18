@@ -126,9 +126,10 @@ export function Counter(): NeonNode {
 
 ## The agent loop
 
-A Neon app in development is something an agent operates, not something it guesses about. The
-agent writes TypeScript and JSX, builds, and then sees, operates and holds time in the running
-app until the result is verified, through one set of tools the app serves itself.
+Neon is built so an AI agent can work on an app by itself: open the running app, interact with
+it, reproduce a bug, and verify the fix, without a person describing what is on the screen. The
+app serves the tools; the agent writes TypeScript and JSX, builds, and then sees, operates and
+holds time until the result is verified.
 
 - **One set of tools on every host.** The same tools are meant to drive iOS, Android, macOS,
   Windows, Linux and the browser. Today they run on Void windows and the native host.
@@ -148,17 +149,17 @@ app until the result is verified, through one set of tools the app serves itself
 
 | tool | what the agent gets | status |
 |---|---|---|
-| `getTree()` | the UI tree: tag, text, value, focus, whether it presses, frame in logical pixels; a node's id is its child path (`0.1.2`) | done: socket `tree`, `scopeTree` |
-| `captureFrame()` | the next drawn frame, numbered, with its pixels readable | done for Void areas: `scopeCapture` |
-| `press(target)` | a press on a node by id or by its text | done: socket `press`, `scopePress` |
-| `typeText(text)` | text into the focused field | done on Void windows: socket `type`, `scopeType`; native host WIP |
-| `drag(points)` | a finger held across calls, its moves carrying their own times, so a drag or a fling runs on the held clock | done: `scopeDown`, `scopeMove`, `scopeUp`, `scopeCancel` |
-| `scroll(dx, dy)` | a ScrollView moved through the area's own wheel path | done: `scopeScroll` |
-| `elementFromPoint(x, y)` | the node under a point, delivering nothing | done: `scopeHitAt` |
-| `getState()` | each mounted component and the values a reload keeps for it | done: socket `components` |
-| `version()` | whether anything changed since the last read | done: `scopeVersion` |
-| `clock.hold()`, `clock.advance(ms)`, `clock.release()` | time held and advanced by the agent: timers, `performance.now()` and frames move only when it moves them, and it can ask what is still animating or decoding | done in debug builds on the C backend: `holdNativeClock`, `advanceNativeClock`, `releaseNativeClock`, `motionSettle`, `imagesLoading` |
-| `subscribe(listener)` | reloads, refreshes and build results as JSON Lines | done: socket `subscribe`, `NEON_EVENTS`, `msc run --hcr --events` |
+| `getTree()` | the UI tree: tag, text, value, focus, whether it presses, frame in logical pixels; a node's id is its child path (`0.1.2`) | Done |
+| `captureFrame()` | the next drawn frame, numbered, with its pixels readable | Done, in-app; GPU areas only |
+| `press(target)` | a press on a node by id or by its text | Done |
+| `typeText(text)` | text into the focused field | Done; native views WIP |
+| `drag(points)` | a finger held across calls, its moves carrying their own times, so a drag or a fling runs on the held clock | Done, in-app |
+| `scroll(dx, dy)` | a ScrollView moved through the area's own wheel path | Done, in-app |
+| `elementFromPoint(x, y)` | the node under a point, delivering nothing | Done, in-app |
+| `getState()` | each mounted component and the values a reload keeps for it | Done |
+| `version()` | whether anything changed since the last read | Done, in-app |
+| `clock.hold()`, `clock.advance(ms)`, `clock.release()` | time held and advanced by the agent: timers, `performance.now()` and frames move only when it moves them, and it can ask what is still animating or decoding | Done, in-app; native debug builds |
+| `subscribe(listener)` | reloads, refreshes and build results as JSON Lines | Done |
 | `measure(target)` | a node's computed box, padding, margins and measured text | WIP |
 | `readConsole(cursor)` | the app's console output, paged by a cursor | WIP |
 | `evaluate(code)` | code run inside the running app | WIP |
@@ -170,13 +171,12 @@ app until the result is verified, through one set of tools the app serves itself
 | `test(name, steps)` | scripted steps (press, type, advance the clock, expect) that run unchanged on every host | WIP |
 | `verify()` | one command: build, run the tests, and judge each screen in light and dark, at several widths and at the largest text size | WIP |
 
-**Socket** is the control channel: JSON-RPC 2.0 over a local socket, one message per line, the
-shape MCP speaks, open to any agent. The `scope…` and clock tools are an in-process API
-(`src/devtools/scope.ms`, `src/animation/nativeClock.ms`) that Alloium's MCP server serves to an
-agent today; moving them onto the socket is WIP. Protocol, limits and measurements:
-[docs/DEVTOOLS.md](docs/DEVTOOLS.md); each concept with its mechanism:
-[docs/AGENT-NATIVE.md](docs/AGENT-NATIVE.md). Written for agents building an app, not working on
-Neon: a start-here page, `AGENTS.md` and stable diagnostic IDs are WIP.
+**Done** means any agent can call it today: the running app answers it over a local socket in
+JSON-RPC, the shape MCP speaks. **Done, in-app** means it works inside the app and Alloium's MCP
+server hands it to an agent; putting it on the socket for every agent is WIP. **WIP** is planned
+and not built. What each tool runs on, and its limits: [docs/AGENT-NATIVE.md](docs/AGENT-NATIVE.md)
+and [docs/DEVTOOLS.md](docs/DEVTOOLS.md). A start-here page and `AGENTS.md` for an agent building
+an app, and stable diagnostic IDs, are WIP too.
 
 ```text
 $ NEON_CONTROL=7777 NEON_EVENTS=events.jsonl msc run --hcr app.ms
