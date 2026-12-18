@@ -29,3 +29,5 @@ function main(): void {
 
 	console.log("Counter example complete");
 }
+
+main();
