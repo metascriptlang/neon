@@ -64,7 +64,8 @@ by Void.
 - **One `Host` contract** (`src/render/hostTypes.ms`) under every platform. Neon owns reconcile;
   the platform, or Void, owns paint and GPU ([docs/RENDER-LAYERS.md](docs/RENDER-LAYERS.md)).
 - **Three pieces compose:** Ion owns the window, input and native chrome, Neon the app tree,
-  Void the pixels of a GPU area, Yoga the layout, Pulse the motion
+  Void the pixels of a GPU area, Yoga the layout, Pulse the motion. Void is native GPU rendering
+  written in MetaScript, a WebGPU-shaped layer with one backend per platform API
   ([docs/VISION.md](docs/VISION.md) "Three pieces").
 - **One codebase, two backends:** C for desktop, mobile and terminal; JavaScript for the browser.
   Platform code sits in `when (macos) { … }` / `when (js) { … }` blocks.
@@ -79,7 +80,7 @@ by Void.
 | Windows | Neon's own views on DirectComposition | primitives only; other components abort by name ([docs/WINDOWS.md](docs/WINDOWS.md)) |
 | Linux | GTK4 widgets (decided) | not written; waits on Ion's GTK4 port. A full-window `<Void>` runs on Ion |
 | Browser | DOM, with SSR, hydration and an edge lane in workerd | `tests/browser/` in real Chrome, `tests/edge/` |
-| Void | void2d / void3d on Metal, D3D11, GL, WebGPU, WebGL2 | full-window on Ion and sokol windows (the browser canvas is wasm today); embedded `<Void>` beside native views on iOS only |
+| Void | void2d / void3d on Metal, D3D12, Vulkan, GL / GLES3, WebGPU, WebGL2 | full-window on an Ion window or Void's own app window, browser canvas included; embedded `<Void>` beside native views on iOS only |
 | Terminal | ANSI boxes, keyboard and mouse | `runTerminal`, `tests/terminal/` |
 | Raiser | the app runs in a VM, the host stays native | Alloium's editor and phone preview ([docs/RAISER.md](docs/RAISER.md)) |
 
