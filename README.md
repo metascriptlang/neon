@@ -1,55 +1,129 @@
-# Neon - Cross-Platform UI Framework in MetaScript
+# Neon
 
-> TypeScript Syntax + Compile-Time Macros + Fine-Grained Reactivity + Native Performance
+One interface for every kind of rendering, written in MetaScript (TypeScript syntax, compiled
+to C and JavaScript; the language reference is `~/metascript/recompiler/docs/LANG.md`).
 
-Neon is a cross-platform reactive UI framework built with MetaScript, targeting native (C backend) and web (JavaScript backend) platforms.
+You write Neon the way you write React or Solid: JSX, function components, props and
+fine-grained signals, with React Native's component and event vocabulary (`View`, `Text`,
+`Pressable`, `onPress`, `StyleSheet`). From that one interface you build application UI,
+a 2D canvas, a 3D scene or a game, or any mix of them, for iOS, Android, macOS, Windows,
+the browser and the terminal. The goal and its rules are in [docs/VISION.md](docs/VISION.md).
 
-## Quick Start
-
-```bash
-# Build the framework
-msc run build.ms build c          # Build for C backend
-msc run build.ms build js         # Build for JavaScript backend
-
-# Run example
-msc run --target=raiser examples/counter.ms
-
-# Run tests
-msc run build.ms test
+```tsx
+export function Counter(): NeonNode {
+	const [count, setCount] = createSignal(0);
+	return <View style={styles.container}>
+		<Text style={styles.value}>{count().toString()}</Text>
+		<Pressable onPress={() => setCount(count() + 1)}>+</Pressable>
+	</View>;
+}
 ```
 
-## Project Structure
+(`examples/components/counter.ms`; the same component runs in `examples/ios/app.ms` and
+`examples/android/app.ms`.)
 
+Graphics live in the same tree. A `<Void>` is one more element, laid out like a `View`;
+inside it, Void draws every pixel on the GPU, and its 2D and 3D vocabularies are JSX
+components, as React Three Fiber is to Three.js:
+
+```tsx
+<Void style={{ flex: 1 }}>
+	<Scene3D>
+		<Camera3D position={vec3(0.0, 3.0, 7.0)} pitch={0.35} />
+		<DirectionalLight rotation={eulerQuat(1.0, 2.6, 0.0)} castShadow={true} />
+		<Mesh geometry={cube} rotation={eulerQuat(0.0, angle(), 0.0)} castShadow={true} />
+		<Show when={showModel()}>
+			<Gltf data={model} position={vec3(1.5, 0.0, 0.0)} />
+		</Show>
+	</Scene3D>
+	<View style={{ position: "absolute", top: 8, left: 8 }}>
+		<Text>HP: {hp()}</Text>
+	</View>
+</Void>
 ```
-src/
-├── core/        # Reactive primitives (signal, effect, memo)
-├── render/      # Renderer-agnostic layer (VNode, reconciler, host contract)
-├── macros/      # Compile-time DSL transformations
-├── components/  # The vocabulary users write (View / Text / Pressable / TextInput)
-└── platform/    # Platform-specific renderers (browser, terminal, void)
 
-examples/        # Usage examples, incl. components/ demos
-tests/           # Test suite — core / render / style / platform
-```
+(trimmed from `examples/scene3d.ms`; run `msc run examples/scene3d.ms` from this checkout.)
+Signals, context and the owner tree cross the `<Void>` boundary unchanged, and a game is an
+app whose only child is one full-window `<Void>`.
 
-## Architecture
+## How it works
 
-- **Reactive Core**: Solid.js-inspired signals with automatic dependency tracking
-- **Macro System**: Compile-time UI DSL transformation
-- **Multi-Backend**: C (native) and JavaScript (web) from single codebase
-- **Zero-Cost**: Compile-time optimizations, no runtime overhead
+- **No runtime tree.** A compile-time macro (`src/macros/ui/element.ms`) lowers each JSX site
+  to its own mount code. A `NeonNode` is a function `(host, parent, before) => void`; rendering
+  a node is calling it ([docs/RENDER-MODEL.md](docs/RENDER-MODEL.md)).
+- **Reactivity by type.** Solid 2.0's model (`src/core/`): signals, memos, split effects, owners,
+  stores. A signal is an `Accessor<T>`, every value prop is one, and the checker reads it through
+  `valueOf`, so `count * 2` works without a call. Where Neon departs from Solid or React, and
+  why: [docs/REFERENCE.md](docs/REFERENCE.md).
+- **One `Host` contract** (`src/render/hostTypes.ms`) under every platform. Neon owns reconcile;
+  the platform, or Void, owns paint and GPU ([docs/RENDER-LAYERS.md](docs/RENDER-LAYERS.md)).
+- **Three pieces compose:** Ion owns the window, input and native chrome, Neon the app tree,
+  Void the pixels of a GPU area, Yoga the layout, Pulse the motion
+  ([docs/VISION.md](docs/VISION.md) "Three pieces").
+- **One codebase, two backends:** C for desktop, mobile and terminal; JavaScript for the browser.
+  Platform code sits in `when (macos) { … }` / `when (js) { … }` blocks.
 
-## Documentation
+## Where it runs
 
-- [CLAUDE.md](./CLAUDE.md) - Development guide
-- [docs/nim.md](./docs/nim.md) - Original Neon (Nim) reference
-- [docs/metascript.md](./docs/metascript.md) - MetaScript capabilities
+| host | `View` / `Text` become | state |
+|---|---|---|
+| iOS | `UIView` / `UILabel` | runs on a physical iPhone; device lane `tests/ios/` ([docs/IOS.md](docs/IOS.md)) |
+| Android | `android.view.View` / `TextView` | runs on a physical phone, signed APK and AAB ([docs/ANDROID.md](docs/ANDROID.md)) |
+| macOS | AppKit views on an Ion window | [docs/MACOS.md](docs/MACOS.md) |
+| Windows | Neon's own views on DirectComposition | primitives only; other components abort by name ([docs/WINDOWS.md](docs/WINDOWS.md)) |
+| Linux | GTK4 widgets (decided) | not written; waits on Ion's GTK4 port. A full-window `<Void>` runs on Ion |
+| Browser | DOM, with SSR, hydration and an edge lane in workerd | `tests/browser/` in real Chrome, `tests/edge/` |
+| Void | void2d / void3d on Metal, D3D11, GL, WebGPU, WebGL2 | full-window on Ion and sokol windows (the browser canvas is wasm today); embedded `<Void>` beside native views on iOS only |
+| Terminal | ANSI boxes, keyboard and mouse | `runTerminal`, `tests/terminal/` |
+| Raiser | the app runs in a VM, the host stays native | Alloium's editor and phone preview ([docs/RAISER.md](docs/RAISER.md)) |
+
+Which component each host renders, and the props a host accepts and ignores:
+[docs/PLATFORMS.md](docs/PLATFORMS.md).
+
+## What is in the box
+
+- **Components** (`src/components/`): React Native's core set (View, Text, Image, TextInput,
+  Pressable and the Touchables, ScrollView, FlatList / SectionList / VirtualizedList, Modal,
+  Switch, WebView, Video, CameraView, …), SVG, and opt-in device APIs in `src/api/` (Linking,
+  Clipboard, AsyncStorage, Notifications, Geolocation, …).
+- **Graphics in `<Void>`:** `Scene2D` (sprites, tile groups, vector `Graphics` with gradients and
+  patterns, masks, animated frames) and `Scene3D` (meshes, lights with shadows, cameras and
+  `OrbitControls`, glTF with skinned clips and morphs, particles, decals, lines, 3D labels, LOD,
+  render textures, HDR, bloom and tone mapping, `useFrame` on a per-area clock). Shader effects
+  are material and renderer props; writing a shader is Void's shader DSL, below the JSX binding.
+  Coverage of Void's modules, row by row: [docs/voidComponents.md](docs/voidComponents.md).
+- **Style and theme:** `createStyles` checked at compile time, variants, themes
+  ([docs/STYLE.md](docs/STYLE.md)).
+- **Motion and navigation:** Pulse's `AnimatedValue`, `spring` and `timing`, `LayoutAnimation` and
+  `Presence` (`src/motion/`); stack, native-stack, tab and drawer navigators with linking (`src/navigation/`,
+  [docs/navigationModel.md](docs/navigationModel.md)).
+- **Controls composed from primitives** (Slider, Picker, DateTimePicker): `neon-ui/`, written once
+  for every host.
+- **Developer loop:** hot reload (`--hcr`) is the primary workflow on every target, and a running
+  app answers tools and LLM agents over a JSON-RPC control channel: UI tree, press, type
+  ([docs/DEVTOOLS.md](docs/DEVTOOLS.md)).
 
 ## Status
 
-🚧 **In Development** - Phase 1: Reactive Core
+In active development, not released. The mobile foundation closed on 2026-10-01 (the counter
+runs signed on a physical iPhone and Android phone through rotation and resume); current work is
+Void's 3D surface, the Raiser bridge and the developer loop. What comes next and in which order:
+[docs/ROADMAP.md](docs/ROADMAP.md). Open framework bugs and the gate's known reds on `main`:
+[BUGS.md](BUGS.md). What the compiler cannot express yet is a card in
+`~/metascript/.inbox/compiler/`, never a workaround here.
 
-See [CLAUDE.md](./CLAUDE.md) for roadmap and contribution guidelines.
+## Commands
+
+```bash
+msc run examples/counter.ms                  # signals and an effect, no UI
+msc run examples/scene3d.ms                  # a desktop window: 3D scene, glTF model, HUD
+msc test tests/core/signal.test.ms           # one test file, native; add --target=js for the JS lane
+bash tests/run.sh                            # the full gate: macros, apps, native, JS, Chrome, edge
+```
+
+`deps/yoga` is a symlink into the sibling `../yoga`; Void, Ion and Pulse are imported from their
+sibling checkouts. Contributing, the contracts that need a yes before they change, and the git
+model: [CLAUDE.md](CLAUDE.md).
 
 ## License
 
