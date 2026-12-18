@@ -371,13 +371,15 @@ export interface SvgProps extends SvgPresentationProps, AccessibilityProps {
 	children?: NeonNode | null;
 }
 
-// A width or height given in points sizes the view; a percentage leaves it to layout.
-function pointsOf(value: Accessor<NumberProp> | null): float64 | null {
+// A width or height sizes the view as React Native's <Svg> does: points as given, a percentage of the parent through
+// layout (react-native-svg passes both to the view's style).
+function dimensionOf(value: Accessor<NumberProp> | null): float64 | string | null {
 	if (value === null) { return null; }
 	const v = value();
 	if (typeof v === "string") {
 		const text = (v as string).trim();
-		if (text.endsWith("%") || text === "") { return null; }
+		if (text === "") { return null; }
+		if (text.endsWith("%")) { return text; }
 		const n: float64 = parseFloat(text);
 		return n === n ? n : null;
 	}
@@ -386,10 +388,10 @@ function pointsOf(value: Accessor<NumberProp> | null): float64 | null {
 
 function svgStyle(width: Accessor<NumberProp> | null, height: Accessor<NumberProp> | null, style: Accessor<Style> | null): Style {
 	const size: Style = {};
-	const w = pointsOf(width);
-	const h = pointsOf(height);
-	if (w !== null) { size.width = w as float64; }
-	if (h !== null) { size.height = h as float64; }
+	const w = dimensionOf(width);
+	const h = dimensionOf(height);
+	if (w !== null) { size.width = w; }
+	if (h !== null) { size.height = h; }
 	if (style === null) { return size; }
 	return mergeStyle(size, style());
 }

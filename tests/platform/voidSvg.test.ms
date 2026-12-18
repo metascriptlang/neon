@@ -9,6 +9,8 @@ import { recordSvg, viewBoxMatrix } from "../../src/platform/void/svgPicture";
 import { Svg, Path, Circle } from "../../src/components/svg/elements";
 import { Picture, PaintKind, StrokeCap, StrokeJoin, StrokeStyle } from "../../../void/src/void2d/pictureData";
 import { NodeRef } from "../../../void/src/void2d/node";
+import { View } from "../../src/components/primitives";
+import { MeasureRect, MeasureError } from "../../src/render/hostTypes";
 
 function near(a: float32, b: float32): boolean { return Math.abs(a - b) < 1e-4; }
 
@@ -83,4 +85,21 @@ test "an <Svg> on the Void host draws its display list as a picture, and records
 	vh.layout(100.0, 100.0);
 	const second = held.scene.meshes[held.scene.payloads[held.liveRow("test")]].picture;
 	assert second !== null && (second as Picture).hash !== (first as Picture).hash, "the bigger frame recorded the list again";
+}
+
+test "an <Svg> sized 100% fills its parent on the Void host, as react-native-svg sizes it" {
+	const vh = createVoidHost();
+	render(element(
+		<View style={{ width: 200, height: 100 }}>
+			<Svg width="100%" height="100%" viewBox="0 0 10 10" preserveAspectRatio="xMidYMid slice">
+				<Circle cx={5} cy={5} r={5} fill="#ff0000" />
+			</Svg>
+		</View>
+	), vh.host, vh.root);
+	vh.layout(400.0, 300.0);
+	const outer = vh.host.firstChild(vh.root) as HostNode;
+	const svg = vh.host.firstChild(outer) as HostNode;
+	const measure = vh.host.measureInWindow as (node: HostNode) => Result<MeasureRect, MeasureError>;
+	const r = measure(svg);
+	assert r.ok && r.value.width === 200 && r.value.height === 100, r.ok ? `laid out ${r.value.width}x${r.value.height}` : r.error.toString();
 }
