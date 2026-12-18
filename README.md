@@ -72,7 +72,8 @@ by Void.
 
 | | React Native | Neon |
 |---|---|---|
-| what runs on the device | your JS, in a JS engine, calling native through JSI | compiled C; no JS engine on native targets |
+| on iOS, Android and desktop | your JS, in a JS engine, calling native through JSI | the same source compiled to C; no JS engine |
+| in the browser | React and react-native-web on the DOM | the same source compiled to plain JavaScript on the DOM; no React runtime |
 | GPU, 3D, games | separate libraries (Skia, three.js over expo-gl), each its own root | `<Void>` in the same tree; signals, context and owners cross it |
 | platforms | iOS and Android in core; Windows, macOS and web as separate projects | iOS, Android, macOS, Windows, browser and terminal hosts in this repo |
 | updates | re-render a component and diff its output | a signal updates the one spot that reads it; JSX compiles to mount code, no runtime tree |
