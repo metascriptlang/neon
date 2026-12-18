@@ -1,13 +1,15 @@
 # Neon
 
-One interface for every kind of rendering, written in MetaScript (TypeScript syntax, compiled
-to C and JavaScript; the language reference is `~/metascript/recompiler/docs/LANG.md`).
+Write UI the way AI writes it best; ship it as native code everywhere.
 
-You write Neon the way you write React or Solid: JSX, function components, props and
-fine-grained signals, with React Native's component and event vocabulary (`View`, `Text`,
-`Pressable`, `onPress`, `StyleSheet`). From that one interface you build application UI,
-a 2D canvas, a 3D scene or a game, or any mix of them, for iOS, Android, macOS, Windows,
-the browser and the terminal. The goal and its rules are in [docs/VISION.md](docs/VISION.md).
+Neon's surface is the one coding models know best: TypeScript, JSX, function components and
+React Native's components and events (`View`, `Text`, `Pressable`, `onPress`, `StyleSheet`),
+on Solid's fine-grained signals. Underneath it, outside the browser, there is no JavaScript at
+all: Neon is written in MetaScript, which compiles to C, so an app runs as native code on native
+views, and a `<Void>` element opens a GPU area in the same tree for 2D, 3D, shaders and games.
+One codebase reaches iOS, Android, macOS, Windows, the browser and the terminal. The goal and its
+rules are in [docs/VISION.md](docs/VISION.md); the language reference is
+`~/metascript/recompiler/docs/LANG.md`.
 
 ```tsx
 export function Counter(): NeonNode {
@@ -51,6 +53,27 @@ app whose only child is one full-window `<Void>`.
 [UnderRealm](https://underrealm.io/), a card game built this way: one full-window `<Void>` in an Ion window on macOS, the
 table, cards, particles, torches and turn banners written as Neon `Scene3D` components and drawn
 by Void.
+
+## Built for AI-driven development
+
+- **The interface a model already writes.** An agent writes Neon from what it knows of React,
+  React Native and TypeScript; there is no new DSL. The few places Neon departs from Solid or
+  React are listed with their reasons in [docs/REFERENCE.md](docs/REFERENCE.md).
+- **Mistakes stop by name, not as a blank screen.** The compiler type-checks props and every
+  `createStyles` entry against `Style`; a prop name no host knows aborts naming it. An agent reads
+  the message and fixes the line.
+- **The running app is an API.** With `--hcr`, an edit reloads into the running app on every
+  target, and the app serves a JSON-RPC control channel: an agent reads the UI tree and
+  components, presses, types and subscribes to events ([docs/DEVTOOLS.md](docs/DEVTOOLS.md)).
+
+## Compared with React Native
+
+| | React Native | Neon |
+|---|---|---|
+| what runs on the device | your JS, in a JS engine, calling native through JSI | compiled C; no JS engine on native targets |
+| GPU, 3D, games | separate libraries (Skia, three.js over expo-gl), each its own root | `<Void>` in the same tree; signals, context and owners cross it |
+| platforms | iOS and Android in core; Windows, macOS and web as separate projects | iOS, Android, macOS, Windows, browser and terminal hosts in this repo |
+| updates | re-render a component and diff its output | a signal updates the one spot that reads it; JSX compiles to mount code, no runtime tree |
 
 ## How it works
 
@@ -106,9 +129,6 @@ Which component each host renders, and the props a host accepts and ignores:
   [docs/navigationModel.md](docs/navigationModel.md)).
 - **Controls composed from primitives** (Slider, Picker, DateTimePicker): `neon-ui/`, written once
   for every host.
-- **Developer loop:** hot reload (`--hcr`) is the primary workflow on every target, and a running
-  app answers tools and LLM agents over a JSON-RPC control channel: UI tree, press, type
-  ([docs/DEVTOOLS.md](docs/DEVTOOLS.md)).
 
 ## Status
 
