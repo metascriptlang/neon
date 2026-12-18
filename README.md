@@ -46,6 +46,12 @@ components, as React Three Fiber is to Three.js:
 Signals, context and the owner tree cross the `<Void>` boundary unchanged, and a game is an
 app whose only child is one full-window `<Void>`.
 
+![UnderRealm: a card duel drawn by Neon's Scene3D on Void](docs/media/underrealm.gif)
+
+UnderRealm, a card game built this way: one full-window `<Void>` in an Ion window on macOS, the
+table, cards, particles, torches and turn banners written as Neon `Scene3D` components and drawn
+by Void.
+
 ## How it works
 
 - **No runtime tree.** A compile-time macro (`src/macros/ui/element.ms`) lowers each JSX site
