@@ -765,7 +765,7 @@ function uiDeclarations(): HostDeclaration[] {
 	];
 }
 
-const UI_SIGNATURES: Map<string, string> = signaturesOf(uiDeclarations());
+const UI_SIGNATURES: Readonly<Map<string, string>> = signaturesOf(uiDeclarations());
 
 function signaturesOf(declarations: HostDeclaration[]): Map<string, string> {
 	const out = new Map<string, string>();
