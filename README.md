@@ -6,8 +6,9 @@ native code, with app UI and GPU graphics in one tree, on every platform.**
 [![UnderRealm: a card duel drawn by Neon's Scene3D on Void](docs/media/underrealm.gif)](https://underrealm.io/)
 
 [UnderRealm](https://underrealm.io/), a card game written in Neon: one full-window `<Void>` in an
-Ion window, the table, cards, particles, torches and turn banners written as `Scene3D` components
-and drawn by Void, at 120 fps on a Retina MacBook.
+[Ion](https://github.com/metascriptlang/ion) window, the table, cards, particles, torches and turn
+banners written as `Scene3D` components and drawn by
+[Void](https://github.com/metascriptlang/void), at 120 fps on a Retina MacBook.
 
 > Neon is in active development and not released. Everything this page calls working runs today;
 > what is designed but not built is marked **not yet**.
@@ -54,17 +55,18 @@ on every platform, without a person in the loop. Neon takes its own route there:
 
 Neon is written in [MetaScript](https://metascriptlang.org), which compiles to C. Outside the
 browser there is no JavaScript at all, not for the UI and not for the app's own logic: an iOS,
-Android or desktop app is one native binary. `View` and `Text` become `UIView`, `android.view.View`
-and AppKit views; where a platform has no widget set worth mapping, Void draws them on the GPU.
-In the browser the same source compiles to plain JavaScript on the DOM, with no React runtime.
+Android or desktop app is one native binary. `View` and `Text` become `UIView`,
+`android.view.View` and AppKit views; where a platform has no widget set worth mapping,
+[Void](https://github.com/metascriptlang/void) draws them on the GPU. In the browser the same
+source compiles to plain JavaScript on the DOM, with no React runtime.
 
 ### 3. One tree for app UI and graphics
 
-A `<Void>` is one more element, laid out like a `View`. Inside it, Void, a native GPU layer
-written in MetaScript, draws every pixel, and its 2D and 3D vocabularies are JSX components, as
-React Three Fiber is to Three.js. Signals, context and owners cross the boundary unchanged, so a
-game is an app whose only child is one full-window `<Void>`, and a 3D view in a settings screen is
-one more child.
+A `<Void>` is one more element, laid out like a `View`. Inside it,
+[Void](https://github.com/metascriptlang/void), a native GPU layer written in MetaScript, draws
+every pixel, and its 2D and 3D vocabularies are JSX components, as React Three Fiber is to
+Three.js. Signals, context and owners cross the boundary unchanged, so a game is an app whose only
+child is one full-window `<Void>`, and a 3D view in a settings screen is one more child.
 
 ```tsx
 <Void style={{ flex: 1 }}>
@@ -110,10 +112,12 @@ export function Counter(): NeonNode {
    updates the one spot that reads it, with no re-render and no diff. Where Neon departs from
    Solid or React, and why: [docs/REFERENCE.md](docs/REFERENCE.md).
 3. **One `Host` contract under every platform** (`src/render/hostTypes.ms`). Neon owns reconcile;
-   the platform, or Void, owns paint and GPU ([docs/RENDER-LAYERS.md](docs/RENDER-LAYERS.md)).
-4. **Pieces that compose.** Ion owns the window, input and native chrome; Neon the app tree; Void
-   the pixels of a GPU area, a WebGPU-shaped layer with one backend per platform API; Yoga the
-   layout; Pulse the motion ([docs/VISION.md](docs/VISION.md) "Three pieces").
+   the platform, or [Void](https://github.com/metascriptlang/void), owns paint and GPU
+   ([docs/RENDER-LAYERS.md](docs/RENDER-LAYERS.md)).
+4. **Pieces that compose.** [Ion](https://github.com/metascriptlang/ion) owns the window, input
+   and native chrome; Neon the app tree; [Void](https://github.com/metascriptlang/void) the pixels
+   of a GPU area, a WebGPU-shaped layer with one backend per platform API; Yoga the layout; Pulse
+   the motion ([docs/VISION.md](docs/VISION.md) "Three pieces").
 5. **One source, two backends.** C for desktop, mobile and terminal; JavaScript for the browser.
    Platform code sits in `when (macos) { … }` / `when (js) { … }` blocks, and a branch not taken
    is never type-checked.
@@ -131,7 +135,7 @@ What an agent does at each step, and what carries it. Protocol, limits and measu
 | write | TypeScript and JSX, React Native's components | the language surface; no DSL |
 | build | reads why a line is wrong and what to write | compile-time refusals that name the fix; `msc run --hcr --events=<path>` writes `build.done` / `build.failed` with diagnostics as JSON Lines |
 | run | edits the source while the app keeps running | `msc run --hcr` reloads each edit into the running app, keeping component state, on every target |
-| see | reads the UI tree, the kept state, the drawn frame | control channel `tree` (tag, text, value, focus, frame) and `components` (kept state); `scopeCapture` reads a Void area's next drawn frame |
+| see | reads the UI tree, the kept state, the drawn frame | control channel `tree` (tag, text, value, focus, frame) and `components` (kept state); `scopeCapture` reads a [Void](https://github.com/metascriptlang/void) area's next drawn frame |
 | operate | presses, drags, types, scrolls | control channel `press` and `type`; dev scopes `scopePress`, `scopeDown` / `scopeMove` / `scopeUp`, `scopeType`, `scopeScroll`, through the host's own input path, each refusal named |
 | hold time | advances the clock instead of sleeping | `holdNativeClock` / `advanceNativeClock`: timers, `performance.now()` and frames stop until the agent moves them; `motionSettle` and `imagesLoading` say what is still moving |
 | verify | asserts on what mounted | `msc test` mounts on `mockHost()` and asserts on `mockToString`, headless, native and JS |
@@ -151,8 +155,9 @@ The dev scopes and the held clock are an in-process API; Alloium's MCP server
 (`scene`, `look`, `interact`, `run`, `log`) is the agent-facing tool built on them.
 
 **Not yet:**
-- **One driver for every host.** The control channel runs on Void windows and the native host;
-  the browser serves none, and the native host has no `type`.
+- **One driver for every host.** The control channel runs on
+  [Void](https://github.com/metascriptlang/void) windows and the native host; the browser serves
+  none, and the native host has no `type`.
 - **Held time on every backend.** The clock holds in debug builds on the C backend only.
 - **One `verify` command** that judges every screen in light and dark, at several widths, at the
   largest text size, and against the accessibility tree.
@@ -171,11 +176,11 @@ The result of the three priorities, per platform.
 |---|---|---|
 | iOS | `UIView` / `UILabel` | runs on a physical iPhone; device lane `tests/ios/` ([docs/IOS.md](docs/IOS.md)) |
 | Android | `android.view.View` / `TextView` | runs on a physical phone, signed APK and AAB ([docs/ANDROID.md](docs/ANDROID.md)) |
-| macOS | AppKit views on an Ion window | [docs/MACOS.md](docs/MACOS.md) |
+| macOS | AppKit views on an [Ion](https://github.com/metascriptlang/ion) window | [docs/MACOS.md](docs/MACOS.md) |
 | Windows | Neon's own views on DirectComposition | primitives only; other components abort by name ([docs/WINDOWS.md](docs/WINDOWS.md)) |
-| Linux | void2d, in a full-window `<Void>` on an Ion window | runs, drawn by Void into Ion's X11 content window; native GTK4 widgets are decided, not written, and wait on Ion's GTK4 port |
+| Linux | void2d, in a full-window `<Void>` on an [Ion](https://github.com/metascriptlang/ion) window | runs, drawn by [Void](https://github.com/metascriptlang/void) into Ion's X11 content window; native GTK4 widgets are decided, not written, and wait on Ion's GTK4 port |
 | Browser | DOM, with SSR, hydration and an edge lane in workerd | `tests/browser/` in real Chrome, `tests/edge/` |
-| Void | void2d / void3d on Metal, D3D12, Vulkan, GL / GLES3, WebGPU, WebGL2 | full-window on an Ion window or Void's own app window, browser canvas included; embedded `<Void>` beside native views on iOS only |
+| [Void](https://github.com/metascriptlang/void) | void2d / void3d on Metal, D3D12, Vulkan, GL / GLES3, WebGPU, WebGL2 | full-window on an [Ion](https://github.com/metascriptlang/ion) window or Void's own app window, browser canvas included; embedded `<Void>` beside native views on iOS only |
 | Terminal | ANSI boxes, keyboard and mouse | `runTerminal`, `tests/terminal/` |
 | Raiser | the app runs in a VM, the host stays native | Alloium's editor and phone preview ([docs/RAISER.md](docs/RAISER.md)) |
 
@@ -192,8 +197,9 @@ Which component each host renders, and the props a host accepts and ignores:
   patterns, masks, animated frames) and `Scene3D` (meshes, lights with shadows, cameras and
   `OrbitControls`, glTF with skinned clips and morphs, particles, decals, lines, 3D labels, LOD,
   render textures, HDR, bloom and tone mapping, `useFrame` on a per-area clock). Shader effects
-  are material and renderer props; writing a shader is Void's shader DSL, below the JSX binding.
-  Coverage of Void's modules, row by row: [docs/voidComponents.md](docs/voidComponents.md).
+  are material and renderer props; writing a shader is
+  [Void](https://github.com/metascriptlang/void)'s shader DSL, below the JSX binding. Coverage of
+  Void's modules, row by row: [docs/voidComponents.md](docs/voidComponents.md).
 - **Style and theme:** `createStyles` checked at compile time, variants, themes
   ([docs/STYLE.md](docs/STYLE.md)).
 - **Motion and navigation:** Pulse's `AnimatedValue`, `spring` and `timing`, `LayoutAnimation` and
@@ -216,19 +222,21 @@ Which component each host renders, and the props a host accepts and ignores:
 
 **Honest trade-offs:** React Native has versioned releases, a large community and npm's plugin
 registry. Neon has none of that yet: it builds from a checkout, React Native libraries do not run
-on it, Windows renders the primitives only, and Linux draws through Void until its GTK4 host is
-written.
+on it, Windows renders the primitives only, and Linux draws through
+[Void](https://github.com/metascriptlang/void) until its GTK4 host is written.
 
 ---
 
 ## What works today, and what does not yet
 
 - **Working:** the reactive core, the JSX macro and both emission tiers; native hosts on iOS,
-  Android, macOS and Windows; the DOM host with SSR and hydration; Void areas with `Scene2D` and
-  `Scene3D` in macOS, Windows and Linux windows, the browser canvas and inside an iOS app; the
-  terminal host; hot reload on every target; the control channel, dev scopes and held clock.
+  Android, macOS and Windows; the DOM host with SSR and hydration;
+  [Void](https://github.com/metascriptlang/void) areas with `Scene2D` and `Scene3D` in macOS,
+  Windows and Linux windows, the browser canvas and inside an iOS app; the terminal host; hot
+  reload on every target; the control channel, dev scopes and held clock.
 - **Not yet:** the agent-loop items above; Android and desktop `<Void>` beside native views; more
-  than one `<Void>` per Ion window; Linux native widgets; the components Windows still aborts on.
+  than one `<Void>` per [Ion](https://github.com/metascriptlang/ion) window; Linux native widgets;
+  the components Windows still aborts on.
 - **Where the order lives:** [docs/ROADMAP.md](docs/ROADMAP.md). Open framework bugs and the
   gate's known reds on `main`: [BUGS.md](BUGS.md). What the compiler cannot express yet is a card
   for the compiler, never a workaround here.
@@ -244,9 +252,10 @@ msc test tests/core/signal.test.ms           # one test file, native; add --targ
 bash tests/run.sh                            # the full gate: macros, apps, native, JS, Chrome, edge
 ```
 
-`deps/yoga` is a symlink into the sibling `../yoga`; Void, Ion and Pulse are imported from their
-sibling checkouts. Contributing, the contracts that need a yes before they change, and the git
-model: [CLAUDE.md](CLAUDE.md).
+`deps/yoga` is a symlink into the sibling `../yoga`;
+[Void](https://github.com/metascriptlang/void), [Ion](https://github.com/metascriptlang/ion) and
+Pulse are imported from their sibling checkouts. Contributing, the contracts that need a yes
+before they change, and the git model: [CLAUDE.md](CLAUDE.md).
 
 ## License
 
