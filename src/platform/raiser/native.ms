@@ -4,7 +4,7 @@ import {
 	runDueTimers, runReadyWork, nextTimerDelayMs, nextTimerDueMs, dropPendingWork, pendingHostPromises, unboxValue, boxValue,
 	Interpreter, Routine, Diagnostic, System, RaiserValue, RaiserValueKind, RaiserHostValue,
 	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxFloat, unboxString, unboxBool,
-	hostValue, hostString, hostObject, hostArray, HostCall, HostDeclaration, declareRoutine,
+	hostValue, hostString, hostObject, hostArray, HostCall, HostDeclaration, HostRoutine, declareRoutine,
 } from "msc/embed/index";
 import { applyProjectConfig, ProjectOverlay } from "msc/compiler/options";
 import { builtNeonRoot } from "./here";
@@ -772,17 +772,21 @@ function signaturesOf(declarations: HostDeclaration[]): Map<string, string> {
 	return out;
 }
 
+// The UI routines every guest's interpreter is given (openGuest, loadSavedGuest): a compile and a run read only their
+// own interpreter's routines.
+const uiRoutines: HostRoutine[] = [];
+
 function implementUiRoutine(name: string, impl: (call: HostCall, a: RaiserValue[]) => RaiserValue): void {
 	const signature = UI_SIGNATURES.get(name);
 	if (signature === undefined) { throw new Error(`raiser bridge: ${name} has no signature in UI_SIGNATURES`); }
-	implementRoutine(name, (call: HostCall, a: RaiserValue[]): RaiserValue => {
+	uiRoutines.push({ name, signature: signature as string, routine: (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		try {
 			return impl(call, a);
 		} catch (error) {
 			const message = error instanceof Error ? (error as Error).message : `${error}`;
 			throw new Error(`${name}: ${message}`);
 		}
-	}, signature as string);
+	} });
 }
 
 function withGuestAssets(r: BridgeRoot, make: () => HostNode): HostNode {
@@ -1122,10 +1126,20 @@ function clockDeclarations(): HostDeclaration[] {
 	return [{ name: "msPerformanceNow", signature: "() => number" }, { name: "msTimeNow", signature: "() => number" }];
 }
 
-function supplyClock(p: GuestProgram): void {
-	implementRoutine(p.interp, "msPerformanceNow", (call: HostCall, a: RaiserValue[]): RaiserValue => boxFloat(nowOf(p)), "() => number");
-	implementRoutine(p.interp, "msTimeNow", (call: HostCall, a: RaiserValue[]): RaiserValue =>
-		boxFloat(p.held ? p.epoch + (p.heldNow - p.heldAt) : Date.now()), "() => number");
+function clockRoutines(p: GuestProgram): HostRoutine[] {
+	return [
+		{ name: "msPerformanceNow", signature: "() => number", routine: (call: HostCall, a: RaiserValue[]): RaiserValue => boxFloat(nowOf(p)) },
+		{ name: "msTimeNow", signature: "() => number", routine: (call: HostCall, a: RaiserValue[]): RaiserValue =>
+			boxFloat(p.held ? p.epoch + (p.heldNow - p.heldAt) : Date.now()) },
+	];
+}
+
+function guestRoutines(p: GuestProgram): HostRoutine[] {
+	if (!registered) {
+		implementUi();
+		registered = true;
+	}
+	return [...uiRoutines, ...clockRoutines(p)];
 }
 
 const FIRE_LIMIT: int32 = 4096;
@@ -1297,15 +1311,11 @@ export function compileGuest(options: GuestOptions, path: string, targetOs: stri
 }
 
 export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
-	if (!registered) {
-		implementUi();
-		registered = true;
-	}
 	const made = configuredInterpreter(options, "openGuest");
 	if (!made.ok) { return Result.err(made.error); }
 	const p = new GuestProgram(made.value, options.system ?? null);
 	p.root = realpath(options.projectRoot);
-	supplyClock(p);
+	for (const r of guestRoutines(p)) { implementRoutine(p.interp, r.name, r.routine, r.signature); }
 	p.unclock = setNodeClock({
 		owns: (node: HostNode): boolean => ownsNode(p, node),
 		now: (): number => nowOf(p),
@@ -1344,10 +1354,9 @@ export function loadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32
 	refuseClosed(p, "loadSavedGuest");
 	if (p.held) { return Result.err([guestError(SAVED_PROGRAM, "the program's clock is held; releaseGuestClock before reloading it")]); }
 	const ran = guestCall(p, (): Result<int32, Diagnostic[]> => {
-		const loaded = loadProgram(bytes, p.system);
+		const loaded = loadProgram(bytes, p.system, null, guestRoutines(p));
 		if (!loaded.ok) { return Result.err([guestError(SAVED_PROGRAM, loaded.error.message)]); }
 		p.interp = loaded.value;
-		supplyClock(p);
 		return Result.ok(0);
 	});
 	return adopt(p, SAVED_PROGRAM, ran);

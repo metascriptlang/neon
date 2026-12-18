@@ -17,7 +17,7 @@ import {
 	hostString, hostValue, boxBool, boxInt, unboxInt, RaiserHostValue,
 } from "../../src/platform/raiser/native";
 import { Card } from "./raiser/views";
-import { implementRoutine, saveProgram } from "msc/embed/index";
+import { declareRoutine, implementRoutine, saveProgram } from "msc/embed/index";
 
 const errors: string[] = [];
 let shared: GuestProgram | null = null;
@@ -519,7 +519,9 @@ test "a saved guest loads from its bytes into a new guest and mounts the tree it
 
 test "a saved guest calling a host routine registered without a signature does not load, and names the routine" {
 	implementRoutine("test.unsigned", (call, a) => boxInt(1));
-	const saved = saveGuest(opened(), "tests/platform/raiser/unsigned.ms");
+	const compiler = opened();
+	declareRoutine(compiler.interp, "test.unsigned");
+	const saved = saveGuest(compiler, "tests/platform/raiser/unsigned.ms");
 	assert saved.ok, saved.ok ? "" : saved.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n");
 	const got = loadSavedGuest(opened(), saved.value);
 	assert !got.ok, "an unsigned host routine loads";
