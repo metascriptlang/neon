@@ -5,11 +5,10 @@ Write UI the way AI writes it best; ship it as native code everywhere.
 Neon's surface is the one coding models know best: TypeScript, JSX, function components and
 React Native's components and events (`View`, `Text`, `Pressable`, `onPress`, `StyleSheet`),
 on Solid's fine-grained signals. Underneath it, outside the browser, there is no JavaScript at
-all: Neon is written in MetaScript, which compiles to C, so an app runs as native code on native
-views, and a `<Void>` element opens a GPU area in the same tree for 2D, 3D, shaders and games.
-One codebase reaches iOS, Android, macOS, Windows, the browser and the terminal. The goal and its
-rules are in [docs/VISION.md](docs/VISION.md); the language reference is
-`~/metascript/recompiler/docs/LANG.md`.
+all: Neon is written in [MetaScript](https://metascriptlang.org), which compiles to C, so an app
+runs as native code on native views, and a `<Void>` element opens a GPU area in the same tree for
+2D, 3D, shaders and games. One codebase reaches iOS, Android, macOS, Windows, the browser and the
+terminal. The goal and its rules are in [docs/VISION.md](docs/VISION.md).
 
 ```tsx
 export function Counter(): NeonNode {
@@ -91,7 +90,8 @@ by Void.
   the platform, or Void, owns paint and GPU ([docs/RENDER-LAYERS.md](docs/RENDER-LAYERS.md)).
 - **Three pieces compose:** Ion owns the window, input and native chrome, Neon the app tree,
   Void the pixels of a GPU area, Yoga the layout, Pulse the motion. Void is native GPU rendering
-  written in MetaScript, a WebGPU-shaped layer with one backend per platform API
+  written in [MetaScript](https://metascriptlang.org), a WebGPU-shaped layer with one backend per
+  platform API
   ([docs/VISION.md](docs/VISION.md) "Three pieces").
 - **One codebase, two backends:** C for desktop, mobile and terminal; JavaScript for the browser.
   Platform code sits in `when (macos) { … }` / `when (js) { … }` blocks.

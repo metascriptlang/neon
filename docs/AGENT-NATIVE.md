@@ -14,7 +14,8 @@ what Neon does not have yet.
 - **Authoring language.** Exact invented Contract, a constrained language, and teaches it to the
   agent through its compiler's errors, because no model has it in its weights. Neon keeps the
   language models know best, TypeScript and JSX with React Native's components, and moves the
-  checking Contract gets from its constraints into MetaScript's compiler and Neon's macros.
+  checking Contract gets from its constraints into [MetaScript](https://metascriptlang.org)'s
+  compiler and Neon's macros.
 - **Who serves the agent.** Neon holds the primitives in the app: a held clock, scoped
   inspection and input, frame capture, the control channel. The agent-facing tool surface (an
   MCP server that an agent such as Claude Code calls) is Alloium's, built on these primitives:
