@@ -888,8 +888,8 @@ export function applyPaint(n: VoidNode, s: Style): void {
 	ref.setVisible(s.display !== "none");
 	applyTransform(n, s);
 	applyFilter(n, s);
-	if (s.opacity !== null) { ref.setAlpha(s.opacity as float32); }
-	if (s.zIndex !== null) { const z = s.zIndex as number; ref.setZIndex(z as int32); }
+	ref.setAlpha(s.opacity !== null ? s.opacity as float32 : 1.0);
+	ref.setZIndex(s.zIndex !== null ? (s.zIndex as number) as int32 : 0);
 	const k = ref.kind();
 	if (k === DrawKind.Label) {
 		applyTextPaint(ref, s);

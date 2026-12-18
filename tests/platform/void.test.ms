@@ -123,6 +123,17 @@ test "setStyle: layout and paint are both applied, not one or the other" {
 	assert n.ref.paint().alpha < 0.6, "paint half reached the node";
 }
 
+test "setStyle: a style without opacity or zIndex draws opaque at zIndex 0, as CSS and React Native read their absence" {
+	const vh = createVoidHost();
+	const node = vh.host.createElement("div");
+	const n = node as VoidNode;
+	vh.host.setStyle(node, { width: 64, opacity: 0.25, zIndex: 3 } as Style);
+	assert n.ref.paint().alpha === 0.25, "the opacity applied";
+	vh.host.setStyle(node, { width: 64 } as Style);
+	assert n.ref.paint().alpha === 1.0, "a style that drops opacity is opaque again, got " + n.ref.paint().alpha.toString();
+	assert n.ref.order().zIndex === 0, "and back at zIndex 0";
+}
+
 test "setStyle: text colour applies to labels" {
 	const vh = createVoidHost();
 	const node = vh.host.createText("hi");
