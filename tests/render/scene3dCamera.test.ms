@@ -7,7 +7,7 @@ import { Void } from "../../src/components/primitives";
 import { Scene3D, Scene3DHandle, Group, Camera3D } from "../../src/components/scene3d";
 import { getVoidScopeContext, VoidSpace } from "../../src/render/voidScope";
 import { cameraOf, nodeCount } from "../../../void/src/void3d/scene";
-import { Camera3D as VoidCamera3D, ProjectionKind, basisOf } from "../../../void/src/void3d/camera";
+import { Camera3D as VoidCamera3D, CameraProjection, ProjectionKind, basisOf } from "../../../void/src/void3d/camera";
 import { vec3, eulerQuat } from "../../../void/src/math/math3d";
 
 const Scope = getVoidScopeContext();
@@ -157,6 +157,7 @@ test "Camera3D selection leaves Void untouched unless the active camera or its v
 	setOther(2.0); flush();
 	assert !handle.scene.structureChanged, "an unrelated camera re-running its effect rewrites no active camera";
 	setFov(0.5); flush();
-	assert handle.scene.structureChanged, "a changed projection on the active camera is written";
+	const half: CameraProjection = { kind: ProjectionKind.Perspective, fovY: 0.5 };
+	assert resolved(handle).projection == half, "a changed projection on the active camera is written";
 	dispose();
 }
