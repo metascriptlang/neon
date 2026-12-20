@@ -15,7 +15,7 @@
 # only the lanes beside them. The shards 0/n to n-1/n and lanes together are the whole gate, on as many hosts.
 MSC=${MSC:-msc}
 cd "$(dirname "$0")/.."
-files=$(find tests neon-ui/tests -name "*.test.ms" -not -name "*Server.test.ms" -not -path "tests/browser/*" | sort)
+files=$(find tests neon-ui/tests -name "*.test.ms" -not -name "*Server.test.ms" -not -path "tests/browser/*" | LC_ALL=C sort)
 case "${GATE_SHARD:-}" in
 "") lanes=1 ;;
 lanes) lanes=1; files="" ;;
