@@ -43,8 +43,10 @@ import { defaultScrollPhysics } from "../../scroll/configuration";
 import { VoidScrollContext } from "./scrollContext";
 import { recordSvg } from "./svgPicture";
 import { setPicture } from "../../../../void/src/void2d/picture";
+import { fillRing } from "../../../../void/src/void2d/graphics";
 import { bezier } from "pulse/src/easing";
 import { NodeClock, nodeClockOf } from "../../render/voidClock";
+import { requestFrame, cancelFrame } from "../../animation/frame";
 import { FilterStep, FilterStepKind, cssFilterSteps } from "../../render/cssFilter";
 import { Filter, colorMatrixFilter, blurFilter, dropShadowFilter } from "../../../../void/src/void2d/types";
 import { Mat4 } from "../../../../void/src/math/math3d";
@@ -68,6 +70,24 @@ struct Frame {
 	y: float32;
 	w: float32;
 	h: float32;
+}
+
+// RN's ActivityIndicator as the browser host draws it (render/web.ms CONTROL_CSS): a ring SPINNER_STROKE thick with a
+// quarter open, turning once every SPINNER_TURN_MS, #999999 unless coloured.
+const SPINNER_STROKE: float32 = 3.0;
+const SPINNER_TURN_MS: float64 = 800.0;
+const SPINNER_COLOR: Color = rgba(0x99 / 255.0, 0x99 / 255.0, 0x99 / 255.0, 1.0);
+
+export class Spinner {
+	ring: NodeRef;
+	color: Color = SPINNER_COLOR;
+	animating: boolean = true;
+	hides: boolean = true;
+	frame: int32 = 0;
+
+	constructor(ring: NodeRef) {
+		this.ring = ring;
+	}
 }
 
 export class VoidNode {
@@ -110,6 +130,7 @@ export class VoidNode {
 	contentHeight: float32 = 0.0;
 	svgList: string | null = null;
 	svgPicture: NodeRef | null = null;
+	spinner: Spinner | null = null;
 	image: SharedImage | null = null;
 	imageSource: string = "";
 	readAsset: AssetRead | null = null;
@@ -395,11 +416,23 @@ function drawSvg(n: VoidNode): void {
 	n.svgPicture = made;
 }
 
+function drawSpinner(n: VoidNode, spinner: Spinner): void {
+	const size = n.ref.content();
+	const outer: float32 = Math.min(size.w, size.h) * 0.5;
+	spinner.ring.clear();
+	spinner.ring.setPosition(size.w * 0.5, size.h * 0.5);
+	if (outer > SPINNER_STROKE) {
+		spinner.ring.fillRing(0.0, 0.0, outer, outer - SPINNER_STROKE, 0.0, (Math.PI * 1.5) as float32, spinner.color);
+	}
+	spinner.ring.setVisible(spinner.animating || !spinner.hides);
+}
+
 export function layoutSetFrame(this l: VoidLayout, x: float32, y: float32, w: float32, h: float32): void {
 	const n = l.node;
 	const was = n.ref.content();
 	n.ref.setSize(w, h);
 	if (n.svgList !== null && (was.w !== w || was.h !== h)) { drawSvg(n); }
+	if (n.spinner !== null && (was.w !== w || was.h !== h)) { drawSpinner(n, n.spinner as Spinner); }
 	placeAt(n, x, y);
 	const s = n.scroller;
 	if (s !== null) { (s as NodeRef).setSize(w, h); }
@@ -1252,6 +1285,25 @@ export function createVoidHostWith(
 		return null;
 	};
 
+	const turnSpinner = (n: VoidNode, spinner: Spinner): void => {
+		if (spinner.frame !== 0) { cancelFrame(spinner.frame); spinner.frame = 0; }
+		if (!spinner.animating || n.disposed) { return; }
+		spinner.frame = requestFrame((time: number): void => {
+			spinner.frame = 0;
+			if (n.disposed) { return; }
+			const was = wasDirty();
+			spinner.ring.setRotation((((time as float64) % SPINNER_TURN_MS) / SPINNER_TURN_MS * Math.PI * 2.0) as float32);
+			woke(was);
+			turnSpinner(n, spinner);
+		});
+	};
+
+	const spinnerOf = (n: VoidNode, name: string): Spinner => {
+		const held = n.spinner;
+		if (held === null) { throw new Error(`void host: ${name} belongs on an ActivityIndicator, not a <${n.tag}>`); }
+		return held as Spinner;
+	};
+
 	const placeholderField = (n: VoidNode, name: string): Field => {
 		const f = fieldOf(n);
 		if (f === null) { throw new Error(`void host: ${name} belongs on a TextInput, not a <${n.tag}>`); }
@@ -1665,6 +1717,13 @@ export function createVoidHostWith(
 				n.position = position;
 				position.addListener((): void => { showScroll(scroller); });
 				scrollers.push(n);
+			} else if (tag === "activityindicator") {
+				n = new VoidNode(scene.group());
+				const ring = scene.graphics();
+				n.ref.addChild(ring);
+				const spinner = new Spinner(ring);
+				n.spinner = spinner;
+				turnSpinner(n, spinner);
 			} else if (tag === "image") {
 				n = new VoidNode(scene.sprite(whiteTile(0.0, 0.0)));
 				if (getOwner() !== null) { n.readAsset = useContext(assetScope); }
@@ -1780,6 +1839,17 @@ export function createVoidHostWith(
 				const f = placeholderField(n, name);
 				f.placeholder = value;
 				showField(f, (clientOf(n) as ClientEntry).value);
+			} else if (name === "animating" || name === "hidesWhenStopped") {
+				const spinner = spinnerOf(n, name);
+				if (name === "animating") { spinner.animating = value !== "false"; } else { spinner.hides = value !== "false"; }
+				drawSpinner(n, spinner);
+				turnSpinner(n, spinner);
+			} else if (name === "color" && n.spinner !== null) {
+				const c = parseColor(value);
+				if (c === null) { throw new Error(`void host: ActivityIndicator color ${value} is not a colour`); }
+				const spinner = n.spinner as Spinner;
+				spinner.color = c as Color;
+				drawSpinner(n, spinner);
 			} else if (name === "placeholderTextColor") {
 				const f = placeholderField(n, name);
 				const c = parseColor(value);
@@ -1799,6 +1869,17 @@ export function createVoidHostWith(
 				const f = placeholderField(n, name);
 				if (name === "placeholder") { f.placeholder = ""; } else { f.placeholderColor = PLACEHOLDER_COLOR; }
 				showField(f, (clientOf(n) as ClientEntry).value);
+			}
+			else if (name === "animating" || name === "hidesWhenStopped") {
+				const spinner = spinnerOf(n, name);
+				if (name === "animating") { spinner.animating = true; } else { spinner.hides = true; }
+				drawSpinner(n, spinner);
+				turnSpinner(n, spinner);
+			}
+			else if (name === "color" && n.spinner !== null) {
+				const spinner = n.spinner as Spinner;
+				spinner.color = SPINNER_COLOR;
+				drawSpinner(n, spinner);
 			}
 			else if (name === "scrollEnabled") {
 				n.scrollEnabled = true;
