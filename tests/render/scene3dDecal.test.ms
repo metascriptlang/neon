@@ -16,6 +16,12 @@ import { TextureId, NO_TEXTURE } from "../../../void/src/void3d/texture";
 import { Texture } from "../../../void/src/gpu/texture";
 import { addedOwner } from "../../../void/src/test/drawHelpers";
 
+// A void3d mesh is GPU data, so adding one needs a device: tests/run.sh runs this file under -d:voidDummy.
+when (voidDummy) {
+	import { doorSetup } from "../../../void/src/gpu/doorGpu.ms";
+	doorSetup(null, null, 2, 0, 1);
+}
+
 function texture(context: DrawContext, view: uint32): TextureId {
 	const id = addedOwner(context, Texture.adopt(0, view, 1, 1));
 	onCleanup((): void => {

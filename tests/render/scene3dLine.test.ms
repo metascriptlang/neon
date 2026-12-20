@@ -14,6 +14,12 @@ import { uniformWrites } from "../../../void/src/void3d/uniformPool";
 import { Color, rgba } from "../../../void/src/void2d/types";
 import { Vec3, vec3 } from "../../../void/src/math/math3d";
 
+// A void3d mesh is GPU data, so adding one needs a device: tests/run.sh runs this file under -d:voidDummy.
+when (voidDummy) {
+	import { doorSetup } from "../../../void/src/gpu/doorGpu.ms";
+	doorSetup(null, null, 2, 0, 1);
+}
+
 function ahead(count: int32): Vec3[] {
 	const points: Vec3[] = [];
 	for (let i = 0; i < count; i++) { points.push(vec3(i as float32, 0.0, -3.0)); }
