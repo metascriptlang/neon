@@ -12,10 +12,10 @@
 # The macOS window and GPU programs run apart in tests/darwin.sh, so this gate takes any host
 # (run-remote.sh with no platform flag) and only that script takes a Mac (run-remote.sh --mac).
 # GATE_SHARD=k/n runs only the test files whose 0-based index is k modulo n, natively and in JS; GATE_SHARD=lanes runs
-# only the lanes beside them. The shards 0/n to n-1/n and lanes together are the whole gate, on as many hosts.
+# only the lanes beside them. GATE_FILES names the test files to take in place of all of them. The shards 0/n to n-1/n and lanes together are the whole gate, on as many hosts.
 MSC=${MSC:-msc}
 cd "$(dirname "$0")/.."
-files=$(find tests neon-ui/tests -name "*.test.ms" -not -name "*Server.test.ms" -not -path "tests/browser/*" | LC_ALL=C sort)
+files=${GATE_FILES:-$(find tests neon-ui/tests -name "*.test.ms" -not -name "*Server.test.ms" -not -path "tests/browser/*" | LC_ALL=C sort)}
 case "${GATE_SHARD:-}" in
 "") lanes=1 ;;
 lanes) lanes=1; files="" ;;
