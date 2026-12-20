@@ -20,7 +20,8 @@ import {
 	DrawContext, MaterialId, NO_MESH, releaseMesh, releaseTexture, buryDoomed,
 } from "../../../void/src/void3d/draw";
 import { MaterialKind } from "../../../void/src/void3d/material";
-import { TextureId } from "../../../void/src/void3d/texture";
+import { TextureId, NO_TEXTURE } from "../../../void/src/void3d/texture";
+import { MeshData } from "../../../void/src/void3d/meshData";
 import { Texture } from "../../../void/src/gpu/texture";
 import { addedOwner } from "../../../void/src/test/drawHelpers";
 import {
@@ -217,6 +218,20 @@ function mountError(props: MaterialProps): string {
 	} catch (error) { message = error.message; }
 	finally { resetErrorHalt(); }
 	return message;
+}
+
+test "a Mesh whose material createMaterial refuses reports that refusal, not a node it could not mount" {
+	let message = "";
+	try {
+		const made: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+			const paint = createMaterial({ unlit: accessor((): boolean => true), texture: accessor((): TextureId => NO_TEXTURE) });
+			element(<Mesh geometry={MeshData.withUvs()} material={paint()} />)(host, parent, before);
+		};
+		const cleanup = render(element(<Void><Scene3D>{made}</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
+		cleanup();
+	} catch (error) { message = error.message; }
+	finally { resetErrorHalt(); }
+	assert message.includes("createMaterial: unlit needs a texture"), message;
 }
 
 test "createMaterial names what Void cannot build before it reserves anything" {
