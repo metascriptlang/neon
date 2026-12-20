@@ -1,4 +1,6 @@
 when (windows) {
+	import "../native/loop.h";
+	import "../../../../ion/src/ipc";
 	@compile("./activityIndicator.cpp");
 	@compile("./automation.cpp");
 	@compile("./bridge.cpp");
