@@ -141,11 +141,11 @@ test "a BackHandler listener that returns true consumes the mapped input" {
 	stop();
 }
 
-test "a keydown handler that stops propagation keeps the chord from going back" {
+test "a keydown handler that stops propagation keeps the chord from going back, with the field mounted in place so the click lands on it" {
 	const areas: WindowArea[] = [];
 	const ref = createNavigationContainerRef();
 	const stop = openArea((): NeonNode => <NavigationContainer ref={ref}>
-		<Stack.Navigator initialRouteName="Home" screenOptions={{ headerShown: false }}>
+		<Stack.Navigator initialRouteName="Home" screenOptions={{ headerShown: false, animation: "none" }}>
 			<Stack.Screen name="Home" component={Page} />
 			<Stack.Screen name="Detail" component={Field} />
 		</Stack.Navigator>
