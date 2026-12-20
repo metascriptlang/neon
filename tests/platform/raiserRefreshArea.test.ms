@@ -19,7 +19,7 @@ function written(path: string, text: string): void {
 function writeApp(label: string): void {
 	mkdir("out");
 	mkdir(DIR);
-	written(`${DIR}/build.ms`, `const config = { globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`);
+	written(`${DIR}/build.ms`, `const config = { deps: { neon: "file:${neonPath("")}" }, globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`);
 	written(`${DIR}/app.ms`, `import { mountGuest } from "${neonPath("src/platform/raiser/guest")}";
 import { NeonNode } from "${neonPath("src/render/hostTypes")}";
 import { View, Void } from "${neonPath("src/components/primitives")}";
