@@ -68,7 +68,7 @@ function shapeProblem(kind: LightKind, shape: LightShape, range: float32): strin
 			position: ORIGIN, forward: AHEAD, range: range, cone: { fullAngleRadians: shape.angle, falloffRadians: shape.falloff },
 		};
 		const checked = spot.validateSpot();
-		return checked.ok ? null : checked.error.toString() + "; a spot needs 0 < angle < PI/2 and 0 < penumbra <= 1";
+		return checked.ok ? null : checked.error.toString() + "; a spot needs 0 < angle < PI/2 and 0 <= penumbra <= 1, 0 a hard edge";
 	}
 	if (kind === LightKind.Rectangle) {
 		const rectangle: RectangleLightShape = {

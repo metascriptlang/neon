@@ -77,9 +77,8 @@ test "a Light of kind Spot takes a shape of its own, and a kind that reads none 
 		.includes("Light: shape needs a Spot, Rectangle or Capsule kind, not Directional");
 }
 
-test "a SpotLight cone Void refuses is named at mount, penumbra 0 and a half angle of PI/2 alike" {
-	assert refused((): NeonNode => element(<Scene3D><SpotLight angle={QUARTER} penumbra={0.0} distance={5.0} /></Scene3D>))
-		.includes("Light: kind Spot refuses its shape: SingularAngle");
+test "a SpotLight cone Void refuses is named at mount, and penumbra 0 mounts as a hard edge" {
+	assert refused((): NeonNode => element(<Scene3D><SpotLight angle={QUARTER} penumbra={0.0} distance={5.0} /></Scene3D>)) === "";
 	assert refused((): NeonNode => element(<Scene3D><SpotLight angle={1.5707963268} penumbra={0.5} distance={5.0} /></Scene3D>))
 		.includes("Light: kind Spot refuses its shape: BadAngle");
 	assert refused((): NeonNode => element(<Scene3D><SpotLight angle={QUARTER} penumbra={0.5} distance={0.0} /></Scene3D>))
@@ -145,13 +144,15 @@ test "two seen spots with a map are refused per frame, and the second takes the 
 	} finally { dispose(); resetErrorHalt(); }
 }
 
-test "two seen Directional lights are refused per frame, and removing one lets the frame through beside a PointLight" {
+test "a sun and more than Void's seven directional fills are refused per frame, and removing one lets the frame through beside a PointLight" {
 	const refs: Scene3DHandle[] = [];
 	const [shown, setShown] = createSignal(true);
 	const root = mockNode("root");
 	const dispose = render(element(<Void><Scene3D ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
 		{Show({ when: accessor(() => shown()), children: element(<DirectionalLight />) })}
 		<Light kind={LightKind.Directional} />
+		<DirectionalLight /><DirectionalLight /><DirectionalLight /><DirectionalLight />
+		<DirectionalLight /><DirectionalLight /><DirectionalLight />
 		<PointLight />
 	</Scene3D></Void>), mockHost(), root as unknown as HostNode);
 	try {
