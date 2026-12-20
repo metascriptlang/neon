@@ -512,7 +512,7 @@ export class MotionSignals {
 			tick();
 			return shown();
 		});
-		this.addStyle(new SlotStyle(slot, property, (): string => "", (): float64 => tick()));
+		this.addStyle(new SlotStyle(slot, property, (): string => "", (): float64 => read()));
 		return read;
 	}
 
