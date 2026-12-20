@@ -1,4 +1,5 @@
 import { createRoot } from "../../src/core/owner";
+import { flush } from "../../src/core/runtime";
 import { HostNode, MockNode, mockNode, mockHost, render, fireEvent } from "../../src/render/host";
 import { FlutterLists } from "../../examples/components/flutterLists";
 
@@ -17,18 +18,24 @@ function pressable(n: MockNode, label: string): MockNode | null {
 	return null;
 }
 
+function press(root: MockNode, label: string): void {
+	fireEvent(pressable(root, label) as MockNode, "onPress");
+	flush();
+}
+
 test "the Flutter lists example mounts every screen on the mock host" {
 	const root = mockNode("root");
 	createRoot((): void => { render(FlutterLists(), mockHost(), root as unknown as HostNode); });
+	flush();
 	assert texts(root, []).indexOf("Mail 1") >= 0, "the mail screen: " + texts(root, []).slice(0, 12).join(",");
-	fireEvent(pressable(root, "playlist") as MockNode, "onPress");
+	press(root, "playlist");
 	assert texts(root, []).indexOf("status order 1 2 3 4") >= 0, "the playlist screen: " + texts(root, []).slice(0, 12).join(",");
-	fireEvent(pressable(root, "photos") as MockNode, "onPress");
-	fireEvent(pressable(root, "show masonry") as MockNode, "onPress");
-	fireEvent(pressable(root, "header") as MockNode, "onPress");
+	press(root, "photos");
+	press(root, "show masonry");
+	press(root, "header");
 	assert texts(root, []).indexOf("Collapsing") >= 0, "the header screen";
-	fireEvent(pressable(root, "slivers") as MockNode, "onPress");
+	press(root, "slivers");
 	assert texts(root, []).indexOf("Albums") >= 0, "the sliver screen: " + texts(root, []).slice(0, 12).join(",");
-	fireEvent(pressable(root, "wheel") as MockNode, "onPress");
+	press(root, "wheel");
 	assert texts(root, []).indexOf("hour 1") >= 0, "the wheel screen";
 }
