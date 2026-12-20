@@ -11,17 +11,32 @@
 # under node, so it runs only through tests/browser/run.sh.
 # The macOS window and GPU programs run apart in tests/darwin.sh, so this gate takes any host
 # (run-remote.sh with no platform flag) and only that script takes a Mac (run-remote.sh --mac).
+# GATE_SHARD=k/n runs only the test files whose 0-based index is k modulo n, natively and in JS; GATE_SHARD=lanes runs
+# only the lanes beside them. The shards 0/n to n-1/n and lanes together are the whole gate, on as many hosts.
 MSC=${MSC:-msc}
 cd "$(dirname "$0")/.."
-for d in tests/browser tests/edge; do
-	[ -d "$d/node_modules" ] || npm install --prefix "$d" || { echo "npm install --prefix $d failed; the lane in $d cannot run" >&2; exit 2; }
-done
 files=$(find tests neon-ui/tests -name "*.test.ms" -not -name "*Server.test.ms" -not -path "tests/browser/*" | sort)
+case "${GATE_SHARD:-}" in
+"") lanes=1 ;;
+lanes) lanes=1; files="" ;;
+*/*)
+	lanes=0
+	files=$(echo "$files" | awk -v k="${GATE_SHARD%/*}" -v n="${GATE_SHARD#*/}" '(NR - 1) % n == k')
+	;;
+*) echo "GATE_SHARD=$GATE_SHARD is neither k/n nor lanes" >&2; exit 2 ;;
+esac
+if [ $lanes = 1 ]; then
+	for d in tests/browser tests/edge; do
+		[ -d "$d/node_modules" ] || npm install --prefix "$d" || { echo "npm install --prefix $d failed; the lane in $d cannot run" >&2; exit 2; }
+	done
+fi
 fail=0
-tests/macros/run.sh || fail=1
-tests/navigation/layers.sh || fail=1
-tests/apps/run.sh || fail=1
-tests/refresh/run.sh || fail=1
+if [ $lanes = 1 ]; then
+	tests/macros/run.sh || fail=1
+	tests/navigation/layers.sh || fail=1
+	tests/apps/run.sh || fail=1
+	tests/refresh/run.sh || fail=1
+fi
 for f in $files; do
 	echo "== native $f"
 	case "$f" in
@@ -42,6 +57,7 @@ for f in $files; do
 	echo "== js $f"
 	"$MSC" test --target=js "$f" --tests-in-dir || fail=1
 done
+[ $lanes = 1 ] || exit $fail
 case "$(uname -s)" in
 MINGW* | MSYS* | CYGWIN*)
 	echo "== windows image producer ownership"
