@@ -29,7 +29,7 @@ import { BoxStyle, BoxShadow, CornerRadii, BorderWidths } from "../../../../void
 import { hitTest, xForIndex, lineBoxAt, indexAt } from "../../../../void/src/void2d/render";
 import { create, add, isDirty, isClosed } from "../../../../void/src/void2d/scene";
 import { Color, Vec2, rgba, vec2 } from "../../../../void/src/void2d/types";
-import { FontId, FontError, DEFAULT_FONT, FontStyle as FaceStyle, SizeAdjust, resolveFont } from "../../../../void/src/void2d/font";
+import { FontId, DEFAULT_FONT, FontStyle as FaceStyle, SizeAdjust, resolveFont } from "../../../../void/src/void2d/font";
 import { FlexStyle, LayoutMeasure, MeasureMode, MeasureSize, YGNode, PositionType, Display, Overflow, Direction, layoutPassAt, freeLayoutTreeAt, markLayoutDirty } from "../../../../yoga/src/index";
 import { Style, Cursor, sameLayout, FontWeight, FontSizeAdjust, TextDecorationStyle, PositionType as StylePositionType, Display as StyleDisplay, Overflow as StyleOverflow } from "../../render/style";
 import { asFlexStyleBody } from "../../macros/style/fields";
@@ -1439,9 +1439,6 @@ export function createVoidHostWith(
 			if (r.weight === weight && r.italic === italic && r.sizeAdjust === sizeAdjust && r.family === scoped) { return r.id; }
 		}
 		const got = familyFont(scoped, weight, italic, sizeAdjust);
-		if (!got.ok && got.error === FontError.NoFallbackFamily) {
-			throw new Error(`void host: a fallback family in fontFamily "${family}" has no registered face; register its files with registerFace`);
-		}
 		if (!got.ok) {
 			throw new Error(`void host: font family "${family}" has no registered face (${got.error.toString()}); register its files with registerFace`);
 		}

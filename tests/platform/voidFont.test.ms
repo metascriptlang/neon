@@ -205,14 +205,19 @@ test "the host's default family list reaches a Text that names none, in every we
 	assert drawsFromFallback(vh.tree.childrenOf(view)[1], HAN), "a bold Text falls back through the default list";
 }
 
-test "a fallback family the host cannot find, or a family list it cannot read, is refused by name" {
+test "a fallback family the host cannot find is skipped as CSS skips it, and a list with no family it can load, or one it cannot read, is refused by name" {
 	registerProbeFamilyWithoutItalicFaces();
 	let message = "";
 	const a = host();
 	try {
 		render(element(<Text style={{ fontFamily: `${PROBE_FAMILY}, Nowhere Grotesk` }}>x</Text>), a.host, a.root);
 	} catch (e) { message = e.message; }
-	assert message.indexOf(`a fallback family in fontFamily "${PROBE_FAMILY}, Nowhere Grotesk" has no registered face`) >= 0, "missing fallback: " + message;
+	assert message === "", "missing fallback: " + message;
+	const none = host();
+	try {
+		render(element(<Text style={{ fontFamily: "Nowhere Grotesk, Elsewhere Sans" }}>x</Text>), none.host, none.root);
+	} catch (e) { message = e.message; }
+	assert message.indexOf(`font family "Nowhere Grotesk, Elsewhere Sans" has no registered face`) >= 0, "no family loads: " + message;
 	message = "";
 	const b = host();
 	try {
