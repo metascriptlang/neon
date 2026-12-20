@@ -121,14 +121,14 @@ function frame(): void {
 		if (handle.scene.meshes[handle.scene.nodes[node.index].payload].material.index !== own.material.index) {
 			fail("the sibling Mesh does not show the RenderTexture material");
 		}
-		drawnAt = inside().context.preparedFrame as int32;
+		drawnAt = inside().view.context.preparedFrame as int32;
 	} else if (frames === 2) {
-		if ((inside().context.preparedFrame as int32) !== drawnAt) { fail("an unchanged subtree redrew its target"); }
+		if ((inside().view.context.preparedFrame as int32) !== drawnAt) { fail("an unchanged subtree redrew its target"); }
 		setFill(rgba(0.0, 1.0, 0.0, 1.0));
 		flush();
 	} else if (frames === 3) {
-		if ((inside().context.preparedFrame as int32) === drawnAt) { fail("a changed subtree did not redraw its target"); }
-		drawnAt = inside().context.preparedFrame as int32;
+		if ((inside().view.context.preparedFrame as int32) === drawnAt) { fail("a changed subtree did not redraw its target"); }
+		drawnAt = inside().view.context.preparedFrame as int32;
 		let message = "";
 		try { setWidth(0); flush(); } catch (error) { message = error.message; }
 		finally { resetErrorHalt(); }
@@ -136,7 +136,7 @@ function frame(): void {
 		setWidth(256);
 		flush();
 	} else if (frames === 4) {
-		if (inside().context.fbW !== 256.0 || !context.hasTexture(handles[0].texture)) { fail("resize: fbW " + inside().context.fbW.toString()); }
+		if (inside().view.context.fbW !== 256.0 || !context.hasTexture(handles[0].texture)) { fail("resize: fbW " + inside().view.context.fbW.toString()); }
 		setShown(false);
 		flush();
 		expectOwned(0, "unmounted");

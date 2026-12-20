@@ -48,8 +48,8 @@ function frame(vh: VoidHost, full: boolean): string {
 	vh.layout(W, H);
 	const s = vh.scene;
 	if (full) {
-		s.context.painted = false;
-		s.viewInit = false;
+		s.view.context.painted = false;
+		s.view.viewInit = false;
 	}
 	s.paint(W, H, 1.0);
 	const out = capture();
