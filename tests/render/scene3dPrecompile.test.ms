@@ -1,7 +1,7 @@
 import { Accessor, accessor, createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
-import { Errored } from "../../src/macros/ui/flow";
+import { Errored, Show } from "../../src/macros/ui/flow";
 import { NeonNode } from "../../src/render/hostTypes";
 import { Host, HostNode, MockNode, mockNode, mockHost, render, mockAreaHub } from "../../src/render/host";
 import { AreaLayer } from "../../src/render/voidAreaHandle";
@@ -80,6 +80,41 @@ when (voidDummy) {
 		hub.prepareLayers(hub.layers().slice(0), 64, 64);
 		assert caught.length === 0, caught.length === 0 ? "" : caught[0].message;
 		assert liveShaders() === built, `the shown frame built ${liveShaders() - built} more shaders`;
+		dispose();
+		doorShutdown();
+	}
+
+	test "a Scene3D mounted after a precompiled one finds its programs built and is done on its first frame" {
+		doorSetup(null, null, 2, 0, 1);
+		const root: MockNode = mockNode("root");
+		const lobby: float64[] = [];
+		const duel: float64[] = [];
+		const [first, setFirst] = createSignal(true);
+		const shape = quad();
+		const scene = (heard: float64[]): NeonNode => element(
+			<Scene3D precompile={true} precompileBudgetMs={0.0}
+				onPrecompile={(progress: float64): void => { heard.push(progress); }}>
+				<Camera3D active={true} position={vec3(0.0, 0.0, 5.0)} />
+				{(host: Host, parent: HostNode, before: HostNode | null): void => {
+					const material = createMaterial({ kind: accessor((): MaterialKind => MaterialKind.AlphaKill) });
+					element(<Mesh geometry={shape} />)(host, parent, before);
+					element(<Mesh geometry={shape} material={material()} />)(host, parent, before);
+				}}
+			</Scene3D>
+		);
+		const dispose = render(element(<Void>
+			{Show({ when: accessor(() => first()), fallback: scene(duel), children: scene(lobby) })}
+		</Void>), mockHost(), root as unknown as HostNode);
+		const hub = mockAreaHub(root.children[0]);
+		for (let frame = 0; frame < 8 && (lobby.length === 0 || lobby[lobby.length - 1] < 1.0); frame++) {
+			hub.prepareLayers(hub.layers().slice(0), 64, 64);
+			flush();
+		}
+		assert lobby.length >= 2 && lobby[lobby.length - 1] === 1.0, `lobby progress ${lobby.join(",")}`;
+		setFirst(false);
+		flush();
+		hub.prepareLayers(hub.layers().slice(0), 64, 64);
+		assert duel.join(",") === "1", `the later Scene3D's progress ${duel.join(",")}`;
 		dispose();
 		doorShutdown();
 	}
