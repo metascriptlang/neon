@@ -2,5 +2,8 @@
 const config = {
 	fmt: { useTabs: true },
 	globalImports: [{ from: "../../src/converters", modulePass: "refreshPass" }],
+	deps: {
+		"pulse": "file:../../../pulse",
+	},
 };
 export default config;
