@@ -185,7 +185,7 @@ test "reconcileArrays keeps its contract on the terminal host" {
 function terminalAttrs(n: HostNode): string {
 	const m = tn(n).attrs;
 	let out = "";
-	for (const k of m) { out = out + (out === "" ? "" : ",") + k + "=" + (m.get(k) ?? ""); }
+	for (const [k, v] of m) { out = out + (out === "" ? "" : ",") + k + "=" + v; }
 	return out === "" ? "_" : out;
 }
 
