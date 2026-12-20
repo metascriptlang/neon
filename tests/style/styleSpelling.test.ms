@@ -32,6 +32,8 @@ const sheet = createStyles({
 		textDecorationThickness: 2, textUnderlineOffset: "0.2em", objectFit: "cover", listStyleType: "disc",
 		borderCollapse: "collapse", borderSpacing: 4, overflowX: "clip", overflowY: "auto",
 		fontSizeAdjust: "ic-width from-font", textStrokeWidth: 15, textStrokeColor: "#000",
+		justifyItems: "center", justifySelf: "flex-end", order: 3, gridAutoFlow: "row dense", gridArea: "hero",
+		gridColumnStart: 2, gridColumnEnd: "span 2", gridRowStart: 1, gridRowEnd: 3,
 	},
 	lengthsAsText: { flexBasis: "auto", width: "50%", margin: "auto", top: "10%" },
 	emptyValues: { color: "", width: "", opacity: 0.5 },
@@ -70,8 +72,9 @@ function sameDeclarations(s: Style): string {
 	return "";
 }
 
-test "the sweep entry sets every row of the style table" {
-	assert declarations(styleToCss(sheet.every)).length === styleTable().length, styleToCss(sheet.every);
+test "the sweep entry sets every row of the style table a sheet can bake" {
+	const bakeable = styleTable().filter((row: string[]): boolean => row[2] !== "gridTemplate" && row[2] !== "gridTracks" && row[2] !== "gridAreas");
+	assert declarations(styleToCss(sheet.every)).length === bakeable.length, styleToCss(sheet.every);
 }
 
 test "fontSizeAdjust reaches CSS as font-size-adjust, its value unchanged" {
