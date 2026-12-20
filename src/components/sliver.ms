@@ -4,8 +4,10 @@
 // scroll are one VirtualizedList over the slivers' rows laid end to end, which is what
 // RenderViewport.layoutChildSequence does with one shared scroll offset.
 
-import { Accessor, accessor, createSignal, untrack } from "../core/signal";
+import { Accessor, accessor, createSignal } from "../core/signal";
 import { createMemo } from "../core/memo";
+import { createEffect } from "../core/effect";
+import { Cleanup } from "../core/types";
 import { Host, HostNode } from "../render/hostTypes";
 import { For } from "../macros/ui/flow";
 import { NeonNode } from "../render/node";
@@ -99,9 +101,14 @@ export function CollapsingHeader(props: {
 		const isFloating = floatingProp !== null && floatingProp();
 		const offset = isFloating ? floating.update(raw, expanded) : raw;
 		const m = headerMetrics(offset, expanded, collapsed, pinned);
-		if (onProgress !== null) { untrack((): void => { onProgress(m.progress); }); }
 		return m;
 	});
+	if (onProgress !== null) {
+		createEffect<number>((): number => metrics().progress, (progress: number): Cleanup | null => {
+			onProgress(progress);
+			return null;
+		});
+	}
 	const userStyle = props.style;
 	const frame = accessor((): Style => {
 		const m = metrics();
