@@ -12,7 +12,7 @@ import { VERTEX_UNIFORM_LENGTH, LIGHT_UNIFORM_LENGTH } from "../../../../void/sr
 import { DrawContext, DrawItem, releaseMaterial, closeContext, buryDoomed } from "../../../../void/src/void3d/draw";
 import { FilterMode } from "../../../../void/src/gpu/state";
 import {
-	ForwardRenderer, ForwardError, create, createHdrWhere, prepareFrame, drawOverScreen, drawOverScreenScaled, closeForward,
+	ForwardRenderer, ForwardError, create, createHdrWhere, prepareFrame, precompileFrame, drawOverScreen, drawOverScreenScaled, closeForward,
 	setOutlineBlend, setOutlineSettings, setBloom,
 } from "../../../../void/src/void3d/forwardRenderer";
 import {
@@ -45,6 +45,11 @@ export interface Scene3DProps {
 	// The fraction of the area's pixels per axis the scene renders at, stretched to fill it; what void2d draws over it
 	// stays at full size. Godot's scaling_3d_scale; 1.0 on every platform unless the app asks.
 	renderScale?: Accessor<float32> | null;
+	// While it reads true the scene draws nothing and each frame builds the programs its draws need, for at most
+	// precompileBudgetMs, as PlayCanvas' AppBase.precompile; onPrecompile hears the built fraction, 1 once none is left.
+	precompile?: Accessor<boolean> | null;
+	precompileBudgetMs?: float64 | null;
+	onPrecompile?: ((progress: float64) => void) | null;
 	onPressMissed?: ((e: NeonEvent) => void) | null;
 	ref?: ((handle: Scene3DHandle) => void) | null;
 	children?: NeonNode | null;
@@ -55,6 +60,14 @@ function renderScaleOf(read: Accessor<float32> | null): float32 {
 	const scale = (read as () => float32)();
 	if (!(scale > 0.0 && scale <= 1.0)) { throw new Error(`Scene3D: renderScale ${scale} is outside (0, 1]`); }
 	return scale;
+}
+
+export const PRECOMPILE_BUDGET_MS: float64 = 5.0;
+
+function precompileBudgetOf(budget: float64 | null): float64 {
+	const ms = budget === null ? PRECOMPILE_BUDGET_MS : budget as float64;
+	if (!(Number.isFinite(ms) && ms >= 0.0)) { throw new Error(`Scene3D: precompileBudgetMs ${ms} is not a finite count of milliseconds`); }
+	return ms;
 }
 
 function slotIndex(slot: LightSlot): int32 {
@@ -181,6 +194,17 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 			let screenHeight: int32 = 0;
 			let scaled = false;
 			renderScaleOf(props.renderScale);
+			const precompileBudget = precompileBudgetOf(props.precompileBudgetMs);
+			let mostHeld: int32 = 0;
+			let heard: float64 = -1.0;
+			const precompiled = (held: int32): void => {
+				if (held > mostHeld) { mostHeld = held; }
+				const progress = mostHeld === 0 ? 1.0 : 1.0 - (held as float64) / (mostHeld as float64);
+				if (held > 0) { invalidate(); }
+				if (progress === heard || props.onPrecompile === null) { return; }
+				heard = progress;
+				(props.onPrecompile as (progress: float64) => void)(progress);
+			};
 			const layer: AreaLayer = {
 				anchor,
 				layout: (pixelWidth: int32, pixelHeight: int32): void => {},
@@ -210,6 +234,12 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 					const buried = buryDoomed(context, contextGeneration());
 					setElapsedTime(renderer.core, unspentSeconds);
 					unspentSeconds = 0.0;
+					if (props.precompile !== null && (props.precompile as () => boolean)()) {
+						const step = precompileFrame(renderer, items, cameraBlock, lightBlock, width, height, precompileBudget);
+						if (!step.ok) { throw new Error("Scene3D: precompileFrame failed: " + step.error.toString()); }
+						precompiled(step.value);
+						return;
+					}
 					const frame = prepareFrame(renderer, items, cameraBlock, lightBlock, width, height);
 					if (!frame.ok) { throw new Error("Scene3D: prepareFrame failed: " + frame.error.toString()); }
 					prepared = true;
@@ -296,6 +326,16 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 					(value: BloomSettings | null, prev: BloomSettings | null | null): Cleanup | null => {
 						if (value !== null && !validBloom(value as BloomSettings)) { throw new Error("Scene3D: invalid bloom settings"); }
 						setBloom(renderer, value);
+						state.invalidate();
+						return null;
+					},
+				);
+			}
+			if (props.precompile !== null) {
+				createRenderEffect<boolean>(
+					(prev: boolean | null): boolean => (props.precompile as () => boolean)(),
+					(value: boolean, prev: boolean | null): Cleanup | null => {
+						if (value) { mostHeld = 0; heard = -1.0; }
 						state.invalidate();
 						return null;
 					},
