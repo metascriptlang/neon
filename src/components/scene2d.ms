@@ -318,7 +318,7 @@ function bindNode(tag: string, node: NodeRef, props: NodeProps): void {
 			if (value.colorMatrixRow !== NO_COLOR_MATRIX_ROW && value.colorMatrixRow !== row) {
 				throw new Error(tag + ": paint cannot move a colorMatrixRow; use colorMatrix");
 			}
-			node.setPaint({ ...value, colorMatrixRow: row });
+			node.setPaint({ ...value, colorMatrixRow: row, shaderRow: node.paint().shaderRow });
 		});
 	}
 	if (props.colorMatrix !== null) {
