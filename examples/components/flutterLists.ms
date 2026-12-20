@@ -2,6 +2,8 @@ import { Accessor, accessor, createSignal, untrack } from "../../src/core/signal
 import { createStyles, styleOf } from "../../src/macros/ui/style";
 import { Show } from "../../src/macros/ui/flow";
 import { NeonNode } from "../../src/render/node";
+import { onSettled } from "../../src/core/effect";
+import { Cleanup } from "../../src/core/types";
 import { NeonEvent } from "../../src/render/event";
 import { View, Text, Pressable } from "../../src/components/primitives";
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
@@ -142,7 +144,10 @@ function order(list: Song[]): string {
 function PlaylistScreen(props: ScreenProps): NeonNode {
 	const say = props.say;
 	const [playlist, setPlaylist] = createSignal<Song[]>(songs());
-	say(order(untrack((): Song[] => playlist())));
+	onSettled((): Cleanup | null => {
+		say(order(untrack((): Song[] => playlist())));
+		return null;
+	});
 	return <ReorderableFlatList data={playlist()} style={styles.body}
 		activeItemStyle={{ opacity: 0.85, backgroundColor: "#6c7086" }}
 		onReorder={(from: number, to: number): void => {
