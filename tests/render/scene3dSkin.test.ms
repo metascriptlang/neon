@@ -7,6 +7,7 @@ import { Scene3D, Scene3DHandle, Clip, GltfMount, GltfScope, gltfScope } from ".
 import { useManualFrames, setFrameDriver, framePending } from "../../src/animation/frame";
 import { GltfData, loadGltf } from "../../../void/src/void3d/gltf";
 import { addGltfBoundNodes } from "../../../void/src/void3d/gltfScene";
+import { deformIfStale } from "../../../void/src/void3d/skinGeometry";
 import {
 	DrawItem, MeshId, MaterialId, EXTERNAL_GENERATION, meshFor, addMaterial, releaseMesh, releaseMaterial,
 } from "../../../void/src/void3d/draw";
@@ -119,7 +120,7 @@ function skinnedActor(data: GltfData, handle: Scene3DHandle, held: Skinned[]): N
 	};
 }
 
-test "a Clip drives the joints of a skinned glTF and the next refresh deforms its vertices" {
+test "a Clip drives the joints of a skinned glTF, and its CPU vertices deform after a refresh once per pose" {
 	const frames = useManualFrames();
 	const loaded = loadGltf(document(), payload());
 	assert loaded.ok;
@@ -138,15 +139,15 @@ test "a Clip drives the joints of a skinned glTF and the next refresh deforms it
 		const geometry = handle.scene.meshes[0].skinGeometry;
 		assert geometry !== null;
 		if (geometry === null) { return; }
-		assert refreshChecked(handle.scene, items).ok;
+		assert refreshChecked(handle.scene, items).ok && geometry.deformIfStale().ok;
 		const first = geometry.pose.revision;
 		assert Math.abs(geometry.mesh.vertices[0] - 3.0) < 0.005, "rest: " + geometry.mesh.vertices[0].toString();
 		frames.advance(500);
-		assert refreshChecked(handle.scene, items).ok;
+		assert refreshChecked(handle.scene, items).ok && geometry.deformIfStale().ok;
 		assert geometry.pose.revision > first, "the moved joint re-poses the skin";
 		assert Math.abs(geometry.mesh.vertices[0] - 3.5) < 0.005, "half way: " + geometry.mesh.vertices[0].toString();
 		frames.advance(600);
-		assert refreshChecked(handle.scene, items).ok;
+		assert refreshChecked(handle.scene, items).ok && geometry.deformIfStale().ok;
 		assert Math.abs(geometry.mesh.vertices[0] - 4.0) < 0.005, "end: " + geometry.mesh.vertices[0].toString();
 		assert !framePending(), "the finished one-shot sleeps";
 	} finally {
