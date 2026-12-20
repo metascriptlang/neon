@@ -32,13 +32,18 @@ test "Platform names the compile-time OS and selects its entry, then native, the
 		when (windows) {
 			assert Platform.OS === "windows", "a desktop test build on Windows is windows";
 			assert Platform.select({ windows: "m", default: "d" }) === "m";
-		} else {
-			assert Platform.OS === "macos", "a desktop test build is macos";
+			assert Platform.select({ ios: "i", native: "n", default: "d" }) === "n", "windows is native";
+		} else when (macos) {
+			assert Platform.OS === "macos", "a desktop test build on macOS is macos";
 			assert Platform.select({ macos: "m", default: "d" }) === "m";
+			assert Platform.select({ ios: "i", native: "n", default: "d" }) === "n", "macos is native";
+		} else {
+			assert Platform.OS === "native", "a desktop test build on another OS is native, as RN names an OS it has no entry for";
+			assert Platform.select({ macos: "m", native: "n", default: "d" }) === "n";
 		}
 		assert Platform.select({ ios: "i", default: "d" }) === "d";
 	}
-	assert Platform.select({ android: 1, ios: 2, macos: 3, windows: 3, web: 3, default: 4 }) === 3;
+	assert Platform.select({ android: 1, ios: 2, macos: 3, windows: 3, web: 3, native: 3, default: 4 }) === 3;
 }
 
 test "Platform.select with no matching entry and no default throws, naming the OS" {

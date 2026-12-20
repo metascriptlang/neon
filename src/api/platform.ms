@@ -19,7 +19,7 @@ function chosen<T>(spec: {
 	};
 	if (own != null) { return own; }
 	const native = spec.native ?? null;
-	if ((os === "ios" || os === "android") && native !== null) { return native; }
+	if (os !== "web" && native !== null) { return native; }
 	const fallback = spec.default ?? null;
 	if (fallback !== null) { return fallback; }
 	throw new Error("Platform.select: no entry for " + os + " and no default");
