@@ -4,8 +4,9 @@ import {
 	runDueTimers, runReadyWork, nextTimerDelayMs, nextTimerDueMs, dropPendingWork, pendingHostPromises, unboxValue, boxValue,
 	Interpreter, Routine, Diagnostic, System, RaiserValue, RaiserValueKind, RaiserHostValue,
 	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxFloat, unboxString, unboxBool,
-	hostValue, hostString, hostObject, hostArray, HostCall, HostDeclaration, HostRoutine, declareRoutine,
+	hostValue, hostString, hostObject, hostArray, HostCall, HostDeclaration, HostRoutine, declareRoutine, linkNatives,
 } from "msc/embed/index";
+import { NativeLibrary } from "msc/raiser/nativeLibrary";
 import { applyProjectConfig, ProjectOverlay } from "msc/compiler/options";
 import { builtNeonRoot } from "./here";
 import { ErrorSeverity } from "msc/module/graph";
@@ -52,6 +53,7 @@ export class GuestProgram {
 	nextFaceScope: int32 = 1;
 	interp: Interpreter;
 	hostRoutines: HostRoutine[] = [];
+	natives: NativeLibrary | null = null;
 	system: System | null;
 	root: string = ".";
 	generation: int32 = 0;
@@ -1093,6 +1095,9 @@ export interface GuestOptions {
 	// loadSavedGuest passes them to loadProgram and openGuestCompiler declares them, since msc reads only an
 	// interpreter's own routines.
 	routines?: HostRoutine[] | null;
+	// Libraries the host links natively (built with --define:nativeLibraries), lent to every interpreter of this guest
+	// so its programs call them instead of carrying their bytecode: recompiler docs/RAISER.md "Embedding — libraries the host links".
+	natives?: NativeLibrary | null;
 }
 
 // A host routine named as one Neon gives every guest would shadow it, so it is refused by name.
@@ -1292,6 +1297,8 @@ function configuredInterpreter(options: GuestOptions, entry: string): Result<Int
 	const runtimeRoot = options.runtimeRoot ?? `${homeDir()}/.metascript`;
 	const made = createInterpreter(runtimeRoot, [], options.system ?? null);
 	if (!made.ok) { return Result.err(made.error); }
+	const natives = options.natives ?? null;
+	if (natives !== null) { linkNatives(made.value, natives); }
 	let overlay: ProjectOverlay | null = null;
 	if (options.refresh === true) {
 		const neonRoot = options.neonRoot ?? builtNeonRoot();
@@ -1337,6 +1344,7 @@ export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 	const p = new GuestProgram(made.value, options.system ?? null);
 	p.root = realpath(options.projectRoot);
 	p.hostRoutines = own.value;
+	p.natives = options.natives ?? null;
 	for (const r of guestRoutines(p)) { implementRoutine(p.interp, r.name, r.routine, r.signature); }
 	p.unclock = setNodeClock({
 		owns: (node: HostNode): boolean => ownsNode(p, node),
@@ -1376,7 +1384,7 @@ export function loadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32
 	refuseClosed(p, "loadSavedGuest");
 	if (p.held) { return Result.err([guestError(SAVED_PROGRAM, "the program's clock is held; releaseGuestClock before reloading it")]); }
 	const ran = guestCall(p, (): Result<int32, Diagnostic[]> => {
-		const loaded = loadProgram(bytes, p.system, null, guestRoutines(p));
+		const loaded = loadProgram(bytes, p.system, null, guestRoutines(p), p.natives);
 		if (!loaded.ok) { return Result.err([guestError(SAVED_PROGRAM, loaded.error.message)]); }
 		p.interp = loaded.value;
 		return Result.ok(0);
