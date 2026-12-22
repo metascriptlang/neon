@@ -56,16 +56,14 @@ when (js) {
 		return new MotionPolicy(prefersReducedMotion());
 	}
 
-	function platformMotion(): ElementMotion | null {
-		return {
-			owns: browserOwns,
-			carries: (property: string): boolean => styleProperty(property) !== null,
-			player: browserMotionPlayer,
-			value: elementValue,
-			show: showStyle,
-			claimsAhead: (): boolean => documentPresent(),
-		};
-	}
+	const platformMotion: ElementMotion = {
+		owns: browserOwns,
+		carries: (property: string): boolean => styleProperty(property) !== null,
+		player: browserMotionPlayer,
+		value: elementValue,
+		show: showStyle,
+		claimsAhead: (): boolean => documentPresent(),
+	};
 } else {
 	import { NativeElementValue, NativeMotionPlayer, layerChannel, nativeElementValue, nativeMotionPlayer, nativeOwns, showLayer } from "./native";
 
@@ -82,19 +80,17 @@ when (js) {
 		return new MotionPolicy();
 	}
 
-	function platformMotion(): ElementMotion | null {
-		return {
-			owns: nativeOwns,
-			carries: (property: string): boolean => layerChannel(property) !== null,
-			player: nativeMotionPlayer,
-			value: nativeElementValue,
-			show: showLayer,
-			claimsAhead: (): boolean => layerEngine() !== null,
-		};
-	}
+	const platformMotion: ElementMotion = {
+		owns: nativeOwns,
+		carries: (property: string): boolean => layerChannel(property) !== null,
+		player: nativeMotionPlayer,
+		value: nativeElementValue,
+		show: showLayer,
+		claimsAhead: (): boolean => layerEngine() !== null,
+	};
 }
 
-let elementMotion: ElementMotion | null = platformMotion();
+let elementMotion: ElementMotion | null = platformMotion;
 
 export function installElementMotion(motion: ElementMotion | null): void {
 	elementMotion = motion;
