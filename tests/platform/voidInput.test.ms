@@ -258,7 +258,7 @@ test "the IME rect follows the caret of the focused field in window coordinates"
 	vh.clickAt(25.0, 35.0);
 	vh.commitText("abc");
 	const r = vh.imeRect() as CaretRect;
-	assert r.x === 20.0 + labelOf(field(vh)).xForIndex(3) && r.x > 20.0 && r.y === 30.0, `rect at ${r.x},${r.y}`;
+	assert r.x === 20.0 + labelOf(field(vh)).xForIndex(3) && r.x > 20.0 && Math.abs(r.y - (30.0 + (24.0 - r.h) * 0.5)) < 0.001, `rect at ${r.x},${r.y}`;
 	assert r.h > 0.0, "rect has the line height";
 }
 
@@ -329,6 +329,33 @@ test "a text field keeps its text color when it has a background" {
 	const f = top(vh);
 	assert Math.abs(f.ref.paint().color.r - 0x31 / 255.0) < 0.001 && Math.abs(f.ref.paint().color.b - 0x44 / 255.0) < 0.001, "the field paints the background";
 	assert labelOf(f).paint().color.r === 1.0, "the label keeps the text color, got r=" + labelOf(f).paint().color.r.toString();
+}
+
+test "a text field draws its text inside its padding and border, centred, and the caret follows it" {
+	const vh = host();
+	const [value, setValue] = createSignal("");
+	const [height, setHeight] = createSignal(44);
+	render(element(
+		<TextInput value={value()} placeholder="Find" style={{ height: height(), width: 200, paddingLeft: 12, paddingTop: 6, borderWidth: 1 }} />
+	), vh.host, vh.root);
+	vh.layout(400.0, 300.0);
+	const f = top(vh);
+	const label = labelOf(f);
+	const line = label.lineBoxAt(0).height;
+	assert label.local().x === 13.0, "the placeholder starts after the border and the padding, got " + label.local().x.toString();
+	assert Math.abs(label.local().y - (7.0 + (36.0 - line) * 0.5)) < 0.001, "and is centred in what they leave, got " + label.local().y.toString();
+	vh.focus(f);
+	setValue("ab");
+	flush();
+	vh.layout(400.0, 300.0);
+	const caret = vh.imeRect();
+	assert caret !== null, "a focused field answers its caret";
+	const at = caret as CaretRect;
+	assert Math.abs(at.x - (13.0 + label.xForIndex(2))) < 0.001 && Math.abs(at.y - label.local().y) < 0.001, `the caret is at ${at.x}, ${at.y}`;
+	setHeight(100);
+	flush();
+	vh.layout(400.0, 300.0);
+	assert Math.abs(label.local().y - (7.0 + (92.0 - line) * 0.5)) < 0.001, "a taller field centres it again, got " + label.local().y.toString();
 }
 
 test "an empty text field draws its placeholder in the placeholder colour, and its value once typed" {
