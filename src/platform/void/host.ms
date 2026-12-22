@@ -440,10 +440,9 @@ export function layoutSetFrame(this l: VoidLayout, x: float32, y: float32, w: fl
 	if (c !== null) { (c as NodeRef).setSize(w, h); }
 }
 
-// Where a wheel at hit would go, for a caller that may act only inside top: an onWheel listener above top, the
-// ScrollView it would move (inside top or not), and whether a listener at or below top hears it.
+// Where a wheel at hit would go, for a caller that may act only inside top: the ScrollView it would move (inside top
+// or not), and whether a listener at or below top hears it.
 export interface WheelReach {
-	listener: VoidNode | null;
 	scroller: VoidNode | null;
 	heard: boolean;
 }
@@ -484,7 +483,7 @@ export interface VoidHost {
 	version: () => int32;
 	hitAt: (x: float32, y: float32) => VoidNode | null;
 	hitFrom: (top: VoidNode, x: float32, y: float32) => VoidNode | null;
-	outsideListener: (hit: VoidNode, top: VoidNode, x: float32, y: float32, typing: boolean) => VoidNode | null;
+	focusHeldOutside: (hit: VoidNode, top: VoidNode) => VoidNode | null;
 	wheelReach: (hit: VoidNode, top: VoidNode, dx: float32, dy: float32, deltaMode: number) => WheelReach;
 	guarded: (top: VoidNode, cleanup: boolean, body: () => void) => string | null;
 	lastBlocked: () => string | null;
@@ -635,7 +634,6 @@ const HOVER_HANDLERS = ["onPointerMove", "onPointerEnter", "onPointerLeave"];
 const DROP_HANDLERS = ["onDrop"];
 const WHEEL_HANDLERS = ["onWheel"];
 const WHEEL_NOTCH_POINTS: float32 = 120.0;
-const TEXT_HANDLERS = ["onTextInput", "onKeyDown", "onKeyUp", "onPreedit"];
 const CLEANUP_HANDLERS = ["onPointerCancel", "onTouchCancel", "onPointerLeave"];
 export const GUARD_NESTED = "a scoped operation is already running";
 const CARET_WIDTH: float32 = 1.0;
@@ -1257,6 +1255,15 @@ export function createVoidHostWith(
 		return path;
 	};
 
+	const pathWithin = (n: VoidNode, top: VoidNode): VoidNode[] => {
+		const path = pathFrom(n);
+		return path.slice(0, path.indexOf(top) + 1);
+	};
+
+	// Input a scoped operation sends ends at the scope's root, as input pushed into a Godot SubViewport ends at that viewport.
+	const inputPath = (n: VoidNode | null): VoidNode[] =>
+		guardTop === null || n === null ? pathFrom(n) : pathWithin(n as VoidNode, guardTop as VoidNode);
+
 	const fireAlong = (path: VoidNode[], name: string, e: NeonEvent): void => {
 		for (const n of path) {
 			if (e.propagationStopped) { return; }
@@ -1345,12 +1352,26 @@ export function createVoidHostWith(
 		woke(was);
 	};
 
+	const focusableAlong = (path: VoidNode[]): VoidNode | null => {
+		for (const n of path) {
+			if (focusable(n)) { return n; }
+		}
+		return null;
+	};
+
+	const focusHeldOutside = (top: VoidNode): VoidNode | null => {
+		const held = focusedNode;
+		if (held === null || within(tree, held as VoidNode, top)) { return null; }
+		const stillAround = within(tree, top, held as VoidNode) && !hasHandler(held as VoidNode, "onBlur");
+		return stillAround ? null : held;
+	};
+
 	const focus = (n: VoidNode | null): void => {
 		if (n === focusedNode) { return; }
 		if (guardTop !== null) {
-			const leaving = focusedNode;
-			if (guardCleanup || guardBlock !== null || (leaving !== null && !owned(leaving as VoidNode)) || (n !== null && !owned(n as VoidNode))) {
-				block(`focus of <${(n !== null ? n as VoidNode : leaving as VoidNode).tag}>`);
+			if (n === null && !owned(focusedNode as VoidNode)) { return; }
+			if (guardCleanup || guardBlock !== null || focusHeldOutside(guardTop as VoidNode) !== null || (n !== null && !owned(n as VoidNode))) {
+				block(`focus of <${(n !== null ? n as VoidNode : focusedNode as VoidNode).tag}>`);
 				return;
 			}
 		}
@@ -1570,7 +1591,7 @@ export function createVoidHostWith(
 	};
 
 	const bubble = (name: string, e: NeonEvent): void => {
-		fireAlong(pathFrom(focusedNode), name, e);
+		fireAlong(inputPath(focusedNode), name, e);
 	};
 
 	const unlink = (c: VoidNode, into: VoidNode): void => {
@@ -2123,7 +2144,7 @@ export function createVoidHostWith(
 		const at = (target as VoidNode).ref.globalToLocal(vec2(x, y));
 		ev.locationX = at.x;
 		ev.locationY = at.y;
-		fireAlong(pathFrom(target), name, ev);
+		fireAlong(inputPath(target), name, ev);
 	};
 
 	const pointerEvent = (type: string, x: float32, y: float32, button: int32, pressed: boolean, mods?: number): NeonEvent => {
@@ -2159,7 +2180,7 @@ export function createVoidHostWith(
 	};
 
 	const handles = (n: VoidNode | null, names: string[]): boolean => {
-		for (const at of pathFrom(n)) {
+		for (const at of inputPath(n)) {
 			for (const name of names) {
 				if (hasHandler(at, name)) { return true; }
 			}
@@ -2168,7 +2189,7 @@ export function createVoidHostWith(
 	};
 
 	const pressableOn = (n: VoidNode | null): VoidNode | null => {
-		for (const at of pathFrom(n)) {
+		for (const at of inputPath(n)) {
 			if (hasHandler(at, "onPress")) { return at; }
 		}
 		return null;
@@ -2237,9 +2258,11 @@ export function createVoidHostWith(
 		if (cursorListener !== null) { (cursorListener as (cursor: Cursor) => void)(next); }
 	};
 
+	const hoveredOutside = (): VoidNode[] => hovered.filter((n: VoidNode): boolean => !owned(n));
+
 	// W3C pointerleave/pointerenter do not bubble: left nodes hear it deepest first, then entered nodes outermost first.
 	const hoverTo = (under: VoidNode | null, x: float32, y: float32): void => {
-		const next = pathFrom(under);
+		const next = [...inputPath(under), ...hoveredOutside()];
 		const left: VoidNode[] = [];
 		for (const n of hovered) {
 			if (next.indexOf(n) < 0) { left.push(n); }
@@ -2282,13 +2305,7 @@ export function createVoidHostWith(
 			return true;
 		}
 		const under = deepestAt(tree, root, x, y, null);
-		let focusTarget: VoidNode | null = null;
-		for (const at of pathFrom(under)) {
-			if (focusable(at)) {
-				focusTarget = at;
-				break;
-			}
-		}
+		const focusTarget = focusableAlong(inputPath(under));
 		const span = under === null ? null : spanAt(under as VoidNode, x, y);
 		const spanPress = span !== null && (span as TextSpan).onPress !== null;
 		const takes = captured !== null || focusTarget !== null || spanPress || handles(under, PRESS_HANDLERS);
@@ -2436,7 +2453,7 @@ export function createVoidHostWith(
 	// Flutter's pointer signal resolver: the innermost Scrollable whose physics accepts a user offset and whose clamped
 	// target moves takes the wheel (scrollable.dart _receivedPointerSignal), so one at its limit passes it on.
 	const wheelScroller = (under: VoidNode | null, dx: float32, dy: float32, deltaMode: number): VoidNode | null => {
-		for (const n of pathFrom(under)) {
+		for (const n of inputPath(under)) {
 			const p = n.position;
 			if (p === null || !(p as ScrollPosition).haveDimensions) { continue; }
 			const m = (p as ScrollPosition).metrics();
@@ -2891,39 +2908,15 @@ export function createVoidHostWith(
 				touching = false;
 				touchSpan = null;
 				touchSpanNode = null;
-				hovered = [];
+				hovered = hoveredOutside();
 				hoverLayer = null;
 			}
 		},
 		wheelReach: (hit: VoidNode, top: VoidNode, dx: float32, dy: float32, deltaMode: number): WheelReach => {
-			const path = pathFrom(hit);
-			const at = path.indexOf(top);
-			let listener: VoidNode | null = null;
-			let heard = false;
-			for (let i = 0; i < path.length; i++) {
-				if (!hasHandler(path[i], "onWheel")) { continue; }
-				if (at >= 0 && i > at) { if (listener === null) { listener = path[i]; } } else { heard = true; }
-			}
-			return { listener, scroller: wheelScroller(hit, dx, dy, deltaMode), heard };
+			const heard = pathWithin(hit, top).some((n: VoidNode): boolean => hasHandler(n, "onWheel"));
+			return { scroller: wheelScroller(hit, dx, dy, deltaMode), heard };
 		},
-		outsideListener: (hit: VoidNode, top: VoidNode, x: float32, y: float32, typing: boolean): VoidNode | null => {
-			const path = pathFrom(hit);
-			const above = path.slice(path.indexOf(top) + 1);
-			const names = typing ? TEXT_HANDLERS : PRESS_HANDLERS;
-			for (const n of above) {
-				for (const name of names) {
-					if (hasHandler(n, name)) { return n; }
-				}
-			}
-			if (typing) { return null; }
-			for (const n of hovered) {
-				if (path.indexOf(n) < 0 && !within(tree, n, top) && hasHandler(n, "onPointerLeave")) { return n; }
-			}
-			const gains = deepestAt(tree, root, x, y, focusable);
-			if (gains !== null && !within(tree, gains as VoidNode, top)) { return gains; }
-			const loses = focusedNode;
-			if (loses !== null && loses !== gains && !within(tree, loses as VoidNode, top)) { return loses; }
-			return null;
-		},
+		focusHeldOutside: (hit: VoidNode, top: VoidNode): VoidNode | null =>
+			focusableAlong(pathWithin(hit, top)) === null ? null : focusHeldOutside(top),
 	};
 }

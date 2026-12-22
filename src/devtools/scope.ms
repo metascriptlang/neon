@@ -420,7 +420,7 @@ export function captureInput(vh: VoidHost, kind: CaptureKind, x: float32, y: flo
 
 // A finger held across calls, as Exact's `tap down`, `tap move`, `tap hold` and `tap up` keep one (agent.mjs): a host can
 // advance a held clock between the steps, which is how a long press or a drag runs on it. The area stays busy while it
-// is held, and each step checks again that the target is in the scope and no listener outside it started listening.
+// is held, and each step checks again that the target is in the scope and the area gained no listener of its own.
 export type ContactEnd = "up" | "cancel" | "pointer" | "target-gone" | "foreign-listener" | "refused";
 
 const ENDED: string[] = ["released", "cancelled", "ended because the person took the pointer", "ended because its target left", "ended because a listener outside the scope started listening", "ended because a step was refused"];
@@ -483,11 +483,9 @@ function heldStep(contact: HeldContact, step: string): DevActRefusal | null {
 		endContact(contact, "target-gone");
 		return refusal(DevRefusal.TargetGoneDuringPress, "the target left during the press; the gesture was cancelled within the scope and no release was sent" + cleanup(scope, contact.area) + stepNote(step));
 	}
-	const late = vh.outsideListener(contact.hit, scope.root, contact.x, contact.y, false);
-	if (late !== null || contact.area.unproven(false) !== null) {
+	if (contact.area.unproven(false) !== null) {
 		endContact(contact, "foreign-listener");
-		const who = late !== null ? `<${(late as VoidNode).tag}>` : "the area";
-		return refusal(DevRefusal.ForeignListenerBlocked, `${who} outside the scope started listening during the press and was not called; the gesture was cancelled within the scope` + cleanup(scope, contact.area) + stepNote(step));
+		return refusal(DevRefusal.ForeignListenerBlocked, `the area outside the scope started listening during the press and was not called; the gesture was cancelled within the scope` + cleanup(scope, contact.area) + stepNote(step));
 	}
 	return null;
 }
@@ -515,9 +513,9 @@ export function scopeDown(scope: DevScope, ref: DevRef, options: ContactOptions 
 		const what = hit === null ? "no node" : at === null ? `<${(hit as VoidNode).tag}> outside the scope` : `<${(hit as VoidNode).tag}> inside the scope`;
 		return Result.err(refusal(DevRefusal.Intercepted, `the point (${x}, ${y}) lands on ${what}`, at));
 	}
-	const outside = vh.outsideListener(hit as VoidNode, scope.root, x, y, false);
-	if (outside !== null) {
-		return Result.err(refusal(DevRefusal.Intercepted, `the press would reach <${(outside as VoidNode).tag}> outside the scope (a listener above the scope, a hovered node it leaves, or a focus it moves)`));
+	const loses = vh.focusHeldOutside(hit as VoidNode, scope.root);
+	if (loses !== null) {
+		return Result.err(refusal(DevRefusal.Intercepted, `the press would take the focus <${(loses as VoidNode).tag}> outside the scope holds`));
 	}
 	const down = stopped(runEdge(scope, area, (): EdgeStop | null => touch ? area.touch("began", x, y, null) : area.pointer(x, y, true)));
 	if (down !== null) { return Result.err(withNote(down as DevActRefusal, cleanup(scope, area))); }
@@ -582,12 +580,6 @@ export function scopeType(scope: DevScope, ref: DevRef, text: string): Result<vo
 	const unproven = area.unproven(true);
 	if (unproven !== null) { return Result.err(refusal(DevRefusal.Unsupported, unproven as string)); }
 	const focused = area.vh.focused();
-	if (focused === ref.node) {
-		const outside = area.vh.outsideListener(ref.node, scope.root, 0.0, 0.0, true);
-		if (outside !== null) {
-			return Result.err(refusal(DevRefusal.Intercepted, `the text would reach <${(outside as VoidNode).tag}> outside the scope`));
-		}
-	}
 	if (focused !== ref.node) {
 		if (focused !== null && !inside(area.vh, focused as VoidNode, scope.root)) {
 			return Result.err(refusal(DevRefusal.ForeignFocus, "a field outside the scope holds focus"));
@@ -621,9 +613,6 @@ export function scopeScroll(scope: DevScope, ref: DevRef, dx: float32, dy: float
 		return Result.err(refusal(DevRefusal.Intercepted, `the point (${x}, ${y}) lands on ${what}`, at));
 	}
 	const reach = vh.wheelReach(hit as VoidNode, scope.root, dx, -dy, DOM_DELTA_PIXEL);
-	if (reach.listener !== null) {
-		return Result.err(refusal(DevRefusal.Intercepted, `the wheel would reach <${(reach.listener as VoidNode).tag}> outside the scope, which listens to it`));
-	}
 	if (reach.scroller !== null && !inside(vh, reach.scroller as VoidNode, scope.root)) {
 		return Result.err(refusal(DevRefusal.Intercepted, "the wheel would scroll a ScrollView outside the scope: nothing inside it can move that way"));
 	}
