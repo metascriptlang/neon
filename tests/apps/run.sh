@@ -103,7 +103,7 @@ expect_size() {
 }
 
 mangled() {
-	printf '%s' "$1" | perl -pe 's/([A-Z])/ord($1)/ge; s#/#Z#g'
+	printf '%s' "$1" | perl -pe 's/([A-Z])/sprintf("U%X", ord($1))/ge; s#/#Z#g'
 }
 
 expect_native_modules() {
