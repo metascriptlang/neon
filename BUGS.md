@@ -79,6 +79,20 @@ and the invariants that outlived them were moved to the head of the test that pi
   not traced (safe area versus the root's frame is the first lead). Reproduce: build the project with
   `ion generate examples/ios/project.ms`, install on a fresh simulator, `xcrun simctl io <device> screenshot`.
 
+- **OPEN 2026-11-09 — Chrome: `setTheme` recolours only nodes styled by one sheet entry.** An entry
+  `card: { backgroundColor: theme.brand }` mounted three ways, then `setTheme({ brand: "#c00" })`: `style={s.card}`
+  went from rgb(51, 51, 68) to rgb(204, 0, 0), while `style={[s.card, s.pad]}` and
+  `style={{ backgroundColor: theme.brand }}` stayed at rgb(51, 51, 68) (a scratch `tests/browser` file run by
+  `tests/browser/run.sh` on m1m, msc of that day). Only a class rule spells `var(--brand)`; a merged or
+  inline style holds the token's value. StyleX's `defineVars` writes the variable in inline values too. Nothing
+  calls `setTheme` outside `tests/style` (neon, alloium and dashboard, 2026-12-22), and off the browser it does nothing by design
+  (`docs/STYLE.md` §9).
+
+- **OPEN 2026-11-08 — a native `-d:server` build on macOS imports Ion.** The desktop branch of `src/api`
+  (`linking.ms`, `clipboard.ms`, `appState.ms` and their siblings) excludes `js` and `raiser` but not `server`, so
+  `tests/ssrParity/run.sh` cannot build its C server on m1m: `'SDL3/SDL.h' file not found` from
+  `ion/src/platform/macos/state.h`. A JS server build had the same fault until `63fb847e`.
+
 - **OPEN 2026-11-08 — Chrome: a camera pick after a canceled library pick never opens its file
   input.** `tests/browser/capture.test.ms` "a canceled file input answers canceled, and a camera pick
   asks the input to capture" fails with `timed out waiting for the camera input` in every run on m1m (6 of 6)
