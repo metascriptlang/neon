@@ -66,12 +66,14 @@ function clear(): void {
 	endPass(); commit();
 }
 
+function boardIn(): boolean { return handle.scene.nodes.some((node): boolean => node.name === "cube"); }
+
 function frame(): void {
 	const context = handle.context;
 	const _waiting = settleLoads();
 	takeArrivedImages(context);
 	if (frames === 0) {
-		if (context.awaitedImages.length > 0 || handle.scene.nodes[handle.scene.root].children.length === 0) {
+		if (context.awaitedImages.length > 0 || !boardIn()) {
 			arrivalFrames += 1;
 			if (arrivalFrames > 300) { fail("the tile and the board did not arrive in 300 frames"); return; }
 			clear();
@@ -79,7 +81,6 @@ function frame(): void {
 		}
 		const data = context.textureData[tile.index];
 		if (data.width !== 8 || data.height !== 8) { fail(`tile uploaded ${data.width}x${data.height}`); return; }
-		if (handle.scene.nodes[handle.scene.root].children.length === 0) { fail("the glTF board mounted no node"); return; }
 	}
 	if (frames === 1) {
 		const held: TextureId = tile;

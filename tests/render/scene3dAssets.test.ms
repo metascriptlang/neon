@@ -12,6 +12,11 @@ import { Scene3D, Scene3DHandle, Group, Gltf, GltfMaterialEdit, GltfMaterialInfo
 import { findByName, nodeIdAt } from "../../../void/src/void3d/scene";
 import { isTexture } from "../../../void/src/void3d/texture";
 
+when (voidDummy) {
+	import { doorSetup } from "../../../void/src/gpu/doorGpu.ms";
+	doorSetup(null, null, 2, 0, 1);
+}
+
 const GLB = "../void/tests/fixtures/gltf/texturedScene.glb";
 
 const EMISSIVE = "tests/render/fixtures/emissive.glb";
@@ -90,8 +95,9 @@ test "a model mounts once it is in, by the URL its scope names, and its siblings
 		element(<><Group name={"beside"} /><Gltf name={"board"} data={model()} /></>)(host, parent, before);
 	};
 	const m = scene(assetUrlScope.provider({ value: accessor((): AssetUrl => urls), children: Board }));
-	assert has(m, "beside") && !has(m, "board"), "the sibling is there before the model";
-	assert await shows(m, "board"), "the model mounted once it was in";
+	assert has(m, "beside"), "the sibling is there before the model";
+	assert !has(m, "cube"), "and the model is not";
+	assert await shows(m, "cube"), "the model mounted once it was in";
 	assert has(m, "beside") && asked.join(",") === "board", asked.join(",");
 	m.cleanup();
 }
@@ -104,8 +110,8 @@ test "edits made from the model's own materials apply once it is in, under a Loa
 		element(<Gltf name={"edited"} data={editGltf(model(), strong(gltfMaterials(model())))} />)(host, parent, before);
 	};
 	const m = scene(Loading({ fallback: element(<Group name={"fallback"} />), children: Edited }));
-	assert has(m, "fallback") && !has(m, "edited"), "the fallback shows while the model loads";
-	assert await shows(m, "edited"), "the edited model mounted";
+	assert has(m, "fallback") && !has(m, "cube"), "the fallback shows while the model loads";
+	assert await shows(m, "cube"), "the edited model mounted";
 	assert !has(m, "fallback"), "the fallback left";
 	m.cleanup();
 }
@@ -131,6 +137,6 @@ test "a model whose image is missing still mounts" {
 		element(<Gltf name={"board"} data={model()} />)(host, parent, before);
 	};
 	const m = scene(Board);
-	assert await shows(m, "board"), "the model mounted without its image";
+	assert await shows(m, "cube"), "the model mounted without its image";
 	m.cleanup();
 }
