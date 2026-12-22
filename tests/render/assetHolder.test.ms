@@ -2,7 +2,7 @@ import { createRoot } from "../../src/core/owner";
 import { createEffect } from "../../src/core/effect";
 import { Cleanup, Dispose } from "../../src/core/types";
 import { flush } from "../../src/core/runtime";
-import { AssetHolder, preloadAssets } from "../../src/render/assetHolder";
+import { AssetHolder, createAssetHolder, preloadAssets } from "../../src/render/assetHolder";
 import { loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
 import { LoadState } from "../../../void/src/loader/load";
 import { loadGltfFile, releaseGltf } from "../../../void/src/void3d/gltfLoad";
@@ -44,6 +44,18 @@ test "preloaded images report their progress to a loading screen and are there f
 	assert stateOf(GREEN) === LoadState.Ready && stateOf(TILE) === LoadState.Ready, "an asset the holder keeps needs no second load";
 	holder.release();
 	holder.release();
+	dispose();
+}
+
+test "a component makes a holder and adds to it as it is built" {
+	const dispose = createRoot((done: Dispose): Dispose => {
+		const made = preloadAssets([GREEN]);
+		made.release();
+		const grown = createAssetHolder();
+		grown.add([TILE]);
+		grown.release();
+		return done;
+	});
 	dispose();
 }
 
