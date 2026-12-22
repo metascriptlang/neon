@@ -166,6 +166,20 @@ test "a pressable hears hover in and out once per entry, one hovered target per 
 	assert log.join("|") === "a in|a out|b in|b out|a in|a out", log.join("|");
 }
 
+test "a pressable that listens only to hover out hears it" {
+	const vh = host();
+	const log: string[] = [];
+	render(element(
+		<View style={{ width: 300, height: 100, flexDirection: "row" }}>
+			<Pressable style={{ width: 100, height: 100 }} onHoverOut={note(log, "out")} />
+		</View>
+	), vh.host, vh.root);
+	vh.layout(300.0, 100.0);
+	vh.pointerMove(10.0, 10.0, 0, false);
+	vh.pointerMove(250.0, 10.0, 0, false);
+	assert log.join("|") === "out", log.join("|");
+}
+
 class Mark {}
 
 function fakeLayer(vh: VoidHost, name: string, takes: (x: float32, y: float32) => boolean, log: string[]): AreaLayer {
