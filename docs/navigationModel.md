@@ -337,6 +337,18 @@ surface (`createStackNavigator`, `NavigationContainer` with `linking`) is a seco
 shorthand over the same models. An author whose URL shape differs from the navigation
 shape skips the tree and composes the models and the binding directly.
 
+**A page from an old build leaves by document load.** A host that sees the server's build differ sets
+`router.updated` (`src/navigation/router.ms`), and each later `navigate` loads the document through the same leaver.
+Solid Router `d0379e7` handles no version skew (`src/routing.ts:571-627`), so the name and the shape are
+SvelteKit's `updated` (`dc85692`, `runtime/app/state/client.svelte.js:132-208`), whose docs force the load with
+`beforeNavigate` + `updated.current`; by itself it reloads only after a failed module
+(`runtime/client/client.js:1538-1541`). The others: Next.js `648110d4` turns a build id mismatch into a document
+navigation (`client/components/router-reducer/fetch-server-response.ts:121,258-265`); React Router `9916920` has
+`reloadDocument` (`lib/dom/lib.tsx:1100-1109`) and reloads on a failed module
+(`lib/dom/ssr/routeModules.ts:280-309`); TanStack Router `6777b8b` has `navigate({ reloadDocument })`
+(`router-core/src/router.ts:2374-2412`). Cost (2026-11-21): 408 bytes on the `--release` bundle of
+`examples/site/client.jms` (1,518,308 before, +64 gzipped) and one `peek()` per navigation.
+
 Later and separable: typed params derived from the pattern by a macro reading the
 pattern literal and the type argument (MetaScript has no template-literal types;
 macros read literals through `stringValue`, `recompiler/docs/LANG-METAPROGRAMMING.md`),
