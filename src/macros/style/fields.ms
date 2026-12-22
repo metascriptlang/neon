@@ -647,14 +647,9 @@ export macro mergeStyleBody(node: Node): Node {
 		const fieldName = row[0];
 		keys.push(fieldName);
 		props.push({
-			kind: NodeKind.ConditionalExpr, line: L, column: C,
-			ternaryCondition: {
-				kind: NodeKind.BinaryExpr, line: L, column: C, operator: "!==",
-				left: { kind: NodeKind.MemberExpr, line: L, column: C, object: { kind: NodeKind.Identifier, line: L, column: C, name: "over" }, property: fieldName, isOptional: false },
-				right: { kind: NodeKind.NullLiteral, line: L, column: C },
-			},
-			ternaryConsequent: { kind: NodeKind.MemberExpr, line: L, column: C, object: { kind: NodeKind.Identifier, line: L, column: C, name: "over" }, property: fieldName, isOptional: false },
-			ternaryAlternate: { kind: NodeKind.MemberExpr, line: L, column: C, object: { kind: NodeKind.Identifier, line: L, column: C, name: "base" }, property: fieldName, isOptional: false },
+			kind: NodeKind.BinaryExpr, line: L, column: C, operator: "??",
+			left: { kind: NodeKind.MemberExpr, line: L, column: C, object: { kind: NodeKind.Identifier, line: L, column: C, name: "over" }, property: fieldName, isOptional: false },
+			right: { kind: NodeKind.MemberExpr, line: L, column: C, object: { kind: NodeKind.Identifier, line: L, column: C, name: "base" }, property: fieldName, isOptional: false },
 		});
 	}
 	if (variant === "style") {
