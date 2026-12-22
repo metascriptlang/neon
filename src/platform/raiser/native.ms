@@ -62,6 +62,7 @@ export class GuestProgram {
 	slots: SlotHandle[] = [];
 	places: Place[] = [];
 	wake: number = -1;
+	wokeRunning: boolean = false;
 	running: boolean = false;
 	waitingEvents: WaitingEvent[] = [];
 	delivering: boolean = false;
@@ -238,6 +239,10 @@ function guestCall<T>(p: GuestProgram, run: () => T): T {
 	} finally {
 		p.running = false;
 		calling = outer;
+		if (p.wokeRunning) {
+			p.wokeRunning = false;
+			arm(p);
+		}
 		deliverWaiting(p);
 	}
 }
@@ -270,6 +275,12 @@ function arm(p: GuestProgram): void {
 	if (delay < 0) { return; }
 	p.wake = setTimeout((): void => {
 		p.wake = -1;
+		// Native code a guest call reaches may turn the host's loop before it returns (Void waiting for its default
+		// font, void src/void2d/font.ms); the timers stay due and run once that call has returned.
+		if (p.running) {
+			p.wokeRunning = true;
+			return;
+		}
 		pump(p);
 	}, delay);
 }
