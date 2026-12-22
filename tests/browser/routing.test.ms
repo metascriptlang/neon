@@ -40,6 +40,23 @@ extern class document {
 	static extern createElement(tag: cstring): HTMLElement;
 }
 
+js("window.__pops = 0; window.addEventListener('popstate', () => { window.__pops += 1; })");
+
+function pops(): number {
+	return Number(js("window.__pops"));
+}
+
+async function travelled(go: () => void, moves: int32 = 1): Promise<void> {
+	const target = pops() + moves;
+	go();
+	const deadline = performance.now() + 5000;
+	while (pops() < target) {
+		if (performance.now() > deadline) { throw new Error(`the browser made ${pops() - target + moves} of ${moves} history moves in 5 s`); }
+		await sleepAsync(5);
+	}
+	await sleepAsync(0);
+}
+
 function press(label: string): void {
 	const clicked = js(`(() => {
 		const element = document.querySelector('[aria-label="${label}"]');
@@ -70,17 +87,14 @@ test "custom navigation updates browser URLs and restores UI on browser back and
 			press("Open inspector");
 			assert history.read().url === "/documents/42?__nav.inspector=%2Fmaterials%2Fmetal";
 			assert js("document.body.innerText").indexOf("Inspector metal") >= 0;
-			assert history.go(-1);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(-1); });
 			assert model.document() === "42" && model.inspector() === "";
 			assert history.read().url === "/documents/42";
-			assert history.go(1);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(1); });
 			assert model.inspector() === "metal";
 			assert js("document.body.innerText").indexOf("Inspector metal") >= 0;
 			model.session.dispose();
-			assert history.go(-1);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(-1); });
 			assert model.inspector() === "metal";
 		} finally {
 			model.dispose();
@@ -177,16 +191,13 @@ test "a built-in stack follows browser back and forward through the routing regi
 			assert history.read().url === "/store/product/42";
 			assert js("document.body.innerText").indexOf("Product 42") >= 0;
 			assert session.navigate("/store/product/7", false).ok;
-			assert history.go(-1);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(-1); });
 			assert ref.currentPath() === "Product", ref.currentPath();
 			assert js("document.body.innerText").indexOf("Product 42") >= 0;
-			assert history.go(-1);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(-1); });
 			assert ref.currentPath() === "Catalog", ref.currentPath();
 			assert history.read().url === "/store";
-			assert history.go(2);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(2); });
 			assert js("document.body.innerText").indexOf("Product 7") >= 0;
 			assert errors.length === 0;
 		} finally {
@@ -236,16 +247,13 @@ test "a built-in stack on browser history records in-app navigation and follows 
 			assert history.read().url === "/store/product/42", history.read().url;
 			assert session.index() === start + 1, session.index().toString();
 			assert js("document.body.innerText").indexOf("Product 42") >= 0;
-			ref.goBack();
-			await sleepAsync(100);
+			await travelled((): void => { ref.goBack(); });
 			assert history.read().url === "/store", history.read().url;
 			assert session.index() === start, session.index().toString();
-			assert history.go(1);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(1); });
 			assert ref.currentPath() === "Product", ref.currentPath();
 			assert js("document.body.innerText").indexOf("Product 42") >= 0;
-			assert history.go(-1);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(-1); });
 			assert ref.currentPath() === "Catalog", ref.currentPath();
 			assert history.read().url === "/store", history.read().url;
 			assert errors.length === 0, errors.length.toString();
@@ -317,8 +325,7 @@ test "browser back stays on a stack screen whose beforeRemove prevents it" {
 	try {
 		assert ref.linkTo("/store/product/42");
 		const at = app.session.index();
-		assert history.go(-1);
-		await sleepAsync(200);
+		await travelled((): void => { assert history.go(-1); }, 2);
 		assert ref.currentPath() === "Product", ref.currentPath();
 		assert history.read().url === "/store/product/42", history.read().url;
 		assert app.session.index() === at, app.session.index().toString();
@@ -430,8 +437,7 @@ test "a router in Chrome preloads as initial at open, navigate on a link click a
 		assert history.read().url === "/docs/b", history.read().url;
 		assert preloads.join(" | ") === "b navigate | render", preloads.join(" | ");
 		preloads.length = 0;
-		assert history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(-1); });
 		assert history.read().url === "/docs/a", history.read().url;
 		assert preloads.join(" | ") === "a native | render", preloads.join(" | ");
 	} finally {
