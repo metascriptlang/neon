@@ -1362,8 +1362,10 @@ export function createVoidHostWith(
 	const focusHeldOutside = (top: VoidNode): VoidNode | null => {
 		const held = focusedNode;
 		if (held === null || within(tree, held as VoidNode, top)) { return null; }
-		const stillAround = within(tree, top, held as VoidNode) && !hasHandler(held as VoidNode, "onBlur");
-		return stillAround ? null : held;
+		const n = held as VoidNode;
+		const takesText = clientOf(n) !== null || fieldOf(n) !== null || hasHandler(n, "onTextInput") || hasHandler(n, "onPreedit");
+		const losesIt = hasHandler(n, "onBlur") || (takesText && !within(tree, top, n));
+		return losesIt ? held : null;
 	};
 
 	const focus = (n: VoidNode | null): void => {
