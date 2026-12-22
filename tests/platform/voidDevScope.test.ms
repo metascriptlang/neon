@@ -426,14 +426,16 @@ test "text bubbling to a listener added outside the scope during the same text n
 function dockPanes(): NeonNode {
 	return <View style={{ flexDirection: "column" }} focusable={true} onKeyDown={(): void => { counts.dockKeys += 1; }}>
 		<View style={{ flexDirection: "row" }} onPointerDown={(): void => { counts.dockPress += 1; }}>{editorPane()}{appPane()}</View>
+		<View style={{ width: 50, height: 10 }} focusable={true} onKeyDown={(): void => { counts.dockKeys += 1; }} />
 	</View>;
 }
 
-test "an app in a dock pane takes a press and text, whether or not the dock holds focus, and the dock hears neither" {
-	for (const dockHolds of [false, true]) {
+test "an app in a dock pane takes a press and text, whether nothing, the dock or its tab holds focus, and the dock hears neither" {
+	for (const dockHolds of ["nothing", "area", "tab"]) {
 		const f = mount(false, dockPanes);
 		laid(f);
-		if (dockHolds) { f.area.vh.focus(outsideNode as unknown as VoidNode); }
+		const area = outsideNode as unknown as VoidNode;
+		if (dockHolds !== "nothing") { f.area.vh.focus(dockHolds === "area" ? area : f.area.vh.tree.childrenOf(area)[1]); }
 		const pressed = scopePress(f.app, pressableIn(f.app));
 		assert pressed.ok && counts.app === 1, `the pressable, dock holds ${dockHolds}: ${why<void>(pressed)}`;
 		const field = scopePress(f.app, inputIn(f.app));
