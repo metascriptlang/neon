@@ -305,8 +305,9 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 		const y = e.pixelY - (s.y * a.scale) as float64;
 		const inside = x >= 0.0 && y >= 0.0 && x < (own.handle.pixelWidth() as float64) && y < (own.handle.pixelHeight() as float64);
 		const press = e.kind === AreaPointerKind.Button;
-		if (press && e.pressed && inside) { s.holds = true; }
-		if (inside || s.holds) { own.pointer({ ...e, pixelX: x, pixelY: y }); }
+		const takes = inside && a.vh.takesPointer(n);
+		if (press && e.pressed && takes) { s.holds = true; }
+		if (takes || s.holds) { own.pointer({ ...e, pixelX: x, pixelY: y }); }
 		if ((press && !e.pressed) || e.kind === AreaPointerKind.Leave) { s.holds = false; }
 	}));
 	const keys = new Relay<AreaKeyEvent>(own.handle.onKey, (): Unsubscribe => parent.handle.onKey(own.key));

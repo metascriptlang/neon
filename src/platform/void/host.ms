@@ -455,6 +455,7 @@ export interface VoidHost {
 	pointerMove: (x: float32, y: float32, button: int32, pressed: boolean, mods?: number) => boolean;
 	pointerUp: (x: float32, y: float32, button: int32, mods?: number) => boolean;
 	wheel: (x: float32, y: float32, dx: float32, dy: float32, deltaMode: number, mods?: number) => boolean;
+	takesPointer: (n: VoidNode) => boolean;
 	drop: (x: float32, y: float32, files: string[], text: string) => boolean;
 	pointerLeave: () => void;
 	setLayers: (paintOrder: () => AreaLayer[]) => void;
@@ -718,6 +719,20 @@ function pointerMode(n: VoidNode): string {
 		throw new Error(`void host: pointerEvents "${mode}" is not auto, none, box-none or box-only`);
 	}
 	return mode;
+}
+
+// Whether pointerEvents, its own and that of every View around it, leaves the node a pointer target: what a hit test
+// finds on its way down, for a listener the hit test does not reach (a <Void>'s own area, a scene's layer).
+function takesPointer(tree: VoidTree, n: VoidNode): boolean {
+	const own = pointerMode(n);
+	if (own === "none" || own === "box-none") { return false; }
+	let up = tree.parentOf(n);
+	while (up !== null) {
+		const mode = pointerMode(up as VoidNode);
+		if (mode === "none" || mode === "box-only") { return false; }
+		up = tree.parentOf(up as VoidNode);
+	}
+	return true;
 }
 
 let hitVisits: int32 = 0;
@@ -2235,6 +2250,8 @@ export function createVoidHostWith(
 		const order = (layerOrder as () => AreaLayer[])();
 		for (let i = order.length - 1; i >= 0; i -= 1) {
 			if (covered(order[i], under)) { continue; }
+			const slot = slotNode(order[i]);
+			if (slot !== null && !takesPointer(tree, slot as VoidNode)) { continue; }
 			const hit = order[i].hit;
 			if (hit !== null && !admitsLayer()) { return null; }
 			if (hit !== null && (hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(x, y, kind, ev)) {
@@ -2873,6 +2890,7 @@ export function createVoidHostWith(
 
 	return {
 		host, root, tree, scene, clickAt, pointerDown, pointerMove, pointerUp, wheel, drop, pointerLeave, textInput, keyDown, keyUp,
+		takesPointer: (n: VoidNode): boolean => takesPointer(tree, n),
 		setLayers: (paintOrder: () => AreaLayer[]): void => { layerOrder = paintOrder; },
 		commitText: commit, composeText: compose, setWindowFocus, layout,
 		focus: (n: VoidNode | null): void => { focus(n); },
