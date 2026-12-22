@@ -1,9 +1,9 @@
-import { AreaKeyMod, AreaPointerKind } from "../../render/voidAreaHandle";
-import { WindowArea, deliverFramePointer, deliverPointer, setScriptedTouch } from "../void/windowHost";
+import { AreaKeyMod, AreaPointerDevice, AreaPointerEvent, AreaPointerKind } from "../../render/voidAreaHandle";
+import { WindowArea, deliverGesturePointer, deliverPointer, deliverRawPointer, setScriptedTouch } from "../void/windowHost";
 import { DOM_DELTA_PIXEL } from "../../render/event";
 import { TouchStep } from "../../devtools/scope";
 import { AppEventType, AppTouch } from "../../../../void/src/host/window";
-import { requestFrame, cancelFrame, frameNow } from "../../animation/frame";
+import { requestFrame, requestInputFrame, cancelFrame, frameNow } from "../../animation/frame";
 import { NodeClock, nodeClockOf } from "../../render/voidClock";
 import { HostNode } from "../../render/hostTypes";
 import { VoidNode } from "../void/host";
@@ -208,6 +208,9 @@ export class TouchGesture {
 	primary: int64 = 0 as int64;
 	tapAlive: boolean = false;
 	pressedIn: boolean = false;
+	rawAlive: boolean = false;
+	rawMove: AreaPointerEvent | null = null;
+	rawFrame: int32 = -1;
 	originX: float64 = 0.0;
 	originY: float64 = 0.0;
 	downAt: float64 = 0.0;
@@ -319,6 +322,8 @@ export class TouchGesture {
 		this.movedX = 0.0;
 		this.movedY = 0.0;
 		if (this.tapAlive) { this.watchDeadline(); }
+		this.rawAlive = !ignored;
+		if (this.rawAlive) { deliverRawPointer(this.area, this.event(AreaPointerKind.Button, f.pixelX, f.pixelY, true, 0.0, 0.0)); }
 	}
 
 	moved(touches: AppTouch[], at: float64 | null = null): void {
@@ -334,6 +339,7 @@ export class TouchGesture {
 			f.pixelX = t.x as float64;
 			f.pixelY = t.y as float64;
 			f.tracker.add(now, this.logical(f.pixelX, f.pixelY));
+			if (this.rawAlive && f.id === this.primary) { this.queueRawMove(f, dx, dy); }
 			const step = this.logical(dx, dy);
 			match (this.phase) {
 				TouchPhase.Pending => {
@@ -429,6 +435,12 @@ export class TouchGesture {
 		const x = t.x as float64;
 		const y = t.y as float64;
 		const last = this.fingers.length === 0;
+		if (this.rawAlive && f.id === this.primary) {
+			this.sendRawMove();
+			this.rawAlive = false;
+			deliverRawPointer(this.area, this.event(cancelled ? AreaPointerKind.Leave : AreaPointerKind.Button, x, y, false, 0.0, 0.0));
+			if (this.phase === TouchPhase.Idle) { return; }
+		}
 		match (this.phase) {
 			TouchPhase.Pending => {
 				if (this.tapAlive && f.id === this.primary) {
@@ -463,6 +475,27 @@ export class TouchGesture {
 			},
 			TouchPhase.Idle => { throw new Error(`sokol touch: touch ${t.id} ended while no touch was down`); },
 		}
+	}
+
+	// Godot's accumulated input: a frame's moves reach the area as one, at the last position with their travel summed
+	// (core/input/input.cpp parse_input_event, InputEventScreenDrag::accumulate).
+	queueRawMove(f: Finger, dx: float64, dy: float64): void {
+		const held = this.rawMove;
+		this.rawMove = this.event(AreaPointerKind.Motion, f.pixelX, f.pixelY, false, (held?.dx ?? 0.0) + dx, (held?.dy ?? 0.0) + dy);
+		if (held === null) { this.rawFrame = requestInputFrame((time: number): void => { this.sendRawMove(); }); }
+	}
+
+	sendRawMove(): void {
+		const e = this.rawMove;
+		if (e === null) { return; }
+		this.dropRawMove();
+		deliverRawPointer(this.area, e as AreaPointerEvent);
+	}
+
+	dropRawMove(): void {
+		this.rawMove = null;
+		if (this.rawFrame >= 0) { cancelFrame(this.rawFrame); }
+		this.rawFrame = -1;
 	}
 
 	cancelDrag(): void {
@@ -514,6 +547,8 @@ export class TouchGesture {
 
 	stop(): void {
 		this.dropTap();
+		this.dropRawMove();
+		this.rawAlive = false;
 		this.cancelDrag();
 		this.letGoAll();
 		const pad = this.padDrag;
@@ -633,7 +668,11 @@ export class TouchGesture {
 	}
 
 	pointer(kind: AreaPointerKind, pixelX: float64, pixelY: float64, pressed: boolean, dx: float64, dy: float64): void {
-		deliverFramePointer(this.area, {
+		deliverGesturePointer(this.area, this.event(kind, pixelX, pixelY, pressed, dx, dy));
+	}
+
+	event(kind: AreaPointerKind, pixelX: float64, pixelY: float64, pressed: boolean, dx: float64, dy: float64): AreaPointerEvent {
+		return {
 			kind,
 			pixelX,
 			pixelY,
@@ -642,6 +681,7 @@ export class TouchGesture {
 			dx,
 			dy,
 			mods: this.mods,
-		});
+			device: AreaPointerDevice.Touch,
+		};
 	}
 }

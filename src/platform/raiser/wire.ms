@@ -1,7 +1,7 @@
 import { MeasureError } from "../../render/hostTypes";
 import { NeonEvent, neonEvent } from "../../render/event";
 import {
-	AreaResize, AreaPointerEvent, AreaPointerKind, AreaKeyEvent, AreaKeyAction, AreaKeyMod, AreaPreedit,
+	AreaResize, AreaPointerEvent, AreaPointerKind, AreaPointerDevice, AreaKeyEvent, AreaKeyAction, AreaKeyMod, AreaPreedit,
 } from "../../render/voidAreaHandle";
 
 export const NO_NODE: int32 = -1;
@@ -97,6 +97,7 @@ export function areaPointerEvent(e: AreaPointerEvent): NeonEvent {
 	ev.deltaY = e.dy;
 	ev.deltaMode = e.deltaMode;
 	ev.mods = (e.mods as uint16) as number;
+	ev.scancode = e.device as int32;
 	return ev;
 }
 
@@ -104,7 +105,14 @@ export function areaPointerOf(ev: NeonEvent): AreaPointerEvent {
 	return {
 		kind: pointerKindOf(ev.cursor as int32), pixelX: ev.locationX, pixelY: ev.locationY, button: ev.button as int32,
 		pressed: ev.pressed, dx: ev.deltaX, dy: ev.deltaY, deltaMode: ev.deltaMode, mods: ((ev.mods as uint16) as BitSet<AreaKeyMod>),
+		device: pointerDeviceOf(ev.scancode as int32),
 	};
+}
+
+function pointerDeviceOf(n: int32): AreaPointerDevice {
+	if (n === (AreaPointerDevice.Mouse as int32)) { return AreaPointerDevice.Mouse; }
+	if (n === (AreaPointerDevice.Touch as int32)) { return AreaPointerDevice.Touch; }
+	throw new Error(`area.pointer: ${n} is not an AreaPointerDevice`);
 }
 
 function pointerKindOf(n: int32): AreaPointerKind {

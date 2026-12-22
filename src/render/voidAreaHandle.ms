@@ -38,6 +38,11 @@ export enum AreaPointerKind {
 	Leave,
 }
 
+export enum AreaPointerDevice {
+	Mouse,
+	Touch,
+}
+
 export struct AreaPointerEvent {
 	kind: AreaPointerKind;
 	pixelX: float64;
@@ -48,6 +53,7 @@ export struct AreaPointerEvent {
 	dy: float64;
 	deltaMode: number;
 	mods: BitSet<AreaKeyMod>;
+	device: AreaPointerDevice;
 }
 
 export function setEventMods(ev: NeonEvent, mods: BitSet<AreaKeyMod>): void {

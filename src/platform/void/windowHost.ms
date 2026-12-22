@@ -307,7 +307,7 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 		const press = e.kind === AreaPointerKind.Button;
 		if (press && e.pressed && inside) { s.holds = true; }
 		if (inside || s.holds) { own.pointer({ ...e, pixelX: x, pixelY: y }); }
-		if (press && !e.pressed) { s.holds = false; }
+		if ((press && !e.pressed) || e.kind === AreaPointerKind.Leave) { s.holds = false; }
 	}));
 	const keys = new Relay<AreaKeyEvent>(own.handle.onKey, (): Unsubscribe => parent.handle.onKey(own.key));
 	const texts = new Relay<string>(own.handle.onText, (): Unsubscribe => parent.handle.onText(own.text));
@@ -586,6 +586,16 @@ export function deliverPointer(a: WindowArea, e: AreaPointerEvent): void {
 
 export function deliverFramePointer(a: WindowArea, e: AreaPointerEvent): void {
 	a.hub.pointer(e);
+	deliverGesturePointer(a, e);
+}
+
+// A touch reaches the area's own listeners raw and its tree through the gestures touch.ms recognizes, as Flutter's
+// Listener hears each pointer event before the gesture arena does (gestures/binding.dart:477-546 @f101991).
+export function deliverRawPointer(a: WindowArea, e: AreaPointerEvent): void {
+	flush((): void => { a.hub.pointer(e); });
+}
+
+export function deliverGesturePointer(a: WindowArea, e: AreaPointerEvent): void {
 	drainInput(a);
 	flush((): void => { dispatchPointer(a, e); });
 }
