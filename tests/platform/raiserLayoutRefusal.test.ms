@@ -1,9 +1,12 @@
 import { render, HostNode } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
-import { View } from "../../src/components/primitives";
-import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest } from "../../src/platform/raiser/native";
+import { View, Void } from "../../src/components/primitives";
+import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString } from "../../src/platform/raiser/native";
 import { unboxFloat } from "msc/embed/index";
-import { createVoidHost } from "../../src/platform/void/host";
+import { createVoidHost, VoidNode } from "../../src/platform/void/host";
+import { WindowArea, windowHost, windowNode, deliverResize } from "../../src/platform/void/windowHost";
+import { DevRef, DevScope, ScopeNode, openDevScope, scopePress, scopeTree } from "../../src/devtools/scope";
+import { addFont } from "../../../void/src/void2d/font";
 
 const errors: string[] = [];
 
@@ -45,5 +48,63 @@ test "a guest that scrolls its own ScrollView hears onScroll once its call has r
 	assert unboxFloat(jumped.value.root) === -1, `onScroll ran inside the call that scrolled: ${unboxFloat(jumped.value.root)}`;
 	const heard = callGuest(p, "heardScroll", []);
 	assert heard.ok && unboxFloat(heard.value.root) === 40, heard.ok ? `heard ${unboxFloat(heard.value.root)}` : heard.error;
+	unmount();
+}
+
+function rootOf(scope: DevScope): ScopeNode {
+	const t = scopeTree(scope, { maxNodes: 100 as int32, maxDepth: 20 as int32 });
+	if (!t.ok) { throw new Error(t.error.detail); }
+	return t.value.root;
+}
+
+function pressableIn(n: ScopeNode): DevRef | null {
+	if (n.tag === "pressable") { return n.ref; }
+	for (const c of n.children) {
+		const found = pressableIn(c);
+		if (found !== null) { return found; }
+	}
+	return null;
+}
+
+function says(n: ScopeNode, text: string): boolean {
+	return n.text === text || n.children.some((c: ScopeNode): boolean => says(c, text));
+}
+
+test "a scoped press on a guest's Pressable reaches the guest, inside a pane that listens to presses and takes focus as neon-dock's do" {
+	errors.length = 0;
+	const p = program();
+	const font = addFont("../void/assets/font.ttf");
+	if (!font.ok) { throw new Error("the test font did not load"); }
+	const areas: WindowArea[] = [];
+	let dockHeard: int32 = 0;
+	const unmount = render(element(<Void>
+		<View style={{ width: 400, height: 300 }} focusable={true} onKeyDown={(): void => { dockHeard += 1; }}>
+			<View style={{ width: 400, height: 300 }} onPointerDown={(): void => { dockHeard += 1; }}>
+				<View style={{ width: 400, height: 300 }}><GuestSlot program={p} view="card" args={[hostString("guest")]} /></View>
+			</View>
+		</View>
+	</Void>), windowHost({
+		name: "guest in a pane",
+		font: font.value,
+		pixelWidth: (): int32 => 400 as int32,
+		pixelHeight: (): int32 => 300 as int32,
+		requestFrame: (): void => {},
+		dirty: (): void => {},
+		setImeRect: (x: int32, y: int32, w: int32, h: int32): void => {},
+		opened: (area: WindowArea): void => { areas.push(area); },
+		released: (area: WindowArea): void => {},
+	}), windowNode("window"));
+	const area = areas[0];
+	deliverResize(area, 400 as int32, 300 as int32, 1.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	const under = (n: VoidNode): VoidNode => area.vh.tree.childrenOf(n)[0];
+	const scope = openDevScope(area.vh.host, under(under(under(area.vh.root as VoidNode))) as unknown as HostNode);
+	if (!scope.ok) { throw new Error("the scope did not open"); }
+	assert says(rootOf(scope.value), "pressed 0"), "the guest is mounted in the scope";
+	const pressed = scopePress(scope.value, pressableIn(rootOf(scope.value)) as DevRef);
+	assert pressed.ok, pressed.ok ? "" : pressed.error.detail;
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	assert says(rootOf(scope.value), "pressed 1"), "the guest's onPress ran";
+	assert dockHeard === 0 && errors.length === 0, `the pane heard ${dockHeard}; ${errors.join(" | ")}`;
 	unmount();
 }

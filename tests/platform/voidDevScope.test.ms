@@ -87,6 +87,8 @@ class Counts {
 	appText: int32 = 0;
 	typed: string = "";
 	editorTyped: string = "";
+	dockPress: int32 = 0;
+	dockKeys: int32 = 0;
 }
 
 let counts = new Counts();
@@ -159,7 +161,7 @@ function plainPanes(): NeonNode {
 	</View>;
 }
 
-function mount(shell: boolean): Fixture {
+function mount(shell: boolean, around: (() => NeonNode) | null = null): Fixture {
 	counts = new Counts();
 	setOverlay(false);
 	setAppShown(true);
@@ -177,7 +179,7 @@ function mount(shell: boolean): Fixture {
 	lateOff = [];
 	resetErrorHalt();
 	const areas: WindowArea[] = [];
-	const panes = shell ? shellPanes() : plainPanes();
+	const panes = around !== null ? around() : shell ? shellPanes() : plainPanes();
 	const dispose = render(element(
 		<Void>
 			{panes}
@@ -285,16 +287,16 @@ test "a press in the app scope runs the app's handler and nothing outside the sc
 	f.dispose();
 }
 
-test "a press under a shell that listens above the scope is refused before any handler runs" {
+test "a press under a shell that listens above the scope runs the app's handler, and the shell hears nothing" {
 	const f = mount(true);
 	laid(f);
 	const r = scopePress(f.app, pressableIn(f.app));
-	assert reason(r) === DevRefusal.Intercepted.toString(), "intercepted: " + why<void>(r);
-	assert counts.app === 0 && counts.shell === 0 && counts.shellUp === 0, `nothing ran: app ${counts.app}, shell ${counts.shell}, shell up ${counts.shellUp}`;
+	assert r.ok, "delivered: " + why<void>(r);
+	assert counts.app === 1 && counts.appUp === 1 && counts.shell === 0 && counts.shellUp === 0, `only the app ran: app ${counts.app}, shell ${counts.shell}, shell up ${counts.shellUp}`;
 	f.dispose();
 }
 
-test "a press that would make a hovered editor node hear its pointer leave is refused" {
+test "a press while the person's pointer rests on an editor node leaves that hover alone until the pointer really moves off" {
 	const f = mount(false);
 	laid(f);
 	const at = centre(f.editor, pressableIn(f.editor));
@@ -303,8 +305,11 @@ test "a press that would make a hovered editor node hear its pointer leave is re
 	assert reason(queued) === DevRefusal.Busy.toString(), "a motion waiting for its frame makes the press busy: " + why<void>(queued);
 	drainInput(f.area);
 	const r = scopePress(f.app, pressableIn(f.app));
-	assert reason(r) === DevRefusal.Intercepted.toString(), "intercepted: " + why<void>(r);
-	assert counts.editorLeave === 0 && counts.app === 0, `no leave and no press: leave ${counts.editorLeave}, app ${counts.app}`;
+	assert r.ok, "delivered: " + why<void>(r);
+	assert counts.editorLeave === 0 && counts.app === 1, `a press and no leave: leave ${counts.editorLeave}, app ${counts.app}`;
+	deliverPointer(f.area, { kind: AreaPointerKind.Motion, pixelX: 600.0, pixelY: 300.0, button: 0 as int32, pressed: false, dx: 0.0, dy: 0.0 });
+	drainInput(f.area);
+	assert counts.editorLeave === 1, `the person's own move leaves it once: ${counts.editorLeave}`;
 	f.dispose();
 }
 
@@ -350,22 +355,22 @@ test "an area layer that takes pointer input or an area-wide listener makes pres
 	f.dispose();
 }
 
-test "a listener added outside the scope during the down is never called, the gesture is cleared, and the next press works" {
+test "a listener added outside the scope during the down is never called, and the press completes" {
 	const f = mount(false);
 	laid(f);
 	setListenLate(true);
 	flush();
 	const r = scopePress(f.app, pressableIn(f.app));
-	assert reason(r) === DevRefusal.ForeignListenerBlocked.toString() && !r.ok && r.error.detail.indexOf("started listening during the press") > 0, "blocked before the release: " + why<void>(r);
-	assert counts.lateUp === 0 && counts.appUp === 0 && counts.app === 0, `nothing released: late ${counts.lateUp}, app up ${counts.appUp}, app ${counts.app}`;
-	assert f.area.held === (0 as int32), "the gesture was cleared";
+	assert r.ok, "delivered: " + why<void>(r);
+	assert counts.lateUp === 0 && counts.appUp === 1 && counts.app === 1, `only the app: late ${counts.lateUp}, app up ${counts.appUp}, app ${counts.app}`;
+	assert f.area.held === (0 as int32), "no button is held";
 	setListenLate(false);
 	unlisten();
 	flush();
 	assert scopePress(f.app, pressableIn(f.app)).ok, "the next press works";
 	flush();
 	laid(f);
-	assert find(treeOf(f.app).root, (n: ScopeNode): boolean => n.text === "app 1") !== null && counts.lateUp === 0, "the tree shows app 1, and the removed listener never ran";
+	assert find(treeOf(f.app).root, (n: ScopeNode): boolean => n.text === "app 2") !== null && counts.lateUp === 0, "the tree shows app 2, and the removed listener never ran";
 	f.dispose();
 }
 
@@ -375,12 +380,12 @@ test "a listener added during the down on an outside ancestor not yet reached ne
 	setListenLateDown(true);
 	flush();
 	const r = scopePress(f.app, pressableIn(f.app));
-	assert reason(r) === DevRefusal.ForeignListenerBlocked.toString() && !r.ok && r.error.detail.indexOf("onPointerDown outside the scope was not called") > 0, "blocked in the down: " + why<void>(r);
-	assert counts.lateDown === 0 && counts.app === 0 && f.area.held === (0 as int32), `never ran: late down ${counts.lateDown}, app ${counts.app}, held ${f.area.held}`;
+	assert r.ok, "delivered: " + why<void>(r);
+	assert counts.lateDown === 0 && counts.app === 1 && f.area.held === (0 as int32), `never ran: late down ${counts.lateDown}, app ${counts.app}, held ${f.area.held}`;
 	setListenLateDown(false);
 	unlisten();
 	flush();
-	assert scopePress(f.app, pressableIn(f.app)).ok && counts.app === 1, `the next press works: ${counts.app}`;
+	assert scopePress(f.app, pressableIn(f.app)).ok && counts.app === 2, `the next press works: ${counts.app}`;
 	f.dispose();
 }
 
@@ -408,13 +413,40 @@ test "text bubbling to a listener added outside the scope during the same text n
 	setListenLateText(true);
 	flush();
 	const r = scopeType(f.app, field as DevRef, "x");
-	assert reason(r) === DevRefusal.ForeignListenerBlocked.toString() && !r.ok && r.error.detail.indexOf("onTextInput outside the scope was not called") > 0, `blocked in the bubble: ${why<void>(r)} (app text ${counts.appText}, late ${counts.lateText})`;
+	assert r.ok, `delivered: ${why<void>(r)} (app text ${counts.appText}, late ${counts.lateText})`;
 	assert counts.appText === 1 && counts.lateText === 0, `the app heard it, the outside listener did not: app ${counts.appText}, late ${counts.lateText}`;
 	setListenLateText(false);
 	unlisten();
 	flush();
 	assert scopeType(f.app, field as DevRef, "y").ok && counts.appText === 2 && counts.lateText === 0, `the next text works: ${counts.appText}`;
 	f.dispose();
+}
+
+// The shape of neon-dock's PaneGrid (paneGrid.ms DockView): a focusable area with keys, and a press listener on each content.
+function dockPanes(): NeonNode {
+	return <View style={{ flexDirection: "column" }} focusable={true} onKeyDown={(): void => { counts.dockKeys += 1; }}>
+		<View style={{ flexDirection: "row" }} onPointerDown={(): void => { counts.dockPress += 1; }}>{editorPane()}{appPane()}</View>
+	</View>;
+}
+
+test "an app in a dock pane takes a press and text, whether or not the dock holds focus, and the dock hears neither" {
+	for (const dockHolds of [false, true]) {
+		const f = mount(false, dockPanes);
+		laid(f);
+		if (dockHolds) { f.area.vh.focus(outsideNode as unknown as VoidNode); }
+		const pressed = scopePress(f.app, pressableIn(f.app));
+		assert pressed.ok && counts.app === 1, `the pressable, dock holds ${dockHolds}: ${why<void>(pressed)}`;
+		const field = scopePress(f.app, inputIn(f.app));
+		assert field.ok, `the field, dock holds ${dockHolds}: ${why<void>(field)}`;
+		const typed = scopeType(f.app, inputIn(f.app), "hi");
+		assert typed.ok && counts.typed === "hi", `typed ${counts.typed}, dock holds ${dockHolds}: ${why<void>(typed)}`;
+		assert counts.dockPress === 0 && counts.dockKeys === 0, `the dock heard press ${counts.dockPress}, keys ${counts.dockKeys}`;
+		const at = centre(f.app, pressableIn(f.app));
+		deliverPointer(f.area, { kind: AreaPointerKind.Button, pixelX: at[0], pixelY: at[1], button: 1 as int32, pressed: true, dx: 0.0, dy: 0.0 });
+		drainInput(f.area);
+		assert counts.dockPress === 1, `a person's press reaches the dock: ${counts.dockPress}`;
+		f.dispose();
+	}
 }
 
 test "an editor ref handed to the app scope is refused as foreign" {
@@ -466,6 +498,8 @@ test "typing needs the target's focus; a focused editor field refuses typing and
 	assert reason(scopeType(f.app, inputIn(f.app), "x")) === DevRefusal.ForeignFocus.toString(), "foreign focus";
 	assert reason(scopePress(f.app, inputIn(f.app))) === DevRefusal.Intercepted.toString(), "pressing the app field would blur the editor field";
 	assert counts.typed === "" && counts.editorTyped === "", "nothing was typed";
+	assert scopePress(f.app, pressableIn(f.app)).ok && counts.app === 1, "a press that takes no focus is delivered";
+	assert scopeType(f.editor, inputIn(f.editor), "e").ok && counts.editorTyped === "e", "and the editor field still holds focus";
 	f.area.vh.focus(null);
 	assert scopePress(f.app, inputIn(f.app)).ok, "with no foreign focus the app field takes focus";
 	const r = scopeType(f.app, inputIn(f.app), "hi");
