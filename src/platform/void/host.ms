@@ -100,6 +100,7 @@ export class VoidNode {
 	clip: NodeRef | null = null;
 	disposed: boolean = false;
 	laid: Frame | null = null;
+	laidRound: int32 = 0;
 	style: Style | null = null;
 	flex: FlexStyle | null = null;
 	lastFlex: FlexStyle | null = null;
@@ -2677,17 +2678,21 @@ export function createVoidHostWith(
 	};
 
 	let lastFired: VoidNode[] = [];
+	let layoutRound: int32 = 0;
 	const fireLayoutsFiredAny = (): boolean => {
 		let fired = false;
 		lastFired = [];
+		layoutRound += 1;
 		for (const e of events.slice(0)) {
 			if (scene.isClosed()) { return fired; }
 			if (e.name !== "onLayout" || e.node.disposed || !attached(e.node)) { continue; }
 			const n = e.node;
 			const now = frameOf(n);
 			const last = n.laid;
-			if (last !== null && last.x === now.x && last.y === now.y && last.w === now.w && last.h === now.h) { continue; }
+			const heardThisRound = n.laidRound === layoutRound;
+			if (!heardThisRound && last !== null && last.x === now.x && last.y === now.y && last.w === now.w && last.h === now.h) { continue; }
 			n.laid = now;
+			n.laidRound = layoutRound;
 			const ev = neonEvent("layout");
 			ev.x = now.x;
 			ev.y = now.y;
@@ -2695,7 +2700,7 @@ export function createVoidHostWith(
 			ev.height = now.h;
 			e.handler(ev);
 			fired = true;
-			lastFired.push(n);
+			if (!heardThisRound) { lastFired.push(n); }
 		}
 		return fired;
 	};
