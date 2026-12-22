@@ -3,7 +3,7 @@
 
 import { Host, HostNode, TextMeasure } from "../../render/host";
 import { MeasureRect, MeasureError } from "../../render/hostTypes";
-import { Style, StyleValue, claimedFields, unclaimedStyle } from "../../render/style";
+import { Style, StyleValue, claimed, claimedFields } from "../../render/style";
 import { registerCss, cssAt, cssIdAt, cssRuleCount, onCssChange } from "../../render/sheet";
 import { NeonEvent, neonEvent, eventType } from "../../render/event";
 import { onCleanup } from "../../core/cleanup";
@@ -1346,7 +1346,8 @@ export function domHost(): Host {
 			prepareVisibleContent();
 			const css = (node as unknown as Node).style;
 			const kept = motionInline(css, style);
-			applyCss(css, unclaimedStyle(style));
+			applyCss(css, style);
+			if (claimed(style, "transform")) { writeInline(css, "transform", ""); }
 			for (const entry of kept) { writeInline(css, entry.property, entry.value); }
 			const el = node as unknown as Node;
 			if (scrolls.has(el)) { (scrolls.get(el) as DomScrollState).apply(); }

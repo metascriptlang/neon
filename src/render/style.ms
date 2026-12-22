@@ -202,14 +202,6 @@ export function claimedFields(style: Style): string[] {
 	return out;
 }
 
-export function unclaimedStyle(style: Style): Style {
-	const fields = claimedFields(style);
-	if (fields.length === 0) { return style; }
-	const copy = mergeStyle(style, {});
-	for (const field of fields) { setStyleField(copy, field, null); }
-	return copy;
-}
-
 export function followedMarks(style: Style): ClaimMark[] {
 	const marks = style.claims;
 	const out: ClaimMark[] = [];

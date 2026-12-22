@@ -1337,6 +1337,7 @@ test "an animated opacity after a style entry that sets opacity wins over that e
 	flush();
 	assert near(opacity(el), 1, 1e-6), "a later style write keeps the committed opacity: " + computed(el, "opacity");
 	assert translateX(el) === 100, "a later style write keeps the committed translate: " + computed(el, "translate");
+	assert computed(el, "transform") === "none", "a later style write moves the box by its translate only: " + computed(el, "transform");
 	el.remove();
 }
 
