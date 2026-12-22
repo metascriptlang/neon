@@ -1,6 +1,7 @@
 import { Accessor, accessor, createSignal } from "../../core/signal";
 import { createContext } from "../../render/context";
 import { createRenderEffect } from "../../core/effect";
+import { Show } from "../../macros/ui/flow";
 import { Cleanup } from "../../core/types";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import {
@@ -213,6 +214,11 @@ function bindNodes(scene: VoidScene3D, root: Accessor<NodeId3D>, nodes: Accessor
 }
 
 export function Gltf(props: GltfProps): NeonNode {
+	const data = props.data;
+	return Show({ when: accessor((): boolean => { data(); return true; }), children: loadedGltf(props) });
+}
+
+function loadedGltf(props: GltfProps): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const scope = requireScene("Gltf");
 		if (props.setup !== null && props.assets !== null) {
