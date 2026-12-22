@@ -13,7 +13,7 @@ import { spanParagraph } from "../../render/spanHost";
 import { hostElement } from "../../render/node";
 import { Style } from "../../render/style";
 import { NeonEvent } from "../../render/event";
-import { Accessor } from "../../core/signal";
+import { Accessor, accessor, createSignal } from "../../core/signal";
 import { createRoot } from "../../core/owner";
 import { flush, getOwner } from "../../core/runtime";
 import { createContext, useContext } from "../../render/context";
@@ -25,7 +25,12 @@ import {
 	PropKind, can, handleIndex,
 	AREA_RESIZE, AREA_FOCUS, AREA_POINTER, AREA_KEY, AREA_TEXT, AREA_PREEDIT,
 	areaResizeOf, areaPointerOf, areaKeyOf,
+	GuestWindow, windowOf,
 } from "./wire";
+import {
+	WindowDimensions, publishWindow, publishRootWindow, publishColorScheme, publishKeyboard, publishSafeArea, useMainWindowDimensions,
+} from "../../render/environment";
+import { publishScale } from "../../api/dimensions";
 
 extern function uiCapabilities(root: int32): int32 from "ui.capabilities";
 extern function uiCreateElement(root: int32, tag: string): int32 from "ui.createElement";
@@ -54,6 +59,8 @@ extern function uiScrollTo(root: int32, node: int32, x: number, y: number, anima
 extern function uiMeasureText(root: int32, text: string, style: Style): number[] from "ui.measureText";
 extern function uiMeasure(root: int32, node: int32, ancestor: int32): number[] from "ui.measure";
 extern function uiPlace(root: int32, node: int32, name: string): void from "ui.place";
+extern function uiWindow(root: int32): number[] from "ui.window";
+extern function uiWindowListen(root: int32, handler: int32): void from "ui.windowListen";
 extern function uiVoidArea(root: int32, node: int32): number[] from "ui.voidArea";
 extern function uiAreaFrame(root: int32): void from "ui.areaFrame";
 extern function uiAreaListen(root: int32, kind: string, handler: int32): void from "ui.areaListen";
@@ -422,14 +429,33 @@ export function raiserFrame(time: number): void {
 	if (fire !== null) { (fire as (target: number) => void)(time); }
 }
 
+function publishEnvironment(w: GuestWindow): void {
+	publishWindow(w.main.width, w.main.height);
+	publishScale(w.pixelRatio, w.fontScale);
+	publishColorScheme(w.dark ? "dark" : "light");
+	publishKeyboard(w.keyboard);
+	publishSafeArea(w.insets.top, w.insets.right, w.insets.bottom, w.insets.left);
+}
+
 export function mountGuest(key: int32, view: () => NeonNode): void {
 	if (roots.has(key)) { throw new Error(`guest root ${key} is already mounted`); }
 	const r = new GuestRoot(key);
 	const host = bridgeHost(r);
 	roots.set(key, r);
+	const known = windowOf(uiWindow(key));
+	publishEnvironment(known);
+	const [slot, setSlot] = createSignal<WindowDimensions | null>(known.slot);
+	const main = useMainWindowDimensions();
+	const owned: int32[] = [];
+	uiWindowListen(key, keep(r, owned, (name: string, e: Pointer3DEvent): void => {
+		const now = windowOf(uiWindow(key));
+		publishEnvironment(now);
+		setSlot(now.slot);
+	}));
 	try {
 		r.dispose = createRoot((dispose: Dispose): Dispose => {
 			try {
+				publishRootWindow(accessor((): WindowDimensions => slot() ?? main()));
 				view()(host, remote(r, REGION) as HostNode, remote(r, REGION_END));
 				return dispose;
 			} catch (error) {

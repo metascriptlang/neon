@@ -13,20 +13,26 @@ import { ErrorSeverity } from "msc/module/graph";
 import { Host, HostNode, NeonNode, TextSpan, MeasureRect, MeasureError, VoidArea } from "../../render/hostTypes";
 import { Style, emptyStyle, setStyleField } from "../../render/style";
 import { styleTable } from "../../macros/style/fields";
-import { NeonEvent } from "../../render/event";
+import { NeonEvent, neonEvent } from "../../render/event";
 import { Row, place, makeRow, mountApart, removeRow } from "../../render/reconcile";
-import { createSignal, Setter } from "../../core/signal";
+import { Accessor, createSignal, Setter, untrack } from "../../core/signal";
 import { createRoot, runWithOwner } from "../../core/owner";
 import { onCleanup } from "../../core/cleanup";
 import { flush, createOwner } from "../../core/runtime";
-import { Dispose } from "../../core/types";
+import { Cleanup, Dispose } from "../../core/types";
 import {
 	NO_NODE, NO_HANDLER, REGION, REGION_END, GENERATIONS, MEASURE_ERRORS,
 	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT, CAN_VOID_AREA,
 	PropKind, handleAt, handleIndex, handleGeneration,
 	AREA_RESIZE, AREA_FOCUS, AREA_POINTER, AREA_KEY, AREA_TEXT, AREA_PREEDIT,
 	areaResizeEvent, areaFocusEvent, areaPointerEvent, areaKeyEvent, areaTextEvent, areaPreeditEvent,
+	WINDOW_CHANGE, GuestWindow, windowNumbers,
 } from "./wire";
+import {
+	WindowDimensions, useMainWindowDimensions, useColorScheme, useKeyboard, useSafeAreaInsets,
+} from "../../render/environment";
+import { usePixelRatio, useFontScale } from "../../api/dimensions";
+import { createRenderEffect, onSettled } from "../../core/effect";
 import {
 	AreaResize, AreaPointerEvent, AreaKeyEvent, AreaPreedit, Unsubscribe,
 } from "../../render/voidAreaHandle";
@@ -138,6 +144,8 @@ export class SlotHandle {
 	outcome: SlotOutcome = SlotOutcome.Mounted;
 	closed: boolean = false;
 	owned: boolean = false;
+	box: Accessor<WindowDimensions | null>;
+	setBox: Setter<WindowDimensions | null>;
 
 	constructor(
 		program: GuestProgram,
@@ -148,6 +156,7 @@ export class SlotHandle {
 		end: HostNode,
 		fallback: NeonNode | null,
 		sceneView: NeonNode | null,
+		known: WindowDimensions | null,
 	) {
 		this.program = program;
 		this.view = view;
@@ -157,6 +166,9 @@ export class SlotHandle {
 		this.end = end;
 		this.fallback = fallback;
 		this.sceneView = sceneView;
+		const [box, setBox] = createSignal<WindowDimensions | null>(known, { ownedWrite: true });
+		this.box = box;
+		this.setBox = setBox;
 	}
 }
 
@@ -204,6 +216,8 @@ class BridgeRoot {
 	errorsRouted: Set<HostNode> = new Set<HostNode>();
 	faceScopes: Map<int32, FontFaceScope> = new Map<int32, FontFaceScope>();
 	areaFeeds: Map<string, Unsubscribe> = new Map<string, Unsubscribe>();
+	windowFeed: Dispose | null = null;
+	windowRead: string = "";
 	live: boolean = true;
 
 	constructor(key: int32, program: GuestProgram, host: Host, slot: SlotHandle | null) {
@@ -776,6 +790,50 @@ function assetReader(p: GuestProgram): AssetRead {
 	};
 }
 
+function windowOfRoot(r: BridgeRoot): GuestWindow {
+	const slot = r.slot;
+	return {
+		slot: slot === null ? null : (slot as SlotHandle).box(),
+		main: useMainWindowDimensions()(),
+		pixelRatio: usePixelRatio()(),
+		fontScale: useFontScale()(),
+		dark: useColorScheme()() === "dark",
+		keyboard: useKeyboard()().height,
+		insets: useSafeAreaInsets()(),
+	};
+}
+
+function listenWindow(r: BridgeRoot, handler: int32): void {
+	if (r.windowFeed !== null) { throw new Error(`ui.windowListen: guest root ${r.key} already listens`); }
+	r.windowFeed = createRoot((dispose: Dispose): Dispose => {
+		createRenderEffect<GuestWindow>((prev: GuestWindow | null): GuestWindow => windowOfRoot(r), (now: GuestWindow, prev: GuestWindow | null) => {
+			if (r.live && !inert(r) && windowNumbers(now).join(",") !== r.windowRead) {
+				deliverEvent(r, handler, WINDOW_CHANGE, neonEvent(WINDOW_CHANGE));
+			}
+			return null;
+		});
+		return dispose;
+	});
+}
+
+// A guest root's window is the box of the node its slot is mounted in, as mountNativeRoot's is the size it was given.
+function boxOf(host: Host, node: HostNode): WindowDimensions | null {
+	const measure = host.measureLayout ?? null;
+	if (measure === null) { return null; }
+	const now = measure(node, node);
+	return now.ok ? { width: now.value.width, height: now.value.height } : null;
+}
+
+function followBox(slot: SlotHandle): void {
+	const parent = slot.host.parentOf(slot.end);
+	if (slot.closed || parent === null || (slot.host.measureLayout ?? null) === null) { return; }
+	const now = boxOf(slot.host, parent);
+	if (now !== null) { slot.setBox(now); }
+	slot.host.addEvent(parent, "onLayout", (e: NeonEvent): void => {
+		if (!slot.closed) { slot.setBox({ width: e.width, height: e.height }); }
+	});
+}
+
 function listenArea(r: BridgeRoot, kind: string, handler: int32): void {
 	const handle = areaOf(r, "ui.areaListen").hub.handle;
 	if (r.areaFeeds.has(kind)) { throw new Error(`ui.areaListen: guest root ${r.key} already listens for ${kind}`); }
@@ -856,6 +914,8 @@ function uiDeclarations(): HostDeclaration[] {
 		{ name: "ui.measureText", signature: "(int32, string, Style) => number[]" },
 		{ name: "ui.measure", signature: "(int32, int32, int32) => number[]" },
 		{ name: "ui.place", signature: "(int32, int32, string) => void" },
+		{ name: "ui.window", signature: "(int32) => number[]" },
+		{ name: "ui.windowListen", signature: "(int32, int32) => void" },
 		{ name: "ui.voidArea", signature: "(int32, int32) => number[]" },
 		{ name: "ui.areaFrame", signature: "(int32) => void" },
 		{ name: "ui.areaListen", signature: "(int32, string, int32) => void" },
@@ -1113,6 +1173,18 @@ function implementUi(): void {
 	implementUiRoutine("ui.measure", (call: HostCall, a: RaiserValue[]): RaiserValue => measureOf(call, rootOf(a), a));
 	implementUiRoutine("ui.place", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		declarePlace(rootOf(a), unboxInt(a[1]) as int32, unboxString(call, a[2]));
+		return done();
+	});
+	implementUiRoutine("ui.window", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		const known: RaiserHostValue[] = [];
+		const numbers = windowNumbers(untrack((): GuestWindow => windowOfRoot(r)));
+		r.windowRead = numbers.join(",");
+		for (const n of numbers) { known.push(hostValue(boxFloat(n))); }
+		return boxValue(call, hostArray(known));
+	});
+	implementUiRoutine("ui.windowListen", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		listenWindow(rootOf(a), unboxInt(a[1]) as int32);
 		return done();
 	});
 	implementUiRoutine("ui.voidArea", (call: HostCall, a: RaiserValue[]): RaiserValue => {
@@ -1590,6 +1662,9 @@ function retire(r: BridgeRoot, inGuest: boolean): void {
 		if (!got.ok) { failure = got.error; }
 	}
 	r.live = false;
+	const windowFeed = r.windowFeed;
+	r.windowFeed = null;
+	if (windowFeed !== null) { windowFeed(); }
 	for (const sub of r.subs.slice(0)) { closeSub(sub); }
 	const parent = r.host.parentOf(endOf(r) as HostNode);
 	if (parent !== null) {
@@ -1700,7 +1775,7 @@ function startSlot(
 	place(host, parent, start, before);
 	const end = host.createText("");
 	place(host, parent, end, before);
-	const slot = new SlotHandle(program, view, args, host, start, end, fallback, sceneView);
+	const slot = new SlotHandle(program, view, args, host, start, end, fallback, sceneView, boxOf(host, parent));
 	program.slots.push(slot);
 	openSlots.push(slot);
 	return slot;
@@ -1738,6 +1813,7 @@ export function openSlot(
 	const slot = startSlot(program, view, args, host, parent, before, fallback, sceneView);
 	slot.owned = true;
 	try {
+		followBox(slot);
 		mountReported(slot);
 	} catch (error) {
 		closeSlot(slot);
@@ -1766,6 +1842,8 @@ export function GuestSlot(props: GuestSlotProps): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const slot = startSlot(props.program, props.view, props.args ?? [], host, parent, before, props.fallback ?? null, props.sceneView ?? null);
 		onCleanup((): void => { if (!slot.closed) { release(slot); } });
+		// A region builds its rows in a detached holder, so the slot's own parent is known once the row is placed.
+		onSettled((): Cleanup | null => { followBox(slot); return null; });
 		mountReported(slot);
 	};
 }

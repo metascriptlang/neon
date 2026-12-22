@@ -1,5 +1,6 @@
 import { MeasureError } from "../../render/hostTypes";
 import { NeonEvent, neonEvent } from "../../render/event";
+import { EdgeInsets, WindowDimensions } from "../../render/environment";
 import {
 	AreaResize, AreaPointerEvent, AreaPointerKind, AreaPointerDevice, AreaKeyEvent, AreaKeyAction, AreaKeyMod, AreaPreedit,
 } from "../../render/voidAreaHandle";
@@ -61,12 +62,42 @@ export function handleGeneration(handle: int32): int32 {
 	return handle >> INDEX_BITS;
 }
 
+export const WINDOW_CHANGE = "window.change";
 export const AREA_RESIZE = "area.resize";
 export const AREA_FOCUS = "area.focus";
 export const AREA_POINTER = "area.pointer";
 export const AREA_KEY = "area.key";
 export const AREA_TEXT = "area.text";
 export const AREA_PREEDIT = "area.preedit";
+
+// What a guest root knows of the window it is mounted in: `slot` is its slot's parent box, null while the host has not
+// laid it out or lays nothing out; `main` is the host's own window.
+export interface GuestWindow {
+	slot: WindowDimensions | null;
+	main: WindowDimensions;
+	pixelRatio: number;
+	fontScale: number;
+	dark: boolean;
+	keyboard: number;
+	insets: EdgeInsets;
+}
+
+export function windowNumbers(w: GuestWindow): number[] {
+	const slot = w.slot;
+	return [
+		slot === null ? 0 : 1, slot === null ? 0 : slot.width, slot === null ? 0 : slot.height, w.main.width, w.main.height,
+		w.pixelRatio, w.fontScale, w.dark ? 1 : 0, w.keyboard, w.insets.top, w.insets.right, w.insets.bottom, w.insets.left,
+	];
+}
+
+export function windowOf(n: number[]): GuestWindow {
+	return {
+		slot: n[0] === 0 ? null : { width: n[1], height: n[2] },
+		main: { width: n[3], height: n[4] },
+		pixelRatio: n[5], fontScale: n[6], dark: n[7] !== 0, keyboard: n[8],
+		insets: { top: n[9], right: n[10], bottom: n[11], left: n[12] },
+	};
+}
 
 export function areaResizeEvent(e: AreaResize): NeonEvent {
 	const ev = neonEvent(AREA_RESIZE);
