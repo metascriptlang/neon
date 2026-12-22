@@ -257,7 +257,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 				draw: (): void => {
 					if (!prepared) { return; }
 					prepared = false;
-					if (image !== null) {
+					if (image !== null && !(image as AreaImage).skipped()) {
 						endPrepared(renderer);
 						(image as AreaImage).show(renderer.colorTarget);
 					} else if (scaled) { drawOverScreenScaled(renderer, screenWidth, screenHeight, FilterMode.Linear); }

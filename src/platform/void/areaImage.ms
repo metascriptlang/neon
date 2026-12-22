@@ -10,12 +10,18 @@ export class AreaImage {
 	private box: VoidNode;
 	private anchor: LayerAnchor;
 	private node: NodeRef | null = null;
+	private overScreen: () => boolean;
+	closed: boolean = false;
 
-	constructor(vh: VoidHost, box: VoidNode, anchor: LayerAnchor) {
+	constructor(vh: VoidHost, box: VoidNode, anchor: LayerAnchor, overScreen: () => boolean) {
+		this.overScreen = overScreen;
 		this.vh = vh;
 		this.box = box;
 		this.anchor = anchor;
 	}
+
+	// Whether the scene draws over the window's own pass this frame, with no image between.
+	skipped(): boolean { return this.overScreen(); }
 
 	show(target: RenderTarget): void {
 		const slot = this.vh.layerSlot(this.anchor);
@@ -38,6 +44,7 @@ export class AreaImage {
 	}
 
 	close(): void {
+		this.closed = true;
 		const node = this.node;
 		this.node = null;
 		if (node !== null && (node as NodeRef).isLive()) { (node as NodeRef).dispose(); }

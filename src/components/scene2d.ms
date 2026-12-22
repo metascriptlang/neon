@@ -438,7 +438,7 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 					const height = (pixelHeight as float32) / dpi;
 					// drawScreen does not consume scene.clear, as a target's pass does. A separate scene keeps this
 					// viewport fill outside the content camera/scale, in the same screen pass.
-					if (scene.clear.a > 0.0 && image === null) {
+					if (scene.clear.a > 0.0 && (image === null || (image as AreaImage).skipped())) {
 						if (backdrop === null) {
 							const fill = VoidScene2D.create(rgba(0.0, 0.0, 0.0, 0.0));
 							backdrop = { scene: fill, rect: fill.add(fill.rect(width, height, scene.clear)) };
@@ -453,7 +453,7 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 				draw: (): void => {
 					if (scene.closed || !prepared) { return; }
 					prepared = false;
-					if (image !== null) {
+					if (image !== null && !(image as AreaImage).skipped()) {
 						const width = area.handle.pixelWidth();
 						const height = area.handle.pixelHeight();
 						let target = surface;

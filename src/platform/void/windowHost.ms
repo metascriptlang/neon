@@ -108,6 +108,8 @@ class SubArea {
 	hub: AreaHub;
 	holds: boolean = false;
 	layerHolds: boolean = false;
+	overScreen: boolean = false;
+	images: AreaImage[] = [];
 
 	constructor(node: VoidNode, hub: AreaHub) {
 		this.node = node;
@@ -297,6 +299,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 	const n = node as VoidNode;
 	const parent = a.hub;
+	let sub: SubArea | null = null;
 	const own = createAreaHub({
 		initialPixelWidth: 0 as int32,
 		initialPixelHeight: 0 as int32,
@@ -308,13 +311,19 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 		enter: (mount: () => void): void => {
 			parent.enter((): void => {
 				getAreaImageContext().provider({
-					value: accessor((): ImageMaker | null => (anchor: LayerAnchor): AreaImage => new AreaImage(a.vh, n, anchor)),
+					value: accessor((): ImageMaker | null => (anchor: LayerAnchor): AreaImage => {
+						const at = sub as SubArea;
+						const image = new AreaImage(a.vh, n, anchor, (): boolean => at.overScreen);
+						at.images.push(image);
+						return image;
+					}),
 					children: (host: Host, parent: HostNode, before: HostNode | null): void => { mount(); },
 				})(a.vh.host, node, null);
 			});
 		},
 	});
 	const s = new SubArea(n, own);
+	sub = s;
 	const pointers = new Relay<AreaPointerEvent>(own.handle.onPointer, (): Unsubscribe => parent.handle.onPointer((e: AreaPointerEvent): void => {
 		const at = n.ref.globalToLocal(vec2((e.pixelX as float32) / a.scale, (e.pixelY as float32) / a.scale));
 		const x = (at.x * a.scale) as float64;
@@ -844,6 +853,7 @@ function nestedLayers(a: WindowArea): AreaLayer[] {
 // The scenes of each nested <Void> at its own size, before the window's pass opens and whatever filter or tilt its image is then drawn through.
 function drawNestedScenes(a: WindowArea): void {
 	for (const s of a.subs.slice(0)) {
+		if (s.overScreen) { continue; }
 		const width = s.hub.handle.pixelWidth();
 		const height = s.hub.handle.pixelHeight();
 		if (width <= 0 || height <= 0) { continue; }
@@ -856,13 +866,63 @@ function drawNestedScenes(a: WindowArea): void {
 	}
 }
 
+// A scene whose way to the window clips, fades, filters, turns or scrolls nothing looks the same without an image.
+function plainToWindow(a: WindowArea, layer: AreaLayer): boolean {
+	if (layer.anchor.inText) { return false; }
+	let n: VoidNode | null = layer.anchor.node as VoidNode;
+	while (n !== null) {
+		const at = n as VoidNode;
+		if (at.clip !== null || at.scroller !== null || at.filterCss !== null || at.transform3d !== null || at.ref.paint().alpha !== 1.0) { return false; }
+		n = a.vh.tree.parentOf(at);
+	}
+	return true;
+}
+
+function fillsWindow(a: WindowArea, s: SubArea): boolean {
+	const width = fbWidth();
+	const height = fbHeight();
+	if (s.hub.handle.pixelWidth() !== width || s.hub.handle.pixelHeight() !== height) { return false; }
+	const size = s.node.ref.content();
+	const corner = (x: float32, y: float32): boolean => {
+		const at = s.node.ref.localToGlobal(vec2(x, y));
+		return Math.abs(at.x - x) * a.scale < 0.5 && Math.abs(at.y - y) * a.scale < 0.5;
+	};
+	return corner(0.0, 0.0) && corner(size.w, 0.0) && corner(0.0, size.h);
+}
+
+// The one nested <Void> whose scenes draw straight over the window's pass, as the window's own do: an image costs a
+// phone 3.7 ms a frame (Mali-G615, 2670x1200, 2026-12-23). Two areas with scenes keep their images, because one hub draws its layers in one run.
+function overScreenArea(a: WindowArea): SubArea | null {
+	let only: SubArea | null = null;
+	let alone = a.hub.layers().length === 0;
+	for (const s of a.subs) {
+		if (s.hub.layers().length === 0) { continue; }
+		if (only !== null) { alone = false; }
+		only = s;
+	}
+	const s = only;
+	const found = alone && s !== null && fillsWindow(a, s) &&
+		s.hub.layers().every((layer: AreaLayer): boolean => a.vh.layerShown(layer.anchor) && plainToWindow(a, layer));
+	for (const other of a.subs) {
+		const over = found && other === s;
+		if (over && !other.overScreen) {
+			other.images = other.images.filter((image: AreaImage): boolean => !image.closed);
+			for (const image of other.images) { image.hide(); }
+		}
+		other.overScreen = over;
+	}
+	return found ? s : null;
+}
+
 export function drawArea(a: WindowArea): boolean {
 	a.vh.layout(a.logicalWidth(), a.logicalHeight(), a.scale);
 	const scene = a.vh.scene;
 	if (scene.isClosed()) { return false; }
+	const over = overScreenArea(a);
+	const hub = over === null ? a.hub : over.hub;
 	drawNestedScenes(a);
 	if (scene.isClosed()) { return false; }
-	if (a.hub.layers().length === 0) {
+	if (hub.layers().length === 0) {
 		const dpi = dpiScale();
 		const w = (fbWidth() as float32) / dpi;
 		const h = (fbHeight() as float32) / dpi;
@@ -878,19 +938,19 @@ export function drawArea(a: WindowArea): boolean {
 	const width = fbWidth();
 	const height = fbHeight();
 	const dpi = dpiScale();
-	a.hub.layoutLayers(width, height);
+	hub.layoutLayers(width, height);
 	if (scene.isClosed()) { return false; }
-	for (const layer of a.hub.layers()) { a.vh.layerSlot(layer.anchor); }
+	for (const layer of hub.layers()) { a.vh.layerSlot(layer.anchor); }
 	scene.prepare((width as float32) / dpi, (height as float32) / dpi, dpi);
 	when (voidProfiler) { profilerPrepare((width as float32) / dpi, (height as float32) / dpi, dpi); }
 	a.painted = scene.paintedSlots();
-	const due = layersInPaintOrder(a.vh, a.hub.layers(), a.painted);
+	const due = layersInPaintOrder(a.vh, hub.layers(), a.painted);
 	const order: AreaLayer[] = [];
 	for (const d of due) { order.push(d.layer); }
-	a.hub.prepareLayers(order, width, height);
+	hub.prepareLayers(order, width, height);
 	if (scene.isClosed()) { return false; }
 	beginScreenPassWith(scene.clear.r, scene.clear.g, scene.clear.b, scene.clear.a);
-	a.hub.drawLayers((layer: AreaLayer): void => { scene.drawScreenUntil(due[order.indexOf(layer)].slot); });
+	hub.drawLayers((layer: AreaLayer): void => { scene.drawScreenUntil(due[order.indexOf(layer)].slot); });
 	scene.drawScreen();
 	when (voidProfiler) { profilerDraw(); }
 	endPass();
