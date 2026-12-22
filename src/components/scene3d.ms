@@ -1,3 +1,4 @@
+export { AssetHolder, createAssetHolder, preloadAssets } from "../render/assetHolder";
 when (raiser) {
 	export {
 		Scene3D, Group, Mesh, Camera3D, DirectionalLight, PointLight, Label3D, Gltf, Particles, ParticlesProps, useFrame,

@@ -37,6 +37,7 @@ import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { homeDir } from "std/os";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
+import { Loads } from "../../render/assetHolder";
 import { createObjectURL, revokeObjectURL } from "../../../../void/src/loader/file";
 import { setAreaClockSource, setNodeClock } from "../../render/voidClock";
 import { setContext } from "../../render/context";
@@ -70,6 +71,8 @@ export class GuestProgram {
 	wake: number = -1;
 	wokeRunning: boolean = false;
 	assetUrls: Map<string, HeldAsset> = new Map<string, HeldAsset>();
+	assetHolds: Map<int32, Loads> = new Map<int32, Loads>();
+	nextAssetHold: int32 = 1;
 	running: boolean = false;
 	waitingEvents: WaitingEvent[] = [];
 	delivering: boolean = false;
@@ -750,6 +753,18 @@ function sameBytes(a: Buffer, b: Buffer): boolean {
 	return true;
 }
 
+function callingProgram(): GuestProgram {
+	const p = calling;
+	if (p === null) { throw new Error("no guest program is calling"); }
+	return p as GuestProgram;
+}
+
+function assetHoldOf(a: RaiserValue[]): Loads {
+	const loads = callingProgram().assetHolds.get(unboxInt(a[0]) as int32);
+	if (loads === null) { throw new Error(`the program holds no assets under ${unboxInt(a[0])}`); }
+	return loads as Loads;
+}
+
 function assetReader(p: GuestProgram): AssetRead {
 	return (path: string): Buffer => {
 		const full = path.startsWith("/") ? path : `${p.root}/${path}`;
@@ -815,6 +830,11 @@ function uiDeclarations(): HostDeclaration[] {
 		{ name: "clock.frameHeld", signature: "() => boolean" },
 		{ name: "clock.hostMotionEnd", signature: "() => number" },
 		{ name: "ui.gltfMaterials", signature: "(string, boolean) => number[]" },
+		{ name: "ui.holdAssets", signature: "() => int32" },
+		{ name: "ui.addAssets", signature: "(int32, string[]) => void" },
+		{ name: "ui.assetProgress", signature: "(int32) => number[]" },
+		{ name: "ui.assetFailures", signature: "(int32) => string" },
+		{ name: "ui.releaseAssets", signature: "(int32) => void" },
 		{ name: "ui.declareFaces", signature: "(int32, int32, string[], int32[], boolean[], string[]) => int32" },
 		{ name: "ui.createScoped", signature: "(int32, string, int32) => int32" },
 		{ name: "ui.createText", signature: "(int32, string) => int32" },
@@ -914,10 +934,34 @@ function implementUi(): void {
 		(p as GuestProgram).frameWanted = true;
 		return boxBool(true);
 	});
+	implementUiRoutine("ui.holdAssets", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const p = callingProgram();
+		const key = p.nextAssetHold;
+		p.nextAssetHold = key + 1;
+		p.assetHolds.set(key, new Loads(assetUrls(p)));
+		return boxInt(key);
+	});
+	implementUiRoutine("ui.addAssets", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const listed = unboxValue(call, a[1]);
+		const paths: string[] = [];
+		for (let i: int32 = 0; i < listed.length(); i += 1) { paths.push(listed.at(i).text()); }
+		assetHoldOf(a).add(paths);
+		return boxVoid();
+	});
+	implementUiRoutine("ui.assetProgress", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const loads = assetHoldOf(a);
+		return boxValue(call, hostArray([hostValue(boxFloat(loads.progress())), hostValue(boxFloat(loads.pending() ? 1 : 0))]));
+	});
+	implementUiRoutine("ui.assetFailures", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		boxValue(call, hostString(assetHoldOf(a).failures().join("\n"))));
+	implementUiRoutine("ui.releaseAssets", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		assetHoldOf(a).release();
+		callingProgram().assetHolds.delete(unboxInt(a[0]) as int32);
+		return boxVoid();
+	});
 	implementUiRoutine("ui.gltfMaterials", (call: HostCall, a: RaiserValue[]): RaiserValue => {
-		const p = calling;
-		if (p === null) { throw new Error("no guest program is calling"); }
-		const infos = gltfMaterialsOf(assetReader(p as GuestProgram), unboxString(call, a[0]), unboxBool(a[1]));
+		const p = callingProgram();
+		const infos = gltfMaterialsOf(assetReader(p), unboxString(call, a[0]), unboxBool(a[1]));
 		return boxValue(call, hostArray(infos.map((n: number): RaiserHostValue => hostValue(boxFloat(n)))));
 	});
 		implementUiRoutine("ui.capabilities", (call: HostCall, a: RaiserValue[]): RaiserValue => boxInt(capabilitiesOf(rootOf(a).host)));
@@ -1731,6 +1775,8 @@ export function closeGuest(p: GuestProgram): void {
 		if (slot.owned) { closeSlot(slot); } else { release(slot); }
 	}
 	p.closed = true;
+	for (const loads of p.assetHolds.values()) { loads.release(); }
+	p.assetHolds.clear();
 	for (const held of p.assetUrls.values()) { revokeObjectURL(held.url); }
 	p.assetUrls.clear();
 	p.unclock();
