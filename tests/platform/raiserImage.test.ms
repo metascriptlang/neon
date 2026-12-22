@@ -1,7 +1,13 @@
 import { render, HostNode } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
-import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, unboxInt } from "../../src/platform/raiser/native";
-import { createVoidHost } from "../../src/platform/void/host";
+import { GuestProgram, GuestSlot, openGuest, loadGuest, closeGuest, callGuest, unboxInt } from "../../src/platform/raiser/native";
+import { imagesLoading } from "../../src/render/imageLoads";
+import { System, machineSystem } from "msc/embed/index";
+import { IoError } from "std/io/errors";
+import { readFileBytes } from "../../../void/src/assets/imageFile";
+import { loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
+import { createVoidHost, VoidHost } from "../../src/platform/void/host";
+import { sleepAsync } from "std/core/promise";
 
 const errors: string[] = [];
 let shared: GuestProgram | null = null;
@@ -24,14 +30,21 @@ function imageErrors(p: GuestProgram): int32 {
 	return unboxInt(got.value.root) as int32;
 }
 
+async function laidOutUntil(vh: VoidHost, done: () => boolean): Promise<void> {
+	for (let turn = 0; turn < 400 && !done(); turn += 1) {
+		await sleepAsync(5);
+		vh.layout(200.0, 200.0, 1.0);
+	}
+}
+
 test "a guest Image that cannot be read is reported as the program's error, not thrown from the host's frame" {
 	const p = program();
 	const vh = createVoidHost();
 	const unmount = render(element(<GuestSlot program={p} view="missingImage" />), vh.host, vh.root as HostNode);
 	const before = errors.length;
-	vh.layout(200.0, 200.0, 1.0);
+	await laidOutUntil(vh, (): boolean => errors.length > before);
 	const reported = errors.slice(before);
-	assert reported.length === 1 && reported[0].includes(`Image source "tests/platform/fixtures/missing.png" cannot be read`), reported.join(" | ");
+	assert reported.length === 1 && reported[0].includes("fixtures/missing.png\" did not load"), reported.join(" | ");
 	unmount();
 }
 
@@ -41,9 +54,59 @@ test "a guest Image with its own onError hears the failure, and the program repo
 	const unmount = render(element(<GuestSlot program={p} view="heardImage" />), vh.host, vh.root as HostNode);
 	const heard = imageErrors(p);
 	const before = errors.length;
-	vh.layout(200.0, 200.0, 1.0);
+	await laidOutUntil(vh, (): boolean => imageErrors(p) > heard);
 	assert imageErrors(p) === heard + 1, "the guest's onError ran";
 	assert errors.length === before, errors.slice(before).join(" | ");
 	unmount();
 }
 
+const SMALL = "../void/tests/fixtures/png/alpha2x2.png";
+const TILE = "examples/windowsNative/tile.png";
+const UNWRITTEN = "tests/platform/fixtures/missing.png";
+
+async function widthOf(url: string): Promise<int32> {
+	const image = loadImage(url);
+	defer image.releaseImage();
+	await image.loaded;
+	return image.width;
+}
+
+function urlOf(p: GuestProgram): string {
+	const asset = p.assetUrls.get(UNWRITTEN);
+	if (asset === null) { throw new Error("the guest asked for no URL of its image"); }
+	return asset.url;
+}
+
+test "a guest Image shows a file only its embedder's System holds, under one URL until its bytes change" {
+	let held = readFileBytes(SMALL);
+	const machine = machineSystem();
+	const system: System = { ...machine, readFileBytes: (path: string): Result<Buffer, IoError> =>
+		path.endsWith(UNWRITTEN) ? Result.ok(held) : machine.readFileBytes(path) };
+	const opened = openGuest({ projectRoot: ".", system });
+	if (!opened.ok) { throw new Error(opened.error); }
+	const p = opened.value;
+	const said: string[] = [];
+	p.onError = (message: string): void => { said.push(message); };
+	const loaded = loadGuest(p, "tests/platform/raiser/app.ms");
+	if (!loaded.ok) { throw new Error(loaded.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n")); }
+	const before = imagesLoading();
+	const vh = createVoidHost();
+	const first = render(element(<GuestSlot program={p} view="missingImage" />), vh.host, vh.root as HostNode);
+	const url = urlOf(p);
+	const twin = render(element(<GuestSlot program={p} view="missingImage" />), vh.host, vh.root as HostNode);
+	assert urlOf(p) === url, `the same bytes got ${urlOf(p)} after ${url}`;
+	const small = await widthOf(url);
+	await laidOutUntil(vh, (): boolean => imagesLoading() === before);
+	first();
+	twin();
+	held = readFileBytes(TILE);
+	const again = render(element(<GuestSlot program={p} view="missingImage" />), vh.host, vh.root as HostNode);
+	const changed = urlOf(p);
+	const large = await widthOf(changed);
+	await laidOutUntil(vh, (): boolean => imagesLoading() === before);
+	again();
+	assert said.length === 0 && imagesLoading() === before, said.join(" | ");
+	assert small === 2 && large === 8 && changed !== url, `widths ${small}, ${large}; ${url}, ${changed}`;
+	closeGuest(p);
+	assert p.assetUrls.size === 0, "closing the guest forgets its URLs";
+}
