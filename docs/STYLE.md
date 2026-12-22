@@ -250,6 +250,37 @@ number arithmetic, string `+`, and a theme token (a string token inside a concat
 text) gets no class and stays inline whole (`createStyles` in `src/macros/ui/style.ms`;
 `tests/style/styleFold.test.ms`).
 
+**What the class path buys (2026-11-03).** Mount script for 2000 `View`s with 6 fields, Chrome on m1m,
+`--release`, median of 11 on each of 3 pages (within 5%), neon tree `637f5836`:
+
+| CPU | one sheet entry (class) | `[a, b]` (inline) | the same two merged by hand into one entry | `{{…}}` (inline) |
+|---|---|---|---|---|
+| x1 | 2.4 ms | 5.6 ms | 2.4 ms | 5.2 ms |
+| x4 | 10.0 ms | 24.2 ms | 10.1 ms | 22.4 ms |
+
+Style and layout time is equal within about 8%. Classes composed at run time the way StyleX's `styleq` does
+mount as fast as one class (1.7 ms at host level). Recolouring all 2000 costs 0 ms of script through a
+rule and 3.3 ms inline. The inline cost is mostly `applyCss` writing the whole style; an inline path that
+writes only the fields set has not been measured, so these numbers do not yet show that composing classes
+beats a better inline path.
+
+**The sheet is written through CSSOM, one `@media all{…}` group per rule id** (`flushSheet` in
+`src/platform/browser/dom.jms`). Registering 300 rules while 2000 nodes mount, Chrome on m1m, median of 11,
+3 pages, a standalone page that isolates the write strategy (2026-11-08):
+
+| CPU | way | register script | style + layout | style after a theme swap |
+|---|---|---|---|---|
+| x1 | rewrite `textContent` per rule | 3.0–3.4 ms | 2.4 ms | 1.9 ms |
+| x1 | one group per id | 1.2–1.3 ms | 2.5 ms | 2.1 ms |
+| x1 | each rule on its own, split by a scratch sheet | 2.5 ms | 2.5 ms | 2.1 ms |
+| x4 | rewrite `textContent` per rule | 12.3–14.3 ms | 10.5 ms | 8.2 ms |
+| x4 | one group per id | 5.2–5.5 ms | 10.5 ms | 8.9 ms |
+| x4 | each rule on its own, split by a scratch sheet | 10.9 ms | 10.7 ms | 9.0 ms |
+
+Rejected: ungrouped rules, twice the script for no gain in style time. Accepted cost: the recalculation
+after a theme swap is about 10% slower with either CSSOM way, so the group is not its cause. A run at host
+load 18 showed the group 13% slower in style and layout; the quiet rerun did not.
+
 **Native transform projection (2026-10-06).** This slice keeps the existing string transform
 IR rather than introducing a second core style value representation. The compile-time-only
 normalization goal above is not a guarantee for native string transforms: see
@@ -385,6 +416,16 @@ cheaply), and a **closed 16-entry dependency enum** (React has no signals). Neon
 the language and the existing reactive runtime, and additionally normalizes values at compile time —
 Unistyles still parses colors and enums in C++ at runtime (its own claim is "<0.1 ms per StyleSheet",
 i.e. > 0). "No re-render", their headline, is Neon's default.
+
+**How the web references keep a sheet**, read 2026-11 for the class path and for rewriting a live rule:
+
+- React Native Web `f1b5322`: `dom/createOrderedCSSStyleSheet.js:20-90` (ordered groups, deduplicated by
+  selector), `dom/createCSSStyleSheet.js:17-20` (reuses the served tag).
+- StyleX `5a419da`: atomic classes, merged at run time by `styleq`.
+- Unistyles `bfc3816`, `packages/unistyles/src/web`: `css/sheet.ts:57-265` (CSSOM groups with `@media all` as the
+  base, a rule inserted before the one it replaces is deleted, the served tag adopted at 73-81),
+  `css/state.ts:35-41,189-214` (hydration), `registry.ts:157-202` (a hash per merged combination, and
+  collection of unused rules), `shadowRegistry.ts:134-150` (a class that stays while its rule is rewritten).
 
 ---
 
