@@ -3,6 +3,8 @@ import { element } from "../../../src/macros/ui/element";
 import { View, Text } from "../../../src/components/primitives";
 import { FontFaces } from "../../../src/render/fontFaces";
 import { mountGuest } from "../../../src/platform/raiser/guest";
+import { useContext } from "../../../src/render/context";
+import { assetScope } from "../../../src/render/assetScope";
 
 export { raiserDispatch, raiserDispose, raiserFrame } from "../../../src/platform/raiser/guest";
 
@@ -20,4 +22,13 @@ export function undeclared(root: int32): void {
 
 export function unreadable(root: int32): void {
 	mountGuest(root, (): NeonNode => element(<FontFaces faces={[{ family: "Gone", src: "missing/gone.ttf" }]}><View /></FontFaces>));
+}
+
+function OwnRead(): NeonNode {
+	const bytes = useContext(assetScope)(FONT);
+	return element(<View><Text>{`read ${bytes.length}`}</Text></View>);
+}
+
+export function ownRead(root: int32): void {
+	mountGuest(root, OwnRead);
 }
