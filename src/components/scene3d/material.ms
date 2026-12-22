@@ -174,7 +174,6 @@ function shapeOf(props: MaterialProps): Material {
 	const occlusion = valueOr<TextureId>(props.occlusionTexture, NO_TEXTURE);
 	const unlit = valueOr<boolean>(props.unlit, false);
 	const textured = texture.isTexture();
-	if (unlit && !textured) { throw refuse("unlit needs a texture; Void has no untextured unlit program"); }
 	const litTextured = textured && !unlit;
 	if (normal.isTexture() && !litTextured) { throw refuse("normalTexture needs a lit material with a texture"); }
 	if (emissive.isTexture() && !litTextured) { throw refuse("emissiveTexture needs a lit material with a texture"); }
