@@ -498,12 +498,13 @@ test "typing needs the target's focus; a focused editor field refuses typing and
 	assert reason(scopeType(f.app, inputIn(f.app), "x")) === DevRefusal.ForeignFocus.toString(), "foreign focus";
 	assert reason(scopePress(f.app, inputIn(f.app))) === DevRefusal.Intercepted.toString(), "pressing the app field would blur the editor field";
 	assert counts.typed === "" && counts.editorTyped === "", "nothing was typed";
-	assert scopePress(f.app, pressableIn(f.app)).ok && counts.app === 1, "a press that takes no focus is delivered";
-	assert scopeType(f.editor, inputIn(f.editor), "e").ok && counts.editorTyped === "e", "and the editor field still holds focus";
 	f.area.vh.focus(null);
 	assert scopePress(f.app, inputIn(f.app)).ok, "with no foreign focus the app field takes focus";
 	const r = scopeType(f.app, inputIn(f.app), "hi");
 	assert r.ok && counts.typed === "hi", `typed into the app: ${counts.typed} (${why<void>(r)})`;
+	const beside = scopePress(f.editor, pressableIn(f.editor));
+	assert beside.ok && counts.editor === 1, `a press that takes no focus is delivered: ${why<void>(beside)}, editor ${counts.editor}`;
+	assert scopeType(f.app, inputIn(f.app), "!").ok && counts.typed === "hi!", `and the app field still holds focus: ${counts.typed}`;
 	f.dispose();
 }
 
