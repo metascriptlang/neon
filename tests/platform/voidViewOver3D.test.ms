@@ -1,4 +1,5 @@
 import { element } from "../../src/macros/ui/element";
+import { createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
 import { render } from "../../src/render/host";
 import { HostNode } from "../../src/render/hostTypes";
@@ -74,6 +75,31 @@ test "a View over a layer, with no handler, keeps the click, move and wheel from
 test "a View with pointerEvents none or box-none lets the click through to the layer" {
 	assert overHud("none") === "Button,Button,Motion,Wheel", "none: " + overHud("none");
 	assert overHud("box-none") === "Button,Button,Motion,Wheel", "box-none: " + overHud("box-none");
+}
+
+test "a layer inside a View with pointerEvents none or box-only hears nothing, and hears again once that ends" {
+	const vh = host();
+	const heard: string[] = [];
+	const [mode, setMode] = createSignal<string>("none");
+	render(element(<View style={{ width: 200, height: 100, pointerEvents: mode() }} />), vh.host, vh.root);
+	placed(vh, layerHeard(vh, heard), true);
+	assert vh.tree.childrenOf(top(vh)).length === 1, "the layer's slot is inside the View";
+	vh.layout(200.0, 100.0);
+	const all = (): void => {
+		vh.pointerDown(50.0, 50.0, 1 as int32);
+		vh.pointerUp(50.0, 50.0, 1 as int32);
+		vh.pointerMove(50.0, 50.0, 0 as int32, false);
+		vh.wheel(50.0, 50.0, 0.0, 10.0, 0);
+	};
+	all();
+	setMode("box-only");
+	flush();
+	all();
+	assert heard.length === 0, heard.join(",");
+	setMode("auto");
+	flush();
+	all();
+	assert heard.join(",") === "Button,Button,Motion,Wheel", heard.join(",");
 }
 
 test "a View painted before the layer's slot does not block it" {

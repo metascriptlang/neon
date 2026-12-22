@@ -537,6 +537,46 @@ test "a Void inside a Void area opens a sub-area sized to its box, with its own 
 	assert area.hub.pointerListeners() === 0, "and it left no listener on the enclosing area";
 }
 
+test "a <Void> inside a View with pointerEvents none hears no press, move or wheel, and hears the next one once that ends" {
+	const p = probe();
+	const heard: string[] = [];
+	const [mode, setMode] = createSignal<string>("none");
+	render(element(
+		<Void>
+			<View style={{ width: 200, height: 100, pointerEvents: mode() }}><View>
+				<Void style={{ width: 200, height: 100 }} ref={(h: VoidAreaHandle): void => {
+					h.onPointer((e: AreaPointerEvent): void => { heard.push(`${e.kind}${e.pressed ? " pressed" : ""}`); });
+				}}><View style={{ flex: 1 }} /></Void>
+			</View></View>
+		</Void>
+	), windowHost(p.window), windowNode("window"));
+	const area = p.areas[0];
+	deliverResize(area, 200 as int32, 100 as int32, 1.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight(), area.scale);
+	const press = (pressed: boolean): void => {
+		deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: 20.0, pixelY: 20.0, button: 1 as int32, pressed, dx: 0.0, dy: 0.0 });
+	};
+	const all = (): void => {
+		press(true);
+		press(false);
+		deliverPointer(area, motion(20.0, 20.0));
+		deliverPointer(area, pixelWheel(1.0));
+	};
+	all();
+	assert heard.length === 0, heard.join(",");
+	setMode("auto");
+	flush();
+	all();
+	assert heard.length === 4, heard.join(",");
+	press(true);
+	setMode("none");
+	flush();
+	press(false);
+	assert heard.length === 6, "a press under way still hears its release: " + heard.join(",");
+	all();
+	assert heard.length === 6, heard.join(",");
+}
+
 test "two sub-areas side by side keep their own sizes and pointer input" {
 	const p = probe();
 	const handles: VoidAreaHandle[] = [];
