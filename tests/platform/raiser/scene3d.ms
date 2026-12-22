@@ -8,7 +8,7 @@ import { View, Void } from "../../../src/components/primitives";
 import { useContext } from "../../../src/render/context";
 import { getVoidAreaContext } from "../../../src/render/voidScope";
 import { Host, HostNode, VoidArea } from "../../../src/render/hostTypes";
-import { AreaResize, AreaPointerEvent, AreaPointerKind } from "../../../src/render/voidAreaHandle";
+import { AreaResize, AreaPointerEvent, AreaPointerDevice, AreaPointerKind } from "../../../src/render/voidAreaHandle";
 
 export { raiserDispatch, raiserDispose } from "../../../src/platform/raiser/guest";
 
@@ -76,7 +76,7 @@ const AreaProbe: NeonNode = (host: Host, parent: HostNode, before: HostNode | nu
 	handle.onPointer((e: AreaPointerEvent): void => {
 		const kind = e.kind === AreaPointerKind.Motion ? "motion" : e.kind === AreaPointerKind.Leave ? "leave"
 			: e.kind === AreaPointerKind.Button ? (e.pressed ? "press" : "release") : "wheel";
-		areaLog.push(`${kind} ${e.pixelX},${e.pixelY}`);
+		areaLog.push(`${kind}${e.device === AreaPointerDevice.Touch ? " touch" : ""} ${e.pixelX},${e.pixelY}`);
 	});
 };
 

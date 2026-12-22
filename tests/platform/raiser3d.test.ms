@@ -15,9 +15,9 @@ import { GraphContent, TABLE_FOV_Y } from "./raiser/scene3dViews";
 import { ProjectionKind } from "../../../void/src/void3d/camera";
 import { vec3 } from "../../../void/src/math/math3d";
 import {
-	AreaWindow, WindowArea, windowHost, windowNode, deliverResize, deliverPointer, deliverFocus,
+	AreaWindow, WindowArea, windowHost, windowNode, deliverResize, deliverPointer, deliverRawPointer, deliverFocus,
 } from "../../src/platform/void/windowHost";
-import { AreaLayer, AreaPointerKind, AreaPointerEvent, AreaKeyMod } from "../../src/render/voidAreaHandle";
+import { AreaLayer, AreaPointerDevice, AreaPointerKind, AreaPointerEvent, AreaKeyMod } from "../../src/render/voidAreaHandle";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { NodeId3D, Scene3D as VoidScene3D } from "../../../void/src/void3d/scene";
 
@@ -203,7 +203,7 @@ function areaLog(p: GuestProgram): string {
 const NO_MODS = 0 as BitSet<AreaKeyMod>;
 
 function pointerAt(kind: AreaPointerKind, x: float64, y: float64, pressed: boolean): AreaPointerEvent {
-	return { kind, pixelX: x, pixelY: y, button: 0, pressed, dx: 0.0, dy: 0.0, deltaMode: 0, mods: NO_MODS };
+	return { kind, pixelX: x, pixelY: y, button: 0, pressed, dx: 0.0, dy: 0.0, deltaMode: 0, mods: NO_MODS, device: AreaPointerDevice.Mouse };
 }
 
 test "a guest's Void area hears its scale and size, pointer motion, release and leave, and focus from the window" {
@@ -222,10 +222,11 @@ test "a guest's Void area hears its scale and size, pointer motion, release and 
 	deliverPointer(areas[0], pointerAt(AreaPointerKind.Button, 100.0, 80.0, true));
 	deliverPointer(areas[0], pointerAt(AreaPointerKind.Button, 120.0, 90.0, false));
 	deliverPointer(areas[0], pointerAt(AreaPointerKind.Leave, 0.0, 0.0, false));
+	deliverRawPointer(areas[0], { ...pointerAt(AreaPointerKind.Button, 50.0, 60.0, true), device: AreaPointerDevice.Touch });
 	deliverFocus(areas[0], false);
 	flush();
 	const heard = areaLog(p);
-	for (const want of ["motion 100,80", "press 100,80", "release 120,90", "leave", "focus false"]) {
+	for (const want of ["motion 100,80", "press 100,80", "release 120,90", "leave", "press touch 50,60", "focus false"]) {
 		assert heard.includes(want), `${want} missing from ${heard}`;
 	}
 	assert errors.length === 0, errors.join("\n");

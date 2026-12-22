@@ -1,7 +1,7 @@
 import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../src/render/event";
-import { VoidAreaHandle, AreaKeyEvent, AreaKeyMod } from "../../src/render/voidAreaHandle";
+import { VoidAreaHandle, AreaKeyEvent, AreaKeyMod, AreaPointerDevice, AreaPointerEvent, AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { Void, View, Text, ScrollView } from "../../src/components/primitives";
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
 import { ListWheelScrollView, WheelRenderItemInfo } from "../../src/components/listWheel";
@@ -311,6 +311,42 @@ test "a cancelled touch presses nothing, and a cancelled press-drag releases its
 	touch(s, AppEventType.TouchesCancelled, 2 as int32, 40.0, 60.0);
 	assert log.join("|") === "down 20,30 b1|focus|up 20,30 b1", log.join("|");
 	assert s.area.held === (0 as int32), "no press leaks past the cancel";
+	setFrameDriver(null);
+}
+
+test "an area hears a quick pull raw: down when the finger lands, a frame's moves as one, up at the lift, while no View is pressed" {
+	const clock = useManualFrames();
+	const tree: string[] = [];
+	const s = canvas(tree);
+	deliverResize(s.area, 1080 as int32, 2400 as int32, 3.0);
+	const heard: string[] = [];
+	const off = s.area.hub.handle.onPointer((e: AreaPointerEvent): void => {
+		const what = e.kind === AreaPointerKind.Motion ? "move" : e.kind === AreaPointerKind.Leave ? "leave" : e.pressed ? "down" : "up";
+		heard.push(`${what} ${e.pixelX},${e.pixelY} by ${e.dx},${e.dy} ${e.device === AreaPointerDevice.Touch ? "touch" : "mouse"}`);
+	});
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 818.0, 977.0);
+	assert heard.join("|") === "down 818,977 by 0,0 touch", "at once: " + heard.join("|");
+	touch(s, AppEventType.TouchesMoved, 1 as int32, 819.0, 970.0);
+	touch(s, AppEventType.TouchesMoved, 1 as int32, 821.0, 951.0);
+	assert heard.length === 1, "moves wait for their frame: " + heard.join("|");
+	clock.step(1 as int32);
+	assert heard.slice(1).join("|") === "move 821,951 by 3,-26 touch", "under the slop, as one: " + heard.join("|");
+	for (let i = 1; i <= 10; i += 1) {
+		touch(s, AppEventType.TouchesMoved, 1 as int32, (821.0 + 6.0 * i) as float32, (951.0 - 65.0 * i) as float32);
+		if (i < 10) { clock.step(1 as int32); }
+	}
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 885.0, 299.0);
+	assert heard.length === 13, `down, eleven moves, up: ${heard.length}`;
+	assert heard.slice(11).join("|") === "move 881,301 by 6,-65 touch|up 885,299 by 0,0 touch", "the last move precedes the lift: " + heard.slice(11).join("|");
+	assert tree.length === 0, "the pull is no tap: " + tree.join("|");
+	touch(s, AppEventType.TouchesBegan, 2 as int32, 30.0, 30.0);
+	touch(s, AppEventType.TouchesBegan, 3 as int32, 90.0, 90.0);
+	touch(s, AppEventType.TouchesMoved, 3 as int32, 95.0, 95.0);
+	clock.step(1 as int32);
+	touch(s, AppEventType.TouchesCancelled, 2 as int32, 30.0, 30.0);
+	touch(s, AppEventType.TouchesEnded, 3 as int32, 95.0, 95.0);
+	assert heard.slice(13).join("|") === "down 30,30 by 0,0 touch|leave 30,30 by 0,0 touch", "the first finger alone, and a cancel is a leave: " + heard.slice(13).join("|");
+	off();
 	setFrameDriver(null);
 }
 
