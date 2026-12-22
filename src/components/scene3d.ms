@@ -24,7 +24,7 @@ when (raiser) {
 	export { Node, NodeElementProps } from "./scene3d/node";
 	export {
 		NodeProps, TransformProps, NodeScope, SceneState,
-		useScene3D, useSceneNode, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren,
+		useScene3D, useSceneNode, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren, onBeforeRefresh,
 	} from "./scene3d/core";
 	export { Detailed } from "./scene3d/detailed";
 	export { Center } from "./scene3d/center";
@@ -33,7 +33,7 @@ when (raiser) {
 	export { RenderTexture, RenderTextureHandle } from "./scene3d/renderTexture";
 	export { useFrame } from "../render/voidClock";
 	export { Pointer3DEvent, PointerProps } from "./scene3d/pointer";
-	export { OrbitControls, OrbitControlsProps } from "./scene3d/orbitControls";
+	export { OrbitControls, OrbitControlsProps, OrbitAction, OrbitMouseButtons } from "./scene3d/orbitControls";
 	export { Decal, DecalProps, DecalNormalFade } from "./scene3d/decal";
 	export { Line, LineProps } from "./scene3d/line";
 	export { useTexture, useGltf, gltfMaterials, editGltf, assetScope, AssetRead, TextureOptions } from "./scene3d/assets";

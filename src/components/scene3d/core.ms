@@ -58,6 +58,7 @@ export interface CameraEntry {
 	node: NodeId3D;
 	camera: VoidCamera3D;
 	active: boolean | null;
+	inView: boolean;
 }
 
 export interface SharedGeometry {
@@ -94,6 +95,7 @@ export interface FrameHook {
 export interface NodeScope {
 	state: SceneState;
 	parent: NodeId3D;
+	inView: boolean;
 }
 
 export interface TransformProps {
@@ -239,17 +241,29 @@ function applyCamera(state: SceneState, entry: CameraEntry | null): void {
 	state.handle.camera = entry.camera;
 }
 
-export function selectCamera(state: SceneState): void {
+function chosenCamera(state: SceneState, inView: boolean): CameraEntry | null {
 	const scene = state.handle.scene;
-	if (scene.closed) { state.handle.camera = null; return; }
 	for (let i = state.cameras.length - 1; i >= 0; i--) {
 		const entry = state.cameras[i];
-		if (entry.active === true && connected(scene, entry.node)) { applyCamera(state, entry); return; }
+		if (entry.inView === inView && entry.active === true && connected(scene, entry.node)) { return entry; }
 	}
 	for (const entry of state.cameras) {
-		if (entry.active === null && connected(scene, entry.node)) { applyCamera(state, entry); return; }
+		if (entry.inView === inView && entry.active === null && connected(scene, entry.node)) { return entry; }
 	}
-	applyCamera(state, null);
+	return null;
+}
+
+export function selectCamera(state: SceneState): void {
+	if (state.handle.scene.closed) { state.handle.camera = null; return; }
+	const outside = chosenCamera(state, true);
+	applyCamera(state, outside === null ? chosenCamera(state, false) : outside);
+}
+
+export function controlledCamera(scope: NodeScope): NodeId3D | null {
+	const outside = chosenCamera(scope.state, true);
+	if (!scope.inView && outside === null) { return scope.state.handle.scene.activeCamera; }
+	const chosen = scope.inView ? outside : chosenCamera(scope.state, false);
+	return chosen === null ? null : (chosen as CameraEntry).node;
 }
 
 function placeInVoid(scene: VoidScene3D, p: SceneNode3D, n: SceneNode3D, at: int32): void {
@@ -404,11 +418,11 @@ function unlinkTree(n: SceneNode3D): void {
 	n.parent = null;
 }
 
-export function mountSceneChildren(state: SceneState, children: NeonNode): void {
+export function mountSceneChildren(state: SceneState, children: NeonNode, inView: boolean): void {
 	const scene = state.handle.scene;
 	const root = new SceneNode3D(scene.rootId());
 	onCleanup((): void => { unlinkTree(root); });
-	const scope: NodeScope = { state: state, parent: root.id };
+	const scope: NodeScope = { state: state, parent: root.id, inView: inView };
 	getVoidScopeContext().provider({
 		value: accessor(() => VoidSpace.Scene3D),
 		children: sceneScope.provider({ value: accessor(() => scope), children: children }),
@@ -420,7 +434,7 @@ export function placeNodeChildren(scope: NodeScope, node: SceneNode3D, props: No
 	if (props.ref !== null) { (props.ref as (value: NodeId3D) => void)(node.id); }
 	const children = props.children;
 	if (children !== null) {
-		const next: NodeScope = { state: scope.state, parent: node.id };
+		const next: NodeScope = { state: scope.state, parent: node.id, inView: scope.inView };
 		sceneScope.provider({ value: accessor(() => next), children: children })(host, node, null);
 	}
 }

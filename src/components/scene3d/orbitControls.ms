@@ -9,10 +9,22 @@ import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { Vec3, Mat4, Quat, vec3, eulerQuat, quatOfRotation } from "../../../../void/src/math/math3d";
 import { ProjectionKind, CameraProjection } from "../../../../void/src/void3d/camera";
 import { NodeId3D, NO_NODE_3D, Transform3D, setLocal, setCameraOf, syncWorld, cameraViewOf } from "../../../../void/src/void3d/scene";
-import { mountOwned, requireScene, selectCamera, valueOr } from "./core";
+import { controlledCamera, mountOwned, requireScene, selectCamera, valueOr } from "./core";
 import { Pointer3D, PointerDrag, pointerScope } from "./pointer";
 
-// drei <OrbitControls> over three's OrbitControls: left drag orbits the target, right drag pans it, the wheel dollies a perspective camera and scales an orthographic one.
+export enum OrbitAction {
+	None,
+	Rotate,
+	Pan,
+}
+
+export interface OrbitMouseButtons {
+	left: OrbitAction;
+	middle: OrbitAction;
+	right: OrbitAction;
+}
+
+// drei <OrbitControls> over three's OrbitControls: a drag orbits the target or pans it as `mouseButtons` says, the wheel dollies a perspective camera and scales an orthographic one.
 export interface OrbitControlsProps {
 	target?: Accessor<Vec3> | null;
 	enableRotate?: Accessor<boolean> | null;
@@ -25,6 +37,7 @@ export interface OrbitControlsProps {
 	maxDistance?: Accessor<float32> | null;
 	minPolarAngle?: Accessor<float32> | null;
 	maxPolarAngle?: Accessor<float32> | null;
+	mouseButtons?: Accessor<OrbitMouseButtons> | null;
 	onChange?: (() => void) | null;
 }
 
@@ -32,12 +45,8 @@ export interface OrbitControlsProps {
 const POLE_EPS: float32 = 0.000001;
 const PI: float32 = 3.141592653589793;
 const RIGHT_BUTTON: number = 2;
-
-enum OrbitMode {
-	Idle,
-	Rotate,
-	Pan,
-}
+const MIDDLE_BUTTON: number = 3;
+const MOUSE_BUTTONS: OrbitMouseButtons = { left: OrbitAction.Rotate, middle: OrbitAction.Rotate, right: OrbitAction.Pan };
 
 export function OrbitControls(props: OrbitControlsProps): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
@@ -50,12 +59,12 @@ export function OrbitControls(props: OrbitControlsProps): NeonNode {
 			const pointer = router as Pointer3D;
 			const area: VoidAreaHandle = pointer.area;
 			let target: Vec3 = props.target === null ? vec3(0.0, 0.0, 0.0) : untrack(props.target as () => Vec3);
-			let mode = OrbitMode.Idle;
+			let mode = OrbitAction.None;
 			let lastX: float32 = 0.0;
 			let lastY: float32 = 0.0;
 
 			const camera = (): NodeId3D => {
-				const active = scene.activeCamera;
+				const active = controlledCamera(scope);
 				if (active === null || !scene.isLive(active as NodeId3D)) { throw new Error("OrbitControls: needs an active Camera3D"); }
 				return active as NodeId3D;
 			};
@@ -170,7 +179,7 @@ export function OrbitControls(props: OrbitControlsProps): NeonNode {
 			};
 
 			const aim = (notify: boolean): void => {
-				const active = scene.activeCamera;
+				const active = controlledCamera(scope);
 				if (active === null || !scene.isLive(active as NodeId3D)) { return; }
 				const at = spherical(active as NodeId3D);
 				pose(active as NodeId3D, at.x, at.y, at.z, notify);
@@ -178,9 +187,15 @@ export function OrbitControls(props: OrbitControlsProps): NeonNode {
 
 			const drag: PointerDrag = {
 				begin: (x: float32, y: float32, e: NeonEvent): boolean => {
-					const panning = e.button === RIGHT_BUTTON;
-					if (panning ? !valueOr<boolean>(props.enablePan, true) : !valueOr<boolean>(props.enableRotate, true)) { return false; }
-					mode = panning ? OrbitMode.Pan : OrbitMode.Rotate;
+					const buttons = valueOr<OrbitMouseButtons>(props.mouseButtons, MOUSE_BUTTONS);
+					const action = e.button === RIGHT_BUTTON ? buttons.right : e.button === MIDDLE_BUTTON ? buttons.middle : buttons.left;
+					const allowed = match (action) {
+						OrbitAction.None => false,
+						OrbitAction.Rotate => valueOr<boolean>(props.enableRotate, true),
+						OrbitAction.Pan => valueOr<boolean>(props.enablePan, true),
+					};
+					if (!allowed) { return false; }
+					mode = action;
 					lastX = x;
 					lastY = y;
 					return true;
@@ -192,12 +207,12 @@ export function OrbitControls(props: OrbitControlsProps): NeonNode {
 					lastX = x;
 					lastY = y;
 					match (mode) {
-						OrbitMode.Rotate => { rotate(dx, dy); },
-						OrbitMode.Pan => { pan(dx, dy); },
-						OrbitMode.Idle => {},
+						OrbitAction.Rotate => { rotate(dx, dy); },
+						OrbitAction.Pan => { pan(dx, dy); },
+						OrbitAction.None => {},
 					}
 				},
-				end: (x: float32, y: float32, e: NeonEvent): void => { mode = OrbitMode.Idle; },
+				end: (x: float32, y: float32, e: NeonEvent): void => { mode = OrbitAction.None; },
 				// three getZoomScale: 0.95 per step; Ion's wheel dy > 0 turns away from the user, which dollies in.
 				wheel: (x: float32, y: float32, e: NeonEvent): boolean => {
 					if (!valueOr<boolean>(props.enableZoom, true) || e.deltaY === 0) { return false; }
@@ -217,7 +232,7 @@ export function OrbitControls(props: OrbitControlsProps): NeonNode {
 					return true;
 				},
 			};
-			onCleanup(pointer.addDrag(drag));
+			onCleanup(pointer.addDrag(drag, scope.inView));
 			if (props.target !== null) {
 				createRenderEffect<Vec3>(
 					(prev: Vec3 | null): Vec3 => (props.target as () => Vec3)(),

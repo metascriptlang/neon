@@ -92,6 +92,10 @@ function validBloom(settings: BloomSettings): boolean {
 }
 
 export function Scene3D(props: Scene3DProps): NeonNode {
+	return sceneWithView(props, null);
+}
+
+export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		if (useVoidSpace() !== VoidSpace.Area) { throw new Error("Scene3D: mount directly within Void, outside another Scene3D"); }
 		mountOwned((): void => {
@@ -368,7 +372,8 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 			if (props.ref !== null) { (props.ref as (value: Scene3DHandle) => void)(handle); }
 			state.invalidate();
 			const children = props.children;
-			if (children !== null) { mountSceneChildren(state, providePointer(pointer, children)); }
+			if (children !== null) { mountSceneChildren(state, providePointer(pointer, children), false); }
+			if (view !== null) { mountSceneChildren(state, providePointer(pointer, view as NeonNode), true); }
 		});
 	};
 }

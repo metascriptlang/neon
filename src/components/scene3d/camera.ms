@@ -91,7 +91,7 @@ export function Camera3D(props: Camera3DProps): NeonNode {
 					setCameraOf(scene, node, camera);
 					const mounted = entry;
 					if (mounted === null) {
-						const added: CameraEntry = { node: node, camera: camera, active: active };
+						const added: CameraEntry = { node: node, camera: camera, active: active, inView: scope.inView };
 						entry = added;
 						state.cameras.push(added);
 					} else {

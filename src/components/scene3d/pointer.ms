@@ -53,7 +53,7 @@ export interface PointerDrag {
 
 export interface Pointer3D {
 	area: VoidAreaHandle;
-	addDrag: (drag: PointerDrag) => () => void;
+	addDrag: (drag: PointerDrag, inView: boolean) => () => void;
 	hit: (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean;
 	add: (entry: PointerEntry) => void;
 	drop: (entry: PointerEntry) => void;
@@ -113,7 +113,8 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 	let aimed: PickHit = NO_HIT;
 	const scratch: PointerEntry[] = [];
 	const held: PointerEntry[] = [];
-	let drags: PointerDrag[] = [];
+	const drags: PointerDrag[] = [];
+	const viewDrags: PointerDrag[] = [];
 	let dragging: PointerDrag | null = null;
 	let dragButton: number = 0;
 
@@ -192,9 +193,9 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 		return true;
 	};
 
-	const beginDrag = (x: float32, y: float32, e: NeonEvent): boolean => {
-		for (let i = drags.length - 1; i >= 0; i -= 1) {
-			const drag = drags[i];
+	const beginDrag = (among: PointerDrag[], x: float32, y: float32, e: NeonEvent): boolean => {
+		for (let i = among.length - 1; i >= 0; i -= 1) {
+			const drag = among[i];
 			if (drag.begin(x, y, e)) {
 				dragging = drag;
 				dragButton = e.button;
@@ -206,9 +207,16 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 
 	// No node takes it: a control may start a drag, and a primary click may still turn out a miss.
 	const unclaimed = (x: float32, y: float32, e: NeonEvent): boolean => {
-		const started = beginDrag(x, y, e);
+		const started = beginDrag(drags, x, y, e);
 		const misses = primary(e.button) && takeMiss(x, y);
 		return started || misses;
+	};
+
+	const wheelDrag = (among: PointerDrag[], x: float32, y: float32, e: NeonEvent): boolean => {
+		for (let i = among.length - 1; i >= 0; i -= 1) {
+			if (among[i].wheel(x, y, e)) { return true; }
+		}
+		return false;
 	};
 
 	// The Void host's walk: one event bubbles from the nearest entry until a handler stops it.
@@ -239,6 +247,7 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 
 	const pointerDown = (x: float32, y: float32, e: NeonEvent): boolean => {
 		if (captured !== null || dragging !== null || missing) { return true; }
+		if (beginDrag(viewDrags, x, y, e)) { return true; }
 		if (count === 0) { return unclaimed(x, y, e); }
 		aim(x, y);
 		hoverTo(scratch, e);
@@ -296,7 +305,10 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 
 	const pointerMove = (x: float32, y: float32, e: NeonEvent): boolean => {
 		const drag = dragging;
-		if (drag !== null) { drag.drag(x, y, e); }
+		if (drag !== null) {
+			drag.drag(x, y, e);
+			if (viewDrags.includes(drag)) { return true; }
+		}
 		if (hovers === 0 && moves === 0 && !pressTracks) { return captured !== null || dragging !== null; }
 		aim(x, y);
 		hoverTo(scratch, e);
@@ -306,6 +318,7 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 	};
 
 	const pointerWheel = (x: float32, y: float32, e: NeonEvent): boolean => {
+		if (wheelDrag(viewDrags, x, y, e)) { return true; }
 		let taken = false;
 		if (wheels > 0) {
 			aim(x, y);
@@ -316,10 +329,7 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 			along(scratch, (entry: PointerEntry): ((e: Pointer3DEvent) => void) | null => entry.onWheel, ev);
 			if (ev.propagationStopped) { return true; }
 		}
-		for (let i = drags.length - 1; i >= 0; i -= 1) {
-			if (drags[i].wheel(x, y, e)) { return true; }
-		}
-		return taken;
+		return wheelDrag(drags, x, y, e) || taken;
 	};
 
 	const pointerLeave = (x: float32, y: float32, e: NeonEvent): void => {
@@ -341,11 +351,12 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 
 	return {
 		area,
-		addDrag: (drag: PointerDrag): () => void => {
-			drags.push(drag);
+		addDrag: (drag: PointerDrag, inView: boolean): () => void => {
+			const among = inView ? viewDrags : drags;
+			among.push(drag);
 			return (): void => {
-				const at = drags.indexOf(drag);
-				if (at >= 0) { drags.splice(at, 1); }
+				const at = among.indexOf(drag);
+				if (at >= 0) { among.splice(at, 1); }
 				if (dragging === drag) { dragging = null; }
 			};
 		},
