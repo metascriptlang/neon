@@ -238,6 +238,10 @@ extern class DomEvent {
 	defaultPrevented: boolean;
 	extern preventDefault(): void;
 	extern stopPropagation(): void;
+	button: number;
+	deltaX: number;
+	deltaY: number;
+	deltaMode: number;
 }
 
 extern function droppedUrls(e: DomEvent): string[] from
@@ -246,6 +250,38 @@ extern function droppedText(e: DomEvent): string from
 	"((e) => e.dataTransfer && e.dataTransfer.files.length === 0 ? (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '') : '')(#)";
 extern function localX(e: DomEvent, el: Node): number from "((e, el) => e.clientX - el.getBoundingClientRect().left)(#, #)";
 extern function localY(e: DomEvent, el: Node): number from "((e, el) => e.clientY - el.getBoundingClientRect().top)(#, #)";
+
+// Neon numbers the buttons as Ion's window does, 1 left, 2 right, 3 middle, and a positive delta is away from the user.
+function heldButton(buttons: number): number {
+	if ((buttons & 1) !== 0) { return 1; }
+	if ((buttons & 2) !== 0) { return 2; }
+	return (buttons & 4) !== 0 ? 3 : 0;
+}
+
+function firstPointer(type: string, e: DomEvent): NeonEvent {
+	const ev = neonEvent(type);
+	ev.timeStamp = e.timeStamp;
+	ev.pointerOrigin = true;
+	ev.x = e.clientX;
+	ev.y = e.clientY;
+	ev.locationX = localX(e, e.target);
+	ev.locationY = localY(e, e.target);
+	ev.pressed = e.buttons !== 0;
+	ev.altKey = e.altKey;
+	ev.ctrlKey = e.ctrlKey;
+	ev.metaKey = e.metaKey;
+	ev.shiftKey = e.shiftKey;
+	if (type === "pointerdown" || type === "pointerup") {
+		ev.button = e.button === 0 ? 1 : e.button === 1 ? 3 : e.button;
+	} else if (type === "pointermove") {
+		ev.button = heldButton(e.buttons);
+	} else {
+		ev.deltaX = -e.deltaX;
+		ev.deltaY = -e.deltaY;
+		ev.deltaMode = e.deltaMode;
+	}
+	return ev;
+}
 
 extern function pointerOrigin(e: DomEvent): boolean from
 	"((e) => typeof e.pointerType === 'string' && e.pointerType.length > 0)(#)";
@@ -1409,6 +1445,17 @@ export function domHost(): Host {
 					keep(el, (): void => { touchRoutes.delete(el); });
 				}
 				(touchRoutes.get(el) as DomTouchRoute[]).push({ type, handler });
+				return;
+			}
+			if (type === "pointerdowncapture" || type === "pointermovecapture" || type === "pointerupcapture" || type === "wheelcapture") {
+				const heard = type.slice(0, type.length - "capture".length);
+				listen(el, heard, (de: DomEvent): void => {
+					const ev = firstPointer(heard, de);
+					handler(ev);
+					if (!ev.propagationStopped) { return; }
+					de.stopPropagation();
+					if (heard === "wheel") { de.preventDefault(); }
+				}, true);
 				return;
 			}
 			if (type === "drop") {
