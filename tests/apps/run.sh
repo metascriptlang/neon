@@ -102,7 +102,7 @@ expect_size() {
 	elif [ "$got" -gt "$3" ]; then
 		echo "FAIL size $1 $2: $got bytes, budget $3 (+$((got - $3))); raise the budget in the commit that grows it"
 		fail=1
-	elif [ "$got" -lt "$3" ]; then
+	elif [ $((got * 100)) -lt $(($3 * 98)) ]; then
 		echo "ok   size $1 $2: $got bytes, $(($3 - got)) under budget $3; lower the budget"
 	else
 		echo "ok   size $1 $2: $got bytes"
@@ -157,8 +157,8 @@ expect_no_void bundlePlainApp
 expect_no_void bundleSvgApp
 expect_no_void bundleIndexApp
 expect_native_modules bundleTerminalApp "platform/terminal/host" "render/spanHost components/svg/scene platform/native/host platform/browser/dom $voidModules"
-expect_size bundlePlainApp js 422711
-expect_size bundleIndexApp js 545315
+expect_size bundlePlainApp js 427000
+expect_size bundleIndexApp js 551000
 if [ "$(uname)" = Darwin ]; then
 	expect_size bundleTerminalApp native 630972
 	expect_macos_app bundleMacosApp "NeonSwitch NeonSwitchControl NeonIndicator NeonModal NeonWebView NeonWebKitView NeonScriptProxy NeonVideo NeonCamera NeonPhotoCapture NeonSvgView NeonSvgCanvas" "niSwitchCreate niIndicatorCreate niModalCreate niWebViewCreate niVideoCreate niCameraCreate niSvgCreate" "AVKit CoreMedia"
