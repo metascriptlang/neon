@@ -5,8 +5,7 @@ import { Show, For } from "../../src/macros/ui/flow";
 import { Host, HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { NeonNode } from "../../src/render/hostTypes";
 import { Void } from "../../src/components/primitives";
-import { Scene3D, Scene3DHandle, Gltf, useTexture, useGltf, assetScope, AssetRead } from "../../src/components/scene3d";
-import { readFileBytes } from "../../../void/src/assets/imageFile";
+import { Scene3D, Scene3DHandle, Gltf, useTexture, useGltf } from "../../src/components/scene3d";
 import { hasTexture, takeArrivedImages } from "../../../void/src/void3d/draw";
 import { settleLoads } from "../../../void/src/loader/load";
 import { TextureId, NO_TEXTURE } from "../../../void/src/void3d/texture";
@@ -25,7 +24,6 @@ let handle: Scene3DHandle = null as unknown as Scene3DHandle;
 let cleanup: (() => void) | null = null;
 let frames: int32 = 0;
 let tile = NO_TEXTURE;
-const seen: string[] = [];
 const [shown, setShown] = createSignal(true);
 const [many, setMany] = createSignal(false);
 const SHARERS: number[] = [0, 1, 2, 3, 4];
@@ -39,11 +37,6 @@ function fail(message: string): void {
 	process.exit(1);
 }
 
-const read: AssetRead = (path: string): Buffer => {
-	seen.push(path);
-	return readFileBytes(path);
-};
-
 const Tile: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => { tile = useTexture(TILE)(); };
 
 const SharedTile: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => { shared.push(useTexture(TILE)()); };
@@ -53,19 +46,17 @@ const NearestTile: NeonNode = (host: Host, parent: HostNode, before: HostNode | 
 
 const Board: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
 	const data = useGltf(GLB);
-	element(<Gltf data={data} />)(host, parent, before);
+	element(<Gltf data={data()} />)(host, parent, before);
 };
 
 function init(): void {
 	gfxSetup();
 	cleanup = render(element(<Void><Scene3D ref={(value: Scene3DHandle): void => { handle = value; }}>
-		{assetScope.provider({ value: accessor((): AssetRead => read), children: element(<>
-			{Show({ when: accessor((): boolean => shown()), children: Tile })}
-			{Board}
-			{Show({ when: accessor((): boolean => many()), children: element(<>
-				<For each={SHARERS}>{(i: number): NeonNode => SharedTile}</For>
-				{NearestTile}
-			</>) })}
+		{Show({ when: accessor((): boolean => shown()), children: Tile })}
+		{Board}
+		{Show({ when: accessor((): boolean => many()), children: element(<>
+			<For each={SHARERS}>{(i: number): NeonNode => SharedTile}</For>
+			{NearestTile}
 		</>) })}
 	</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
 }
@@ -80,13 +71,12 @@ function frame(): void {
 	const _waiting = settleLoads();
 	takeArrivedImages(context);
 	if (frames === 0) {
-		if (context.awaitedImages.length > 0) {
+		if (context.awaitedImages.length > 0 || handle.scene.nodes[handle.scene.root].children.length === 0) {
 			arrivalFrames += 1;
-			if (arrivalFrames > 300) { fail("the tile did not arrive in 300 frames"); return; }
+			if (arrivalFrames > 300) { fail("the tile and the board did not arrive in 300 frames"); return; }
 			clear();
 			return;
 		}
-		if (seen.join(",") !== GLB) { fail("read through assetScope: " + seen.join(",")); return; }
 		const data = context.textureData[tile.index];
 		if (data.width !== 8 || data.height !== 8) { fail(`tile uploaded ${data.width}x${data.height}`); return; }
 		if (handle.scene.nodes[handle.scene.root].children.length === 0) { fail("the glTF board mounted no node"); return; }
@@ -119,7 +109,7 @@ function frame(): void {
 	if (frames === 4) {
 		const dispose = cleanup;
 		if (dispose !== null) { dispose(); }
-		console.log("PASS scene3dAssets device: useTexture uploads the 8x8 tile; users of one path and options share one texture, kept until the scene unmounts and released then; useGltf mounts the board, read through assetScope");
+		console.log("PASS scene3dAssets device: useTexture uploads the 8x8 tile; users of one path and options share one texture, kept until the scene unmounts and released then; useGltf mounts the board once it is in");
 		process.exit(0);
 	}
 }

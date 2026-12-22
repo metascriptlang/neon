@@ -52,9 +52,9 @@ function frame(): void {
 		const handle: Scene3DHandle = scenes[0];
 		const _waiting = settleLoads();
 		takeArrivedImages(handle.context);
-		if (handle.context.awaitedImages.length > 0) {
+		if (errors.length === 0 && (handle.context.awaitedImages.length > 0 || !handle.scene.nodes.some((node): boolean => node.name === "board"))) {
 			arrivalFrames += 1;
-			if (arrivalFrames > 300) { fail("the guest card's tile did not arrive in 300 frames"); return; }
+			if (arrivalFrames > 300) { fail("the guest card's tile and board did not arrive in 300 frames"); return; }
 			clear();
 			return;
 		}

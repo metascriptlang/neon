@@ -15,6 +15,10 @@ import { Material } from "../../../void/src/void3d/material";
 import { ShadowCasting } from "../../../void/src/void3d/materialDescription";
 import { NO_TEXTURE } from "../../../void/src/void3d/texture";
 import { MATERIAL_COLOR } from "../../../void/src/void3d/materialBlock";
+import { settleLoads } from "../../../void/src/loader/load";
+import { sleepAsync } from "std/core/promise";
+import { beginScreenPass } from "../../../void/src/gpu/target";
+import { endPass, commit } from "../../../void/src/gpu/door";
 import { gfxSetup } from "../../../void/src/host/gpu";
 
 @include("../../../void/src/host/bridge.h");
@@ -50,7 +54,20 @@ function meshNamed(handle: Scene3DHandle, name: string): int32 {
 	throw new Error(`no node named ${name} in the guest scene`);
 }
 
-function check(): void {
+function mountedNode(name: string): boolean {
+	const scenes = guestScenes();
+	return scenes.length === 1 && scenes[0].scene.nodes.some((node): boolean => node.name === name);
+}
+
+async function until(what: string, done: () => boolean): Promise<void> {
+	for (let turn = 0; turn < 1000 && !done(); turn += 1) {
+		await sleepAsync(5);
+		flush();
+	}
+	if (!done()) { fail(`${what} did not come: ${errors.join(" | ")}`); }
+}
+
+async function check(): Promise<void> {
 	const p = program();
 	const bare = render(element(<View><GuestSlot program={p} view="bare" args={[]} /></View>), mockHost(), mockNode("bare") as unknown as HostNode);
 	flush();
@@ -59,6 +76,7 @@ function check(): void {
 	bare();
 	const edited = render(element(<View><GuestSlot program={p} view="editedModel" args={[]} /></View>), mockHost(), mockNode("edited") as unknown as HostNode);
 	flush();
+	await until("the edited model", (): boolean => errors.length > 0 || mountedNode("cube"));
 	if (errors.length > 0) { fail(`a guest glTF loaded with the PBR import and edited: ${errors.join(" | ")}`); }
 	const scene = only().scene;
 	const cube = meshNamed(only(), "cube");
@@ -73,6 +91,7 @@ function check(): void {
 	edited();
 	const bad = render(element(<View><GuestSlot program={p} view="editedModelBadIndex" args={[]} /></View>), mockHost(), mockNode("bad") as unknown as HostNode);
 	flush();
+	await until("the refusal of a missing material", (): boolean => errors.length > 0);
 	const refused = errors.join(" | ");
 	if (!refused.includes("editGltf: material 9 is not in the model, which has 5")) { fail(`an edit of a missing material was not refused by name: ${refused}`); }
 	errors.length = 0;
@@ -114,13 +133,21 @@ function check(): void {
 	dispose();
 }
 
-function init(): void {
-	gfxSetup();
-	try { check(); } catch (error) { fail(error.message); }
+async function run(): Promise<void> {
+	try { await check(); } catch (error) { fail(error.message); }
 	console.log("PASS raiserMesh device: a guest Mesh mounts, its described material is made and rewritten in place, and a guest glTF loads with the PBR import, its material edits and its node edits, a guest Label3D takes a family its FontFaces declares, and a guest Particles mounts with a described particle material");
 	process.exit(0);
 }
 
-function frame(): void {}
+function init(): void {
+	gfxSetup();
+	const _run = run();
+}
+
+function frame(): void {
+	const _waiting = settleLoads();
+	beginScreenPass({ x: 0.0, y: 0.0, z: 0.0, w: 1.0 });
+	endPass(); commit();
+}
 
 voidRun(320, 240, init, frame);

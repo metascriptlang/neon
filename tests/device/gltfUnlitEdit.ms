@@ -5,11 +5,14 @@
 
 import { accessor } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
+import { createMemo } from "../../src/core/memo";
+import { GltfData } from "../../../void/src/void3d/gltf";
 import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { Void } from "../../src/components/primitives";
 import { Scene3D, Scene3DHandle, Gltf, GltfMaterialEdit, useGltf, editGltf } from "../../src/components/scene3d";
 import { NeonNode, Host } from "../../src/render/hostTypes";
 import { env } from "std/process";
+import { settleLoads } from "../../../void/src/loader/load";
 import { gfxSetup } from "../../../void/src/host/gpu";
 import { beginScreenPass } from "../../../void/src/gpu/target";
 import { endPass, commit } from "../../../void/src/gpu/door";
@@ -24,6 +27,7 @@ const EXTRA = env.get("UNLIT_EDIT_EXTRA");
 let handle: Scene3DHandle | null = null;
 let cleanup: (() => void) | null = null;
 let frames: int32 = 0;
+let waited = 0;
 
 function fail(message: string): void {
 	console.log("FAIL gltfUnlitEdit device:", message);
@@ -33,9 +37,12 @@ function fail(message: string): void {
 function Board(path: string): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const model = useGltf(path, { pbr: true });
-		const edits: GltfMaterialEdit[] = [];
-		for (let i = 0; i < model.materials.length; i++) { edits.push({ index: i as int32, unlit: true }); }
-		Gltf({ data: accessor(() => editGltf(model, edits)) })(host, parent, before);
+		const edited = createMemo<GltfData>((prev: GltfData | null): GltfData => {
+			const edits: GltfMaterialEdit[] = [];
+			for (let i = 0; i < model().materials.length; i++) { edits.push({ index: i as int32, unlit: true }); }
+			return editGltf(model(), edits);
+		});
+		Gltf({ data: edited })(host, parent, before);
 	};
 }
 
@@ -54,8 +61,15 @@ function init(): void {
 
 function frame(): void {
 	if (frames === 0 && handle === null) { fail("the Scene3D handed out no handle"); return; }
+	const _waiting = settleLoads();
 	beginScreenPass({ x: 0.02, y: 0.04, z: 0.1, w: 1.0 });
 	endPass(); commit();
+	const boards = handle.scene.nodes[handle.scene.root].children.length;
+	if (boards < (EXTRA !== null && EXTRA !== "" ? 3 : 2)) {
+		waited += 1;
+		if (waited > 600) { fail(`${boards} boards mounted in 600 frames`); }
+		return;
+	}
 	frames += 1;
 	if (frames === 2) {
 		const dispose = cleanup;

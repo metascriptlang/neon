@@ -7,7 +7,7 @@ import { For, Show } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
 	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, appSegments, whiteMaterialBlock,
-	gltfMaterials, editGltf, GltfMaterialEdit, GltfNodeEdit, Particles, GltfGraph,
+	gltfMaterials, editGltf, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit, Particles, GltfGraph,
 } from "../../../src/components/scene3d";
 import { FontFaces } from "../../../src/render/fontFaces";
 import { ParticleEffect, ParticleSystemAsset } from "../../../../void/src/particles/asset";
@@ -33,10 +33,9 @@ const GLB = "../void/tests/fixtures/gltf/texturedScene.glb";
 const EMISSIVE = "tests/render/fixtures/emissive.glb";
 const FLAG_MORPH = "tests/device/assets/flagMorph.glb";
 
-export function EditedModelContent(badIndex: boolean, turn: Accessor<float32>): NeonNode {
-	const model = useGltf(EMISSIVE, { pbr: true });
+function glowEdits(materials: GltfMaterialInfo[], badIndex: boolean): GltfMaterialEdit[] {
 	const edits: GltfMaterialEdit[] = [];
-	for (const material of gltfMaterials(model)) {
+	for (const material of materials) {
 		if (material.metallic >= 1 && material.emissiveTexture) {
 			edits.push({ index: material.index, pbr: false, baseTexel: 0xFF000000, emissiveStrength: 2.5 });
 		} else if (material.emissiveTexture) {
@@ -44,10 +43,15 @@ export function EditedModelContent(badIndex: boolean, turn: Accessor<float32>): 
 		}
 	}
 	if (badIndex) { edits.push({ index: 9, emissiveStrength: 1 }); }
+	return edits;
+}
+
+export function EditedModelContent(badIndex: boolean, turn: Accessor<float32>): NeonNode {
+	const model = useGltf(EMISSIVE, { pbr: true });
 	const nodes = accessor((): GltfNodeEdit[] => [
 		{ name: "cube", castShadows: false, receiveShadows: false, position: vec3(0.0, 2.0, 0.0), rotation: eulerQuat(0.0, turn(), 0.0) },
 	]);
-	return element(<Gltf name={"edited"} data={editGltf(model, edits)} nodes={nodes} />);
+	return element(<Gltf name={"edited"} data={editGltf(model(), glowEdits(gltfMaterials(model()), badIndex))} nodes={nodes} />);
 }
 
 function cube(): MeshData {
@@ -103,7 +107,7 @@ function Glow(): NeonNode {
 
 function Board(): NeonNode {
 	const model = useGltf(GLB);
-	return element(<Gltf name={"board"} data={model} />);
+	return element(<Gltf name={"board"} data={model()} />);
 }
 
 export const TABLE_FOV_Y: float32 = 0.54;
@@ -226,7 +230,7 @@ export function ScaledScene(scale: float32): NeonNode {
 // The flag node's two morph targets, weighted once the weights are not empty: one source for a guest and the host.
 export function MorphFlagContent(weights: Accessor<number[]>): NeonNode {
 	const model = useGltf(FLAG_MORPH);
-	return element(<Gltf name={"flag"} data={model} graph={(g: GltfGraph): void => {
+	return element(<Gltf name={"flag"} data={model()} graph={(g: GltfGraph): void => {
 		createRenderEffect<number[]>((prev: number[] | null): number[] => weights(), (next: number[], prev: number[] | null): Cleanup | null => {
 			if (next.length > 0) { g.morph("flag").setWeights(next); }
 			return null;

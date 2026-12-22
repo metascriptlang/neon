@@ -5,8 +5,11 @@ import { flush } from "../../src/core/runtime";
 import { AssetHolder, preloadAssets } from "../../src/render/assetHolder";
 import { loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
 import { LoadState } from "../../../void/src/loader/load";
+import { loadGltfFile, releaseGltf } from "../../../void/src/void3d/gltfLoad";
+import { GltfMaterialImport } from "../../../void/src/void3d/gltf";
 import { sleepAsync } from "std/core/promise";
 
+const MODEL = "tests/render/fixtures/emissive.glb";
 const GREEN = "tests/device/assets/green.png";
 const TILE = "examples/windowsNative/tile.png";
 const MISSING = "tests/platform/fixtures/missing.png";
@@ -54,8 +57,27 @@ test "a file that fails to load ends the wait and is named, and a released holde
 	assert said === "AssetHolder.add: the holder was released", said;
 }
 
-test "a path that is no image is refused by name before anything loads" {
+test "a path that is no image or model is refused by name before anything loads" {
 	let said = "";
-	try { preloadAssets([GREEN, "board.glb"]); } catch (error) { said = error.message; }
-	assert said.includes(`"board.glb" is not a PNG`), said;
+	try { preloadAssets([GREEN, "theme.mp3"]); } catch (error) { said = error.message; }
+	assert said.includes(`"theme.mp3" is not a PNG`), said;
+}
+
+test "a preloaded model is there for the import it was asked with" {
+	const holder = preloadAssets([MODEL], { pbr: true });
+	assert !holder.ready(), "it loads";
+	await untilReady(holder);
+	assert holder.ready() && holder.failures().length === 0, holder.failures().join(" | ");
+	const entry = loadGltfFile(MODEL, GltfMaterialImport.Pbr);
+	const found = entry.loadState();
+	entry.releaseGltf();
+	assert found === LoadState.Ready, "useGltf with pbr takes it at once";
+	holder.release();
+}
+
+test "a preloaded model whose image is missing is ready and names the image" {
+	const holder = preloadAssets(["tests/render/fixtures/absentImage.gltf"]);
+	await untilReady(holder);
+	assert holder.ready() && holder.failures().length === 1 && holder.failures()[0].includes("absent.png"), holder.failures().join(" | ");
+	holder.release();
 }

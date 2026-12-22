@@ -10,6 +10,7 @@ import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString } 
 import { guestScenes } from "../../src/platform/raiser/scene3dHost";
 import { DrawItem } from "../../../void/src/void3d/draw";
 import { refreshChecked } from "../../../void/src/void3d/scene";
+import { settleLoads } from "../../../void/src/loader/load";
 import { gfxSetup } from "../../../void/src/host/gpu";
 import { beginScreenPass } from "../../../void/src/gpu/target";
 import { endPass, commit } from "../../../void/src/gpu/door";
@@ -21,6 +22,7 @@ const errors: string[] = [];
 let program: GuestProgram | null = null;
 let cleanup: (() => void) | null = null;
 let frames: int32 = 0;
+let waited = 0;
 
 function fail(message: string): void {
 	console.log("FAIL raiserMorph device:", message);
@@ -73,6 +75,14 @@ function checks(): void {
 }
 
 function frame(): void {
+	const _waiting = settleLoads();
+	if (frames === 0 && errors.length === 0 && bounds() === "0 draw items") {
+		waited += 1;
+		if (waited > 600) { fail("the guest's model did not mount in 600 frames"); return; }
+		beginScreenPass({ x: 0.02, y: 0.04, z: 0.1, w: 1.0 });
+		endPass(); commit();
+		return;
+	}
 	if (frames === 0) { checks(); }
 	beginScreenPass({ x: 0.02, y: 0.04, z: 0.1, w: 1.0 });
 	endPass(); commit();

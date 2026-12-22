@@ -3,27 +3,18 @@ import { flush } from "../../src/core/runtime";
 import { sleepAsync } from "std/core/promise";
 import { Loading, Errored } from "../../src/macros/ui/flow";
 import { loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
-import { createRoot } from "../../src/core/owner";
 import { Dispose } from "../../src/core/types";
 import { element } from "../../src/macros/ui/element";
 import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { NeonNode, Host } from "../../src/render/hostTypes";
 import { Void } from "../../src/components/primitives";
-import { Scene3D, Scene3DHandle, Group, useTexture, useGltf, assetScope, assetUrlScope, AssetRead, AssetUrl } from "../../src/components/scene3d";
-import { readFileBytes } from "../../../void/src/assets/imageFile";
-import { GltfData } from "../../../void/src/void3d/gltf";
+import { Scene3D, Scene3DHandle, Group, Gltf, GltfMaterialEdit, GltfMaterialInfo, useTexture, useGltf, gltfMaterials, editGltf, assetUrlScope, AssetUrl } from "../../src/components/scene3d";
 import { findByName, nodeIdAt } from "../../../void/src/void3d/scene";
 import { isTexture } from "../../../void/src/void3d/texture";
 
 const GLB = "../void/tests/fixtures/gltf/texturedScene.glb";
 
-function reading(seen: string[]): AssetRead {
-	return (path: string): Buffer => {
-		seen.push(path);
-		return readFileBytes(path);
-	};
-}
-
+const EMISSIVE = "tests/render/fixtures/emissive.glb";
 const TILE = "examples/windowsNative/tile.png";
 
 function scene(children: NeonNode): Mounted {
@@ -83,16 +74,63 @@ test "useTexture of a file that does not decode reaches the Errored above it, na
 	m.cleanup();
 }
 
-test "useGltf reads its file through the asset scope it mounts under" {
-	const seen: string[] = [];
-	const loaded: GltfData[] = [];
-	const Probe: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => { loaded.push(useGltf(GLB)); };
-	createRoot((dispose: Dispose): void => {
-		assetScope.provider({ value: accessor((): AssetRead => reading(seen)), children: Probe })(
-			mockHost(), mockNode("root") as unknown as HostNode, null,
-		);
-		dispose();
-	});
-	assert seen.length === 1 && seen[0] === GLB, seen.join(",");
-	assert loaded.length === 1 && loaded[0].nodes.length > 0, "the glTF parsed into nodes";
+async function shows(m: Mounted, name: string): Promise<boolean> {
+	for (let turn = 0; turn < 400 && !has(m, name); turn += 1) {
+		await sleepAsync(5);
+		flush();
+	}
+	return has(m, name);
+}
+
+test "a model mounts once it is in, by the URL its scope names, and its siblings do not wait" {
+	const asked: string[] = [];
+	const urls: AssetUrl = (path: string): string => { asked.push(path); return GLB; };
+	const Board: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const model = useGltf("board");
+		element(<><Group name={"beside"} /><Gltf name={"board"} data={model()} /></>)(host, parent, before);
+	};
+	const m = scene(assetUrlScope.provider({ value: accessor((): AssetUrl => urls), children: Board }));
+	assert has(m, "beside") && !has(m, "board"), "the sibling is there before the model";
+	assert await shows(m, "board"), "the model mounted once it was in";
+	assert has(m, "beside") && asked.join(",") === "board", asked.join(",");
+	m.cleanup();
+}
+
+test "edits made from the model's own materials apply once it is in, under a Loading above" {
+	const Edited: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const model = useGltf(EMISSIVE, { pbr: true });
+		const strong = (materials: GltfMaterialInfo[]): GltfMaterialEdit[] =>
+			materials.map((m: GltfMaterialInfo): GltfMaterialEdit => ({ index: m.index, emissiveStrength: 2 }));
+		element(<Gltf name={"edited"} data={editGltf(model(), strong(gltfMaterials(model())))} />)(host, parent, before);
+	};
+	const m = scene(Loading({ fallback: element(<Group name={"fallback"} />), children: Edited }));
+	assert has(m, "fallback") && !has(m, "edited"), "the fallback shows while the model loads";
+	assert await shows(m, "edited"), "the edited model mounted";
+	assert !has(m, "fallback"), "the fallback left";
+	m.cleanup();
+}
+
+test "a model that does not load reaches the Errored above it, naming the path" {
+	let said = "";
+	const Legacy: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const model = useGltf(EMISSIVE);
+		element(<Gltf name={"legacy"} data={model()} />)(host, parent, before);
+	};
+	const m = scene(Errored({
+		fallback: (error: Accessor<Error>, reset: () => void): NeonNode => { said = error().message; return element(<Group name={"failed"} />); },
+		children: Legacy,
+	}));
+	assert await shows(m, "failed"), "the error reached the boundary";
+	assert said.startsWith(`useGltf: ${EMISSIVE}: `), said;
+	m.cleanup();
+}
+
+test "a model whose image is missing still mounts" {
+	const Board: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const model = useGltf("tests/render/fixtures/absentImage.gltf");
+		element(<Gltf name={"board"} data={model()} />)(host, parent, before);
+	};
+	const m = scene(Board);
+	assert await shows(m, "board"), "the model mounted without its image";
+	m.cleanup();
 }

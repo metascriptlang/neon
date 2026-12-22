@@ -1,12 +1,7 @@
-import { accessor } from "../../src/core/signal";
-import { createRoot } from "../../src/core/owner";
-import { Dispose } from "../../src/core/types";
-import { HostNode, mockNode, mockHost } from "../../src/render/host";
-import { NeonNode, Host } from "../../src/render/hostTypes";
-import { useGltf, gltfMaterials, editGltf, assetScope, AssetRead, GltfMaterialEdit } from "../../src/components/scene3d";
+import { gltfData, gltfMaterials, editGltf, GltfMaterialEdit } from "../../src/components/scene3d";
 import { packEdits, unpackEdits, packInfos, unpackInfos } from "../../src/components/scene3d/gltfEdit";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
-import { GltfData, GltfAlphaMode, GltfMaterial, NO_TEXTURE_INDEX } from "../../../void/src/void3d/gltf";
+import { GltfData, GltfAlphaMode, GltfMaterial, GltfMaterialImport, NO_TEXTURE_INDEX, loadGlbDetailed } from "../../../void/src/void3d/gltf";
 import { gltfProgramOf } from "../../../void/src/void3d/gltfScene";
 import { MeshData, stride, vertexCount } from "../../../void/src/void3d/meshData";
 import { Program } from "../../../void/src/void3d/program";
@@ -16,30 +11,13 @@ const MAPPED = "tests/render/fixtures/mappedTile.glb";
 const MAPPED_UNLIT = "tests/render/fixtures/mappedTileUnlit.glb";
 const BLACK: uint32 = 0xFF000000;
 
-function loaded(pbr: boolean | null, path: string = EMISSIVE): GltfData {
-	const out: GltfData[] = [];
-	const Probe: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
-		out.push(pbr === null ? useGltf(path) : useGltf(path, { pbr: pbr as boolean }));
-	};
-	createRoot((dispose: Dispose): void => {
-		assetScope.provider({ value: accessor((): AssetRead => (path: string): Buffer => readFileBytes(path)), children: Probe })(
-			mockHost(), mockNode("root") as unknown as HostNode, null,
-		);
-		dispose();
-	});
-	return out[0];
+function loaded(pbr: boolean, path: string = EMISSIVE): GltfData {
+	return gltfData(loadGlbDetailed(readFileBytes(path), path, pbr ? GltfMaterialImport.Pbr : GltfMaterialImport.Legacy));
 }
 
 function thrown(body: () => void): string {
 	try { body(); } catch (error) { return error.message; }
 	return "";
-}
-
-test "a model only the PBR import reads loads when useGltf asks for it" {
-	const legacy = thrown((): void => { loaded(null); });
-	assert legacy.includes("UnsupportedMaterial"), legacy;
-	const model = loaded(true);
-	assert model.materials[0].pbr !== null, "the PBR import keeps the metal's factors";
 }
 
 test "gltfMaterials names each material's metal, emissive texture and strength" {
