@@ -12,6 +12,7 @@ import { ownLoads } from "../../render/assetHolder";
 import { createContext, useContext } from "../../render/context";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { place } from "../../render/reconcile";
+import { Show } from "../../macros/ui/flow";
 import { VoidSpace, useVoidSpace } from "../../render/voidScope";
 import { Vec3, Quat } from "../../../../void/src/math/math3d";
 import { Vec4 } from "../../../../void/src/math/vec4";
@@ -720,7 +721,7 @@ export function Particles(props: ParticlesProps): NeonNode {
 
 export function Gltf(props: GltfProps): NeonNode {
 	const data = props.data;
-	return element3D("gltf", (node: HostNode): void => {
+	const model = element3D("gltf", (node: HostNode): void => {
 		nodeProps(node, props);
 		pointerProps(node, props);
 		textProp(node, "src", accessor((): string => data().path));
@@ -735,4 +736,5 @@ export function Gltf(props: GltfProps): NeonNode {
 		const graph = props.graph;
 		if (graph !== null && graph !== undefined) { guestGraph(node, graph as (graph: GltfGraph) => void); }
 	}, props.children);
+	return Show({ when: accessor((): boolean => { data(); return true; }), children: model });
 }
