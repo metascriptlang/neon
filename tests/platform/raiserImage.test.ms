@@ -1,11 +1,13 @@
 import { render, HostNode } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
-import { GuestProgram, GuestSlot, openGuest, loadGuest, closeGuest, callGuest, unboxInt } from "../../src/platform/raiser/native";
+import { GuestProgram, GuestSlot, openGuest, loadGuest, closeGuest, callGuest, hostString, unboxInt } from "../../src/platform/raiser/native";
+import { RaiserHostValue } from "msc/embed/index";
 import { imagesLoading } from "../../src/render/imageLoads";
 import { System, machineSystem } from "msc/embed/index";
 import { IoError } from "std/io/errors";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
 import { loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
+import { LoadState } from "../../../void/src/loader/load";
 import { createVoidHost, VoidHost } from "../../src/platform/void/host";
 import { sleepAsync } from "std/core/promise";
 
@@ -109,4 +111,27 @@ test "a guest Image shows a file only its embedder's System holds, under one URL
 	assert small === 2 && large === 8 && changed !== url, `widths ${small}, ${large}; ${url}, ${changed}`;
 	closeGuest(p);
 	assert p.assetUrls.size === 0, "closing the guest forgets its URLs";
+}
+
+function told(p: GuestProgram, name: string, args: RaiserHostValue[]): string {
+	const got = callGuest(p, name, args);
+	if (!got.ok) { throw new Error(`${name}: ${got.error}`); }
+	return got.value.text();
+}
+
+test "a guest preloads images into the entries the host's own Images take, and hears when they are in and which failed" {
+	const p = program();
+	const small = `${p.root}/${SMALL}`;
+	const _started = callGuest(p, "preload", [hostString(`${SMALL},${UNWRITTEN}`)]);
+	assert told(p, "preloadState", []).startsWith("loading"), told(p, "preloadState", []);
+	for (let turn = 0; turn < 400 && told(p, "preloadState", []).startsWith("loading"); turn += 1) { await sleepAsync(5); }
+	const state = told(p, "preloadState", []);
+	assert state.startsWith("ready ") && state.includes(UNWRITTEN) && !state.includes(SMALL), state;
+	const entry = loadImage(small);
+	const found = entry.loadState();
+	entry.releaseImage();
+	assert found === LoadState.Ready, "the host takes the image the guest preloaded without a second load";
+	assert p.assetHolds.size === 1, `${p.assetHolds.size} holders`;
+	const _released = callGuest(p, "releasePreload", []);
+	assert p.assetHolds.size === 0, "a released holder leaves the program";
 }

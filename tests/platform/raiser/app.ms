@@ -1,6 +1,7 @@
 import { mountGuest } from "../../../src/platform/raiser/guest";
 import { Card, Promised, Ticker, Lingering, MissingImage, HeardImage, LoopingLayout, GridView, ScrollingStrip, jumpStrip, heardStripScroll, cleanupCount, imageErrorCount } from "./views";
 import { NeonNode } from "../../../src/render/hostTypes";
+import { AssetHolder, preloadAssets } from "../../../src/render/assetHolder";
 
 export { raiserDispatch, raiserDispose } from "../../../src/platform/raiser/guest";
 
@@ -54,4 +55,19 @@ export function jump(): number {
 
 export function heardScroll(): number {
 	return heardStripScroll();
+}
+
+let preloaded: AssetHolder | null = null;
+
+export function preload(paths: string): void {
+	preloaded = preloadAssets(paths.split(","));
+}
+
+export function preloadState(): string {
+	const holder = preloaded as AssetHolder;
+	return `${holder.ready() ? "ready" : "loading"} ${holder.failures().join(" ")}`;
+}
+
+export function releasePreload(): void {
+	(preloaded as AssetHolder).release();
 }
