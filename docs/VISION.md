@@ -350,7 +350,8 @@ or its laziest.
   (scancode, mods, consumed mods, unshifted, text, action), `onText`, `onPreedit` (the cursor in
   UTF-16 units of the text, the unit of every MetaScript string index, as Ion reports it), `onPointer` (button, motion, wheel, leave, in window
   pixels as Ion reports them), `onFocus` and `setImeRect`. Subscriptions end with the `<Void>`'s
-  owner, handle subscribers see each event before Neon routes it to the area's focused node, and an
+  owner, handle subscribers see each event before Neon routes it to the area's focused node (a touch raw: its
+  down at once, a frame's moves as one, its lift, a cancel as a leave, `device` naming touch or mouse), and an
   Ion window host reaches the area's `Scene2D` through `areaScene(handle)`
   (`src/platform/ion/window.ms`, `examples/voidDraw.ms`). Relative pointer, pointer lock,
   exclusive fullscreen and vsync mode are not in it, and the allocation per event is not measured.
