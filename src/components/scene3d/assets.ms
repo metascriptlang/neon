@@ -1,20 +1,21 @@
 import { Accessor, accessor } from "../../core/signal";
 import { useContext } from "../../render/context";
-import { assetScope, assetUrlScope } from "../../render/assetScope";
+import { assetUrlScope } from "../../render/assetScope";
 import { createAsyncMemo } from "../../core/memo";
 import { createRenderEffect } from "../../core/effect";
+import { onCleanup } from "../../core/cleanup";
 import { Cleanup } from "../../core/types";
 import { ImageEntry, loadImage, releaseImage } from "../../../../void/src/assets/imageLoad";
 import { LoadState } from "../../../../void/src/loader/load";
 import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 import { TextureId } from "../../../../void/src/void3d/texture";
 import { addImageTexture, releaseTexture } from "../../../../void/src/void3d/draw";
-import { GltfData, GltfMaterialImport, GltfSkinMesh, IDENTITY_TEXTURE_TRANSFORM, NO_TEXTURE_INDEX, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
+import { GltfData, GltfMaterialImport, GltfSkinMesh, IDENTITY_TEXTURE_TRANSFORM, NO_TEXTURE_INDEX } from "../../../../void/src/void3d/gltf";
+import { GltfEntry, loadGltfFile, releaseGltf } from "../../../../void/src/void3d/gltfLoad";
 import { MorphData, MorphPrimitiveData } from "../../../../void/src/void3d/morphGeometry";
 import { MeshData, copy, stride, vertexCount } from "../../../../void/src/void3d/meshData";
 import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./gltfEdit";
 import { SceneState, requireScene } from "./core";
-import { gltfData } from "./gltf";
 
 export { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
 
@@ -76,10 +77,30 @@ export function releaseSceneTextures(state: SceneState): void {
 	state.textures.length = 0;
 }
 
-export function useGltf(path: string, load: GltfLoad = {}): GltfData {
-	const read = useContext(assetScope);
+// The model once it and its images are in: pending until then, so read it where a wait is tracked, in a prop, a memo or
+// an effect, as Solid 2.0's async values are. A model a holder already loaded is there at once.
+export function useGltf(path: string, load: GltfLoad = {}): Accessor<GltfData> {
 	const materials = load.pbr === true ? GltfMaterialImport.Pbr : GltfMaterialImport.Legacy;
-	return gltfData(loadGlbDetailed(read(path), path, materials));
+	const entry = loadGltfFile(useContext(assetUrlScope)(path), materials);
+	onCleanup((): void => { entry.releaseGltf(); });
+	if (entry.loadState() !== LoadState.Pending && entry.data !== null) {
+		const data = drawable(entry, path);
+		return accessor((): GltfData => data);
+	}
+	return createAsyncMemo<GltfData>((prev: GltfData | null): Promise<GltfData> => modelArrived(entry, path));
+}
+
+async function modelArrived(entry: GltfEntry, path: string): Promise<GltfData> {
+	try { await entry.loaded; } catch (error) {}
+	return drawable(entry, path);
+}
+
+// A model whose image failed is drawn without it and the image named, as three.js does (GLTFLoader.js loadTexture).
+function drawable(entry: GltfEntry, path: string): GltfData {
+	const data = entry.data;
+	if (data === null) { throw new Error(`useGltf: ${path}: ${entry.error}`); }
+	if (entry.error !== "") { console.error(`useGltf: ${path} is drawn without an image: ${entry.error}`); }
+	return data as GltfData;
 }
 
 const WHITE_TEXEL: uint32 = 0xFFFFFFFF;

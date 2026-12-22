@@ -1,21 +1,30 @@
 import { Accessor, createSignal } from "../core/signal";
+import { GltfLoad } from "../components/scene3d/gltfEdit";
 
 const IMAGE_ENDINGS = [".png", ".jpg", ".jpeg", ".webp", ".ktx2"];
+const MODEL_ENDINGS = [".glb", ".gltf"];
 const REPORT_EVERY_MS = 16;
+
+function endsWithOne(path: string, endings: string[]): boolean {
+	return endings.some((ending: string): boolean => path.toLowerCase().endsWith(ending));
+}
+
+function isModel(path: string): boolean { return endsWithOne(path, MODEL_ENDINGS); }
 
 when (raiser) {
 	extern function uiHoldAssets(): int32 from "ui.holdAssets";
-	extern function uiAddAssets(holder: int32, paths: string[]): void from "ui.addAssets";
+	extern function uiAddAssets(holder: int32, paths: string[], pbr: boolean): void from "ui.addAssets";
 	extern function uiAssetProgress(holder: int32): number[] from "ui.assetProgress";
 	extern function uiAssetFailures(holder: int32): string from "ui.assetFailures";
 	extern function uiReleaseAssets(holder: int32): void from "ui.releaseAssets";
 
 	// The host loads for a guest, because the entries its scenes and Images take are the host's.
-	class Loads {
+	export class Loads {
 		private key: int32 = uiHoldAssets();
-		add(paths: string[]): void { uiAddAssets(this.key, paths); }
+		add(paths: string[], pbr: boolean): void { uiAddAssets(this.key, paths, pbr); }
 		progress(): number { return uiAssetProgress(this.key)[0]; }
 		pending(): boolean { return uiAssetProgress(this.key)[1] === 1; }
+		undrawable(): boolean { return uiAssetProgress(this.key)[2] === 1; }
 		failures(): string[] {
 			const said = uiAssetFailures(this.key);
 			return said === "" ? [] : said.split("\n");
@@ -23,44 +32,53 @@ when (raiser) {
 		release(): void { uiReleaseAssets(this.key); }
 	}
 
-	function ownLoads(): Loads { return new Loads(); }
+	export function ownLoads(): Loads { return new Loads(); }
 } else {
 	import { getOwner } from "../core/runtime";
 	import { useContext } from "./context";
 	import { AssetUrl, assetUrlScope } from "./assetScope";
 	import { LoadEntry, LoadGroup, LoadState } from "../../../void/src/loader/load";
 	import { prefetchImages } from "../../../void/src/assets/imageLoad";
+	import { GltfEntry, prefetchGltfFiles } from "../../../void/src/void3d/gltfLoad";
+	import { GltfMaterialImport } from "../../../void/src/void3d/gltf";
 
 	export class Loads {
 		private urls: AssetUrl;
 		private group: LoadGroup = new LoadGroup("an asset holder");
 		constructor(urls: AssetUrl) { this.urls = urls; }
-		add(paths: string[]): void {
-			const urls = paths.map((path: string): string => this.urls(path));
-			for (const entry of prefetchImages(urls)) { this.group.add(entry); }
+		add(paths: string[], pbr: boolean): void {
+			const images: string[] = [];
+			const models: string[] = [];
+			for (const path of paths) { (isModel(path) ? models : images).push(this.urls(path)); }
+			for (const entry of prefetchImages(images)) { this.group.add(entry); }
+			for (const entry of prefetchGltfFiles(models, pbr ? GltfMaterialImport.Pbr : GltfMaterialImport.Legacy)) { this.group.add(entry); }
 		}
 		progress(): number { return this.group.progress(); }
 		pending(): boolean { return this.group.loadState() === LoadState.Pending; }
+		// Whether an entry failed with nothing to draw; a model whose image failed still draws.
+		undrawable(): boolean {
+			return this.group.failures().some((entry: LoadEntry): boolean => !(entry instanceof GltfEntry && (entry as GltfEntry).data !== null));
+		}
 		failures(): string[] { return this.group.failures().map((entry: LoadEntry): string => `${entry.url}: ${entry.error}`); }
 		release(): void { this.group.letGo(); }
 	}
 
-	function ownLoads(): Loads {
+	export function ownLoads(): Loads {
 		return new Loads(getOwner() === null ? (path: string): string => path : useContext(assetUrlScope));
 	}
 }
 
-function load(loads: Loads, paths: string[]): void {
+function load(loads: Loads, paths: string[], how: GltfLoad): void {
 	for (const path of paths) {
-		if (!IMAGE_ENDINGS.some((ending: string): boolean => path.toLowerCase().endsWith(ending))) {
-			throw new Error(`preloadAssets: "${path}" is not a PNG, JPEG, WebP or KTX2 image, the assets that load ahead`);
+		if (!isModel(path) && !endsWithOne(path, IMAGE_ENDINGS)) {
+			throw new Error(`preloadAssets: "${path}" is not a PNG, JPEG, WebP or KTX2 image or a glTF model, the assets that load ahead`);
 		}
 	}
-	loads.add(paths);
+	loads.add(paths, how.pbr === true);
 }
 
 // Assets loaded ahead and kept loaded until `release`, whatever mounts or unmounts meanwhile: a useTexture or an <Image>
-// of a held path takes it at once. `ready` is true once none is loading, a failed one included, which `failures` names.
+// of a held path takes it at once, and a useGltf that names the same `pbr`. `ready` is true once none is loading, a failed one included, which `failures` names.
 export class AssetHolder {
 	progress: Accessor<number>;
 	ready: Accessor<boolean>;
@@ -81,9 +99,9 @@ export class AssetHolder {
 		this.report();
 	}
 
-	add(paths: string[]): void {
+	add(paths: string[], how: GltfLoad = {}): void {
 		if (this.released) { throw new Error("AssetHolder.add: the holder was released"); }
-		load(this.loads, paths);
+		load(this.loads, paths, how);
 		this.report();
 	}
 
@@ -110,8 +128,8 @@ export class AssetHolder {
 
 export function createAssetHolder(): AssetHolder { return new AssetHolder(ownLoads()); }
 
-export function preloadAssets(paths: string[]): AssetHolder {
+export function preloadAssets(paths: string[], how: GltfLoad = {}): AssetHolder {
 	const loads = ownLoads();
-	load(loads, paths);
+	load(loads, paths, how);
 	return new AssetHolder(loads);
 }

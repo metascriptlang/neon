@@ -831,7 +831,7 @@ function uiDeclarations(): HostDeclaration[] {
 		{ name: "clock.hostMotionEnd", signature: "() => number" },
 		{ name: "ui.gltfMaterials", signature: "(string, boolean) => number[]" },
 		{ name: "ui.holdAssets", signature: "() => int32" },
-		{ name: "ui.addAssets", signature: "(int32, string[]) => void" },
+		{ name: "ui.addAssets", signature: "(int32, string[], boolean) => void" },
 		{ name: "ui.assetProgress", signature: "(int32) => number[]" },
 		{ name: "ui.assetFailures", signature: "(int32) => string" },
 		{ name: "ui.releaseAssets", signature: "(int32) => void" },
@@ -945,12 +945,13 @@ function implementUi(): void {
 		const listed = unboxValue(call, a[1]);
 		const paths: string[] = [];
 		for (let i: int32 = 0; i < listed.length(); i += 1) { paths.push(listed.at(i).text()); }
-		assetHoldOf(a).add(paths);
+		assetHoldOf(a).add(paths, unboxBool(a[2]));
 		return boxVoid();
 	});
 	implementUiRoutine("ui.assetProgress", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const loads = assetHoldOf(a);
-		return boxValue(call, hostArray([hostValue(boxFloat(loads.progress())), hostValue(boxFloat(loads.pending() ? 1 : 0))]));
+		return boxValue(call, hostArray([hostValue(boxFloat(loads.progress())), hostValue(boxFloat(loads.pending() ? 1 : 0)),
+			hostValue(boxFloat(loads.undrawable() ? 1 : 0))]));
 	});
 	implementUiRoutine("ui.assetFailures", (call: HostCall, a: RaiserValue[]): RaiserValue =>
 		boxValue(call, hostString(assetHoldOf(a).failures().join("\n"))));
@@ -961,7 +962,7 @@ function implementUi(): void {
 	});
 	implementUiRoutine("ui.gltfMaterials", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const p = callingProgram();
-		const infos = gltfMaterialsOf(assetReader(p), unboxString(call, a[0]), unboxBool(a[1]));
+		const infos = gltfMaterialsOf(assetUrls(p), unboxString(call, a[0]), unboxBool(a[1]));
 		return boxValue(call, hostArray(infos.map((n: number): RaiserHostValue => hostValue(boxFloat(n)))));
 	});
 		implementUiRoutine("ui.capabilities", (call: HostCall, a: RaiserValue[]): RaiserValue => boxInt(capabilitiesOf(rootOf(a).host)));

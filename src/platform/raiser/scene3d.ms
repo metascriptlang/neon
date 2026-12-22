@@ -6,6 +6,9 @@ import { Accessor, untrack, accessor, createSignal } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
 import { onCleanup } from "../../core/cleanup";
+import { createAsyncMemo } from "../../core/memo";
+import { sleepAsync } from "std/core/promise";
+import { ownLoads } from "../../render/assetHolder";
 import { createContext, useContext } from "../../render/context";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { place } from "../../render/reconcile";
@@ -98,6 +101,8 @@ export struct GltfRef {
 	pbr: boolean;
 	edits: GltfMaterialEdit[];
 }
+
+const ASK_EVERY_MS = 16;
 
 extern function uiGltfMaterials(path: string, pbr: boolean): number[] from "ui.gltfMaterials";
 
@@ -510,8 +515,21 @@ export function useTexture(path: string, options: TextureOptions = {}): Accessor
 	return accessor((): TextureId => texture);
 }
 
-export function useGltf(path: string, load: GltfLoad = {}): GltfRef {
-	return { path, pbr: load.pbr === true, edits: [] };
+export function useGltf(path: string, load: GltfLoad = {}): Accessor<GltfRef> {
+	const model: GltfRef = { path, pbr: load.pbr === true, edits: [] };
+	const loads = ownLoads();
+	let held = true;
+	onCleanup((): void => {
+		held = false;
+		loads.release();
+	});
+	loads.add([path], model.pbr);
+	if (!loads.pending() && !loads.undrawable()) { return accessor((): GltfRef => model); }
+	return createAsyncMemo<GltfRef>(async (prev: GltfRef | null): Promise<GltfRef> => {
+		while (held && loads.pending()) { await sleepAsync(ASK_EVERY_MS); }
+		if (held && loads.undrawable()) { throw new Error(`useGltf: ${path}: ${loads.failures().join("; ")}`); }
+		return model;
+	});
 }
 
 export function gltfMaterials(model: GltfRef): GltfMaterialInfo[] {
