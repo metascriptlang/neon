@@ -63,10 +63,10 @@ function find(n: MockNode, tag: string, index: int32): MockNode {
 }
 
 function tap(node: MockNode): void {
-	clock += 10;
+	clock = Math.max(clock + 10, performance.now());
 	fireTouch(node, "onTouchStart", 10, 10, clock);
 	flush();
-	clock += 10;
+	clock = Math.max(clock + 10, performance.now());
 	fireTouch(node, "onTouchEnd", 10, 10, clock);
 	flush();
 	const click = neonEvent(eventType("onPress"));

@@ -7,7 +7,9 @@ import {
 import { WindowArea, windowHost, windowNode, deliverResize } from "../../src/platform/void/windowHost";
 import { sokolInput } from "../../src/platform/sokol/input";
 import { VoidNode } from "../../src/platform/void/host";
-import { render } from "../../src/render/host";
+import { render, mockHost, mockNode, fireEventWith } from "../../src/render/host";
+import { neonEvent } from "../../src/render/event";
+import { HostNode } from "../../src/render/hostTypes";
 import { element } from "../../src/macros/ui/element";
 import { Void } from "../../src/components/primitives";
 import { useManualFrames, setFrameDriver, frameNow } from "../../src/animation/frame";
@@ -168,6 +170,48 @@ test "giving the clock back never moves it behind the held time, and giving back
 	assert !after.held && after.heldAtMs === null && after.nowMs >= at + 60000, `${after.nowMs}`;
 	releaseGuestClock(p);
 	assert !guestClockOf(p).held;
+}
+
+test "a released clock goes on from the held time, ahead of the wall or behind it, and again after a second hold" {
+	const p = opened();
+	call(p, "startInterval", 20);
+	const at = held(p);
+	const ahead = advanceGuestClock(p, at + 10000);
+	assert ahead.ok, ahead.ok ? "" : ahead.error;
+	const released = performance.now();
+	releaseGuestClock(p);
+	logOf(p);
+	turnFor(100);
+	const beats = logOf(p);
+	const passed = performance.now() - released;
+	const now = guestClockOf(p).nowMs - at - 10000;
+	assert beats !== "", "the interval fires again at once";
+	assert now >= 90 && now <= passed + 1, `the guest moved ${now} ms while the wall moved ${passed}`;
+	const again = held(p);
+	turnFor(100);
+	releaseGuestClock(p);
+	const behind = guestClockOf(p).nowMs - again;
+	assert behind >= 0 && behind < 50, `a hold of 100 ms leaves no jump: ${behind}`;
+}
+
+test "an event's timeStamp is on the guest's clock, before a hold and after a release" {
+	const p = opened();
+	const root = mockNode("root");
+	const slot = openSlot(p, "eventAge", [], mockHost(), root as unknown as HostNode, null);
+	const age = (): number => {
+		const e = neonEvent("pointerdown");
+		e.timeStamp = performance.now();
+		fireEventWith(root.children[0], "onPointerDown", e);
+		return Number(logOf(p));
+	};
+	const first = age();
+	assert first >= 0 && first < 1000, `before a hold: ${first}`;
+	const advanced = advanceGuestClock(p, held(p) + 60000);
+	assert advanced.ok, advanced.ok ? "" : advanced.error;
+	releaseGuestClock(p);
+	const after = age();
+	assert after >= 0 && after < 1000, `after a release: ${after}`;
+	closeSlot(slot);
 }
 
 test "an advance of an unheld clock, an advance backwards, a second hold and a reload under a hold are refused by name" {

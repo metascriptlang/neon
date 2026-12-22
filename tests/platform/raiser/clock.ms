@@ -1,4 +1,9 @@
 import { requestFrame } from "../../../src/animation/frame";
+import { element } from "../../../src/macros/ui/element";
+import { View } from "../../../src/components/primitives";
+import { NeonEvent } from "../../../src/render/event";
+import { NeonNode } from "../../../src/render/hostTypes";
+import { mountGuest } from "../../../src/platform/raiser/guest";
 
 export { raiserDispatch, raiserDispose, raiserFrame } from "../../../src/platform/raiser/guest";
 
@@ -13,6 +18,10 @@ export function reset(): void {
 	for (const id of intervals) { clearInterval(id); }
 	intervals = [];
 	log = [];
+}
+
+export function eventAge(root: int32): void {
+	mountGuest(root, (): NeonNode => element(<View onPointerDown={(e: NeonEvent): void => { log.push(performance.now() - e.timeStamp); }} />));
 }
 
 export function startFrames(count: number): void {
