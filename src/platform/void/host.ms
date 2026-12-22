@@ -31,6 +31,7 @@ import { create, add, isDirty, isClosed } from "../../../../void/src/void2d/scen
 import { Color, Vec2, rgba, vec2 } from "../../../../void/src/void2d/types";
 import { FontId, DEFAULT_FONT, FontStyle as FaceStyle, SizeAdjust, resolveFont } from "../../../../void/src/void2d/font";
 import { FlexStyle, LayoutMeasure, MeasureMode, MeasureSize, YGNode, PositionType, Display, Overflow, Direction, layoutPassAt, freeLayoutTreeAt, markLayoutDirty } from "../../../../yoga/src/index";
+import { YGNodeLayoutGetPadding, YGNodeLayoutGetBorder, YGEdge } from "../../../../yoga/src/yogaH";
 import { Style, Cursor, sameLayout, FontWeight, FontSizeAdjust, TextDecorationStyle, PositionType as StylePositionType, Display as StyleDisplay, Overflow as StyleOverflow } from "../../render/style";
 import { asFlexStyleBody } from "../../macros/style/fields";
 import { parseColor as parseCssColor } from "../../components/svg/color";
@@ -1442,7 +1443,8 @@ export function createVoidHostWith(
 			},
 			caretRect: (): CaretRect => {
 				const box = f.label.lineBoxAt(f.caret);
-				return { x: f.label.xForIndex(f.caret), y: box.top, w: CARET_WIDTH, h: box.height };
+				const at = f.label.local();
+				return { x: at.x + f.label.xForIndex(f.caret), y: at.y + box.top, w: CARET_WIDTH, h: box.height };
 			},
 		}, editingValue(""));
 		return node;
@@ -2604,6 +2606,20 @@ export function createVoidHostWith(
 		}
 	};
 
+	const insetOf = (yg: Ptr<YGNode>, edge: YGEdge): float32 => YGNodeLayoutGetPadding(yg, edge) + YGNodeLayoutGetBorder(yg, edge);
+
+	// A field's line sits inside the padding and centred, as RCTUITextField's textRectForBounds over UITextField.
+	const placeFieldText = (): void => {
+		for (const f of fields) {
+			if (f.node.yg === null) { continue; }
+			const yg = f.node.yg as Ptr<YGNode>;
+			const top = insetOf(yg, YGEdge.YGEdgeTop);
+			const room = f.node.ref.content().h - top - insetOf(yg, YGEdge.YGEdgeBottom);
+			const line = f.label.lineBoxAt(0).height;
+			f.label.setPosition(insetOf(yg, YGEdge.YGEdgeLeft), top + Math.max(0.0, (room - line) * 0.5));
+		}
+	};
+
 	const frameOf = (n: VoidNode): Frame => {
 		const at = layoutOrigin(n);
 		const c = n.ref.content();
@@ -2709,6 +2725,7 @@ export function createVoidHostWith(
 			layoutPassAt(layoutOf(tree, root), w, h, rootDirection, laidScale);
 			layoutIslands(root);
 			flowText(root);
+			placeFieldText();
 			fitScrollers();
 			const settled = !flush((): boolean => fireLayoutsFiredAny());
 			sceneChangePending = false;
