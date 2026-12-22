@@ -89,8 +89,8 @@ export class AssetHolder {
 	private watching: boolean = false;
 
 	constructor(loads: Loads) {
-		const [progress, setProgress] = createSignal<number>(loads.progress());
-		const [ready, setReady] = createSignal<boolean>(!loads.pending());
+		const [progress, setProgress] = createSignal<number>(loads.progress(), { ownedWrite: true });
+		const [ready, setReady] = createSignal<boolean>(!loads.pending(), { ownedWrite: true });
 		this.loads = loads;
 		this.progress = progress;
 		this.ready = ready;
