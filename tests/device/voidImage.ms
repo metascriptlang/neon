@@ -7,6 +7,8 @@ import { Show } from "../../src/macros/ui/flow";
 import { HostNode } from "../../src/render/hostTypes";
 import { render } from "../../src/render/host";
 import { NeonEvent } from "../../src/render/event";
+import { imagesLoading } from "../../src/render/imageLoads";
+import { settleLoads } from "../../../void/src/loader/load";
 import { View } from "../../src/components/primitives";
 import { Image, ImageSource } from "../../src/components/image";
 import { createVoidHost, sharedImageCount } from "../../src/platform/void/host";
@@ -31,7 +33,9 @@ const GREEN = "tests/device/assets/green.png";
 const MISSING = "tests/device/assets/missing.png";
 
 const vh = createVoidHost();
-let frames: int32 = 0;
+let step: int32 = 0;
+let quiet = 0;
+let waited = 0;
 const loads: string[] = [];
 const errors: string[] = [];
 const [source, setSource] = createSignal<string>(GREEN);
@@ -80,6 +84,7 @@ function init(): void {
 }
 
 function frame(): void {
+	const _waiting = settleLoads();
 	if (fbWidth() !== WIDTH || fbHeight() !== HEIGHT) { fail(`framebuffer ${fbWidth()}x${fbHeight()}, asked ${WIDTH}x${HEIGHT}`); }
 	flush();
 	vh.layout(WIDTH as float32, HEIGHT as float32, 1.0);
@@ -87,8 +92,14 @@ function frame(): void {
 	beginScreenPass({ x: 0.0, y: 0.0, z: 0.0, w: 1.0 });
 	vh.scene.drawScreen();
 	endPass(); commit();
-	if (voidCaptureGrab(0) === 0) { fail(`readback of frame ${frames}`); }
-	if (frames === 2) {
+	waited += 1;
+	quiet = imagesLoading() === 0 ? quiet + 1 : 0;
+	if (waited > 600) { fail(`step ${step}: an Image is still loading after 600 frames`); }
+	if (quiet < 2) { return; }
+	quiet = 0;
+	waited = 0;
+	if (voidCaptureGrab(0) === 0) { fail(`readback of step ${step}`); }
+	if (step === 0) {
 		if (loads.join(",") !== GREEN) { fail(`onLoad heard ${loads.join(",")}`); }
 		expect(50, 50, "the red View", true, false, false);
 		expect(150, 50, "the green Image beside it", false, true, false);
@@ -97,28 +108,28 @@ function frame(): void {
 		if (sharedImageCount() !== 1) { fail(`two Images of one file hold ${sharedImageCount()} textures`); }
 		setSource(MISSING);
 	}
-	if (frames === 4) {
+	if (step === 1) {
 		if (errors.length !== 1 || !errors[0].includes(MISSING)) { fail(`onError heard ${errors.join(" | ")}`); }
 		expect(150, 50, "the Image whose file is missing draws nothing", false, false, true);
 		setSource(GREEN);
 	}
-	if (frames === 6) {
+	if (step === 2) {
 		expect(150, 50, "the Image loads again", false, true, false);
 		setShown(false);
 	}
-	if (frames === 8) {
+	if (step === 3) {
 		expect(150, 50, "the second Image, moved into the removed one's box, still draws the shared texture", false, true, false);
 		expect(250, 50, "the removed Image left the background", false, false, true);
 		if (sharedImageCount() !== 1) { fail(`the texture went with one of its two Images: ${sharedImageCount()}`); }
 		setTwinShown(false);
 	}
-	if (frames === 10) {
+	if (step === 4) {
 		expect(150, 50, "the last Image of the file left", false, false, true);
 		if (sharedImageCount() !== 0) { fail(`the last Image of a file left ${sharedImageCount()} textures`); }
 		console.log("PASS voidImage device: an Image draws its file in its flex box beside a View, reports a missing file through onError, reloads, and leaves when removed; two Images of one file share one texture, which the last of them frees");
 		process.exit(0);
 	}
-	frames += 1;
+	step += 1;
 }
 
 voidRunConfigured(WIDTH, HEIGHT, 1, 0, init, frame);
