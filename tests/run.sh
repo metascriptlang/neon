@@ -42,8 +42,8 @@ fi
 for f in $files; do
 	echo "== native $f"
 	case "$f" in
-	*platform/raiserBridge.test.ms|*platform/raiser3d.test.ms) "$MSC" test "$f" --tests-in-dir || fail=1 ;;
-	*platform/sokolCanvas.test.ms|*render/scene3dPrecompile.test.ms|*render/scene3dLine.test.ms|*render/scene3dDecal.test.ms)
+	*platform/raiserBridge.test.ms) "$MSC" test "$f" --tests-in-dir || fail=1 ;;
+	*platform/sokolCanvas.test.ms|*platform/raiser3d.test.ms|*render/scene3dPrecompile.test.ms|*render/scene3dLine.test.ms|*render/scene3dDecal.test.ms)
 		VOID_DUMMY_FRAMES=1 "$MSC" test -d:voidDummy "$f" --tests-in-dir || fail=1
 		;;
 	*) "$MSC" test "$f" --tests-in-dir || fail=1 ;;

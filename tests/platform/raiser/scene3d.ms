@@ -1,8 +1,8 @@
-import { createSignal } from "../../../src/core/signal";
+import { accessor, createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { GraphContent, DrawnContent, TableContent, ShadowContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, MorphFlagContent } from "./scene3dViews";
+import { GraphContent, DrawnContent, TableContent, ShadowContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, WarmedScene, MorphFlagContent } from "./scene3dViews";
 import { element } from "../../../src/macros/ui/element";
 import { View, Void } from "../../../src/components/primitives";
 import { useContext } from "../../../src/render/context";
@@ -123,4 +123,24 @@ export function sparks(root: int32): void {
 
 export function bare(root: int32): void {
 	mountGuest(root, (): NeonNode => InScene(BareContent()));
+}
+
+const [warming, setWarming] = createSignal<boolean>(true);
+let precompiled: string[] = [];
+
+export function warmed(root: int32): void {
+	mountGuest(root, (): NeonNode => WarmedScene(warming, 0.0, (progress: float64): void => {
+		precompiled.push(progress.toString());
+		if (progress === 1.0) { setWarming(false); }
+	}));
+}
+
+export function warmedBadBudget(root: int32): void {
+	mountGuest(root, (): NeonNode => WarmedScene(accessor((): boolean => true), -1.0, (progress: float64): void => {}));
+}
+
+export function takePrecompiled(): string {
+	const out = precompiled.join(",");
+	precompiled = [];
+	return out;
 }

@@ -3,7 +3,7 @@ import { createRenderEffect } from "../../../src/core/effect";
 import { Cleanup } from "../../../src/core/types";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { element } from "../../../src/macros/ui/element";
-import { For } from "../../../src/macros/ui/flow";
+import { For, Show } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
 	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, appSegments, whiteMaterialBlock,
@@ -191,6 +191,23 @@ export function ParticlesContent(): NeonNode {
 	return element(<Group name={"sparks"}>
 		<Particles name={"spark"} effect={effect} material={spark()} frames={WHOLE} />
 	</Group>);
+}
+
+function Cutout(): NeonNode {
+	const paint = createMaterial({ kind: accessor((): MaterialKind => MaterialKind.AlphaKill) });
+	return element(<Mesh name={"cutout"} geometry={floor()} material={paint()} />);
+}
+
+export function WarmedScene(warming: Accessor<boolean>, budget: float64, heard: (progress: float64) => void): NeonNode {
+	return element(<Show when={warming()}>
+		<Void>
+			<Scene3D precompile={true} precompileBudgetMs={budget} onPrecompile={heard}>
+				<Camera3D active={true} position={vec3(0.0, 2.0, 9.0)} />
+				{BareContent()}
+				<Cutout />
+			</Scene3D>
+		</Void>
+	</Show>);
 }
 
 export function ScaledScene(scale: float32): NeonNode {

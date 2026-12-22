@@ -1,5 +1,5 @@
 import { DirShadowMap, ShadowSamplingKind } from "../../../void/src/void3d/dirShadowMap";
-import { render, mockHost, mockNode, HostNode } from "../../src/render/host";
+import { render, mockHost, mockNode, mockAreaHub, HostNode } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
 import { View, Void } from "../../src/components/primitives";
 import { createSignal } from "../../src/core/signal";
@@ -15,7 +15,7 @@ import { vec3 } from "../../../void/src/math/math3d";
 import {
 	AreaWindow, WindowArea, windowHost, windowNode, deliverResize, deliverPointer, deliverFocus,
 } from "../../src/platform/void/windowHost";
-import { AreaPointerKind, AreaPointerEvent, AreaKeyMod } from "../../src/render/voidAreaHandle";
+import { AreaLayer, AreaPointerKind, AreaPointerEvent, AreaKeyMod } from "../../src/render/voidAreaHandle";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { Scene3D as VoidScene3D } from "../../../void/src/void3d/scene";
 
@@ -242,4 +242,49 @@ test "a guest's Void with no pointer listener leaves the window's area without o
 	assert areas[0].hub.pointerListeners() === 0, `${areas[0].hub.pointerListeners()} pointer listeners`;
 	assert areas[0].hub.textListeners() === 0, `${areas[0].hub.textListeners()} text listeners`;
 	dispose();
+}
+
+test "a guest Scene3D's precompileBudgetMs reaches the host, which refuses a negative one by name" {
+	const p = program();
+	const before = errors.length;
+	const dispose = render(element(<View>
+		<GuestSlot program={p} view="warmedBadBudget" args={[]} />
+	</View>), mockHost(), mockNode("root") as unknown as HostNode);
+	flush();
+	const seen = errors.slice(before).join("\n");
+	errors.splice(before, errors.length - before);
+	dispose();
+	flush();
+	assert seen.includes("precompileBudgetMs -1 is not a finite count"), seen;
+}
+
+when (voidDummy) {
+	import { doorSetup, doorShutdown } from "../../../void/src/gpu/doorGpu.ms";
+
+	test "a guest's precompiling Scene3D builds a frame at a time, tells the guest how far it is, and may be unmounted by the guest at 1" {
+		doorSetup(null, null, 2, 0, 1);
+		const p = program();
+		const root = mockNode("root");
+		const dispose = render(element(<View>
+			<GuestSlot program={p} view="warmed" args={[]} />
+		</View>), mockHost(), root as unknown as HostNode);
+		flush();
+		const area = root.children[0].children.find((n) => n.tag === "void");
+		if (area === undefined) { throw new Error("the guest opened no Void in the slot: " + errors.join("\n")); }
+		const hub = mockAreaHub(area);
+		for (let frame = 0; frame < 8 && guestScenes().length > 0; frame++) {
+			hub.prepareLayers(hub.layers().slice(0), 64, 64);
+			hub.drawLayers((layer: AreaLayer): void => {});
+			flush();
+		}
+		const got = callGuest(p, "takePrecompiled", []);
+		if (!got.ok) { throw new Error(`takePrecompiled: ${got.error}`); }
+		const heard = got.value.text().split(",").map((s: string): number => parseFloat(s));
+		assert errors.length === 0, errors.join("\n");
+		assert heard.length >= 2 && heard[0] === 0 && heard[heard.length - 1] === 1, `progress ${heard.join(",")}`;
+		for (let i = 1; i < heard.length; i++) { assert heard[i] > heard[i - 1], `progress ${heard.join(",")}`; }
+		assert guestScenes().length === 0, "the guest unmounted its scene once it heard 1";
+		dispose();
+		doorShutdown();
+	}
 }
