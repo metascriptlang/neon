@@ -46,6 +46,12 @@ export function ask(): void {
 	clockTestAsk().then((answer: number): void => { log.push(answer); });
 }
 
+extern function clockTestTurn(): void from "clockTest.turn";
+
+export function turnHostLoop(): void {
+	clockTestTurn();
+}
+
 export function dateNow(): number {
 	return Date.now();
 }

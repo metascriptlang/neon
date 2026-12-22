@@ -1,4 +1,4 @@
-import { unboxFloat, implementRoutine, hostPromise, hostPromiseValue, resolveHostPromise, HostPromise, RaiserValue, HostCall } from "msc/embed/index";
+import { unboxFloat, boxVoid, implementRoutine, hostPromise, hostPromiseValue, resolveHostPromise, HostPromise, RaiserValue, HostCall } from "msc/embed/index";
 import {
 	GuestProgram, openGuest, loadGuest, callGuest, hostValue, boxFloat,
 	holdGuestClock, advanceGuestClock, releaseGuestClock, guestClockOf, refreshSavedGuest, landGuest, readGuest,
@@ -18,6 +18,14 @@ import { addFont } from "../../../void/src/void2d/font";
 const FIXTURE = "tests/platform/raiser/clock.ms";
 const errors: string[] = [];
 const asked: HostPromise[] = [];
+let turns: int32 = 0;
+
+extern function msRunOnce(timeoutMs: int32): boolean from "msRunOnce";
+
+function turnFor(ms: number): void {
+	const until = performance.now() + ms;
+	while (performance.now() < until) { msRunOnce(1); }
+}
 
 function load(): GuestProgram {
 	const made = openGuest({ projectRoot: "." });
@@ -27,6 +35,11 @@ function load(): GuestProgram {
 		const promise = hostPromise(call);
 		asked.push(promise);
 		return hostPromiseValue(promise);
+	});
+	implementRoutine(p.interp, "clockTest.turn", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		turns += 1;
+		turnFor(30);
+		return boxVoid();
 	});
 	p.onError = (message: string): void => { errors.push(message); };
 	const loaded = loadGuest(p, FIXTURE);
@@ -78,6 +91,21 @@ function times(at: number, offsets: number[]): string {
 	const out: string[] = [];
 	for (const offset of offsets) { out.push(`${at + offset}`); }
 	return out.join(",");
+}
+
+test "a guest timer that comes due while the guest's own call turns the host's loop runs after that call, and later timers still fire" {
+	const p = opened();
+	const before = errors.length;
+	turns = 0;
+	call(p, "startTimeout", 5);
+	const turned = callGuest(p, "turnHostLoop", []);
+	assert turned.ok, turned.ok ? "" : turned.error;
+	assert turns === 1, `the host's loop turned ${turns} times inside the guest's call`;
+	assert errors.length === before, errors.slice(before).join("\n");
+	assert logOf(p) === "-1", "the timer ran once";
+	call(p, "startTimeout", 5);
+	turnFor(60);
+	assert logOf(p) === "-1", "a timer set afterwards fires from the host's loop";
 }
 
 test "a held program's 1000 ms interval fires at 1000, 2000 and 3000 of a 3500 ms advance and its date moves 3500 ms, while another program keeps the wall" {
