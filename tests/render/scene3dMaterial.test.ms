@@ -224,19 +224,19 @@ test "a Mesh whose material createMaterial refuses reports that refusal, not a n
 	let message = "";
 	try {
 		const made: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
-			const paint = createMaterial({ unlit: accessor((): boolean => true), texture: accessor((): TextureId => NO_TEXTURE) });
+			const paint = createMaterial({ emissive: accessor((): Color => rgba(1.0, 1.0, 1.0, 1.0)), texture: accessor((): TextureId => NO_TEXTURE) });
 			element(<Mesh geometry={MeshData.withUvs()} material={paint()} />)(host, parent, before);
 		};
 		const cleanup = render(element(<Void><Scene3D>{made}</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
 		cleanup();
 	} catch (error) { message = error.message; }
 	finally { resetErrorHalt(); }
-	assert message.includes("createMaterial: unlit needs a texture"), message;
+	assert message.includes("createMaterial: emissive and emissiveIntensity need an emissiveTexture"), message;
 }
 
 test "createMaterial names what Void cannot build before it reserves anything" {
 	const unlit = mountError({ unlit: accessor((): boolean => true) });
-	assert unlit.includes("createMaterial: unlit needs a texture"), unlit;
+	assert unlit === "", "an untextured unlit material draws its colour over Void's white texel: " + unlit;
 	const glow = mountError({ emissive: accessor((): Color => rgba(1.0, 1.0, 1.0, 1.0)) });
 	assert glow.includes("createMaterial: emissive and emissiveIntensity need an emissiveTexture"), glow;
 	const scroll = mountError({ uvScroll: accessor((): Vec2 => ({ x: 0.1, y: 0.0 })) });
