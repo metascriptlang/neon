@@ -1,11 +1,17 @@
 import { render, HostNode } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
 import { View, Void } from "../../src/components/primitives";
-import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString } from "../../src/platform/raiser/native";
+import { GuestProgram, GuestSlot, openSlot, closeSlot, openGuest, loadGuest, callGuest, hostString } from "../../src/platform/raiser/native";
 import { unboxFloat } from "msc/embed/index";
-import { createVoidHost, VoidNode } from "../../src/platform/void/host";
+import { createVoidHost, VoidHost, VoidNode } from "../../src/platform/void/host";
 import { WindowArea, windowHost, windowNode, deliverResize } from "../../src/platform/void/windowHost";
 import { DevRef, DevScope, ScopeNode, openDevScope, scopePress, scopeTree } from "../../src/devtools/scope";
+import { publishWindow, publishColorScheme, publishKeyboard, publishSafeArea } from "../../src/render/environment";
+import { publishScale } from "../../src/api/dimensions";
+import { createSignal } from "../../src/core/signal";
+import { TextSpan } from "../../src/render/hostTypes";
+import { flush } from "../../src/core/runtime";
+import { Show } from "../../src/macros/ui/flow";
 import { addFont } from "../../../void/src/void2d/font";
 
 const errors: string[] = [];
@@ -49,6 +55,54 @@ test "a guest that scrolls its own ScrollView hears onScroll once its call has r
 	const heard = callGuest(p, "heardScroll", []);
 	assert heard.ok && unboxFloat(heard.value.root) === 40, heard.ok ? `heard ${unboxFloat(heard.value.root)}` : heard.error;
 	unmount();
+}
+
+function textsUnder(vh: VoidHost, n: VoidNode, out: string[]): string[] {
+	const spans = n.isText ? vh.tree.spansOf(n) : null;
+	if (spans !== null) { out.push((spans as TextSpan[]).map((s: TextSpan): string => s.text).join("")); }
+	for (const c of vh.tree.childrenOf(n)) { textsUnder(vh, c, out); }
+	return out;
+}
+
+test "a guest's window is the box its slot is mounted in, at mount and as it changes, and the rest is the host's window" {
+	errors.length = 0;
+	const p = program();
+	publishWindow(1000, 700);
+	publishScale(2, 1.5);
+	const vh = createVoidHost();
+	const [width, setWidth] = createSignal<number>(400);
+	const [shown, setShown] = createSignal<boolean>(false);
+	const unmount = render(element(<View style={{ width: width(), height: 200 }}>
+		<Show when={shown}><GuestSlot program={p} view="windowView" /></Show>
+	</View>), vh.host, vh.root as HostNode);
+	vh.layout(1000.0, 700.0, 1.0);
+	const read = (): string => textsUnder(vh, vh.root as VoidNode, []).join(" | ");
+	const direct = openSlot(p, "windowView", [], vh.host, vh.tree.childrenOf(vh.root as VoidNode)[0] as HostNode, null);
+	assert read().includes("mounted 400x200"), `in a box already laid out: ${read()}`;
+	closeSlot(direct);
+	flush((): void => { setShown(true); });
+	vh.layout(1000.0, 700.0, 1.0);
+	assert read().includes("now 400x200"), read();
+	assert read().includes("main 1000x700"), read();
+	assert read().includes("2 1.5 light 0 0"), read();
+	assert read().includes("side 20"), read();
+	flush((): void => { setWidth(250); });
+	vh.layout(1000.0, 700.0, 1.0);
+	assert read().includes("now 250x200"), read();
+	assert read().includes("side 10"), read();
+	publishScale(3, 1);
+	publishColorScheme("dark");
+	publishSafeArea(44, 0, 0, 0);
+	publishKeyboard(300);
+	flush();
+	assert read().includes("3 1 dark 44 300"), read();
+	publishColorScheme("light");
+	publishSafeArea(0, 0, 0, 0);
+	publishKeyboard(0);
+	assert errors.length === 0, errors.join(" | ");
+	unmount();
+	publishScale(1, 1);
+	assert errors.length === 0, `after the slot left: ${errors.join(" | ")}`;
 }
 
 function rootOf(scope: DevScope): ScopeNode {
