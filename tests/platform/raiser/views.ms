@@ -1,4 +1,4 @@
-import { View, Text, Pressable } from "../../../src/components/primitives";
+import { View, Text, Pressable, ScrollView, ScrollViewHandle } from "../../../src/components/primitives";
 import { Image } from "../../../src/components/image";
 import { createSignal } from "../../../src/core/signal";
 import { onCleanup } from "../../../src/core/cleanup";
@@ -9,6 +9,8 @@ import { useAnimatedValue } from "../../../src/motion/neon";
 
 let cleanups: int32 = 0;
 let imageErrors: int32 = 0;
+let stripHandle: ScrollViewHandle | null = null;
+let heardScroll: number = -1;
 
 const MISSING = "tests/platform/fixtures/missing.png";
 
@@ -75,4 +77,22 @@ export function Lingering(): NeonNode {
 		setTimeout((): void => { throw new Error("a lingering timer fired"); }, 20);
 	});
 	return element(<Text>lingering</Text>);
+}
+
+export function ScrollingStrip(): NeonNode {
+	return element(<ScrollView style={{ height: 50 }} ref={(h: ScrollViewHandle): void => { stripHandle = h; }}
+		onScroll={(e: NeonEvent): void => { heardScroll = e.y; }}>
+		<View style={{ height: 1000 }}><Text>tall</Text></View>
+	</ScrollView>);
+}
+
+export function jumpStrip(): number {
+	const handle = stripHandle;
+	if (handle === null) { throw new Error("the strip has no handle yet"); }
+	handle.scrollTo({ x: 0, y: 40, animated: false });
+	return heardScroll;
+}
+
+export function heardStripScroll(): number {
+	return heardScroll;
 }
