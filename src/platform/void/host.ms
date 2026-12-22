@@ -491,6 +491,7 @@ export interface VoidHost {
 	inGesture: () => boolean;
 	layerSlot: (anchor: LayerAnchor) => NodeRef | null;
 	layerShown: (anchor: LayerAnchor) => boolean;
+	layerAfter: (layer: AreaLayer, other: AreaLayer) => boolean;
 }
 
 function styleNum(st: FlexStyle, key: string, v: float32): void {
@@ -2913,6 +2914,11 @@ export function createVoidHostWith(
 		focus: (n: VoidNode | null): void => { focus(n); },
 		focused: (): VoidNode | null => focusedNode,
 		imeRect, attachTextInput, setEditingState, layerSlot, layerShown,
+		layerAfter: (layer: AreaLayer, other: AreaLayer): boolean => {
+			const upper = slotNode(layer);
+			const lower = slotNode(other);
+			return upper !== null && lower !== null && paintsAfterSlot(tree, upper as VoidNode, lower as VoidNode);
+		},
 		onDirty: (fn: () => void): void => { dirtyListener = fn; },
 		onCursor: (fn: (cursor: Cursor) => void): void => { cursorListener = fn; },
 		mutate: (body: () => void): void => {

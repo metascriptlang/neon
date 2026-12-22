@@ -5,6 +5,8 @@ import { onCleanup } from "../../core/cleanup";
 import { useContext } from "../../render/context";
 import { VoidSpace, getVoidScopeContext, getVoidAreaContext, useVoidSpace } from "../../render/voidScope";
 import { layerAnchor } from "../../render/voidLayer";
+import { AreaImage } from "../../platform/void/areaImage";
+import { ImageMaker, getAreaImageContext } from "../../platform/void/areaScope";
 import { AreaLayer } from "../../render/voidAreaHandle";
 import { Host, HostNode, NeonNode, VoidArea } from "../../render/hostTypes";
 import { Vec3, Vec4 } from "../../../../void/src/math/math3d";
@@ -12,7 +14,7 @@ import { VERTEX_UNIFORM_LENGTH, LIGHT_UNIFORM_LENGTH } from "../../../../void/sr
 import { DrawContext, DrawItem, releaseMaterial, closeContext, buryDoomed } from "../../../../void/src/void3d/draw";
 import { FilterMode } from "../../../../void/src/gpu/state";
 import {
-	ForwardRenderer, ForwardError, create, createHdrWhere, prepareFrame, precompileFrame, drawOverScreen, drawOverScreenScaled, closeForward,
+	ForwardRenderer, ForwardError, create, createHdrWhere, prepareFrame, precompileFrame, drawOverScreen, drawOverScreenScaled, endPrepared, closeForward,
 	setOutlineBlend, setOutlineSettings, setBloom,
 } from "../../../../void/src/void3d/forwardRenderer";
 import {
@@ -126,6 +128,8 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 			}
 			const renderer = made.value;
 			let deviceChecked = !hdr;
+			const imageMaker = useContext(getAreaImageContext());
+			const image: AreaImage | null = imageMaker === null ? null : (imageMaker as ImageMaker)(anchor);
 			const invalidate = (): void => { area.handle.requestFrame(); };
 			const handle: Scene3DHandle = { context: context, scene: scene, camera: null, renderer: renderer, invalidate: invalidate };
 			const maps: (DirShadowMap | null)[] = [null, null, null];
@@ -242,6 +246,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 						const step = precompileFrame(renderer, items, cameraBlock, lightBlock, width, height, precompileBudget);
 						if (!step.ok) { throw new Error("Scene3D: precompileFrame failed: " + step.error.toString()); }
 						precompiled(step.value);
+						if (image !== null) { (image as AreaImage).hide(); }
 						return;
 					}
 					const frame = prepareFrame(renderer, items, cameraBlock, lightBlock, width, height);
@@ -252,7 +257,10 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 				draw: (): void => {
 					if (!prepared) { return; }
 					prepared = false;
-					if (scaled) { drawOverScreenScaled(renderer, screenWidth, screenHeight, FilterMode.Linear); }
+					if (image !== null) {
+						endPrepared(renderer);
+						(image as AreaImage).show(renderer.colorTarget);
+					} else if (scaled) { drawOverScreenScaled(renderer, screenWidth, screenHeight, FilterMode.Linear); }
 					else { drawOverScreen(renderer); }
 				},
 				hit: pointer.hit,
@@ -263,6 +271,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 				dropShadow(LightSlot.Sun);
 				dropShadow(LightSlot.Spot);
 				dropShadow(LightSlot.Cube);
+				if (image !== null) { (image as AreaImage).close(); }
 				closeForward(renderer);
 				state.invalidate();
 				handle.camera = null;

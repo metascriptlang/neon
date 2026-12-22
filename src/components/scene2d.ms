@@ -13,7 +13,10 @@ import { LONG_PRESS_DELAY_MS, pointerCancel, pressEvents } from "./pressability"
 import { Host, HostNode, NeonNode, VoidArea } from "../render/hostTypes";
 import { place } from "../render/reconcile";
 import { createVoidHostWith, VoidHost, VoidNode, freeVoidLayoutTree } from "../platform/void/host";
-import { AreaTarget, getAreaFaceContext, getAreaTargetContext } from "../platform/void/areaScope";
+import { AreaTarget, ImageMaker, getAreaFaceContext, getAreaTargetContext, getAreaImageContext } from "../platform/void/areaScope";
+import { AreaImage } from "../platform/void/areaImage";
+import { RenderTarget, allocate, resize, close as closeTarget } from "../../../void/src/gpu/target";
+import { PixelFormat, contextGeneration } from "../../../void/src/gpu/door";
 import { IconId } from "../../../void/src/void2d/icon";
 import {
 	Scene2D as VoidScene2D,
@@ -410,6 +413,9 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 			const scene = VoidScene2D.create(rgba(0.0, 0.0, 0.0, 0.0));
 			const face = useContext(getAreaFaceContext());
 			const into = useContext(getAreaTargetContext());
+			const imageMaker = into === null ? useContext(getAreaImageContext()) : null;
+			const image: AreaImage | null = imageMaker === null ? null : (imageMaker as ImageMaker)(anchor);
+			let surface: RenderTarget | null = null;
 			const vh = createVoidHostWith(scene, face.font, face.family, true);
 			const invalidate = (): void => { area.handle.requestFrame(); };
 			vh.onDirty(invalidate);
@@ -430,9 +436,9 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 					const dpi = area.handle.scale();
 					const width = (pixelWidth as float32) / dpi;
 					const height = (pixelHeight as float32) / dpi;
-					// drawScreen does not consume scene.clear. A separate scene keeps this
+					// drawScreen does not consume scene.clear, as a target's pass does. A separate scene keeps this
 					// viewport fill outside the content camera/scale, in the same screen pass.
-					if (scene.clear.a > 0.0) {
+					if (scene.clear.a > 0.0 && image === null) {
 						if (backdrop === null) {
 							const fill = VoidScene2D.create(rgba(0.0, 0.0, 0.0, 0.0));
 							backdrop = { scene: fill, rect: fill.add(fill.rect(width, height, scene.clear)) };
@@ -447,7 +453,19 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 				draw: (): void => {
 					if (scene.closed || !prepared) { return; }
 					prepared = false;
-					if (into === null) {
+					if (image !== null) {
+						const width = area.handle.pixelWidth();
+						const height = area.handle.pixelHeight();
+						let target = surface;
+						if (target === null) {
+							target = RenderTarget.allocate(width, height, PixelFormat.Rgba8, true);
+							surface = target;
+						} else if ((target as RenderTarget).width !== width || (target as RenderTarget).height !== height || (target as RenderTarget).generation !== contextGeneration()) {
+							(target as RenderTarget).resize(width, height);
+						}
+						scene.drawTarget(target as RenderTarget);
+						(image as AreaImage).show(target as RenderTarget);
+					} else if (into === null) {
 						if (backdropPrepared && backdrop !== null) { backdrop.scene.drawScreen(); }
 						scene.drawScreen();
 					} else {
@@ -479,6 +497,8 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 					drawers.splice(drawers.indexOf(layer), 1);
 				}
 				if (backdrop !== null) { backdrop.scene.close(); }
+				if (image !== null) { (image as AreaImage).close(); }
+				if (surface !== null) { (surface as RenderTarget).closeTarget(); }
 				invalidate();
 				const root = vh.root as VoidNode;
 				const kids = vh.tree.childrenOf(root);

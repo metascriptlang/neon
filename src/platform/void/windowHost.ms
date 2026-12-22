@@ -9,6 +9,7 @@ import {
 	AreaPointerEvent,
 	AreaPointerKind,
 	AreaPreedit,
+	LayerAnchor,
 	createAreaHub,
 	setEventMods,
 	Unsubscribe,
@@ -18,7 +19,8 @@ import { publishScale } from "../../api/dimensions";
 import { DESKTOP_BACK_BUTTON, dispatchHardwareBackPress } from "../../api/backHandler";
 import { publishWindow } from "../../render/environment";
 import { FontId } from "../../../../void/src/void2d/font";
-import { Scene2D, NodeRef } from "../../../../void/src/void2d/node";
+import { Scene2D, NodeRef, localToGlobal, globalToLocal } from "../../../../void/src/void2d/node";
+import { hitTest } from "../../../../void/src/void2d/render";
 import { SPAN_HOST } from "../../render/spanHost";
 import { create, close, prepare, drawScreen, drawScreenUntil, paintedSlots, isClosed } from "../../../../void/src/void2d/scene";
 when (voidProfiler) {
@@ -36,7 +38,7 @@ when (voidProfiler) {
 import { fbWidth, fbHeight, dpiScale } from "../../../../void/src/host/gpu";
 import { beginScreenPassWith, endPass, commit } from "../../../../void/src/gpu/door";
 import { doorReadScreen } from "../../../../void/src/gpu/doorGpu.ms";
-import { Color, rgba } from "../../../../void/src/void2d/types";
+import { Color, rgba, vec2 } from "../../../../void/src/void2d/types";
 import { VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
 import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput, takePointer, TouchStep } from "../../devtools/scope";
 when (hcr || testBuild) {
@@ -45,7 +47,8 @@ when (hcr || testBuild) {
 import { accessor } from "../../core/signal";
 import { flush } from "../../core/runtime";
 import { requestInputFrame, cancelFrame } from "../../animation/frame";
-import { AreaFace, getAreaFaceContext } from "./areaScope";
+import { AreaFace, ImageMaker, getAreaFaceContext, getAreaImageContext } from "./areaScope";
+import { AreaImage } from "./areaImage";
 
 export interface WindowArea {
 	vh: VoidHost;
@@ -99,15 +102,16 @@ function drop<T>(r: Relay<T>): void {
 	if (stop !== null) { (stop as Unsubscribe)(); }
 }
 
-// A <Void> inside this area: it draws in the area's scene and tree, and its handle reports its own box.
+// A <Void> inside this area: its content draws in the area's scene and tree, its scenes as images there, and its handle reports its own box.
 class SubArea {
 	node: VoidNode;
-	x: float32 = 0.0;
-	y: float32 = 0.0;
+	hub: AreaHub;
 	holds: boolean = false;
+	layerHolds: boolean = false;
 
-	constructor(node: VoidNode) {
+	constructor(node: VoidNode, hub: AreaHub) {
 		this.node = node;
+		this.hub = hub;
 	}
 }
 
@@ -254,7 +258,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		unproven: (typing: boolean): string | null => {
 			if (typing) { return area.hub.textListeners() > 0 ? "the area has text or key listeners of its own, outside any scope" : null; }
 			if (area.hub.pointerListeners() > 0) { return "the area has pointer listeners of its own, outside any scope"; }
-			for (const layer of area.hub.layers()) {
+			for (const layer of hub.layers().concat(nestedLayers(area))) {
 				if (layer.hit !== null && vh.layerShown(layer.anchor)) { return "the area has a layer that takes pointer input, which a scope cannot place"; }
 			}
 			return null;
@@ -267,6 +271,12 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 	vh.setLayers((): AreaLayer[] => {
 		const order: AreaLayer[] = [];
 		for (const d of layersInPaintOrder(vh, hub.layers(), area.painted)) { order.push(d.layer); }
+		for (const layer of nestedLayers(area)) {
+			if (!vh.layerShown(layer.anchor)) { continue; }
+			let at = order.length;
+			while (at > 0 && vh.layerAfter(order[at - 1], layer)) { at -= 1; }
+			order.splice(at, 0, layer);
+		}
 		return order;
 	});
 	return {
@@ -287,22 +297,28 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 	const n = node as VoidNode;
 	const parent = a.hub;
-	let sub: SubArea | null = null;
 	const own = createAreaHub({
 		initialPixelWidth: 0 as int32,
 		initialPixelHeight: 0 as int32,
 		requestFrame: parent.handle.requestFrame,
 		setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32): void => {
-			const at = sub as SubArea;
-			parent.handle.setImeRect(pixelX + Math.round(at.x * a.scale) as int32, pixelY + Math.round(at.y * a.scale) as int32, pixelW, pixelH);
+			const at = n.ref.localToGlobal(vec2((pixelX as float32) / a.scale, (pixelY as float32) / a.scale));
+			parent.handle.setImeRect(Math.round(at.x * a.scale) as int32, Math.round(at.y * a.scale) as int32, pixelW, pixelH);
 		},
-		enter: parent.enter,
+		enter: (mount: () => void): void => {
+			parent.enter((): void => {
+				getAreaImageContext().provider({
+					value: accessor((): ImageMaker | null => (anchor: LayerAnchor): AreaImage => new AreaImage(a.vh, n, anchor)),
+					children: (host: Host, parent: HostNode, before: HostNode | null): void => { mount(); },
+				})(a.vh.host, node, null);
+			});
+		},
 	});
-	const s = new SubArea(n);
-	sub = s;
+	const s = new SubArea(n, own);
 	const pointers = new Relay<AreaPointerEvent>(own.handle.onPointer, (): Unsubscribe => parent.handle.onPointer((e: AreaPointerEvent): void => {
-		const x = e.pixelX - (s.x * a.scale) as float64;
-		const y = e.pixelY - (s.y * a.scale) as float64;
+		const at = n.ref.globalToLocal(vec2((e.pixelX as float32) / a.scale, (e.pixelY as float32) / a.scale));
+		const x = (at.x * a.scale) as float64;
+		const y = (at.y * a.scale) as float64;
 		const inside = x >= 0.0 && y >= 0.0 && x < (own.handle.pixelWidth() as float64) && y < (own.handle.pixelHeight() as float64);
 		const press = e.kind === AreaPointerKind.Button;
 		const takes = inside && a.vh.takesPointer(n);
@@ -329,7 +345,17 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 			setImeRect: own.handle.setImeRect,
 		},
 		enter: own.enter,
-		addLayer: parent.addLayer,
+		addLayer: (layer: AreaLayer): Unsubscribe => own.addLayer(layer.hit === null ? layer : {
+			...layer,
+			hit: (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent): boolean => {
+				const press = kind === AreaPointerKind.Button;
+				const inside = n.ref.hitTest(vec2(x, y));
+				if (!inside && !s.layerHolds && kind !== AreaPointerKind.Leave) { return false; }
+				if (press) { s.layerHolds = e.pressed; }
+				const at = n.ref.globalToLocal(vec2(x, y));
+				return (layer.hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(at.x, at.y, kind, e);
+			},
+		}),
 		layers: own.layers,
 		layoutLayers: own.layoutLayers,
 		prepareLayers: own.prepareLayers,
@@ -347,8 +373,6 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 	const measure = (): void => {
 		if (n.disposed) { return; }
 		const box = a.vh.describe(n);
-		s.x = box.x;
-		s.y = box.y;
 		const width = Math.round(box.w * a.scale) as int32;
 		const height = Math.round(box.h * a.scale) as int32;
 		const handle = own.handle;
@@ -774,9 +798,32 @@ export function layersInPaintOrder(vh: VoidHost, layers: AreaLayer[], painted: N
 	return due;
 }
 
+function nestedLayers(a: WindowArea): AreaLayer[] {
+	const all: AreaLayer[] = [];
+	for (const s of a.subs) { for (const layer of s.hub.layers()) { all.push(layer); } }
+	return all;
+}
+
+// The scenes of each nested <Void> at its own size, before the window's pass opens and whatever filter or tilt its image is then drawn through.
+function drawNestedScenes(a: WindowArea): void {
+	for (const s of a.subs.slice(0)) {
+		const width = s.hub.handle.pixelWidth();
+		const height = s.hub.handle.pixelHeight();
+		if (width <= 0 || height <= 0) { continue; }
+		const shown = s.hub.layers().filter((layer: AreaLayer): boolean => a.vh.layerShown(layer.anchor));
+		if (shown.length === 0) { continue; }
+		s.hub.layoutLayers(width, height);
+		s.hub.prepareLayers(shown, width, height);
+		s.hub.drawLayers((layer: AreaLayer): void => {});
+		if (a.vh.scene.isClosed()) { return; }
+	}
+}
+
 export function drawArea(a: WindowArea): boolean {
 	a.vh.layout(a.logicalWidth(), a.logicalHeight(), a.scale);
 	const scene = a.vh.scene;
+	if (scene.isClosed()) { return false; }
+	drawNestedScenes(a);
 	if (scene.isClosed()) { return false; }
 	if (a.hub.layers().length === 0) {
 		const dpi = dpiScale();

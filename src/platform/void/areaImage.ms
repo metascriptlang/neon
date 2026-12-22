@@ -1,0 +1,45 @@
+import { LayerAnchor } from "../../render/voidAreaHandle";
+import { RenderTarget } from "../../../../void/src/gpu/target";
+import { NodeRef, sprite, setTile, setPosition, setVisible, addChild, dispose, isLive, localToGlobal, globalToLocal, content } from "../../../../void/src/void2d/node";
+import { premultipliedTargetTile, vec2 } from "../../../../void/src/void2d/types";
+import { VoidHost, VoidNode } from "./host";
+
+// A scene's finished frame drawn as a 2D image over its nested <Void>'s box, as Godot's SubViewportContainer draws its viewport.
+export class AreaImage {
+	private vh: VoidHost;
+	private box: VoidNode;
+	private anchor: LayerAnchor;
+	private node: NodeRef | null = null;
+
+	constructor(vh: VoidHost, box: VoidNode, anchor: LayerAnchor) {
+		this.vh = vh;
+		this.box = box;
+		this.anchor = anchor;
+	}
+
+	show(target: RenderTarget): void {
+		const slot = this.vh.layerSlot(this.anchor);
+		if (slot === null) { return; }
+		const size = this.box.ref.content();
+		const tile = premultipliedTargetTile(target, size.w, size.h);
+		let node = this.node;
+		if (node === null || !(node as NodeRef).isLive()) {
+			node = this.vh.scene.sprite(tile);
+			(slot as NodeRef).addChild(node as NodeRef);
+			this.node = node;
+		}
+		const at = (slot as NodeRef).globalToLocal(this.box.ref.localToGlobal(vec2(0.0, 0.0)));
+		(node as NodeRef).setTile(tile).setPosition(at.x, at.y).setVisible(true);
+	}
+
+	hide(): void {
+		const node = this.node;
+		if (node !== null && (node as NodeRef).isLive()) { (node as NodeRef).setVisible(false); }
+	}
+
+	close(): void {
+		const node = this.node;
+		this.node = null;
+		if (node !== null && (node as NodeRef).isLive()) { (node as NodeRef).dispose(); }
+	}
+}
