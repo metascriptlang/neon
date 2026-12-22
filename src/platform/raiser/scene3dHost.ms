@@ -19,7 +19,8 @@ import { VoidSpace, getVoidScopeContext, getVoidAreaContext } from "../../render
 import { Vec3, Quat, vec3 } from "../../../../void/src/math/math3d";
 import { Vec4 } from "../../../../void/src/math/vec4";
 import { MeshData } from "../../../../void/src/void3d/meshData";
-import { Scene3D, Scene3DHandle } from "../../components/scene3d";
+import { Scene3DHandle } from "../../components/scene3d";
+import { sceneWithView } from "../../components/scene3d/scene";
 import { Group } from "../../components/scene3d/group";
 import { Mesh } from "../../components/scene3d/mesh";
 import { Camera3D } from "../../components/scene3d/camera";
@@ -780,13 +781,13 @@ function guestFailures(scene: GuestScene3D, view: NeonNode): NeonNode {
 	});
 }
 
-export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: HostNode): void {
+export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: HostNode, sceneView: NeonNode | null): void {
 	if (scene.dispose !== null) { throw new Error("Scene3D: the guest mounted one scene twice"); }
 	const parent = area.host.parentOf(marker);
 	if (parent === null) { throw new Error("Scene3D: the guest's scene marker is not in its Void"); }
 	const b = scene.proxy.bag;
 	const heard = b.handler("onPrecompile");
-	const view = Scene3D({
+	const view = sceneWithView({
 		ambient: b.vector("ambient"), background: b.vec4("background"), hdr: b.flag("hdr"),
 		exposure: b.real("exposure"), outlineBlend: b.real("outlineBlend"), renderScale: b.real("renderScale"),
 		precompile: b.flag("precompile"), precompileBudgetMs: b.atMount("precompileBudgetMs"),
@@ -796,8 +797,8 @@ export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: Hos
 			(heard as (e: Pointer3DEvent) => void)(e);
 		},
 		ref: (handle: Scene3DHandle): void => { scene.handle = handle; },
-		children: childrenOf(scene.proxy),
-	});
+		children: assetScope.provider({ value: accessor((): AssetRead => scene.read), children: childrenOf(scene.proxy) }),
+	}, sceneView);
 	checkUsed(scene.proxy);
 	area.hub.enter((): void => {
 		scene.dispose = createRoot((dispose: Dispose): Dispose => {
@@ -805,7 +806,7 @@ export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: Hos
 				value: accessor((): VoidSpace => VoidSpace.Area),
 				children: getVoidAreaContext().provider({
 					value: accessor((): VoidArea | null => area),
-					children: assetScope.provider({ value: accessor((): AssetRead => scene.read), children: guestFailures(scene, view) }),
+					children: guestFailures(scene, view),
 				}),
 			})(area.host, parent as HostNode, marker);
 			return dispose;

@@ -120,6 +120,7 @@ export class SlotHandle {
 	start: HostNode;
 	end: HostNode;
 	fallback: NeonNode | null;
+	sceneView: NeonNode | null;
 	root: BridgeRoot | null = null;
 	fallbackRow: Row | null = null;
 	disposeFallback: Dispose | null = null;
@@ -135,6 +136,7 @@ export class SlotHandle {
 		start: HostNode,
 		end: HostNode,
 		fallback: NeonNode | null,
+		sceneView: NeonNode | null,
 	) {
 		this.program = program;
 		this.view = view;
@@ -143,6 +145,7 @@ export class SlotHandle {
 		this.start = start;
 		this.end = end;
 		this.fallback = fallback;
+		this.sceneView = sceneView;
 	}
 }
 
@@ -674,6 +677,13 @@ function openSub(r: BridgeRoot, host: Host, region: HostNode): BridgeRoot {
 	return sub;
 }
 
+function sceneViewOf(r: BridgeRoot): NeonNode | null {
+	let at = r;
+	while (at.outer !== null) { at = at.outer as BridgeRoot; }
+	const slot = at.slot;
+	return slot === null ? null : (slot as SlotHandle).sceneView;
+}
+
 function closeSub(sub: BridgeRoot): void {
 	if (!sub.live) { return; }
 	sub.live = false;
@@ -1075,7 +1085,7 @@ function implementUi(): void {
 		if (sub === undefined || sub.outer !== r || sub.scene === null) {
 			throw new Error(`ui.mountScene: guest root ${unboxInt(a[1])} is not a Scene3D opened in Void area ${r.key}`);
 		}
-		mountGuestScene(sub.scene as GuestScene3D, areaOf(r, "ui.mountScene"), nodeArg(r, a, 2));
+		mountGuestScene(sub.scene as GuestScene3D, areaOf(r, "ui.mountScene"), nodeArg(r, a, 2), sceneViewOf(r));
 		return done();
 	});
 	implementUiRoutine("ui.prop", (call: HostCall, a: RaiserValue[]): RaiserValue => {
@@ -1592,13 +1602,14 @@ function startSlot(
 	parent: HostNode,
 	before: HostNode | null,
 	fallback: NeonNode | null,
+	sceneView: NeonNode | null,
 ): SlotHandle {
 	refuseClosed(program, "openSlot");
 	const start = host.createText("");
 	place(host, parent, start, before);
 	const end = host.createText("");
 	place(host, parent, end, before);
-	const slot = new SlotHandle(program, view, args, host, start, end, fallback);
+	const slot = new SlotHandle(program, view, args, host, start, end, fallback, sceneView);
 	program.slots.push(slot);
 	openSlots.push(slot);
 	return slot;
@@ -1631,8 +1642,9 @@ export function openSlot(
 	parent: HostNode,
 	before: HostNode | null,
 	fallback: NeonNode | null = null,
+	sceneView: NeonNode | null = null,
 ): SlotHandle {
-	const slot = startSlot(program, view, args, host, parent, before, fallback);
+	const slot = startSlot(program, view, args, host, parent, before, fallback, sceneView);
 	slot.owned = true;
 	try {
 		mountReported(slot);
@@ -1656,11 +1668,12 @@ export interface GuestSlotProps {
 	view: string;
 	args?: RaiserHostValue[] | null;
 	fallback?: NeonNode | null;
+	sceneView?: NeonNode | null;
 }
 
 export function GuestSlot(props: GuestSlotProps): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		const slot = startSlot(props.program, props.view, props.args ?? [], host, parent, before, props.fallback ?? null);
+		const slot = startSlot(props.program, props.view, props.args ?? [], host, parent, before, props.fallback ?? null, props.sceneView ?? null);
 		onCleanup((): void => { if (!slot.closed) { release(slot); } });
 		mountReported(slot);
 	};
