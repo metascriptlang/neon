@@ -517,7 +517,7 @@ function hitValue(hit: Pointer3DEvent | null): RaiserHostValue[] {
 	];
 }
 
-function eventValue(e: NeonEvent, hit: Pointer3DEvent | null = null): RaiserHostValue {
+function eventValue(e: NeonEvent, hit: Pointer3DEvent | null, origin: number): RaiserHostValue {
 	const hitFields = hitValue(hit);
 	return hostObject(
 		[
@@ -527,7 +527,7 @@ function eventValue(e: NeonEvent, hit: Pointer3DEvent | null = null): RaiserHost
 			"deltaX", "deltaY", "deltaMode", "files", "propagationStopped", "point", "distance", "ray", "uv",
 		],
 		[
-			hostString(e.type), hostValue(boxFloat(e.timeStamp)), hostString(e.value), hostValue(boxFloat(e.x)),
+			hostString(e.type), hostValue(boxFloat(e.timeStamp === 0 ? 0 : e.timeStamp - origin)), hostString(e.value), hostValue(boxFloat(e.x)),
 			hostValue(boxFloat(e.y)), hostValue(boxFloat(e.width)), hostValue(boxFloat(e.height)),
 			hostValue(boxFloat(e.contentWidth)), hostValue(boxFloat(e.contentHeight)), hostString(e.key), hostString(e.code),
 			hostValue(boxBool(e.altKey)), hostValue(boxBool(e.ctrlKey)), hostValue(boxBool(e.metaKey)),
@@ -561,7 +561,7 @@ function deliverEvent(r: BridgeRoot, handler: int32, name: string, e: NeonEvent,
 		p.waitingEvents.push({ root: r, handler, name, event: e, hit });
 		return;
 	}
-	const got = invoke(p, dispatch, [hostValue(boxInt(r.key)), hostValue(boxInt(handler)), hostString(name), eventValue(e, hit)]);
+	const got = invoke(p, dispatch, [hostValue(boxInt(r.key)), hostValue(boxInt(handler)), hostString(name), eventValue(e, hit, p.origin)]);
 	announce(p);
 	if (!got.ok) {
 		p.onError(got.error);
@@ -1170,7 +1170,8 @@ function refreshOverlay(neonRoot: string): ProjectOverlay {
 }
 
 // A guest's performance.now() counts from the program's creation, as a page's counts from its time origin. Under a
-// hold it is the held time, and its date moves with it from the epoch the holder names.
+// hold it is the held time, and its date moves with it from the epoch the holder names. Released, it goes on from the
+// held time, as Exact's `from + elapsed` does (host/web/frames.js:140-171 @13baecf13).
 function nowOf(p: GuestProgram): number {
 	if (p.held) { return p.heldNow; }
 	p.lastNow = Math.max(p.lastNow, performance.now() - p.origin);
@@ -1330,7 +1331,8 @@ export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAd
 export function releaseGuestClock(p: GuestProgram): void {
 	if (!p.held) { return; }
 	p.held = false;
-	p.lastNow = Math.max(p.lastNow, p.heldNow);
+	p.origin = performance.now() - p.heldNow;
+	p.lastNow = p.heldNow;
 	if (p.frameWanted && !p.closed) {
 		p.frameWanted = false;
 		const presented = callGuest(p, "raiserFrame", [hostValue(boxFloat(nowOf(p)))]);
