@@ -63,6 +63,8 @@ export class GuestProgram {
 	places: Place[] = [];
 	wake: number = -1;
 	running: boolean = false;
+	waitingEvents: WaitingEvent[] = [];
+	delivering: boolean = false;
 	origin: number = performance.now();
 	lastNow: number = 0;
 	held: boolean = false;
@@ -215,6 +217,14 @@ let nextKey: int32 = 1;
 let calling: GuestProgram | null = null;
 let registered = false;
 
+interface WaitingEvent {
+	root: BridgeRoot;
+	handler: int32;
+	name: string;
+	event: NeonEvent;
+	hit: Pointer3DEvent | null;
+}
+
 function guestCall<T>(p: GuestProgram, run: () => T): T {
 	if (p.running) { throw new Error("a native event re-entered its guest interpreter while a guest call was running"); }
 	const outer = calling;
@@ -225,6 +235,22 @@ function guestCall<T>(p: GuestProgram, run: () => T): T {
 	} finally {
 		p.running = false;
 		calling = outer;
+		deliverWaiting(p);
+	}
+}
+
+// An event the host fires while its guest's own call is on the stack (a scrollTo, measure or focus that settles at
+// once) waits until that call returns and is then delivered in order, as a browser queues it after the running script.
+function deliverWaiting(p: GuestProgram): void {
+	if (p.delivering) { return; }
+	p.delivering = true;
+	try {
+		while (p.waitingEvents.length > 0 && !p.running && !p.closed) {
+			const next = p.waitingEvents.shift() as WaitingEvent;
+			deliverEvent(next.root, next.handler, next.name, next.event, next.hit);
+		}
+	} finally {
+		p.delivering = false;
 	}
 }
 
@@ -515,6 +541,10 @@ function deliverEvent(r: BridgeRoot, handler: int32, name: string, e: NeonEvent,
 	}
 	if (inert(r) || dispatch === null) {
 		p.onError(`guest root ${r.key} refused ${name}: it is inert, mounted by program generation ${r.generation} and replaced by generation ${p.generation}`);
+		return;
+	}
+	if (p.running) {
+		p.waitingEvents.push({ root: r, handler, name, event: e, hit });
 		return;
 	}
 	const got = invoke(p, dispatch, [hostValue(boxInt(r.key)), hostValue(boxInt(handler)), hostString(name), eventValue(e, hit)]);
