@@ -31,17 +31,24 @@ interface Stage {
 	name: string;
 	pane: Style;
 	inside: [int32, int32];
-	outside: [int32, int32];
+	outside: [int32, int32] | null;
 	flat: boolean;
+	overScreen: boolean;
 }
 
+const WHOLE: Style = { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 };
+
 const STAGES: Stage[] = [
-	{ name: "plain", pane: { flex: 1 }, inside: [110, 60], outside: [50, 60], flat: false },
-	{ name: "zoomed and clipped", pane: { flex: 1, overflow: "hidden", transform: "scale(0.5)" }, inside: [130, 36], outside: [110, 60], flat: false },
-	{ name: "filtered", pane: { flex: 1, filter: "drop-shadow(0px 0px 1px #000000)" }, inside: [110, 60], outside: [50, 60], flat: false },
-	{ name: "rounded", pane: { flex: 1, overflow: "hidden", borderRadius: 40 }, inside: [110, 60], outside: [104, 4], flat: false },
-	{ name: "tilted", pane: { flex: 1, transform: "perspective(400px) rotateY(60deg)" }, inside: [150, 8], outside: [110, 60], flat: false },
-	{ name: "a Scene2D", pane: { flex: 1 }, inside: [110, 60], outside: [50, 60], flat: true },
+	{ name: "plain", pane: { flex: 1 }, inside: [110, 60], outside: [50, 60], flat: false, overScreen: false },
+	{ name: "zoomed and clipped", pane: { flex: 1, overflow: "hidden", transform: "scale(0.5)" }, inside: [130, 36], outside: [110, 60], flat: false, overScreen: false },
+	{ name: "filtered", pane: { flex: 1, filter: "drop-shadow(0px 0px 1px #000000)" }, inside: [110, 60], outside: [50, 60], flat: false, overScreen: false },
+	{ name: "rounded", pane: { flex: 1, overflow: "hidden", borderRadius: 40 }, inside: [110, 60], outside: [104, 4], flat: false, overScreen: false },
+	{ name: "tilted", pane: { flex: 1, transform: "perspective(400px) rotateY(60deg)" }, inside: [150, 8], outside: [110, 60], flat: false, overScreen: false },
+	{ name: "a Scene2D", pane: { flex: 1 }, inside: [110, 60], outside: [50, 60], flat: true, overScreen: false },
+	{ name: "the whole window", pane: WHOLE, inside: [10, 60], outside: null, flat: false, overScreen: true },
+	{ name: "the whole window, filtered", pane: { ...WHOLE, filter: "drop-shadow(0px 0px 1px #000000)" }, inside: [10, 60], outside: null, flat: false, overScreen: false },
+	{ name: "the whole window again", pane: WHOLE, inside: [10, 60], outside: null, flat: false, overScreen: true },
+	{ name: "a Scene2D over the whole window", pane: WHOLE, inside: [10, 60], outside: null, flat: true, overScreen: true },
 ];
 
 const [stage, setStage] = createSignal(0);
@@ -120,10 +127,13 @@ function check(frame: AreaFrame): void {
 		return `${pixels[i]},${pixels[i + 1]},${pixels[i + 2]}`;
 	};
 	const inside = seen(at.inside[0], at.inside[1]);
-	const outside = seen(at.outside[0], at.outside[1]);
-	const centre = seen(150, 60);
+	const outside = at.outside === null ? "0,0,0" : seen(at.outside[0], at.outside[1]);
+	const middle: int32 = at.outside === null ? 100 : 150;
+	const centre = seen(middle, 60);
+	const over = areas[0].subs.some((s): boolean => s.overScreen);
+	if (over !== at.overScreen) { fail(`${at.name}: drawn ${over ? "over the screen" : "as an image"}`); }
 	if (inside !== "255,0,0") { fail(`${at.name}: ${at.inside[0]},${at.inside[1]} in the box is ${inside}, not the scene's red`); }
-	if (outside !== "0,0,0") { fail(`${at.name}: ${at.outside[0]},${at.outside[1]} outside the box is ${outside}, not the window's black`); }
+	if (outside !== "0,0,0") { fail(`${at.name}: a pixel outside the box is ${outside}, not the window's black`); }
 	if (at.flat !== (centre === "255,0,0")) { fail(`${at.name}: the box's centre is ${centre}`); }
 }
 
@@ -136,8 +146,8 @@ function frame(): void {
 	}
 	if (turn === 3) {
 		const at = STAGES[stage()];
-		if (!at.flat && press(150, 60) !== "mesh") { fail(`${at.name}: a press on the mesh was not heard`); }
-		if (press(at.outside[0], at.outside[1]) !== "") { fail(`${at.name}: a press outside the box reached the mesh`); }
+		if (!at.flat && press(at.outside === null ? 100 : 150, 60) !== "mesh") { fail(`${at.name}: a press on the mesh was not heard`); }
+		if (at.outside !== null && press(at.outside[0], at.outside[1]) !== "") { fail(`${at.name}: a press outside the box reached the mesh`); }
 		if (at.name === "filtered") {
 			if (!warming()) { setWarming(true); flush(); }
 			if (progress.length === 0 || progress[progress.length - 1] < 1.0) {
@@ -149,7 +159,7 @@ function frame(): void {
 			setWarming(false);
 		}
 		if (stage() === STAGES.length - 1) {
-			console.log("PASS nested scene device: a Scene3D fills its nested <Void>'s box alone, plain, zoomed and clipped, filtered, rounded and tilted, takes a press there and precompiles there; a Scene2D does too");
+			console.log("PASS nested scene device: a Scene3D fills its nested <Void>'s box alone, plain, zoomed and clipped, filtered, rounded and tilted, takes a press there and precompiles there; a Scene2D does too; one that fills a plain window draws over the screen, and as an image while a filter is on");
 			process.exit(0);
 		}
 		setStage(stage() + 1);
