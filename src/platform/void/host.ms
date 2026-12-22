@@ -447,12 +447,26 @@ export interface WheelReach {
 	heard: boolean;
 }
 
+export interface FirstPointer {
+	type: string;
+	x: float32;
+	y: float32;
+	button: int32;
+	pressed: boolean;
+	mods: number;
+	dx: float32;
+	dy: float32;
+	deltaMode: number;
+}
+
 export interface VoidHost {
 	host: Host;
 	root: HostNode;
 	tree: VoidTree;
 	scene: Scene2D;
 	clickAt: (x: float32, y: float32) => void;
+	hearsFirst: (name: string) => boolean;
+	pointerFirst: (name: string, at: FirstPointer) => boolean;
 	pointerDown: (x: float32, y: float32, button: int32, mods?: number) => boolean;
 	pointerMove: (x: float32, y: float32, button: int32, pressed: boolean, mods?: number) => boolean;
 	pointerUp: (x: float32, y: float32, button: int32, mods?: number) => boolean;
@@ -1204,6 +1218,8 @@ export function createVoidHostWith(
 		block(`<${n.tag}> ${name}`);
 		return false;
 	};
+
+	let captureHeard = false;
 
 	const admitsLayer = (): boolean => {
 		if (guardTop === null) { return true; }
@@ -1995,6 +2011,7 @@ export function createVoidHostWith(
 				handler: (e: NeonEvent): void => { if (active) { handler(e); } },
 			};
 			events.push(entry);
+			if (name.endsWith("Capture")) { captureHeard = true; }
 			if (getOwner() !== null) {
 				onCleanup((): void => {
 					active = false;
@@ -2158,6 +2175,8 @@ export function createVoidHostWith(
 		}
 		return false;
 	};
+
+	const hearsFirst = (name: string): boolean => captureHeard && anyHandler(name);
 
 	let captured: VoidNode | null = null;
 	let capturedButton: int32 = 0;
@@ -2339,6 +2358,36 @@ export function createVoidHostWith(
 		}
 		const press = (span as TextSpan).onPress;
 		if (press !== null && spanAt(under as VoidNode, x, y) === span && admits(under as VoidNode, "onPress")) { (press as (e: NeonEvent) => void)(ev); }
+	};
+
+	// React's capture phase: the nodes from the root in to the target hear the event before the content does. The node
+	// that stops a press holds the pointer until that button is up, as the target of a press does.
+	const pointerFirst = (name: string, at: FirstPointer): boolean => {
+		const target = pointerTarget(at.x, at.y);
+		if (target === null) { return false; }
+		const ev = pointerEvent(at.type, at.x, at.y, at.button, at.pressed, at.mods);
+		ev.deltaX = at.dx;
+		ev.deltaY = at.dy;
+		ev.deltaMode = at.deltaMode;
+		const local = (target as VoidNode).ref.globalToLocal(vec2(at.x, at.y));
+		ev.locationX = local.x;
+		ev.locationY = local.y;
+		for (const n of inputPath(target).reverse()) {
+			if (n.disposed) { continue; }
+			fire(n, name, ev);
+			if (!ev.propagationStopped) { continue; }
+			if (at.type === "pointerdown" && captured === null && capturedLayer === null && !n.disposed) {
+				captured = n;
+				capturedButton = at.button;
+			} else if (at.type === "pointerup" && at.button === capturedButton) {
+				captured = null;
+				capturedLayer = null;
+				touching = false;
+				showCursor();
+			}
+			return true;
+		}
+		return false;
 	};
 
 	const pointerDown = (x: float32, y: float32, button: int32, mods?: number): boolean => {
@@ -2912,7 +2961,7 @@ export function createVoidHostWith(
 	};
 
 	return {
-		host, root, tree, scene, clickAt, pointerDown, pointerMove, pointerUp, wheel, drop, pointerLeave, textInput, keyDown, keyUp,
+		host, root, tree, scene, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, wheel, drop, pointerLeave, textInput, keyDown, keyUp,
 		takesPointer: (n: VoidNode): boolean => takesPointer(tree, n),
 		setLayers: (paintOrder: () => AreaLayer[]): void => { layerOrder = paintOrder; },
 		commitText: commit, composeText: compose, setWindowFocus, layout,

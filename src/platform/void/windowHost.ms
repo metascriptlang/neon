@@ -602,6 +602,7 @@ export function deliverPointer(a: WindowArea, e: AreaPointerEvent): void {
 	const kind = captureKind(e);
 	if (kind !== null && captureInput(a.vh, kind as CaptureKind, (e.pixelX as float32) / a.scale, (e.pixelY as float32) / a.scale, e.button)) { return; }
 	if (e.kind === AreaPointerKind.Motion || e.kind === AreaPointerKind.Wheel) {
+		if (keptFromContent(a, e)) { return; }
 		a.hub.pointer(e);
 		queueContinuous(a, e);
 		return;
@@ -610,8 +611,40 @@ export function deliverPointer(a: WindowArea, e: AreaPointerEvent): void {
 }
 
 export function deliverFramePointer(a: WindowArea, e: AreaPointerEvent): void {
+	if (keptFromContent(a, e)) { return; }
 	a.hub.pointer(e);
-	deliverGesturePointer(a, e);
+	hearPointer(a, e);
+}
+
+function firstName(e: AreaPointerEvent): string | null {
+	if (e.kind === AreaPointerKind.Motion) { return "onPointerMoveCapture"; }
+	if (e.kind === AreaPointerKind.Wheel) { return "onWheelCapture"; }
+	if (e.kind !== AreaPointerKind.Button || e.button === DESKTOP_BACK_BUTTON) { return null; }
+	return e.pressed ? "onPointerDownCapture" : "onPointerUpCapture";
+}
+
+// Whether a capture handler kept the event from the content, before the listeners of a <Void> area hear it.
+function keptFromContent(a: WindowArea, e: AreaPointerEvent): boolean {
+	const name = firstName(e);
+	if (name === null || !a.vh.hearsFirst(name as string)) { return false; }
+	if (e.kind === AreaPointerKind.Button) { drainInput(a); }
+	const motion = e.kind === AreaPointerKind.Motion;
+	const wheel = e.kind === AreaPointerKind.Wheel;
+	const per = wheel && e.deltaMode === DOM_DELTA_PIXEL ? a.scale : 1.0 as float32;
+	const kept = flush((): boolean => a.vh.pointerFirst(name as string, {
+		type: motion ? "pointermove" : wheel ? "wheel" : e.pressed ? "pointerdown" : "pointerup",
+		x: (e.pixelX as float32) / a.scale, y: (e.pixelY as float32) / a.scale,
+		button: motion ? a.held : wheel ? 0 as int32 : e.button,
+		pressed: motion ? a.held > (0 as int32) : e.pressed && !wheel,
+		mods: (e.mods as uint16) as number,
+		dx: wheel ? (e.dx as float32) / per : 0.0, dy: wheel ? (e.dy as float32) / per : 0.0, deltaMode: e.deltaMode,
+	}));
+	if (kept && !motion && !wheel) { holdButton(a, e); }
+	return kept;
+}
+
+function holdButton(a: WindowArea, e: AreaPointerEvent): void {
+	if (e.pressed) { a.held = e.button; } else if (a.held === e.button) { a.held = 0 as int32; }
 }
 
 // A touch reaches the area's own listeners raw and its tree through the gestures touch.ms recognizes, as Flutter's
@@ -621,6 +654,10 @@ export function deliverRawPointer(a: WindowArea, e: AreaPointerEvent): void {
 }
 
 export function deliverGesturePointer(a: WindowArea, e: AreaPointerEvent): void {
+	if (!keptFromContent(a, e)) { hearPointer(a, e); }
+}
+
+function hearPointer(a: WindowArea, e: AreaPointerEvent): void {
 	drainInput(a);
 	flush((): void => { dispatchPointer(a, e); });
 }
