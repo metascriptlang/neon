@@ -8,7 +8,7 @@ import { element } from "../../src/macros/ui/element";
 import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { NeonNode, Host } from "../../src/render/hostTypes";
 import { Void } from "../../src/components/primitives";
-import { Scene3D, Scene3DHandle, Group, Gltf, GltfMaterialEdit, GltfMaterialInfo, useTexture, useGltf, gltfMaterials, editGltf, assetUrlScope, AssetUrl } from "../../src/components/scene3d";
+import { Scene3D, Scene3DHandle, Group, Gltf, GltfGraph, GltfMaterialEdit, GltfMaterialInfo, useTexture, useGltf, gltfMaterials, editGltf, assetUrlScope, AssetUrl } from "../../src/components/scene3d";
 import { findByName, nodeIdAt } from "../../../void/src/void3d/scene";
 import { isTexture } from "../../../void/src/void3d/texture";
 
@@ -99,6 +99,22 @@ test "a model mounts once it is in, by the URL its scope names, and its siblings
 	assert !has(m, "cube"), "and the model is not";
 	assert await shows(m, "cube"), "the model mounted once it was in";
 	assert has(m, "beside") && asked.join(",") === "board", asked.join(",");
+	m.cleanup();
+}
+
+test "a model hands its graph out once it is in, so a frame may ask it for a morph" {
+	let graph: GltfGraph | null = null;
+	const Board: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const model = useGltf(GLB, { pbr: true });
+		element(<Gltf data={model()} graph={(given: GltfGraph): void => { graph = given; }} />)(host, parent, before);
+	};
+	const m = scene(Board);
+	assert graph === null, "no graph while the model loads";
+	assert await shows(m, "cube"), "the model mounted once it was in";
+	assert graph !== null, "the graph came with the model";
+	let said = "";
+	try { (graph as GltfGraph).morph("cube"); } catch (error) { said = error.message; }
+	assert said === `Gltf: morph("cube"): the node's mesh has no morph targets`, said;
 	m.cleanup();
 }
 
