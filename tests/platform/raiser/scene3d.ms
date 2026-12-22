@@ -2,7 +2,7 @@ import { accessor, createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { GraphContent, DrawnContent, TableContent, ShadowContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, WarmedScene, MorphFlagContent } from "./scene3dViews";
+import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, WarmedScene, MorphFlagContent } from "./scene3dViews";
 import { element } from "../../../src/macros/ui/element";
 import { View, Void } from "../../../src/components/primitives";
 import { useContext } from "../../../src/render/context";
@@ -123,6 +123,22 @@ export function sparks(root: int32): void {
 
 export function bare(root: int32): void {
 	mountGuest(root, (): NeonNode => InScene(BareContent()));
+}
+
+const [cameraX, setCameraXValue] = createSignal<float32>(0.0);
+let presses: number = 0;
+
+export function ownCamera(root: int32): void {
+	mountGuest(root, (): NeonNode => InScene(CameraContent(cameraX, (): void => { presses += 1; })));
+}
+
+export function setCameraX(x: number): void {
+	setCameraXValue(x as float32);
+	flush();
+}
+
+export function pressCount(): string {
+	return presses.toString();
 }
 
 const [warming, setWarming] = createSignal<boolean>(true);

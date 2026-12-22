@@ -138,6 +138,13 @@ export function DrawnContent(items: Accessor<string[]>, height: Accessor<float32
 	</>);
 }
 
+export function CameraContent(x: Accessor<float32>, pressed: () => void): NeonNode {
+	return element(<>
+		<Camera3D active={true} position={vec3(x(), 0.0, 9.0)} />
+		<Mesh name={"card"} geometry={cube()} onPress={(): void => { pressed(); }} />
+	</>);
+}
+
 export function TableContent(): NeonNode {
 	return element(<>
 		<Camera3D position={vec3(0.0, 4.0, 9.0)} pitch={0.4} />

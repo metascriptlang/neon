@@ -4,7 +4,9 @@ import { element } from "../../src/macros/ui/element";
 import { View, Void } from "../../src/components/primitives";
 import { createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
-import { Scene3D, Scene3DHandle } from "../../src/components/scene3d";
+import { Scene3D, Scene3DHandle, Camera3D, OrbitControls, OrbitAction } from "../../src/components/scene3d";
+import { Show } from "../../src/macros/ui/flow";
+import { NeonEvent, neonEvent } from "../../src/render/event";
 import {
 	GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString, hostValue, boxFloat,
 } from "../../src/platform/raiser/native";
@@ -17,7 +19,7 @@ import {
 } from "../../src/platform/void/windowHost";
 import { AreaLayer, AreaPointerKind, AreaPointerEvent, AreaKeyMod } from "../../src/render/voidAreaHandle";
 import { FontId, addFont } from "../../../void/src/void2d/font";
-import { Scene3D as VoidScene3D } from "../../../void/src/void3d/scene";
+import { NodeId3D, Scene3D as VoidScene3D } from "../../../void/src/void3d/scene";
 
 const errors: string[] = [];
 let shared: GuestProgram | null = null;
@@ -244,6 +246,12 @@ test "a guest's Void with no pointer listener leaves the window's area without o
 	dispose();
 }
 
+function pressCount(p: GuestProgram): string {
+	const got = callGuest(p, "pressCount", []);
+	if (!got.ok) { throw new Error(`pressCount: ${got.error}`); }
+	return got.value.text();
+}
+
 test "a guest Scene3D's precompileBudgetMs reaches the host, which refuses a negative one by name" {
 	const p = program();
 	const before = errors.length;
@@ -284,6 +292,56 @@ when (voidDummy) {
 		assert heard.length >= 2 && heard[0] === 0 && heard[heard.length - 1] === 1, `progress ${heard.join(",")}`;
 		for (let i = 1; i < heard.length; i++) { assert heard[i] > heard[i - 1], `progress ${heard.join(",")}`; }
 		assert guestScenes().length === 0, "the guest unmounted its scene once it heard 1";
+		dispose();
+		doorShutdown();
+	}
+
+	test "a slot's sceneView shows a guest's Scene3D from the editor's camera and turns it, and the guest's node still presses" {
+		doorSetup(null, null, 2, 0, 1);
+		const p = program();
+		const [shown, setShown] = createSignal<boolean>(true);
+		const outside: NodeId3D[] = [];
+		const sceneView = element(<Show when={shown()}>
+			<Camera3D position={vec3(0.0, 0.0, 5.0)} ref={(node: NodeId3D): void => { outside.push(node); }} />
+			<OrbitControls mouseButtons={{ left: OrbitAction.None, middle: OrbitAction.Pan, right: OrbitAction.Rotate }} />
+		</Show>);
+		const root = mockNode("root");
+		const dispose = render(element(<View>
+			<GuestSlot program={p} view="ownCamera" args={[]} sceneView={sceneView} />
+		</View>), mockHost(), root as unknown as HostNode);
+		flush();
+		assert errors.length === 0, errors.join("\n");
+		const scene = only().scene;
+		assert scene.activeCamera === outside[0], "the editor's camera draws over the guest's active one";
+		const moved = callGuest(p, "setCameraX", [hostValue(boxFloat(3.0))]);
+		flush();
+		assert moved.ok && scene.activeCamera === outside[0], "a change of the guest's camera does not take the view back";
+		const area = root.children[0].children.find((n) => n.tag === "void");
+		if (area === undefined) { throw new Error("the guest opened no Void in the slot"); }
+		const hub = mockAreaHub(area);
+		hub.resize({ pixelWidth: 200, pixelHeight: 200, scale: 1.0 });
+		const send = (kind: AreaPointerKind, button: number, pressed: boolean, x: float32): void => {
+			const e: NeonEvent = neonEvent("pointer");
+			e.button = button;
+			e.pressed = pressed;
+			const hit = hub.layers()[0].hit;
+			if (hit === null) { throw new Error("the guest's Scene3D takes no pointer"); }
+			(hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(x, 100.0, kind, e);
+		};
+		send(AreaPointerKind.Button, 2, true, 100.0);
+		send(AreaPointerKind.Motion, 2, true, 130.0);
+		send(AreaPointerKind.Button, 2, false, 130.0);
+		assert scene.locals[outside[0].index].position.x < -0.1, "a right drag from the guest's node turns the editor's camera";
+		assert pressCount(p) === "0", "and does not press the node";
+		send(AreaPointerKind.Button, 1, true, 100.0);
+		send(AreaPointerKind.Button, 1, false, 100.0);
+		flush();
+		assert pressCount(p) === "1", "a left press presses the guest's node";
+		setShown(false);
+		flush();
+		const back = scene.activeCamera;
+		assert back !== null && scene.locals[(back as NodeId3D).index].position.x === 3.0, "the guest's camera draws once the editor's is gone";
+		assert errors.length === 0, errors.join("\n");
 		dispose();
 		doorShutdown();
 	}
