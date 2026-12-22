@@ -36,7 +36,8 @@ import {
 import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { homeDir } from "std/os";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
-import { AssetRead, assetScope } from "../../render/assetScope";
+import { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
+import { createObjectURL, revokeObjectURL } from "../../../../void/src/loader/file";
 import { setAreaClockSource, setNodeClock } from "../../render/voidClock";
 import { setContext } from "../../render/context";
 import { FontFaceScope, fontFaceScope, declareFaces } from "../../render/fontFaceScope";
@@ -48,6 +49,11 @@ export {
 } from "msc/embed/index";
 
 const STYLE_TABLE: string[][] = styleTable();
+
+interface HeldAsset {
+	bytes: Buffer;
+	url: string;
+}
 
 export class GuestProgram {
 	nextFaceScope: int32 = 1;
@@ -63,6 +69,7 @@ export class GuestProgram {
 	places: Place[] = [];
 	wake: number = -1;
 	wokeRunning: boolean = false;
+	assetUrls: Map<string, HeldAsset> = new Map<string, HeldAsset>();
 	running: boolean = false;
 	waitingEvents: WaitingEvent[] = [];
 	delivering: boolean = false;
@@ -718,6 +725,31 @@ function closeSub(sub: BridgeRoot): void {
 	}
 }
 
+// The URL Void's loader reads a guest's asset by: its project file, or, when the embedder gives the guest a System, the
+// bytes that System holds, under one object URL for as long as they stay the same.
+function assetUrls(p: GuestProgram): AssetUrl {
+	return (path: string): string => {
+		if (p.system === null) { return path.startsWith("/") ? path : `${p.root}/${path}`; }
+		const bytes = assetReader(p)(path);
+		const known = p.assetUrls.get(path);
+		if (known !== null) {
+			if (sameBytes(known.bytes, bytes)) { return known.url; }
+			revokeObjectURL(known.url);
+		}
+		const url = createObjectURL(bytes);
+		p.assetUrls.set(path, { bytes, url });
+		return url;
+	};
+}
+
+function sameBytes(a: Buffer, b: Buffer): boolean {
+	if (a.length !== b.length) { return false; }
+	for (let i = 0; i < a.length; i += 1) {
+		if (a[i] !== b[i]) { return false; }
+	}
+	return true;
+}
+
 function assetReader(p: GuestProgram): AssetRead {
 	return (path: string): Buffer => {
 		const full = path.startsWith("/") ? path : `${p.root}/${path}`;
@@ -847,6 +879,7 @@ function withGuestAssets(r: BridgeRoot, make: () => HostNode): HostNode {
 	const scope = createOwner();
 	return runWithOwner(scope, (): HostNode => {
 		setContext(assetScope, assetReader(r.program));
+		setContext(assetUrlScope, assetUrls(r.program));
 		return make();
 	});
 }
@@ -1085,7 +1118,7 @@ function implementUi(): void {
 	implementUiRoutine("ui.openScene", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		areaOf(r, "Scene3D");
-		const scene = new GuestScene3D(assetReader(r.program), (message: string): void => { r.program.onError(message); });
+		const scene = new GuestScene3D(assetReader(r.program), assetUrls(r.program), (message: string): void => { r.program.onError(message); });
 		const sub = openSub(r, scene.host, sceneRegion(scene));
 		sub.scene = scene;
 		return boxInt(sub.key);
@@ -1698,6 +1731,8 @@ export function closeGuest(p: GuestProgram): void {
 		if (slot.owned) { closeSlot(slot); } else { release(slot); }
 	}
 	p.closed = true;
+	for (const held of p.assetUrls.values()) { revokeObjectURL(held.url); }
+	p.assetUrls.clear();
 	p.unclock();
 	dropPendingWork(p.interp);
 	disarm(p);

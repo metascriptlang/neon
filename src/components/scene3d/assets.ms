@@ -1,10 +1,14 @@
 import { Accessor, accessor } from "../../core/signal";
 import { useContext } from "../../render/context";
-import { AssetRead, assetScope } from "../../render/assetScope";
-import { decodeImage } from "../../../../void/src/assets/image";
+import { assetScope, assetUrlScope } from "../../render/assetScope";
+import { createAsyncMemo } from "../../core/memo";
+import { createRenderEffect } from "../../core/effect";
+import { Cleanup } from "../../core/types";
+import { ImageEntry, loadImage, releaseImage } from "../../../../void/src/assets/imageLoad";
+import { LoadState } from "../../../../void/src/loader/load";
 import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 import { TextureId } from "../../../../void/src/void3d/texture";
-import { addTexture, releaseTexture } from "../../../../void/src/void3d/draw";
+import { addImageTexture, releaseTexture } from "../../../../void/src/void3d/draw";
 import { GltfData, GltfMaterialImport, GltfSkinMesh, IDENTITY_TEXTURE_TRANSFORM, NO_TEXTURE_INDEX, loadGlbDetailed } from "../../../../void/src/void3d/gltf";
 import { MorphData, MorphPrimitiveData } from "../../../../void/src/void3d/morphGeometry";
 import { MeshData, copy, stride, vertexCount } from "../../../../void/src/void3d/meshData";
@@ -12,7 +16,7 @@ import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./gltfEdit";
 import { SceneState, requireScene } from "./core";
 import { gltfData } from "./gltf";
 
-export { AssetRead, assetScope } from "../../render/assetScope";
+export { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
 
 export interface TextureOptions {
 	filter?: FilterMode | null;
@@ -21,32 +25,53 @@ export interface TextureOptions {
 
 export function useTexture(path: string, options: TextureOptions = {}): Accessor<TextureId> {
 	const state = requireScene("useTexture").state;
-	const read = useContext(assetScope);
+	const url = useContext(assetUrlScope)(path);
 	const filter = options.filter === null ? FilterMode.Linear : options.filter as FilterMode;
 	const wrap = options.wrap === null ? Wrap.Clamp : options.wrap as Wrap;
-	const texture = sceneTexture(state, path, filter, wrap, read);
+	const entry = loadImage(url);
+	defer entry.releaseImage();
+	const texture = sceneTexture(state, entry, path, filter, wrap);
+	if (entry.loadState() === LoadState.Pending) { awaitImage(state, entry, path); }
 	return accessor((): TextureId => texture);
 }
 
-function sceneTexture(state: SceneState, path: string, filter: FilterMode, wrap: Wrap, read: AssetRead): TextureId {
-	for (const entry of state.textures) {
-		if (entry.path === path && entry.filter === filter && entry.wrap === wrap && entry.read === read) { return entry.texture; }
+// The texture is usable at once and draws once its image arrives (void3d/draw.ms addImageTexture), so what waits is this
+// effect alone: a Loading above shows its fallback, and a tree without one mounts and fills in.
+function awaitImage(state: SceneState, entry: ImageEntry, path: string): void {
+	const arrived = createAsyncMemo<boolean>((prev: boolean | null): Promise<boolean> => imageArrived(entry, path));
+	createRenderEffect<boolean>(
+		(prev: boolean | null): boolean => arrived(),
+		(value: boolean, prev: boolean | null): Cleanup | null => {
+			state.invalidate();
+			return null;
+		},
+	);
+}
+
+async function imageArrived(entry: ImageEntry, path: string): Promise<boolean> {
+	try {
+		await entry.loaded;
+	} catch (error) {
+		throw new Error(`useTexture: ${path}: ${error.message}`);
 	}
-	const decoded = decodeImage(read(path));
-	if (!decoded.ok) { throw new Error(`useTexture: cannot decode ${path}: ${decoded.error}`); }
-	const image = decoded.value;
-	const loaded = addTexture(state.handle.context, {
-		pixels: image.pixels, width: image.width, height: image.height, filter: filter, wrap: wrap,
-	});
+	return true;
+}
+
+function sceneTexture(state: SceneState, entry: ImageEntry, path: string, filter: FilterMode, wrap: Wrap): TextureId {
+	for (const shared of state.textures) {
+		if (shared.url === entry.url && shared.filter === filter && shared.wrap === wrap) { return shared.texture; }
+	}
+	if (entry.loadState() === LoadState.Failed) { throw new Error(`useTexture: ${path}: ${entry.error}`); }
+	const loaded = addImageTexture(state.handle.context, entry, filter, wrap);
 	if (!loaded.ok) { throw new Error(`useTexture: ${path} did not upload: ${loaded.error}`); }
-	state.textures.push({ path, filter, wrap, read, texture: loaded.value });
+	state.textures.push({ url: entry.url, filter, wrap, texture: loaded.value });
 	return loaded.value;
 }
 
 export function releaseSceneTextures(state: SceneState): void {
 	for (const entry of state.textures) {
 		const released = releaseTexture(state.handle.context, entry.texture);
-		if (!released.ok) { throw new Error(`Scene3D: releasing the texture of ${entry.path} failed: ${released.error}`); }
+		if (!released.ok) { throw new Error(`Scene3D: releasing the texture of ${entry.url} failed: ${released.error}`); }
 	}
 	state.textures.length = 0;
 }

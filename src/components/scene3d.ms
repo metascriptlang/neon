@@ -36,6 +36,6 @@ when (raiser) {
 	export { OrbitControls, OrbitControlsProps, OrbitAction, OrbitMouseButtons } from "./scene3d/orbitControls";
 	export { Decal, DecalProps, DecalNormalFade } from "./scene3d/decal";
 	export { Line, LineProps } from "./scene3d/line";
-	export { useTexture, useGltf, gltfMaterials, editGltf, assetScope, AssetRead, TextureOptions } from "./scene3d/assets";
+	export { useTexture, useGltf, gltfMaterials, editGltf, assetScope, assetUrlScope, AssetRead, AssetUrl, TextureOptions } from "./scene3d/assets";
 	export { GltfLoad, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit } from "./scene3d/gltfEdit";
 }

@@ -67,10 +67,9 @@ export interface SharedGeometry {
 }
 
 export interface SharedTexture {
-	path: string;
+	url: string;
 	filter: FilterMode;
 	wrap: Wrap;
-	read: (path: string) => Buffer;
 	texture: TextureId;
 }
 
