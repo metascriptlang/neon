@@ -14,12 +14,12 @@ import {
 	setTextRuns, setMaxWidth, setTextAlign, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
 	setRotation, setScaleX, setScaleY, setPivot, sprite, setTile, setTileWrap, setImageStyle,
 } from "../../../../void/src/void2d/node";
-import { Texture, fromPixels, close as closeTexture } from "../../../../void/src/gpu/texture";
 import { tile, whiteTile } from "../../../../void/src/void2d/types";
 import { ObjectFit, imageStyle } from "../../../../void/src/void2d/imageStyle";
-import { decodeImage } from "../../../../void/src/assets/image";
-import { readFileBytes } from "../../../../void/src/assets/imageFile";
-import { AssetRead, assetScope } from "../../render/assetScope";
+import { loadImage, releaseImage } from "../../../../void/src/assets/imageLoad";
+import { ImageTexture, imageTexture, release as releaseTexture } from "../../../../void/src/assets/imageTexture";
+import { LoadState } from "../../../../void/src/loader/load";
+import { AssetUrl, assetUrlScope } from "../../render/assetScope";
 import { countImageLoads } from "../../render/imageLoads";
 import { FontFaceScope, fontFaceScope } from "../../render/fontFaces";
 import { familyFont, scopedFamilies, realizeFaces } from "./fontFaces";
@@ -132,8 +132,9 @@ export class VoidNode {
 	svgPicture: NodeRef | null = null;
 	spinner: Spinner | null = null;
 	image: SharedImage | null = null;
+	awaitedImage: SharedImage | null = null;
 	imageSource: string = "";
-	readAsset: AssetRead | null = null;
+	assetUrl: AssetUrl | null = null;
 	faces: FontFaceScope | null = null;
 
 	constructor(ref: NodeRef, raw: boolean = false) {
@@ -307,32 +308,23 @@ function imagePath(uri: string): string {
 	return uri;
 }
 
-// One texture per image source, as Heaps' Image.toTexture caches it (hxd/res/Image.hx:695-697): the Images of one
-// source share it, and the last of them closes it. It keeps no pixels on the CPU: a lost texture re-reads and
-// decodes its source, as Heaps' realloc calls loadTexture again (Image.hx:549-558).
+// One texture per image URL, as Heaps' Image.toTexture caches it (hxd/res/Image.hx:695-697): the Images of one URL share
+// it, and the last of them closes it.
 class SharedImage {
-	id: int32;
-	read: AssetRead | null;
-	path: string;
-	texture: Texture;
-	width: int32;
-	height: int32;
+	url: string;
+	image: ImageTexture;
 	users: int32 = 1;
 
-	constructor(id: int32, read: AssetRead | null, path: string, texture: Texture, width: int32, height: int32) {
-		this.id = id;
-		this.read = read;
-		this.path = path;
-		this.texture = texture;
-		this.width = width;
-		this.height = height;
+	constructor(url: string, image: ImageTexture) {
+		this.url = url;
+		this.image = image;
 	}
 }
 
 let sharedImages: SharedImage[] = [];
 
-// Images decoded but not yet reported: a Void host decodes a source as it is set, and its onLoad or onError fires at
-// the next layout, so until then the Image still counts as loading.
+// Images not yet reported: one counts from the moment its source is set until its onLoad or onError fires, at the layout
+// after its load settles.
 let unsettledImages: int32 = 0;
 countImageLoads((): int32 => unsettledImages);
 
@@ -340,35 +332,41 @@ export function sharedImageCount(): int32 {
 	return sharedImages.length as int32;
 }
 
-function readImage(read: AssetRead | null, path: string): Buffer {
-	return read === null ? readFileBytes(path) : (read as AssetRead)(path);
+function holdImage(url: string): Result<SharedImage, string> {
+	for (const shared of sharedImages) {
+		if (shared.url !== url) { continue; }
+		shared.users += 1;
+		return Result.ok(shared);
+	}
+	const entry = loadImage(url);
+	defer entry.releaseImage();
+	if (entry.loadState() === LoadState.Failed) { return Result.err(entry.error); }
+	const made = imageTexture(entry);
+	if (!made.ok) { return Result.err(made.error.toString()); }
+	const shared = new SharedImage(url, made.value);
+	sharedImages.push(shared);
+	return Result.ok(shared);
 }
 
-let nextSharedImage: int32 = 1;
-
-// The realloc closure captures only the entry's id and its uri, values that cannot reach back to it, and finds the
-// entry's reader through the cache when the texture is lost.
-function rereadImage(id: int32, uri: string): Owned<(texture: Texture) => void> {
-	return (texture: Texture): void => {
-		const found = sharedImages.filter((entry: SharedImage): boolean => entry.id === id);
-		if (found.length === 0) { throw new Error(`void host: Image source "${uri}" lost its texture after its last Image closed it`); }
-		const entry = found[0];
-		const decoded = decodeImage(readImage(entry.read, entry.path));
-		if (!decoded.ok) { throw new Error(`void host: Image source "${uri}" no longer decodes for a lost texture: ${decoded.error}`); }
-		const uploaded = texture.upload(decoded.value.pixels);
-		if (!uploaded.ok) { throw new Error(`void host: Image source "${uri}" did not upload again: ${uploaded.error}`); }
-	};
+function letGoImage(shared: SharedImage): void {
+	shared.users -= 1;
+	if (shared.users > 0) { return; }
+	sharedImages = sharedImages.filter((other: SharedImage): boolean => other !== shared);
+	shared.image.releaseTexture();
 }
 
 function dropImage(n: VoidNode): void {
 	const held = n.image;
 	n.image = null;
+	if (held !== null) { letGoImage(held as SharedImage); }
+}
+
+function dropAwaitedImage(n: VoidNode): void {
+	const held = n.awaitedImage;
+	n.awaitedImage = null;
 	if (held === null) { return; }
-	const shared = held as SharedImage;
-	shared.users -= 1;
-	if (shared.users > 0) { return; }
-	sharedImages = sharedImages.filter((other: SharedImage): boolean => other !== shared);
-	shared.texture.closeTexture();
+	unsettledImages -= 1;
+	letGoImage(held as SharedImage);
 }
 
 function truncateMode(mode: string): Truncate {
@@ -1627,6 +1625,7 @@ export function createVoidHostWith(
 		}
 		for (let i = images.length - 1; i >= 0; i -= 1) {
 			if (!images[i].disposed) { continue; }
+			dropAwaitedImage(images[i]);
 			dropImage(images[i]);
 			images.splice(i, 1);
 		}
@@ -1636,54 +1635,75 @@ export function createVoidHostWith(
 	const settle = (n: VoidNode, source: string, error: string): void => {
 		loads.push({ node: n, source, error });
 		unsettledImages += 1;
+		layoutStale = true;
 		askLayout();
 	};
 
-	const loadImage = (n: VoidNode, uri: string): void => {
-		n.imageSource = uri;
+	const failImage = (n: VoidNode, uri: string, error: string): void => {
 		dropImage(n);
-		if (uri === "") {
-			n.ref.setVisible(false);
-			return;
-		}
-		const path = imagePath(uri);
-		const read = n.readAsset;
-		for (const shared of sharedImages) {
-			if (shared.read === read && shared.path === path) {
-				shared.users += 1;
-				n.image = shared;
-				n.ref.setTile(tile(shared.texture, shared.width as float32, shared.height as float32));
-				n.ref.setVisible(true);
-				settle(n, uri, "");
-				return;
-			}
-		}
-		let bytes: Buffer | null = null;
-		try {
-			bytes = readImage(read, path);
-		} catch (error) {
-			n.ref.setVisible(false);
-			settle(n, uri, `void host: Image source "${uri}" cannot be read: ${error.message}`);
-			return;
-		}
-		const decoded = decodeImage(bytes as Buffer);
-		if (!decoded.ok) {
-			n.ref.setVisible(false);
-			settle(n, uri, `void host: Image source "${uri}" does not decode: ${decoded.error}`);
-			return;
-		}
-		const pixels = decoded.value;
-		const made = Texture.fromPixels(pixels.pixels, pixels.width, pixels.height, false);
-		if (!made.ok) { throw new Error(`void host: Image source "${uri}" did not upload: ${made.error}`); }
-		const id = nextSharedImage;
-		nextSharedImage += 1;
-		made.value.realloc = rereadImage(id, uri);
-		const shared = new SharedImage(id, read, path, made.value, pixels.width, pixels.height);
-		sharedImages.push(shared);
-		n.image = shared;
-		n.ref.setTile(tile(made.value, pixels.width as float32, pixels.height as float32));
+		n.ref.setVisible(false);
+		settle(n, uri, `void host: Image source "${uri}" did not load: ${error}`);
+	};
+
+	const showImage = (n: VoidNode, uri: string, next: SharedImage): void => {
+		dropImage(n);
+		n.image = next;
+		const entry = next.image.entry;
+		n.ref.setTile(tile(next.image.texture, entry.width as float32, entry.height as float32));
 		n.ref.setVisible(true);
 		settle(n, uri, "");
+	};
+
+	const showWhenLoaded = async (n: VoidNode, uri: string, next: SharedImage): Promise<void> => {
+		let error = "";
+		try { await next.image.entry.loaded; } catch (e) { error = e.message; }
+		if (n.awaitedImage !== next || n.imageSource !== uri) { return; }
+		if (error !== "") {
+			dropAwaitedImage(n);
+			failImage(n, uri, error);
+			return;
+		}
+		n.awaitedImage = null;
+		unsettledImages -= 1;
+		showImage(n, uri, next);
+	};
+
+	// A source that has to load leaves the image before it on screen until it arrives, as an <img> does when its src
+	// changes (HTML, "update the image data": the current request stays until the pending one is available).
+	const setImageSource = (n: VoidNode, uri: string): void => {
+		n.imageSource = uri;
+		dropAwaitedImage(n);
+		if (uri === "") {
+			dropImage(n);
+			n.ref.setVisible(false);
+			return;
+		}
+		let url = imagePath(uri);
+		try {
+			if (n.assetUrl !== null) { url = (n.assetUrl as AssetUrl)(url); }
+		} catch (error) {
+			failImage(n, uri, error.message);
+			return;
+		}
+		const held = holdImage(url);
+		if (!held.ok) {
+			failImage(n, uri, held.error);
+			return;
+		}
+		const next = held.value;
+		if (next.image.entry.loadState() === LoadState.Failed) {
+			const error = next.image.entry.error;
+			letGoImage(next);
+			failImage(n, uri, error);
+			return;
+		}
+		if (next.image.entry.loadState() === LoadState.Ready) {
+			showImage(n, uri, next);
+			return;
+		}
+		n.awaitedImage = next;
+		unsettledImages += 1;
+		const _shown = showWhenLoaded(n, uri, next);
 	};
 
 	const free = (n: VoidNode): void => {
@@ -1746,7 +1766,7 @@ export function createVoidHostWith(
 				turnSpinner(n, spinner);
 			} else if (tag === "image") {
 				n = new VoidNode(scene.sprite(whiteTile(0.0, 0.0)));
-				if (getOwner() !== null) { n.readAsset = useContext(assetScope); }
+				if (getOwner() !== null) { n.assetUrl = useContext(assetUrlScope); }
 				n.ref.setVisible(false);
 				n.ref.setImageStyle(imageStyle(SQUARE, false, ObjectFit.Cover));
 				images.push(n);
@@ -1827,7 +1847,7 @@ export function createVoidHostWith(
 				applyTruncate(n);
 			} else if (name === "source") {
 				if (n.tag !== "image") { throw new Error(`void host: source belongs on an Image, not a <${n.tag}>`); }
-				loadImage(n, value);
+				setImageSource(n, value);
 			} else if (name === "resizeMode") {
 				if (n.tag !== "image") { throw new Error(`void host: resizeMode belongs on an Image, not a <${n.tag}>`); }
 				n.ref.setImageStyle(imageStyle(SQUARE, false, fitOf(value)));
