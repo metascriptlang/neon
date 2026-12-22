@@ -61,6 +61,9 @@ export interface Scene3DProps {
 	exposure?: Accessor<float32> | null;
 	outlineBlend?: Accessor<float32> | null;
 	renderScale?: Accessor<float32> | null;
+	precompile?: Accessor<boolean> | null;
+	precompileBudgetMs?: float64 | null;
+	onPrecompile?: ((progress: float64) => void) | null;
 	children?: NeonNode | null;
 }
 
@@ -586,6 +589,11 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 		real(region, "exposure", props.exposure);
 		real(region, "outlineBlend", props.outlineBlend);
 		real(region, "renderScale", props.renderScale);
+		flag(region, "precompile", props.precompile);
+		const budget = props.precompileBudgetMs ?? null;
+		if (budget !== null) { num<float64>(region, "precompileBudgetMs", accessor((): float64 => budget as float64), (value: float64): number => value as number); }
+		const heard = props.onPrecompile ?? null;
+		if (heard !== null) { addEvent3D(region, "onPrecompile", (e: Pointer3DEvent): void => { (heard as (progress: float64) => void)(parseFloat(e.value) as float64); }); }
 		const children = props.children;
 		if (children !== null) {
 			inScene.provider({ value: accessor((): boolean => true), children: children as NeonNode })(scene.host, region, null);

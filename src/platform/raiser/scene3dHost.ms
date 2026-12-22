@@ -29,7 +29,7 @@ import { DirectionalLight, PointLight } from "../../components/scene3d/light";
 import { Label3D } from "../../components/scene3d/label3d";
 import { Gltf, GltfGraph, GltfMorph } from "../../components/scene3d/gltf";
 import { Errored } from "../../macros/ui/flow";
-import { Pointer3DEvent } from "../../components/scene3d/pointer";
+import { Pointer3DEvent, eventWithoutHit } from "../../components/scene3d/pointer";
 import { AppSegments, createMaterial } from "../../components/scene3d/material";
 import { linkAppMaterial } from "../../../../void/src/void3d/appMaterialLink";
 import { TextureId } from "../../../../void/src/void3d/texture";
@@ -85,6 +85,10 @@ class PropBag {
 		if (!this.take(name)) { return null; }
 		const cell = this.numbers.get(name) as Cell<number>;
 		return accessor((): float32 => cell.read() as float32);
+	}
+
+	atMount(name: string): float64 | null {
+		return this.take(name) ? untrack((this.numbers.get(name) as Cell<number>).read) as float64 : null;
 	}
 
 	whole(name: string): Accessor<int32> | null {
@@ -781,9 +785,16 @@ export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: Hos
 	const parent = area.host.parentOf(marker);
 	if (parent === null) { throw new Error("Scene3D: the guest's scene marker is not in its Void"); }
 	const b = scene.proxy.bag;
+	const heard = b.handler("onPrecompile");
 	const view = Scene3D({
 		ambient: b.vector("ambient"), background: b.vec4("background"), hdr: b.flag("hdr"),
 		exposure: b.real("exposure"), outlineBlend: b.real("outlineBlend"), renderScale: b.real("renderScale"),
+		precompile: b.flag("precompile"), precompileBudgetMs: b.atMount("precompileBudgetMs"),
+		onPrecompile: heard === null ? null : (progress: float64): void => {
+			const e = eventWithoutHit("precompile");
+			e.value = progress.toString();
+			(heard as (e: Pointer3DEvent) => void)(e);
+		},
 		ref: (handle: Scene3DHandle): void => { scene.handle = handle; },
 		children: childrenOf(scene.proxy),
 	});

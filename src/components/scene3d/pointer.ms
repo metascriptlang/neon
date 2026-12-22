@@ -386,8 +386,12 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 	};
 }
 
+export function eventWithoutHit(type: string): Pointer3DEvent {
+	return pointerEventOf(type, neonEvent(type), NO_RAY, NO_HIT);
+}
+
 function cancelled(): Pointer3DEvent {
-	return pointerEventOf("pointercancel", neonEvent("pointercancel"), NO_RAY, NO_HIT);
+	return eventWithoutHit("pointercancel");
 }
 
 export function hasPointerHandlers(props: PointerProps): boolean {
