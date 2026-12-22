@@ -14,7 +14,7 @@ import {
 	AreaPointerKind,
 	AreaResize,
 } from "../../src/render/voidAreaHandle";
-import { Void, View, Text, Pressable, TextInput } from "../../src/components/primitives";
+import { Void, View, Text, Pressable, TextInput, ScrollView } from "../../src/components/primitives";
 import { Scene2D, Label } from "../../src/components/scene2d";
 import { NodeRef, textStyle } from "../../../void/src/void2d/node";
 import { rgba } from "../../../void/src/void2d/types";
@@ -457,6 +457,68 @@ test "wheel deltas of one mode sum into one onWheel per frame, a move between ke
 	frames.step(1 as int32);
 	setFrameDriver(null);
 	assert log.join("|") === "wheel -7|move 30,12|wheel 5", log.join("|");
+}
+
+function button(which: int32, pressed: boolean, x: float64, y: float64): AreaPointerEvent {
+	return { kind: AreaPointerKind.Button, pixelX: x, pixelY: y, button: which, pressed, dx: 0.0, dy: 0.0 };
+}
+
+test "a View's capture handlers hear the pointer and the wheel first, and what they stop never reaches the content" {
+	const log: string[] = [];
+	let kept = true;
+	const keep = (e: NeonEvent, name: string): void => {
+		log.push(`outer ${name}`);
+		if (kept) { e.stopPropagation(); }
+	};
+	const p = probe();
+	render(element(
+		<Void>
+			<View style={{ width: 200, height: 100 }}
+				onPointerDownCapture={(e: NeonEvent): void => { if (e.button !== 1) { keep(e, `down ${e.button}`); } }}
+				onPointerMoveCapture={(e: NeonEvent): void => { if (e.button > 1) { keep(e, `move ${e.x}`); } }}
+				onPointerUpCapture={(e: NeonEvent): void => { if (e.button !== 1) { keep(e, `up ${e.button}`); } }}
+				onWheelCapture={(e: NeonEvent): void => { keep(e, `wheel ${e.deltaY}`); }}>
+				<ScrollView style={{ width: 200, height: 100 }} onScroll={(e: NeonEvent): void => { log.push(`scroll ${e.y}`); }}>
+					<View style={{ width: 200, height: 500 }}
+						onPointerDown={(e: NeonEvent): void => { log.push(`inner down ${e.button}`); }}
+						onPointerMove={(e: NeonEvent): void => { log.push(`inner move ${e.x}`); }}
+						onPointerUp={(e: NeonEvent): void => { log.push(`inner up ${e.button}`); }} />
+				</ScrollView>
+			</View>
+		</Void>
+	), windowHost(p.window), windowNode("window"));
+	const area = p.areas[0];
+	deliverResize(area, 400 as int32, 200 as int32, 1.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	const raw: string[] = [];
+	area.hub.handle.onPointer((e: AreaPointerEvent): void => { raw.push(`${e.button}`); });
+	const frames = useManualFrames();
+	const said = (): string => { const now = log.join("|"); log.length = 0; return now; };
+
+	deliverPointer(area, button(3 as int32, true, 20.0, 20.0));
+	deliverPointer(area, motion(350.0, 20.0));
+	deliverPointer(area, button(3 as int32, false, 350.0, 20.0));
+	frames.step(1 as int32);
+	const middle = said();
+	assert middle === "outer down 3|outer move 350|outer up 3", `a held drag stays with the View that took it: ${middle}`;
+	assert raw.length === 0, `the area's own listeners heard ${raw.join(",")}`;
+
+	deliverPointer(area, button(1 as int32, true, 20.0, 20.0));
+	deliverPointer(area, button(1 as int32, false, 20.0, 20.0));
+	const left = said();
+	assert left === "inner down 1|inner up 1", `the content is live for the left button: ${left}`;
+	assert raw.join(",") === "1,1", raw.join(",");
+
+	deliverPointer(area, pixelWheel(-30.0));
+	frames.step(1 as int32);
+	const still = said();
+	assert still === "outer wheel -30", `a stopped wheel scrolls nothing: ${still}`;
+	kept = false;
+	deliverPointer(area, pixelWheel(-30.0));
+	frames.step(1 as int32);
+	const moved = said();
+	setFrameDriver(null);
+	assert moved.startsWith("outer wheel -30|scroll "), `a wheel let through scrolls: ${moved}`;
 }
 
 test "setWindowTitle before runWindow opened its window names the call" {
