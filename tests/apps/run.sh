@@ -80,6 +80,13 @@ expect_bundle() {
 	[ $bad = 0 ] && echo "ok   bundle $1" || fail=1
 }
 
+expect_no_void() {
+	found=$(grep -E '^// --- Module: (.*/void/src/|(.*/)?src/(platform/(void|sokol|raiser)/|render/(void|graphics)|components/(scene[23]d|areaPrimitives)))' "$bundles/$1.js" 2>/dev/null)
+	if [ ! -s "$bundles/$1.js" ]; then echo "FAIL no-void $1: no bundle"; fail=1
+	elif [ -n "$found" ]; then echo "FAIL no-void $1: carries $found"; fail=1
+	else echo "ok   no-void $1"; fi
+}
+
 # Native counts the loaded segments: LINKEDIT shifts by a few bytes between identical builds.
 expect_size() {
 	if [ "$2" = js ]; then
@@ -105,6 +112,8 @@ expect_size() {
 mangled() {
 	printf '%s' "$1" | perl -pe 's/([A-Z])/sprintf("U%X", ord($1))/ge; s#/#Z#g'
 }
+
+voidModules="platform/void/host platform/void/windowHost render/voidScope components/areaPrimitives void2d/node void2d/types host/gpu assets/image assets/imageFile"
 
 expect_native_modules() {
 	NO_COLOR=1 "$MSC" build --release --output="$bundles/$1.syms" "tests/apps/$1.ms" >/dev/null 2>&1
@@ -143,11 +152,17 @@ expect_warnings tests/apps/listWarnApp.ms '^(initialScrollIndex|FlatList: Both)'
 expect_warnings tests/apps/navWarnApp.ms '^(The action|Do you have|Is there|Is your screen)' "$navWarnings"
 expect_bundle bundlePlainApp "platform/browser/dom" "void2d/types gpu/door render/spanHost platform/browser/media motion/layoutAnimation platform/browser/layoutAnimation platform/browser/camera platform/browser/captureServices platform/browser/svg components/svg/markup components/svg/scene platform/browser/notifications api/notifications platform/browser/geolocation api/geolocation platform/browser/netInfo api/netInfo platform/browser/asyncStorage api/asyncStorage platform/browser/haptics api/haptics platform/browser/deviceInfo api/deviceInfo platform/browser/localization api/localization platform/browser/permissions api/permissions platform/browser/clipboard api/clipboard platform/browser/linking api/linking platform/browser/vibration api/vibration platform/browser/accessibilityInfo api/accessibilityInfo"
 expect_bundle bundleSvgApp "platform/browser/svg components/svg/markup" "platform/browser/media platform/browser/camera platform/browser/captureServices"
-expect_native_modules bundleTerminalApp "platform/terminal/host" "render/spanHost components/svg/scene platform/native/host platform/browser/dom"
-expect_size bundlePlainApp js 767386
+expect_bundle bundleIndexApp "platform/browser/dom" "components/svg/markup platform/browser/media"
+expect_no_void bundlePlainApp
+expect_no_void bundleSvgApp
+expect_no_void bundleIndexApp
+expect_native_modules bundleTerminalApp "platform/terminal/host" "render/spanHost components/svg/scene platform/native/host platform/browser/dom $voidModules"
+expect_size bundlePlainApp js 422711
+expect_size bundleIndexApp js 545315
 if [ "$(uname)" = Darwin ]; then
 	expect_size bundleTerminalApp native 630972
 	expect_macos_app bundleMacosApp "NeonSwitch NeonSwitchControl NeonIndicator NeonModal NeonWebView NeonWebKitView NeonScriptProxy NeonVideo NeonCamera NeonPhotoCapture NeonSvgView NeonSvgCanvas" "niSwitchCreate niIndicatorCreate niModalCreate niWebViewCreate niVideoCreate niCameraCreate niSvgCreate" "AVKit CoreMedia"
+	expect_native_modules bundleMacosApp "platform/native/host" "$voidModules"
 	expect_size bundleMacosApp native 2111356
 fi
 exit $fail
