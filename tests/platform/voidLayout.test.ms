@@ -7,6 +7,8 @@ import { View, Text } from "../../src/components/primitives";
 import { TouchableWithoutFeedback } from "../../src/components/touchable";
 import { createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
+import { NeonEvent } from "../../src/render/event";
+import { emptyStyle } from "../../src/render/style";
 import {
 	Scene2D, NodeRef, group, label, local, content, setPosition, setSize,
 } from "../../../void/src/void2d/node";
@@ -137,4 +139,19 @@ test "an unstyled UI island under raw content lays out without moving raw nodes"
 		assert ui.ref.content().w === 180.0 && ui.ref.content().h === 90.0;
 		assert inner.ref.content().w === 80.0 && inner.ref.content().h === 30.0;
 	} finally { vh.scene.close(); }
+}
+
+test "every onLayout listener of one node hears each change of its box, and none hears an unchanged one" {
+	const vh = host();
+	const node = vh.host.createElement("view");
+	const heard: string[] = [];
+	for (const name of ["first", "second"]) {
+		vh.host.addEvent(node, "onLayout", (e: NeonEvent): void => { heard.push(`${name} ${e.width}`); });
+	}
+	vh.host.append(vh.root, node);
+	for (const width of [120, 120, 80]) {
+		vh.host.setStyle(node, { ...emptyStyle(), width: width, height: 10 });
+		vh.layout(320.0, 200.0);
+	}
+	assert heard.join(", ") === "first 120, second 120, first 80, second 80", heard.join(", ");
 }
