@@ -9,6 +9,8 @@ import { GLOW_WEIGHT } from "../platform/raiser/scene3dViews";
 import { gfxSetup } from "../../../void/src/host/gpu";
 import { beginScreenPass } from "../../../void/src/gpu/target";
 import { endPass, commit } from "../../../void/src/gpu/door";
+import { takeArrivedImages } from "../../../void/src/void3d/draw";
+import { settleLoads } from "../../../void/src/loader/load";
 import { FilterMode, Wrap } from "../../../void/src/gpu/state";
 
 @include("../../../void/src/host/bridge.h");
@@ -17,6 +19,7 @@ extern function voidRun(w: int32, h: int32, init: () => void, frame: () => void)
 const errors: string[] = [];
 let cleanup: (() => void) | null = null;
 let frames: int32 = 0;
+let arrivalFrames = 0;
 
 function fail(message: string): void {
 	console.log("FAIL raiserTable device:", message);
@@ -36,12 +39,25 @@ function init(): void {
 	flush();
 }
 
+function clear(): void {
+	beginScreenPass({ x: 0.02, y: 0.04, z: 0.1, w: 1.0 });
+	endPass(); commit();
+}
+
 function frame(): void {
 	if (frames === 0) {
 		if (errors.length > 0) { fail(errors.join(" | ")); return; }
 		const scenes = guestScenes();
 		if (scenes.length !== 1) { fail(`${scenes.length} guest scenes are mounted, not one`); return; }
 		const handle: Scene3DHandle = scenes[0];
+		const _waiting = settleLoads();
+		takeArrivedImages(handle.context);
+		if (handle.context.awaitedImages.length > 0) {
+			arrivalFrames += 1;
+			if (arrivalFrames > 300) { fail("the guest card's tile did not arrive in 300 frames"); return; }
+			clear();
+			return;
+		}
 		let tiles = 0;
 		for (const data of handle.context.textureData) {
 			if (data.width === 8 && data.height === 8 && data.filter == FilterMode.Nearest && data.wrap == Wrap.Repeat) { tiles += 1; }
@@ -60,8 +76,7 @@ function frame(): void {
 		const weight = handle.context.uniforms.values[block.offset + 3];
 		if (weight !== GLOW_WEIGHT) { fail(`the guest's appMaterial block reads ${weight} where the guest wrote ${GLOW_WEIGHT}`); return; }
 	}
-	beginScreenPass({ x: 0.02, y: 0.04, z: 0.1, w: 1.0 });
-	endPass(); commit();
+	clear();
 	frames += 1;
 	if (frames === 3) {
 		const dispose = cleanup;
