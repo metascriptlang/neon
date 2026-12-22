@@ -1,5 +1,5 @@
-// A Scene3D or Scene2D in a <Void> nested in the window's area fills that box alone, follows a zoom, a clip and a filter
-// around it, takes a press where it is drawn, and precompiles there.
+// A Scene3D or Scene2D in a <Void> nested in the window's area fills that box alone, follows a zoom, a clip, a filter,
+// round corners and a 3D tilt around it, takes a press where it is drawn, and precompiles there.
 import { createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
@@ -39,6 +39,8 @@ const STAGES: Stage[] = [
 	{ name: "plain", pane: { flex: 1 }, inside: [110, 60], outside: [50, 60], flat: false },
 	{ name: "zoomed and clipped", pane: { flex: 1, overflow: "hidden", transform: "scale(0.5)" }, inside: [130, 36], outside: [110, 60], flat: false },
 	{ name: "filtered", pane: { flex: 1, filter: "drop-shadow(0px 0px 1px #000000)" }, inside: [110, 60], outside: [50, 60], flat: false },
+	{ name: "rounded", pane: { flex: 1, overflow: "hidden", borderRadius: 40 }, inside: [110, 60], outside: [104, 4], flat: false },
+	{ name: "tilted", pane: { flex: 1, transform: "perspective(400px) rotateY(60deg)" }, inside: [150, 8], outside: [110, 60], flat: false },
 	{ name: "a Scene2D", pane: { flex: 1 }, inside: [110, 60], outside: [50, 60], flat: true },
 ];
 
@@ -147,7 +149,7 @@ function frame(): void {
 			setWarming(false);
 		}
 		if (stage() === STAGES.length - 1) {
-			console.log("PASS nested scene device: a Scene3D fills its nested <Void>'s box alone, plain, zoomed and clipped, and filtered, takes a press there and precompiles there; a Scene2D does too");
+			console.log("PASS nested scene device: a Scene3D fills its nested <Void>'s box alone, plain, zoomed and clipped, filtered, rounded and tilted, takes a press there and precompiles there; a Scene2D does too");
 			process.exit(0);
 		}
 		setStage(stage() + 1);
