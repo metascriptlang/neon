@@ -1,6 +1,7 @@
 import { mountGuest } from "../../../src/platform/raiser/guest";
 import { Card, Promised, Ticker, Lingering, MissingImage, HeardImage, LoopingLayout, GridView, ScrollingStrip, jumpStrip, heardStripScroll, cleanupCount, imageErrorCount } from "./views";
 import { WindowView } from "./windowView";
+import { Listener } from "./listener";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { AssetHolder, preloadAssets } from "../../../src/render/assetHolder";
 
@@ -28,6 +29,10 @@ export function missingImage(root: int32): void {
 
 export function loopingLayout(root: int32): void {
 	mountGuest(root, LoopingLayout);
+}
+
+export function listener(root: int32): void {
+	mountGuest(root, Listener);
 }
 
 export function windowView(root: int32): void {

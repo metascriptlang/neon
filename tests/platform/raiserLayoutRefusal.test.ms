@@ -1,15 +1,16 @@
 import { render, HostNode } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
 import { View, Void } from "../../src/components/primitives";
-import { GuestProgram, GuestSlot, openSlot, closeSlot, openGuest, loadGuest, callGuest, hostString } from "../../src/platform/raiser/native";
+import { GuestProgram, GuestSlot, SlotHandle, openSlot, closeSlot, openGuest, loadGuest, callGuest, hostString } from "../../src/platform/raiser/native";
 import { unboxFloat } from "msc/embed/index";
 import { createVoidHost, VoidHost, VoidNode } from "../../src/platform/void/host";
-import { WindowArea, windowHost, windowNode, deliverResize } from "../../src/platform/void/windowHost";
+import { WindowArea, windowHost, windowNode, deliverResize, deliverPointer, drainInput } from "../../src/platform/void/windowHost";
 import { DevRef, DevScope, ScopeNode, openDevScope, scopePress, scopeTree } from "../../src/devtools/scope";
 import { publishWindow, publishColorScheme, publishKeyboard, publishSafeArea } from "../../src/render/environment";
 import { publishScale } from "../../src/api/dimensions";
 import { createSignal } from "../../src/core/signal";
-import { TextSpan } from "../../src/render/hostTypes";
+import { Host, TextSpan } from "../../src/render/hostTypes";
+import { AreaKeyMod, AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { flush } from "../../src/core/runtime";
 import { Show } from "../../src/macros/ui/flow";
 import { addFont } from "../../../void/src/void2d/font";
@@ -160,5 +161,46 @@ test "a scoped press on a guest's Pressable reaches the guest, inside a pane tha
 	area.vh.layout(area.logicalWidth(), area.logicalHeight());
 	assert says(rootOf(scope.value), "pressed 1"), "the guest's onPress ran";
 	assert dockHeard === 0 && errors.length === 0, `the pane heard ${dockHeard}; ${errors.join(" | ")}`;
+	unmount();
+}
+
+test "a guest canvas keeps the middle and right buttons and Cmd with the wheel from the guest in its place" {
+	errors.length = 0;
+	const app = program();
+	const made = openGuest({ projectRoot: "." });
+	if (!made.ok) { throw new Error(made.error); }
+	const editor = made.value;
+	editor.onError = (message: string): void => { errors.push(message); };
+	const read = loadGuest(editor, "tests/platform/raiser/editor.ms");
+	if (!read.ok) { throw new Error(read.error.map((d) => `${d.file}:${d.line}: ${d.message}`).join("\n")); }
+	let inner: SlotHandle | null = null;
+	editor.onPlace = (name: string, host: Host, node: HostNode): void => { inner = openSlot(app, "listener", [], host, node, null); };
+	editor.onPlaceGone = (name: string): void => { closeSlot(inner as SlotHandle); };
+	const font = addFont("../void/assets/font.ttf");
+	if (!font.ok) { throw new Error("the test font did not load"); }
+	const areas: WindowArea[] = [];
+	const unmount = render(element(<Void><GuestSlot program={editor} view="canvas" /></Void>), windowHost({
+		name: "guest canvas", font: font.value,
+		pixelWidth: (): int32 => 400 as int32, pixelHeight: (): int32 => 300 as int32,
+		requestFrame: (): void => {}, dirty: (): void => {},
+		setImeRect: (x: int32, y: int32, w: int32, h: int32): void => {},
+		opened: (area: WindowArea): void => { areas.push(area); }, released: (area: WindowArea): void => {},
+	}), windowNode("window"));
+	const area = areas[0];
+	deliverResize(area, 400 as int32, 300 as int32, 1.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	const send = (kind: AreaPointerKind, button: int32, pressed: boolean, mods: BitSet<AreaKeyMod>): void => {
+		deliverPointer(area, { kind, pixelX: 20.0, pixelY: 20.0, button, pressed, dx: 0.0, dy: kind === AreaPointerKind.Wheel ? -3.0 : 0.0, mods });
+	};
+	for (const button of [2 as int32, 1 as int32, 3 as int32]) {
+		send(AreaPointerKind.Button, button, true, 0 as BitSet<AreaKeyMod>);
+		send(AreaPointerKind.Button, button, false, 0 as BitSet<AreaKeyMod>);
+	}
+	send(AreaPointerKind.Wheel, 0 as int32, false, (0 as BitSet<AreaKeyMod>).incl(AreaKeyMod.Super));
+	send(AreaPointerKind.Wheel, 0 as int32, false, 0 as BitSet<AreaKeyMod>);
+	drainInput(area);
+	const said = textsUnder(area.vh, area.vh.root as VoidNode, []).join(" | ");
+	assert said === "heard down1 up1 wheel", said;
+	assert errors.length === 0, errors.join(" | ");
 	unmount();
 }

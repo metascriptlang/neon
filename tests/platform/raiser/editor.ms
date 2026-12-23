@@ -5,6 +5,7 @@ import { element } from "../../../src/macros/ui/element";
 import { createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
+import { NeonEvent } from "../../../src/render/event";
 
 export { raiserDispatch, raiserDispose } from "../../../src/platform/raiser/guest";
 
@@ -26,6 +27,14 @@ export function listed(root: int32): void {
 	mountGuest(root, (): NeonNode => element(<View>
 		<Text>editor</Text>
 		<For each={placeNames()}>{(name: string): NeonNode => element(<HostPlace name={name} />)}</For>
+	</View>));
+}
+
+export function canvas(root: int32): void {
+	const own = (e: NeonEvent): void => { if (e.button !== 1) { e.stopPropagation(); } };
+	mountGuest(root, (): NeonNode => element(<View style={{ width: 200, height: 100 }} onPointerDownCapture={own} onPointerUpCapture={own}
+		onWheelCapture={(e: NeonEvent): void => { if (e.metaKey) { e.stopPropagation(); } }}>
+		<HostPlace name="preview" style={{ width: 200, height: 100 }} />
 	</View>));
 }
 
