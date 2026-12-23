@@ -6,6 +6,7 @@ import {
 	AreaKeyAction,
 	AreaKeyEvent,
 	AreaKeyMod,
+	AreaPointerDevice,
 	AreaPointerEvent,
 	AreaPointerKind,
 	AreaPreedit,
@@ -347,7 +348,7 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 		const takes = inside && a.vh.takesPointer(n);
 		if (press && e.pressed && takes) { s.holds = true; }
 		if (takes || s.holds) { own.pointer({ ...e, pixelX: x, pixelY: y }); }
-		if ((press && !e.pressed) || e.kind === AreaPointerKind.Leave) { s.holds = false; }
+		if ((press && !e.pressed) || (e.kind === AreaPointerKind.Leave && !dragOutlives(e))) { s.holds = false; }
 	}));
 	const keys = new Relay<AreaKeyEvent>(own.handle.onKey, (): Unsubscribe => parent.handle.onKey(own.key));
 	const texts = new Relay<string>(own.handle.onText, (): Unsubscribe => parent.handle.onText(own.text));
@@ -726,6 +727,12 @@ function dropQueuedInput(a: WindowArea): void {
 	cancelFrame(a.inputFrame);
 }
 
+// A browser canvas hears no release outside itself, and a touch's leave is its cancel.
+function dragOutlives(leave: AreaPointerEvent): boolean {
+	when (webgl2 || webgpu) { return false; }
+	return leave.device !== AreaPointerDevice.Touch;
+}
+
 function dispatchPointer(a: WindowArea, e: AreaPointerEvent): void {
 	if (e.kind === AreaPointerKind.Button && e.button === DESKTOP_BACK_BUTTON) {
 		if (!e.pressed) { dispatchHardwareBackPress(); }
@@ -750,9 +757,11 @@ function dispatchPointer(a: WindowArea, e: AreaPointerEvent): void {
 	} else if (e.kind === AreaPointerKind.Button) {
 		if (a.held === e.button) { a.held = 0 as int32; }
 		a.vh.pointerUp(x, y, e.button, mods);
+	} else if (e.kind === AreaPointerKind.Leave && a.held !== (0 as int32) && dragOutlives(e)) {
+		a.vh.pointerLeave();
 	} else if (e.kind === AreaPointerKind.Leave) {
 		a.held = 0 as int32;
-		a.vh.pointerLeave();
+		a.vh.pointerCancel();
 	}
 }
 

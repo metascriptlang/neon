@@ -474,6 +474,7 @@ export interface VoidHost {
 	takesPointer: (n: VoidNode) => boolean;
 	drop: (x: float32, y: float32, files: string[], text: string) => boolean;
 	pointerLeave: () => void;
+	pointerCancel: () => void;
 	setLayers: (paintOrder: () => AreaLayer[]) => void;
 	textInput: (text: string) => void;
 	keyDown: (e: NeonEvent) => void;
@@ -2519,7 +2520,20 @@ export function createVoidHostWith(
 		return true;
 	};
 
+	// Leaving ends the hover alone; a held button keeps its holder until its release or a pointerCancel (Godot viewport.cpp
+	// NOTIFICATION_VP_MOUSE_EXIT @e7cfa294).
 	const pointerLeave = (): void => {
+		const x = lastX;
+		const y = lastY;
+		const holder = capturedLayer;
+		if (holder !== null && holder !== hoverLayer) {
+			tellLayer(holder as AreaLayer, x, y, AreaPointerKind.Leave, pointerEvent("pointerleave", x, y, 0 as int32, false));
+		}
+		leaveLayer(x, y);
+		hoverTo(null, x, y);
+	};
+
+	const pointerCancel = (): void => {
 		const x = lastX;
 		const y = lastY;
 		const layer = capturedLayer;
@@ -2653,7 +2667,7 @@ export function createVoidHostWith(
 
 	const setWindowFocus = (focused: boolean): void => {
 		if (focused === windowFocused) { return; }
-		if (!focused) { pointerLeave(); }
+		if (!focused) { pointerCancel(); }
 		const was = wasDirty();
 		windowFocused = focused;
 		if (focusedNode === null) { return; }
@@ -2983,7 +2997,7 @@ export function createVoidHostWith(
 	};
 
 	return {
-		host, root, tree, scene, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, wheel, drop, pointerLeave, textInput, keyDown, keyUp,
+		host, root, tree, scene, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, wheel, drop, pointerLeave, pointerCancel, textInput, keyDown, keyUp,
 		takesPointer: (n: VoidNode): boolean => takesPointer(tree, n),
 		setLayers: (paintOrder: () => AreaLayer[]): void => { layerOrder = paintOrder; },
 		commitText: commit, composeText: compose, setWindowFocus, layout,
@@ -3038,7 +3052,7 @@ export function createVoidHostWith(
 		inGesture: (): boolean => captured !== null || capturedLayer !== null || touching || pressNode !== null || pressSpan !== null,
 		abortGesture: (): void => {
 			try {
-				pointerLeave();
+				pointerCancel();
 			} finally {
 				captured = null;
 				capturedLayer = null;

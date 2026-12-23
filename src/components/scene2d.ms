@@ -482,7 +482,7 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 						AreaPointerKind.Motion => vh.pointerMove(x, y, button, e.pressed, e.mods),
 						AreaPointerKind.Wheel => vh.wheel(x, y, e.deltaX as float32, e.deltaY as float32, e.deltaMode, e.mods),
 						AreaPointerKind.Leave => {
-							vh.pointerLeave();
+							if (e.type === "pointercancel") { vh.pointerCancel(); } else { vh.pointerLeave(); }
 							return false;
 						},
 					};

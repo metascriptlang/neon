@@ -332,14 +332,18 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 		return wheelDrag(drags, x, y, e) || taken;
 	};
 
-	const pointerLeave = (x: float32, y: float32, e: NeonEvent): void => {
+	const pointerLeave = (e: NeonEvent): void => {
+		aimed = NO_HIT;
+		scratch.length = 0;
+		hoverTo(scratch, e);
+	};
+
+	const pointerCancel = (x: float32, y: float32, e: NeonEvent): void => {
 		const drag = dragging;
 		dragging = null;
 		if (drag !== null) { drag.end(x, y, e); }
 		missing = false;
-		aimed = NO_HIT;
-		scratch.length = 0;
-		hoverTo(scratch, e);
+		pointerLeave(e);
 		if (captured === null) { return; }
 		const path = heldPath();
 		captured = null;
@@ -367,7 +371,7 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 				AreaPointerKind.Motion => pointerMove(x, y, e),
 				AreaPointerKind.Wheel => pointerWheel(x, y, e),
 				AreaPointerKind.Leave => {
-					pointerLeave(x, y, e);
+					if (e.type === "pointercancel") { pointerCancel(x, y, e); } else { pointerLeave(e); }
 					return false;
 				},
 			};
