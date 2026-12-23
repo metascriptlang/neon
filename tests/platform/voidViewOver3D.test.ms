@@ -119,3 +119,28 @@ test "a Pressable over a layer still gets its press and the layer hears nothing"
 	assert pressed === 1, "pressed " + pressed.toString();
 	assert heard.length === 0, "layer heard " + heard.join(",");
 }
+
+test "a View around a layer's slot that hears presses leaves the layer its press, move and release, and hears them after it, as a div around a canvas does" {
+	const vh = host();
+	const heard: string[] = [];
+	const said = (name: string): ((e: NeonEvent) => void) => (e: NeonEvent): void => { heard.push(name); };
+	render(element(<View style={{ width: 200, height: 100 }} onPointerDown={said("down")} onPointerMove={said("move")} onPointerUp={said("up")} />), vh.host, vh.root);
+	placed(vh, layerHeard(vh, heard), true);
+	vh.layout(200.0, 100.0);
+	vh.pointerDown(50.0, 50.0, 2 as int32);
+	vh.pointerMove(60.0, 50.0, 2 as int32, true);
+	vh.pointerUp(60.0, 50.0, 2 as int32);
+	assert heard.join(",") === "Button,down,Motion,move,Button,up", heard.join(",");
+}
+
+test "a View around a layer's slot that hears moves and the wheel leaves the layer both, and hears them after it" {
+	const vh = host();
+	const heard: string[] = [];
+	const said = (name: string): ((e: NeonEvent) => void) => (e: NeonEvent): void => { heard.push(name); };
+	render(element(<View style={{ width: 200, height: 100 }} onPointerMove={said("move")} onWheel={said("wheel")} />), vh.host, vh.root);
+	placed(vh, layerHeard(vh, heard), true);
+	vh.layout(200.0, 100.0);
+	vh.pointerMove(50.0, 50.0, 0 as int32, false);
+	vh.wheel(50.0, 50.0, 0.0, 10.0, 0);
+	assert heard.join(",") === "Motion,move,Wheel,wheel", heard.join(",");
+}

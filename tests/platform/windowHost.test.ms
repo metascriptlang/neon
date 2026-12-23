@@ -16,7 +16,9 @@ import {
 } from "../../src/render/voidAreaHandle";
 import { Void, View, Text, Pressable, TextInput, ScrollView } from "../../src/components/primitives";
 import { Scene2D, Label } from "../../src/components/scene2d";
+import { Scene3D, Scene3DHandle, Camera3D, OrbitControls, OrbitAction } from "../../src/components/scene3d";
 import { NodeRef, textStyle } from "../../../void/src/void2d/node";
+import { vec3 } from "../../../void/src/math/math3d";
 import { rgba } from "../../../void/src/void2d/types";
 import { VoidNode, parseColor } from "../../src/platform/void/host";
 import {
@@ -686,4 +688,46 @@ test "two sub-areas side by side keep their own sizes and pointer input" {
 	deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: 130.0, pixelY: 10.0, button: 1 as int32, pressed: true, dx: 0.0, dy: 0.0 });
 	deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: 130.0, pixelY: 10.0, button: 1 as int32, pressed: false, dx: 0.0, dy: 0.0 });
 	assert points.join(" | ") === "right 30,10 | right 30,10", points.join(" | ");
+}
+
+// Where the scene's camera stands after a right drag over it, inside a View with these handlers.
+function orbitedInside(around: ((e: NeonEvent) => void) | null): string {
+	const p = probe();
+	const scenes: Scene3DHandle[] = [];
+	const dispose = render(element(
+		<Void>
+			<View style={{ width: 200, height: 100 }} onPointerDown={around}>
+				<Void style={{ width: 200, height: 100 }}>
+					<Scene3D ref={(h: Scene3DHandle): void => { scenes.push(h); }}>
+						<Camera3D position={vec3(0.0, 0.0, 4.0)} />
+						<OrbitControls mouseButtons={{ left: OrbitAction.None, middle: OrbitAction.None, right: OrbitAction.Rotate }} />
+					</Scene3D>
+				</Void>
+			</View>
+		</Void>
+	), windowHost(p.window), windowNode("window"));
+	const area = p.areas[0];
+	deliverResize(area, 200 as int32, 100 as int32, 1.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight(), area.scale);
+	const at = (kind: AreaPointerKind, x: float64, pressed: boolean): void => {
+		deliverPointer(area, { kind, pixelX: x, pixelY: 50.0, button: 2 as int32, pressed, dx: 0.0, dy: 0.0 });
+	};
+	at(AreaPointerKind.Button, 60.0, true);
+	at(AreaPointerKind.Button, 60.0, false);
+	at(AreaPointerKind.Button, 60.0, true);
+	at(AreaPointerKind.Motion, 110.0, true);
+	at(AreaPointerKind.Button, 110.0, false);
+	flush();
+	const eye = scenes[0].scene.locals[scenes[0].scene.cameras[0].node.index].position;
+	dispose();
+	return `${eye.x.toFixed(1)},${eye.y.toFixed(1)},${eye.z.toFixed(1)}`;
+}
+
+test "a right drag turns a scene in a nested Void, and a View around it that hears presses changes nothing" {
+	const alone = orbitedInside(null);
+	assert alone !== "0.0,0.0,4.0", "with no handler around it the drag turns the camera";
+	let heard = 0;
+	const inside = orbitedInside((e: NeonEvent): void => { heard += 1; });
+	assert inside === alone, `inside a View with onPointerDown the camera is at ${inside}, without it at ${alone}`;
+	assert heard === 2, `the View hears each press as well: ${heard}`;
 }
