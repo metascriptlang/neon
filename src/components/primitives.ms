@@ -637,13 +637,19 @@ export function Text(props: TextProps): NeonNode {
 }
 
 // RN usePressability: the press machine joins the responder system through the element's own touches.
+export function touchEvents(entry: ResponderEntry): VEvent[] {
+	return [
+		touchEvent("onTouchStart", null, entry, TouchPhase.Start) as VEvent,
+		touchEvent("onTouchMove", null, entry, TouchPhase.Move) as VEvent,
+		touchEvent("onTouchEnd", null, entry, TouchPhase.End) as VEvent,
+		touchEvent("onTouchCancel", null, entry, TouchPhase.Cancel) as VEvent,
+	];
+}
+
 function withPressability(pressability: Pressability, evts: VEvent[], kids: NeonNode | null,
 	build: (evts: VEvent[], kids: NeonNode | null, grab: RefFn) => NeonNode): NeonNode {
 	const entry = new ResponderEntry(pressability.responderHandlers(), parentResponder());
-	evts.push(touchEvent("onTouchStart", null, entry, TouchPhase.Start) as VEvent);
-	evts.push(touchEvent("onTouchMove", null, entry, TouchPhase.Move) as VEvent);
-	evts.push(touchEvent("onTouchEnd", null, entry, TouchPhase.End) as VEvent);
-	evts.push(touchEvent("onTouchCancel", null, entry, TouchPhase.Cancel) as VEvent);
+	for (const touch of touchEvents(entry)) { evts.push(touch); }
 	evts.push(evt("onPress", (e: NeonEvent): void => { pressability.click(e); }));
 	const provided: NeonNode | null = kids === null ? null : ResponderParent.provider({
 		value: accessor((): ResponderEntry | null => entry),
@@ -890,10 +896,7 @@ export function ScrollView(props: ScrollViewProps): NeonNode {
 		entry.host = host;
 		onCleanup((): void => { responderUnmounted(entry); });
 		const mountEvents = evts.slice(0, evts.length);
-		mountEvents.push(touchEvent("onTouchStart", null, entry, TouchPhase.Start) as VEvent);
-		mountEvents.push(touchEvent("onTouchMove", null, entry, TouchPhase.Move) as VEvent);
-		mountEvents.push(touchEvent("onTouchEnd", null, entry, TouchPhase.End) as VEvent);
-		mountEvents.push(touchEvent("onTouchCancel", null, entry, TouchPhase.Cancel) as VEvent);
+		for (const touch of touchEvents(entry)) { mountEvents.push(touch); }
 		let last = -1.0;
 		mountEvents.push(evt("onScroll", (e: NeonEvent): void => {
 			if (!entry.mounted) { return; }

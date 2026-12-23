@@ -36,6 +36,7 @@ import { YGNodeLayoutGetPadding, YGNodeLayoutGetBorder, YGEdge } from "../../../
 import { Style, Cursor, sameLayout, FontWeight, FontSizeAdjust, TextDecorationStyle, PositionType as StylePositionType, Display as StyleDisplay, Overflow as StyleOverflow } from "../../render/style";
 import { asFlexStyleBody } from "../../macros/style/fields";
 import { parseColor as parseCssColor } from "../../components/svg/color";
+import { MATERIAL_DISABLED, MATERIAL_PRIMARY } from "../../components/material";
 import { I18nManager } from "../../api/i18nManager";
 import { DevNode } from "../../devtools/driver";
 import { NativeTransform, nativeTransform, transformMatrix } from "../native/contract";
@@ -92,6 +93,27 @@ export class Spinner {
 	}
 }
 
+// RN's Switch as React Native Web draws it (exports/Switch/index.js @f1b5322): a round thumb over a track twice as wide as high
+// and TOGGLE_TRACK of its height. On, it takes the colour of Neon's own controls, the track at half strength.
+const TOGGLE_HEIGHT: float32 = 20.0;
+const TOGGLE_TRACK: float32 = 0.7;
+const TOGGLE_THUMB_SHADOW = "0px 1px 3px rgba(0, 0, 0, 0.5)";
+
+export class Toggle {
+	track: NodeRef;
+	thumb: NodeRef;
+	on: boolean = false;
+	disabled: boolean = false;
+	thumbColor: string | null = null;
+	trackColorOn: string | null = null;
+	trackColorOff: string | null = null;
+
+	constructor(track: NodeRef, thumb: NodeRef) {
+		this.track = track;
+		this.thumb = thumb;
+	}
+}
+
 export class VoidNode {
 	ref: NodeRef;
 	raw: boolean;
@@ -136,6 +158,7 @@ export class VoidNode {
 	svgList: string | null = null;
 	svgPicture: NodeRef | null = null;
 	spinner: Spinner | null = null;
+	toggle: Toggle | null = null;
 	image: SharedImage | null = null;
 	awaitedImage: SharedImage | null = null;
 	imageSource: string = "";
@@ -432,12 +455,40 @@ function drawSpinner(n: VoidNode, spinner: Spinner): void {
 	spinner.ring.setVisible(spinner.animating || !spinner.hides);
 }
 
+function pill(ref: NodeRef, x: float32, y: float32, w: float32, h: float32, color: Color, shadow: string | null): void {
+	const box = BoxStyle.create(CornerRadii.uniform(h * 0.5), BorderWidths.uniform(0.0), CLEAR);
+	ref.setPosition(x, y);
+	ref.setSize(w, h);
+	ref.setColor(color);
+	ref.setBoxStyle(shadow === null ? box : box.castShadows(boxShadows(shadow as string)));
+}
+
+function drawToggle(n: VoidNode, t: Toggle): void {
+	const size = n.ref.content();
+	const h: float32 = Math.min(size.h, size.w * 0.5);
+	const y: float32 = (size.h - h) * 0.5;
+	const right = t.on !== I18nManager.isRTL();
+	const track = t.on ? t.trackColorOn : t.trackColorOff;
+	const plainTrack = t.disabled ? "#d5d5d5" : t.on ? MATERIAL_PRIMARY + "80" : "#939393";
+	const plainThumb = t.disabled ? MATERIAL_DISABLED : t.on ? MATERIAL_PRIMARY : "#fafafa";
+	pill(t.track, 0.0, y + h * (1.0 - TOGGLE_TRACK) * 0.5, size.w, h * TOGGLE_TRACK, colorOf(track ?? plainTrack, "Switch track colour"), null);
+	pill(t.thumb, right ? size.w - h : 0.0, y, h, h, colorOf(t.thumbColor ?? plainThumb, "Switch thumbColor"), TOGGLE_THUMB_SHADOW);
+}
+
+// The size a Switch has without one of its own, as the native hosts' controls have theirs.
+function sizeToggle(flex: FlexStyle): void {
+	const height = flex.height;
+	if (flex.width === null) { flex.width = typeof height === "number" ? (height as float32) * 2.0 : TOGGLE_HEIGHT * 2.0; }
+	if (height === null) { flex.height = TOGGLE_HEIGHT; }
+}
+
 export function layoutSetFrame(this l: VoidLayout, x: float32, y: float32, w: float32, h: float32): void {
 	const n = l.node;
 	const was = n.ref.content();
 	n.ref.setSize(w, h);
 	if (n.svgList !== null && (was.w !== w || was.h !== h)) { drawSvg(n); }
 	if (n.spinner !== null && (was.w !== w || was.h !== h)) { drawSpinner(n, n.spinner as Spinner); }
+	if (n.toggle !== null && (was.w !== w || was.h !== h)) { drawToggle(n, n.toggle as Toggle); }
 	placeAt(n, x, y);
 	const s = n.scroller;
 	if (s !== null) { (s as NodeRef).setSize(w, h); }
@@ -1326,6 +1377,7 @@ export function createVoidHostWith(
 	};
 
 	const hasHandler = (n: VoidNode, name: string): boolean => {
+		if (name === "onPress" && n.toggle !== null) { return true; }
 		for (const entry of events) {
 			if (entry.node === n && entry.name === name) { return true; }
 		}
@@ -1363,6 +1415,29 @@ export function createVoidHostWith(
 		const held = n.spinner;
 		if (held === null) { throw new Error(`void host: ${name} belongs on an ActivityIndicator, not a <${n.tag}>`); }
 		return held as Spinner;
+	};
+
+	// Whether name is one a Switch reads; a null value puts its default back.
+	const setToggle = (n: VoidNode, name: string, value: string | null): boolean => {
+		const t = n.toggle;
+		if (t === null) { return false; }
+		if (name === "value") { t.on = value === "true"; }
+		else if (name === "disabled") { t.disabled = value === "true"; }
+		else if (name === "thumbColor") { t.thumbColor = value; }
+		else if (name === "trackColorOn") { t.trackColorOn = value; }
+		else if (name === "trackColorOff") { t.trackColorOff = value; }
+		else { return false; }
+		drawToggle(n, t);
+		return true;
+	};
+
+	// A Switch is controlled: the press reports the flip, and it is drawn when value follows.
+	const pressToggle = (n: VoidNode, t: Toggle, timeStamp: number): void => {
+		if (t.disabled) { return; }
+		const change = neonEvent("valuechange");
+		change.value = t.on ? "false" : "true";
+		change.timeStamp = timeStamp;
+		fire(n, "onValueChange", change);
 	};
 
 	const placeholderField = (n: VoidNode, name: string): Field => {
@@ -1866,6 +1941,12 @@ export function createVoidHostWith(
 				const spinner = new Spinner(ring);
 				n.spinner = spinner;
 				turnSpinner(n, spinner);
+			} else if (tag === "switch") {
+				n = new VoidNode(scene.group());
+				const toggle = new Toggle(scene.rect(0.0, 0.0, CLEAR), scene.rect(0.0, 0.0, CLEAR));
+				n.ref.addChild(toggle.track);
+				n.ref.addChild(toggle.thumb);
+				n.toggle = toggle;
 			} else if (tag === "image") {
 				n = new VoidNode(scene.sprite(whiteTile(0.0, 0.0)));
 				if (getOwner() !== null) { n.assetUrl = useContext(assetUrlScope); }
@@ -1891,7 +1972,9 @@ export function createVoidHostWith(
 					}
 				}
 			}
-			n.flex = {};
+			const flex: FlexStyle = {};
+			if (n.toggle !== null) { sizeToggle(flex); }
+			n.flex = flex;
 			n.tag = tag;
 			woke(was);
 			return n;
@@ -1918,6 +2001,10 @@ export function createVoidHostWith(
 		setAttr: (node: HostNode, name: string, value: string): void => {
 			const n = live(node, "setAttr");
 			const was = wasDirty();
+			if (setToggle(n, name, value)) {
+				woke(was);
+				return;
+			}
 			if (name === "style") {
 				n.flex = parseFlexStyle(value);
 			} else if (name === "focusable") {
@@ -2007,6 +2094,10 @@ export function createVoidHostWith(
 		removeAttr: (node: HostNode, name: string): void => {
 			const n = live(node, "removeAttr");
 			const was = wasDirty();
+			if (setToggle(n, name, null)) {
+				woke(was);
+				return;
+			}
 			if (name === "style") { n.flex = parseFlexStyle(""); }
 			else if (name === "focusable") { n.focusAttr = false; }
 			else if (name === "imeRect") { n.imeBox = null; }
@@ -2058,7 +2149,11 @@ export function createVoidHostWith(
 			const paintOnly = prev !== null && prev !== style && laidBefore !== null && !n.isText
 				&& fieldOf(n) === null && sameLayout(prev as Style, style)
 				&& ((prev as Style).fontSize === style.fontSize || !holdsString(n));
-			if (!paintOnly) { n.flex = asFlexStyle(style); }
+			if (!paintOnly) {
+				const flex = asFlexStyle(style);
+				if (n.toggle !== null) { sizeToggle(flex); }
+				n.flex = flex;
+			}
 			n.style = style;
 			applyPaint(n, style);
 			applyClip(n, style);
@@ -2442,6 +2537,10 @@ export function createVoidHostWith(
 		ev.x = x;
 		ev.y = y;
 		ev.timeStamp = timeStamp;
+		if (n.toggle !== null) {
+			pressToggle(n, n.toggle as Toggle, timeStamp);
+			return;
+		}
 		if (span === null) {
 			fire(n, "onPress", ev);
 			return;
@@ -2993,17 +3092,11 @@ export function createVoidHostWith(
 	};
 
 	const valueOf = (n: VoidNode): string | null => {
+		if (n.toggle !== null) { return (n.toggle as Toggle).on ? "true" : "false"; }
 		const c = clientOf(n);
 		if (c !== null) { return (c as ClientEntry).value.text; }
 		const f = fieldOf(n);
 		return f !== null ? (f as Field).committed : null;
-	};
-
-	const pressable = (n: VoidNode): boolean => {
-		for (const e of events) {
-			if (e.node === n && e.name === "onPress") { return true; }
-		}
-		return false;
 	};
 
 	const describe = (n: VoidNode): DevNode => {
@@ -3014,7 +3107,7 @@ export function createVoidHostWith(
 			text: ownText(n),
 			value: valueOf(n),
 			focused: focusedNode === n,
-			pressable: pressable(n),
+			pressable: hasHandler(n, "onPress"),
 			x: at.x,
 			y: at.y,
 			w: f.w,

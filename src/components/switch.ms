@@ -1,8 +1,11 @@
 import { NeonEvent } from "../render/event";
 import { Style } from "../render/style";
 import { Accessor } from "../core/signal";
-import { NeonNode, VAttr, VEvent, hostElement, evt } from "../render/node";
-import { AccessibilityProps, ViewHandle, accessibilityAttrs, flagAttr, stringAttr, viewGrab, viewMount, viewRef } from "./primitives";
+import { NeonNode, RefFn, VAttr, VEvent, hostElement, evt } from "../render/node";
+import { Host, HostNode } from "../render/hostTypes";
+import { ResponderEntry, ResponderHandlers, parentResponder, responderUnmounted } from "../render/responder";
+import { onCleanup } from "../core/cleanup";
+import { AccessibilityProps, ViewHandle, accessibilityAttrs, flagAttr, stringAttr, touchEvents, viewGrab, viewMount, viewRef } from "./primitives";
 
 when (c && !server && (ios || android || ((macos || windows) && !testBuild))) {
 	import "../platform/native/switch";
@@ -20,6 +23,14 @@ interface SwitchProps extends AccessibilityProps {
 	onLayout?: ((e: NeonEvent) => void) | null;
 }
 
+// A Switch takes the touch on it and gives it to nobody, disabled too, so a Pressable around it hears no press (RN Switch.js:289).
+const KEEPS_TOUCH: ResponderHandlers = {
+	onStartShouldSetResponder: (e: NeonEvent): boolean => true, onStartShouldSetResponderCapture: null,
+	onMoveShouldSetResponder: null, onMoveShouldSetResponderCapture: null,
+	onResponderGrant: null, onResponderReject: null, onResponderStart: null, onResponderMove: null, onResponderEnd: null,
+	onResponderRelease: null, onResponderTerminate: null, onResponderTerminationRequest: (e: NeonEvent): boolean => false,
+};
+
 export function Switch(props: SwitchProps): NeonNode {
 	const attrs: VAttr[] = [];
 	flagAttr(attrs, "value", props.value);
@@ -28,7 +39,8 @@ export function Switch(props: SwitchProps): NeonNode {
 	stringAttr(attrs, "trackColorOn", props.trackColorOn);
 	stringAttr(attrs, "trackColorOff", props.trackColorOff);
 	accessibilityAttrs(props, attrs);
-	const evts: VEvent[] = [];
+	const entry = new ResponderEntry(KEEPS_TOUCH, parentResponder());
+	const evts: VEvent[] = touchEvents(entry);
 	const change = props.onValueChange;
 	if (change !== null) {
 		evts.push(evt("onValueChange", (e: NeonEvent): void => { (change as (v: boolean) => void)(e.value === "true"); }));
@@ -37,5 +49,14 @@ export function Switch(props: SwitchProps): NeonNode {
 	let style: (() => Style) | null = null;
 	if (props.style !== null) { style = props.style as () => Style; }
 	const handle = viewRef(props.ref);
-	return viewMount(handle, hostElement("switch", attrs, evts, null, style, viewGrab(handle)));
+	const grab = viewGrab(handle);
+	const node = viewMount(handle, hostElement("switch", attrs, evts, null, style, (n: HostNode): void => {
+		entry.node = n;
+		if (grab !== null) { (grab as RefFn)(n); }
+	}));
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		entry.host = host;
+		onCleanup((): void => { responderUnmounted(entry); });
+		node(host, parent, before);
+	};
 }
