@@ -2203,6 +2203,11 @@ export function createVoidHostWith(
 			let n: VoidNode;
 			if (tag === "textinput" || tag === "multilinetextinput") {
 				n = makeField(tag === "multilinetextinput");
+				if (getOwner() !== null) {
+					n.faces = useContext(fontFaceScope);
+					n.face = useContext(getAreaFaceContext());
+					realizeFaces(n.faces);
+				}
 			} else if (tag === "scrollview") {
 				n = new VoidNode(scene.group());
 				const m = scene.mask(0.0, 0.0);
@@ -2452,7 +2457,10 @@ export function createVoidHostWith(
 			}
 			const f = fieldOf(n);
 			if (f !== null) {
-				applyTextPaint((f as Field).label, style);
+				const label = (f as Field).label;
+				applyTextPaint(label, style);
+				const font = fontOf({}, style, n.faces, n.face ?? ownFace);
+				if (label.textStyle().font !== font) { label.setFont(font); }
 				(f as Field).color = colorOr(style.color, WHITE);
 				showField(f as Field, (clientOf(n) as ClientEntry).value);
 			}
