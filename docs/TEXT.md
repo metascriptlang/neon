@@ -134,9 +134,11 @@ A press over a span with `onPress` fires that span's handler and not its Text's 
 grapheme comes from void2d `indexAt` and `xForIndex`, and a point past a line's end hits no span. A Text that
 takes presses is as large as its laid-out text.
 
+A nested `fontSize` draws on its Text's baseline, and a row is as tall as the tallest text on it and never lower than the
+Text's own size asks (void2d `TextRun.size`).
+
 Refused by name until the slice that adds each one:
 - a `View` inside a `Text` (inline views);
-- a nested `fontSize` (a void2d label has one size);
 - `cellWidth` on a nested Text. `<Text cellWidth={n}>` maps to void2d `setForceWidth`, so grapheme k sits at k×n, and
   the line never wraps: a cell row narrower than its text stays one line, as a terminal row does, instead of breaking
   onto a second line over the row below. `cellWidths` gives the grid's own widths beside it, one entry per UTF-8 byte
