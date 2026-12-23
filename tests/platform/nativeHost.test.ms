@@ -219,7 +219,10 @@ function rowLayout(data: Entry[], index: number): ItemLayout {
 const rowBox: Style = { height: 50 };
 
 function loopUntilIdle(): void {
-	for (let i = 0; i < 1000 && nmLoop() === 0; i += 1) {}
+	const end = performance.now() + 5000;
+	while (nmLoop() >= 0) {
+		if (performance.now() > end) { throw new Error("the native loop still has a timer due after 5 s"); }
+	}
 }
 
 test "a 10000-row FlatList creates native views for its window only and sizes the content to every row" {
@@ -298,13 +301,14 @@ test "a FlatList batch that a std timer runs is laid out once per pass of the UI
 	runApp(app);
 	let worst = 0;
 	let batches = 0;
-	for (let i = 0; i < 1000; i += 1) {
+	let next: int32 = 0;
+	const end = performance.now() + 5000;
+	while (next >= 0 && performance.now() < end) {
 		const views = nmViewsCreated();
 		const before = nmScreenHeightReads();
-		const next = nmLoop();
+		next = nmLoop();
 		if (nmViewsCreated() > views) { batches += 1; }
 		worst = Math.max(worst, nmScreenHeightReads() - before);
-		if (next !== 0) { break; }
 	}
 	nmTeardown();
 	assert batches > 0 && worst === 1, `${batches} batches, at most ${worst} layout passes in one pass of the loop`;
