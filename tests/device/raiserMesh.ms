@@ -12,6 +12,7 @@ import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostValue, bo
 import { guestScenes } from "../../src/platform/raiser/scene3dHost";
 import { shadowDescription } from "../platform/raiser/scene3dViews";
 import { Material } from "../../../void/src/void3d/material";
+import { Compare } from "../../../void/src/gpu/state";
 import { ShadowCasting } from "../../../void/src/void3d/materialDescription";
 import { NO_TEXTURE } from "../../../void/src/void3d/texture";
 import { MATERIAL_COLOR } from "../../../void/src/void3d/materialBlock";
@@ -112,6 +113,14 @@ async function check(): Promise<void> {
 	if (!unnamed.includes("Label3D: font family \"Nope\" has no registered face")) { fail(`a guest Label3D in an undeclared family was not refused by name: ${unnamed}`); }
 	errors.length = 0;
 	undeclared();
+	const ribboned = render(element(<View><GuestSlot program={p} view="ribbonOverCards" args={[]} /></View>), mockHost(), mockNode("ribbon") as unknown as HostNode);
+	flush();
+	if (errors.length > 0) { fail(`a guest material with no depth test: ${errors.join(" | ")}`); }
+	const over = only();
+	const ribbon = over.scene.meshes[over.scene.nodes[meshNamed(over, "ribbon")].payload].material;
+	const test = over.context.materials[ribbon.index].pass.depthTest;
+	if (test !== Compare.Always) { fail(`a guest material with depthTest false tests depth with ${test.toString()}`); }
+	ribboned();
 	const dispose = render(element(<View><GuestSlot program={p} view="shadowCard" args={[]} /></View>), mockHost(), mockNode("root") as unknown as HostNode);
 	flush();
 	if (errors.length > 0) { fail(`a described material: ${errors.join(" | ")}`); }

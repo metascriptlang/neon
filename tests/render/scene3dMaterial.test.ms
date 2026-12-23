@@ -20,6 +20,7 @@ import {
 	DrawContext, MaterialId, NO_MESH, releaseMesh, releaseTexture, buryDoomed,
 } from "../../../void/src/void3d/draw";
 import { MaterialKind } from "../../../void/src/void3d/material";
+import { Compare } from "../../../void/src/gpu/state";
 import { TextureId, NO_TEXTURE } from "../../../void/src/void3d/texture";
 import { MeshData } from "../../../void/src/void3d/meshData";
 import { Texture } from "../../../void/src/gpu/texture";
@@ -121,6 +122,35 @@ test "createMaterial names an app family that has no program for the material's 
 	</Void>), mockHost(), root as unknown as HostNode);
 	dispose(); resetErrorHalt();
 	assert failures.length === 1 && failures[0].includes("appMaterial glowFamily has no program for"), failures.join("|");
+}
+
+test "depthTest false draws over whatever is nearer, and the kind still says whether depth is written" {
+	const refs: Scene3DHandle[] = [];
+	const made: Accessor<MaterialId>[] = [];
+	const [tests, setTests] = createSignal(false);
+	const root = mockNode("root");
+	const dispose = render(element(<Void>
+		<Scene3D ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
+			{(host: Host, parent: HostNode, before: HostNode | null): void => {
+				made.push(createMaterial({ kind: accessor((): MaterialKind => MaterialKind.Add), depthTest: accessor((): boolean => tests()) }));
+				made.push(createMaterial({ depthTest: accessor((): boolean => tests()) }));
+				made.push(createMaterial({ kind: accessor((): MaterialKind => MaterialKind.Add) }));
+			}}
+		</Scene3D>
+	</Void>), mockHost(), root as unknown as HostNode);
+	try {
+		const depth = (at: int32): string => {
+			const pass = refs[0].context.materials[made[at]().index].pass;
+			return `${pass.depthTest.toString()} ${pass.depthWrite}`;
+		};
+		assert depth(0) === "Always false" && depth(1) === "Always true", `add ${depth(0)}, opaque ${depth(1)}`;
+		const usual = depth(2);
+		assert usual !== "Always false", usual;
+		setTests(true); flush();
+		assert depth(0) === usual, `tested again it is ${depth(0)}, a plain one ${usual}`;
+	} finally {
+		dispose(); resetErrorHalt();
+	}
 }
 
 test "createMaterial owns a lit material: values in place, a key change swaps, unmount releases" {

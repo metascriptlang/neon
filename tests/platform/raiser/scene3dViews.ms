@@ -186,6 +186,11 @@ export function ShadowContent(red: Accessor<float32>): NeonNode {
 	return element(<Mesh name={"shadow"} geometry={floor()} material={shadow()} />);
 }
 
+export function RibbonContent(): NeonNode {
+	const paint = createMaterial({ kind: accessor((): MaterialKind => MaterialKind.Add), depthTest: accessor((): boolean => false) });
+	return element(<Mesh name={"ribbon"} geometry={floor()} material={paint()} />);
+}
+
 const SPARK = "tests/device/assets/green.png";
 
 function sparkDescription(): MaterialDescription {
