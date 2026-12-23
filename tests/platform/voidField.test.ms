@@ -2,7 +2,8 @@ import { createSignal, Accessor } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
 import { flush } from "../../src/core/runtime";
 import { render } from "../../src/render/host";
-import { NeonEvent, neonEvent } from "../../src/render/event";
+import { NeonEvent, neonEvent, DOM_DELTA_PIXEL } from "../../src/render/event";
+import { NeonNode } from "../../src/render/node";
 import { View, TextInput, TextInputHandle, TextSelection } from "../../src/components/primitives";
 import { Show } from "../../src/macros/ui/flow";
 import { EditAction } from "../../src/render/editKeys";
@@ -10,7 +11,8 @@ import { targetPlatform, TargetPlatform } from "../../src/scroll/platform";
 import { createVoidHostWith, VoidHost, VoidNode, CaretRect, TextClipboard } from "../../src/platform/void/host";
 import { Scene2D, NodeRef, text, getChildAt, content, local, scroll, localToGlobal } from "../../../void/src/void2d/node";
 import { create } from "../../../void/src/void2d/scene";
-import { xForIndex } from "../../../void/src/void2d/render";
+import { xForIndex, lineBoxAt, textHeight, textLayout } from "../../../void/src/void2d/render";
+import { LineBox } from "../../../void/src/void2d/textLayout";
 import { labelTexts } from "../../../void/src/void2d/labelText";
 import { rgba, Color, vec2, Vec2 } from "../../../void/src/void2d/types";
 import { FontId, addFont } from "../../../void/src/void2d/font";
@@ -583,4 +585,133 @@ test "a menu hears that the focused field is gone from the screen" {
 	setThere(false);
 	flush();
 	assert told.join(",") === "Paste SelectAll,", told.join(",");
+}
+
+function area(vh: VoidHost, app: NeonNode): VoidNode {
+	render(app, vh.host, vh.root);
+	flush();
+	vh.layout(300.0, 200.0);
+	return top(vh);
+}
+
+function rowsOf(n: VoidNode): string {
+	const l = labelOf(n).textLayout();
+	return l.lines.map((b: LineBox): string => `${b.indexStart}-${b.indexEnd}`).join(" ");
+}
+
+test "Enter begins a row in a multiline field, which submits and leaves only when blurOnSubmit asks" {
+	const vh = host();
+	let log = "";
+	const n = area(vh, element(<TextInput multiline={true} style={{ width: 200 }} onChangeText={(t: string): void => { log += t + ";"; }}
+		onSubmitEditing={(): void => { log += "submit;"; }} />));
+	vh.focus(n);
+	vh.commitText("a");
+	vh.keyDown(key("Enter"));
+	vh.commitText("b");
+	assert shown(n) === "a\nb" && log === "a;a\n;a\nb;", "a row, no submit: " + log;
+	const other = host();
+	let done = "";
+	const m = area(other, element(<TextInput multiline={true} blurOnSubmit={true} defaultValue="x" onSubmitEditing={(): void => { done += "submit;"; }}
+		onBlur={(): void => { done += "blur;"; }} />));
+	other.focus(m);
+	other.keyDown(key("Enter"));
+	assert shown(m) === "x" && done === "submit;blur;", "asked to: " + done;
+}
+
+test "a field without a height is as high as its text, one row at least, and a multiline one grows with its rows" {
+	const vh = host();
+	render(element(<View>
+		<TextInput style={{ width: 200, paddingTop: 5, paddingBottom: 5 }} />
+		<TextInput multiline={true} style={{ width: 200 }} />
+	</View>), vh.host, vh.root);
+	flush();
+	vh.layout(300.0, 200.0);
+	const row = labelOf(field(vh, 0)).lineBoxAt(0).height;
+	const high = (at: int32): float32 => field(vh, at).ref.content().h;
+	assert Math.abs(high(0) - row - 10.0) < 1.01, `one row and its padding: ${high(0)} for a row of ${row}`;
+	assert Math.abs(high(1) - row) < 1.01, "one row while empty: " + high(1).toString();
+	vh.focus(field(vh, 1));
+	vh.pasteText("a\r\nb\rc");
+	vh.layout(300.0, 200.0);
+	assert shown(field(vh, 1)) === "a\nb\nc", "every kind of line end is a row's: " + shown(field(vh, 1));
+	assert Math.abs(high(1) - row * 3.0) < 1.01, `three rows: ${high(1)} for rows of ${row}`;
+}
+
+test "Up and Down keep the place on the row across a shorter one, and end at the text's ends" {
+	const vh = host();
+	const n = area(vh, element(<TextInput multiline={true} defaultValue={"abcdef\nab\nabcdef"} style={{ width: 200, height: 100 }} />));
+	vh.focus(n);
+	vh.keyDown(key("ArrowUp"));
+	assert lit(vh, n) === "9+0 caret 9", "the end of the short row: " + lit(vh, n);
+	vh.keyDown(key("ArrowUp"));
+	assert lit(vh, n) === "6+0 caret 6", "and where it began: " + lit(vh, n);
+	vh.keyDown(key("ArrowUp"));
+	assert lit(vh, n) === "0+0 caret 0", "above the first row, the start: " + lit(vh, n);
+	vh.keyDown(shifted("ArrowDown"));
+	assert lit(vh, n) === "0+9 caret -1", "Shift selects to the same place a row down: " + lit(vh, n);
+	vh.keyDown(shifted("ArrowDown"));
+	vh.keyDown(shifted("ArrowDown"));
+	assert lit(vh, n) === "0+16 caret -1", "past the last row, the end: " + lit(vh, n);
+}
+
+test "at a wrap the caret is on the row it came along" {
+	const vh = host();
+	const n = area(vh, element(<TextInput multiline={true} defaultValue="abcdefghijklmnopqrstuvwxyz" style={{ width: 80, height: 100 }} />));
+	vh.focus(n);
+	const label = labelOf(n);
+	const second = label.lineBoxAt(26).indexStart;
+	assert label.textLayout().lines.length > 2, "a word wider than the field breaks: " + rowsOf(n);
+	vh.keyDown(command(targetPlatform() === TargetPlatform.MacOS ? "ArrowUp" : "Home"));
+	const end = targetPlatform() === TargetPlatform.MacOS ? command("ArrowRight") : key("End");
+	const start = targetPlatform() === TargetPlatform.MacOS ? command("ArrowLeft") : key("Home");
+	vh.keyDown(end);
+	const upper = vh.imeRect() as CaretRect;
+	assert upper.x > 40.0 && upper.y < label.lineBoxAt(0).height, `the end of the first row, not the start of the next: ${upper.x}, ${upper.y}`;
+	vh.keyDown(start);
+	assert (vh.imeRect() as CaretRect).x === 0.0 && (vh.imeRect() as CaretRect).y < 1.0, "back to its start";
+	vh.keyDown(key("ArrowDown"));
+	const lower = vh.imeRect() as CaretRect;
+	assert lower.x === 0.0 && lower.y > 1.0, `the start of the second row: ${lower.x}, ${lower.y}`;
+	assert second > 0, "the last row begins past the first: " + second.toString();
+}
+
+test "rows past a field's height scroll to show the caret, and by the wheel until its limit" {
+	const vh = host();
+	const n = area(vh, element(<TextInput multiline={true} defaultValue={"a\nb\nc\nd\ne\nf\ng\nh"} style={{ width: 200, height: 50 }} />));
+	const box = n.ref.getChildAt(0);
+	assert box.scroll().y === 0.0, "a field nobody types in shows its first rows";
+	vh.focus(n);
+	const last = labelOf(n).textHeight() - 50.0;
+	assert Math.abs(box.scroll().y - last) < 0.01, `the caret's row is shown: ${box.scroll().y} of ${last}`;
+	assert !vh.wheel(10.0, 10.0, 0.0, -10.0, DOM_DELTA_PIXEL), "at its limit the wheel goes on";
+	assert vh.wheel(10.0, 10.0, 0.0, 10.0, DOM_DELTA_PIXEL) && Math.abs(box.scroll().y - last + 10.0) < 0.01, "back by ten: " + box.scroll().y.toString();
+	vh.layout(300.0, 200.0);
+	assert Math.abs(box.scroll().y - last + 10.0) < 0.01, "a layout leaves it there: " + box.scroll().y.toString();
+}
+
+test "a press lands on the row under it, and three take its paragraph with its line end" {
+	const vh = host();
+	const n = area(vh, element(<TextInput multiline={true} defaultValue={"one two\nthree"} style={{ width: 200, height: 100 }} />));
+	const row = labelOf(n).lineBoxAt(0).height;
+	const at = labelOf(n).localToGlobal(vec2(labelOf(n).xForIndex(9) + 1.0, row * 1.5));
+	const click = (): void => {
+		const _down = vh.pointerDown(at.x, at.y, LEFT);
+		const _up = vh.pointerUp(at.x, at.y, LEFT);
+	};
+	click();
+	assert lit(vh, n) === "9+0 caret 9", "in three: " + lit(vh, n);
+	const first = pointAt(n, 1);
+	for (let i = 0; i < 3; i += 1) {
+		const _down = vh.pointerDown(first.x, first.y, LEFT);
+		const _up = vh.pointerUp(first.x, first.y, LEFT);
+	}
+	assert lit(vh, n) === "0+8 caret -1", "the first paragraph: " + lit(vh, n);
+}
+
+test "a press in a field that was scrolled nowhere is placed on what was shown, not where the focus would scroll" {
+	const vh = host();
+	const n = area(vh, element(<TextInput defaultValue="a long line that does not fit in its field" style={{ width: 100, height: 24 }} />));
+	press(vh, n, 3);
+	release(vh, n, 3);
+	assert lit(vh, n) === "3+0 caret 3" && n.ref.getChildAt(0).scroll().x === 0.0, "where it was pressed: " + lit(vh, n);
 }
