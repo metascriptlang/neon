@@ -44,6 +44,32 @@ function intersects(names: string[], set: string[]): boolean {
 	return false;
 }
 
+// What a component reads of its own file: the declarations it names and what those name in turn, and a statement that
+// names something nothing declares, as a macro call that declares it does. Solid compares the captured bindings
+// themselves (packages/solid/src/refresh/index.ts patchComponent); here their text stands for them.
+function besideRead(names: string[], tags: string[], declares: string[][], mentions: string[][], known: string[]): boolean[] {
+	let read: boolean[] = [];
+	for (const d of declares) read.push(false);
+	let due: string[] = [];
+	let seen: string[] = [];
+	for (const n of names) due.push(n);
+	for (const t of tags) due.push(t);
+	while (due.length > 0) {
+		const n = due.pop() as string;
+		if (seen.indexOf(n) >= 0) continue;
+		seen.push(n);
+		const declared = known.indexOf(n) >= 0;
+		for (let k = 0; k < declares.length; k += 1) {
+			if (read[k]) continue;
+			const made = declares[k].indexOf(n) >= 0 || (!declared && declares[k].length == 0 && mentions[k].indexOf(n) >= 0);
+			if (!made) continue;
+			read[k] = true;
+			for (const m of mentions[k]) due.push(m);
+		}
+	}
+	return read;
+}
+
 function moduleKey(path: string): string {
 	let p = path.split("\\").join("/");
 	for (const ext of [".cms", ".jms", ".ms"]) {
@@ -105,6 +131,22 @@ export macro refreshPass(mod: Node): Node {
 	const ML = mod.line;
 	const MC = mod.column;
 	const stmts = mod.programStmts;
+	function patternNames(whole: Node): string[] {
+		let names: string[] = [];
+		let pattern: Node[] = [whole];
+		while (pattern.length > 0) {
+			const p = pattern.pop() as Node;
+			if (p.kind == NodeKind.Identifier) names.push(p.name);
+			if (p.kind == NodeKind.ObjectPattern) {
+				for (const prop of p.patternProps) pattern.push(prop);
+			} else if (p.kind == NodeKind.ObjectPatternProp) {
+				pattern.push(p.propAlias);
+			} else if (p.kind == NodeKind.ArrayPattern) {
+				for (const element of p.patternElements) pattern.push(element);
+			}
+		}
+		return names;
+	}
 
 	let imported: string[] = [];
 	let importSources: string[] = [];
@@ -112,6 +154,9 @@ export macro refreshPass(mod: Node): Node {
 	let sideEffects = false;
 	let jobRoots: Node[][] = [stmts];
 	let varJobs: int32[] = [];
+	let besideJob: int32[] = [];
+	let besideNames: string[][] = [];
+	let known: string[] = [];
 	let compAt: int32[] = [];
 	let setupJob: int32[] = [];
 	let tmplJob: int32[] = [];
@@ -128,6 +173,7 @@ export macro refreshPass(mod: Node): Node {
 				const alias = k < s.importAliases.length ? s.importAliases[k] : "";
 				const local = alias != "" ? alias : s.importNames[k];
 				imported.push(local);
+				known.push(local);
 				fromSource.push(local);
 			}
 			importSources.push(importKey(file, s.importSource));
@@ -138,6 +184,8 @@ export macro refreshPass(mod: Node): Node {
 		if (s.kind == NodeKind.ExportDecl) decl = s.exportedDecl;
 		if (decl.kind == NodeKind.VariableDecl || decl.kind == NodeKind.DestructuringDecl) {
 			varJobs.push(jobRoots.length as int32);
+			besideJob.push(jobRoots.length as int32);
+			besideNames.push(decl.kind == NodeKind.VariableDecl ? [decl.declName] : patternNames(decl.destrPattern));
 			jobRoots.push([decl]);
 			continue;
 		}
@@ -148,8 +196,15 @@ export macro refreshPass(mod: Node): Node {
 			decl.fnFlags.indexOf("gen:") >= 0 ||
 			decl.params.length > 1 ||
 			(decl.params.length == 1 && !isPlainParam(decl.params[0]))) {
+			const own = decl.kind == NodeKind.FunctionDecl ? decl.fnName : decl.kind == NodeKind.ClassDecl ? decl.className : "";
+			if (own != "" || decl.kind == NodeKind.ExprStmt) {
+				besideJob.push(jobRoots.length as int32);
+				besideNames.push(own != "" ? [own] : []);
+				jobRoots.push([decl]);
+			}
 			continue;
 		}
+		known.push(decl.fnName);
 		const body: Node[] = decl.fnBody.statements;
 		let setup: Node[] = [];
 		let template: Node[] = [];
@@ -175,20 +230,9 @@ export macro refreshPass(mod: Node): Node {
 			} else if (b.kind == NodeKind.FunctionDecl) {
 				names.push(b.fnName);
 			} else if (b.kind == NodeKind.DestructuringDecl) {
-				let pattern: Node[] = [b.destrPattern];
-				while (pattern.length > 0) {
-					const p = pattern.pop() as Node;
-					if (p.kind == NodeKind.Identifier) {
-						names.push(p.name);
-						if (!b.destrIsConst) lets.push(p.name);
-					}
-					if (p.kind == NodeKind.ObjectPattern) {
-						for (const prop of p.patternProps) pattern.push(prop);
-					} else if (p.kind == NodeKind.ObjectPatternProp) {
-						pattern.push(p.propAlias);
-					} else if (p.kind == NodeKind.ArrayPattern) {
-						for (const element of p.patternElements) pattern.push(element);
-					}
+				for (const n of patternNames(b.destrPattern)) {
+					names.push(n);
+					if (!b.destrIsConst) lets.push(n);
 				}
 			}
 		}
@@ -320,6 +364,36 @@ export macro refreshPass(mod: Node): Node {
 		if (jobCalls[v]) sideEffects = true;
 	}
 
+	let besideMentions: string[][] = [];
+	for (let k = 0; k < besideJob.length; k += 1) {
+		besideMentions.push(jobNames[besideJob[k]].concat(jobTags[besideJob[k]]));
+		for (const n of besideNames[k]) known.push(n);
+	}
+	let besideUsed: boolean[] = [];
+	for (const j of besideJob) besideUsed.push(false);
+	const readBy = (job: int32): boolean[] => {
+		const read = besideRead(jobNames[job], jobTags[job], besideNames, besideMentions, known);
+		for (let k = 0; k < read.length; k += 1) if (read[k]) besideUsed[k] = true;
+		return read;
+	};
+	// The text a signature function answers: its own, then that of each declaration read, held once in a function beside.
+	const signed = (own: string, read: boolean[], line: int32, column: int32): Node => {
+		let whole: Node = { kind: NodeKind.StringLiteral, line, column, value: own };
+		for (let k = 0; k < read.length; k += 1) {
+			if (!read[k]) continue;
+			whole = {
+				kind: NodeKind.BinaryExpr, line, column, operator: "+",
+				left: whole,
+				right: {
+					kind: NodeKind.CallExpr, line, column,
+					callee: { kind: NodeKind.Identifier, line, column, name: "__refreshBeside_" + k.toString() },
+					arguments: [],
+				},
+			};
+		}
+		return whole;
+	};
+
 	let out: Node[] = [];
 	let tail: Node[] = [];
 	let dependents: Node[] = [];
@@ -358,6 +432,9 @@ export macro refreshPass(mod: Node): Node {
 			if (intersects(captures, mutable[c])) extract = false;
 		}
 
+		let sigReads = readBy(sj);
+		let tmplReads: boolean[] = [];
+		if (tj >= 0) tmplReads = readBy(tj);
 		const head = decl.params.join(",") + "|" + decl.fnParamTypes.join(",") + "|" +
 			decl.fnReturnType;
 		let sig = head + jobSig[sj];
@@ -381,6 +458,7 @@ export macro refreshPass(mod: Node): Node {
 			}
 		} else {
 			if (tj >= 0) sig = sig + jobSig[tj];
+			for (let k = 0; k < tmplReads.length; k += 1) if (tmplReads[k]) sigReads[k] = true;
 			const usesImports = intersects(jobNames[sj], imported) ||
 				(tj >= 0 && intersects(jobNames[tj], imported)) ||
 				(tj >= 0 && intersects(jobTags[tj], imported));
@@ -521,7 +599,7 @@ export macro refreshPass(mod: Node): Node {
 					kind: NodeKind.ReturnStmt,
 					line: L,
 					column: C,
-					argument: { kind: NodeKind.StringLiteral, line: L, column: C, value: tmplSig },
+					argument: signed(tmplSig, tmplReads, L, C),
 				}] },
 				fnFlags: "",
 				fnReturnType: "string",
@@ -613,7 +691,7 @@ export macro refreshPass(mod: Node): Node {
 				kind: NodeKind.ReturnStmt,
 				line: L,
 				column: C,
-				argument: { kind: NodeKind.StringLiteral, line: L, column: C, value: sig },
+				argument: signed(sig, sigReads, L, C),
 			}] },
 			fnFlags: "",
 			fnReturnType: "string",
@@ -669,6 +747,28 @@ export macro refreshPass(mod: Node): Node {
 	}
 
 	const components = compAt.length > 0;
+	for (let k = 0; k < besideUsed.length; k += 1) {
+		if (!besideUsed[k]) continue;
+		out.push({
+			kind: NodeKind.FunctionDecl,
+			line: ML,
+			column: MC,
+			fnName: "__refreshBeside_" + k.toString(),
+			params: [],
+			fnParamTypes: [],
+			fnBody: { kind: NodeKind.BlockStmt, line: ML, column: MC, statements: [{
+				kind: NodeKind.ReturnStmt,
+				line: ML,
+				column: MC,
+				argument: { kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[besideJob[k]] },
+			}] },
+			fnFlags: "",
+			fnReturnType: "string",
+			fnDefaults: [],
+			nativeName: "",
+			nameLocation: { line: ML, column: MC },
+		});
+	}
 	for (const t of tail) out.push(t);
 	if (components) {
 		out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
