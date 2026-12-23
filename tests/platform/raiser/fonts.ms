@@ -1,6 +1,6 @@
 import { NeonNode } from "../../../src/render/hostTypes";
 import { element } from "../../../src/macros/ui/element";
-import { View, Text } from "../../../src/components/primitives";
+import { View, Text, TextInput } from "../../../src/components/primitives";
 import { FontFaces } from "../../../src/render/fontFaces";
 import { mountGuest } from "../../../src/platform/raiser/guest";
 import { useContext } from "../../../src/render/context";
@@ -31,4 +31,13 @@ function OwnRead(): NeonNode {
 
 export function ownRead(root: int32): void {
 	mountGuest(root, OwnRead);
+}
+
+export function plain(root: int32): void {
+	mountGuest(root, (): NeonNode => element(<View>
+		<Text>unnamed</Text>
+		<Text style={{ fontWeight: "700" }}>bold</Text>
+		<TextInput value="typed" />
+		{"bare"}
+	</View>));
 }

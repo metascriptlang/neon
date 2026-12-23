@@ -1,10 +1,12 @@
 import { render, HostNode } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
 import { View } from "../../src/components/primitives";
-import { GuestProgram, GuestSlot, openGuest, loadGuest } from "../../src/platform/raiser/native";
-import { createVoidHost, VoidHost, VoidNode } from "../../src/platform/void/host";
-import { NodeRef } from "../../../void/src/void2d/node";
-import { FontId, DEFAULT_FONT } from "../../../void/src/void2d/font";
+import { GuestProgram, GuestSlot, openGuest, loadGuest, openSlot, closeSlot } from "../../src/platform/raiser/native";
+import { createVoidHost, createVoidHostWith, VoidHost, VoidNode } from "../../src/platform/void/host";
+import { NodeRef, DrawKind, Scene2D, kind, text, numChildren, getChildAt } from "../../../void/src/void2d/node";
+import { create } from "../../../void/src/void2d/scene";
+import { rgba } from "../../../void/src/void2d/types";
+import { FontId, DEFAULT_FONT, FontStyle as FaceStyle, addFont, registerFace } from "../../../void/src/void2d/font";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
 import { MockNode, mockHost, mockNode, mockToString } from "../../src/render/host";
 
@@ -65,4 +67,55 @@ test "a guest component that asks assetScope for a file itself gets its bytes, w
 	const size = readFileBytes("tests/ios/voidArea/assets/font.ttf").length;
 	assert mockToString(root).includes(`read ${size}`), mockToString(root);
 	unmount();
+}
+
+const FONT = "tests/ios/voidArea/assets/font.ttf";
+
+const HOST_FONT = "../void/assets/font.ttf";
+const HOST_FAMILY = "Slot Host";
+
+function hostWithFamily(): VoidHost {
+	registerFace(HOST_FONT, HOST_FAMILY, 400, FaceStyle.Normal);
+	registerFace(HOST_FONT, HOST_FAMILY, 700, FaceStyle.Normal);
+	const font = addFont(HOST_FONT);
+	if (!font.ok) { throw new Error(`${HOST_FONT}: ${font.error.toString()}`); }
+	return createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), font.value, HOST_FAMILY);
+}
+
+// The fonts of every label that draws text at or under a node, each once.
+function fontsIn(n: NodeRef, into: FontId[]): FontId[] {
+	if (n.kind() === DrawKind.Label && n.text() !== "" && !into.includes(n.textStyle().font)) { into.push(n.textStyle().font); }
+	for (let i: int32 = 0; i < n.numChildren(); i += 1) { fontsIn(n.getChildAt(i), into); }
+	return into;
+}
+
+test "a slot given a font draws its guest's unnamed text in it, and the host and the other slots keep theirs" {
+	errors.splice(0, errors.length);
+	const vh = hostWithFamily();
+	const own = vh.host.createElement("view");
+	const other = vh.host.createElement("view");
+	vh.host.append(vh.root, own);
+	vh.host.append(vh.root, other);
+	const slot = openSlot(program(), "plain", [], vh.host, own, null, null, null, FONT);
+	const plain = openSlot(program(), "plain", [], vh.host, other, null);
+	vh.layout(400.0, 300.0, 1.0);
+	assert errors.length === 0, errors.join(" | ");
+	const given = fontsIn((own as VoidNode).ref, []);
+	const kept = fontsIn((other as VoidNode).ref, []);
+	assert given.length > 0 && kept.length > 0, `${given.length} fonts in the slot given one, ${kept.length} in the other`;
+	assert !kept.some((f: FontId): boolean => given.includes(f)), "a text of one slot drew in the other's font";
+	const after = vh.host.createElement("text") as VoidNode;
+	assert after.face === null, "the host's own text took the slot's font";
+	closeSlot(slot);
+	vh.layout(400.0, 300.0, 1.0);
+	assert fontsIn((other as VoidNode).ref, []).every((f: FontId): boolean => kept.includes(f)), "closing the first slot changed the second";
+	closeSlot(plain);
+}
+
+test "a slot given a font its project does not have names the file" {
+	const vh = createVoidHost();
+	let refused = "";
+	try { openSlot(program(), "plain", [], vh.host, vh.root, null, null, null, "missing/gone.ttf"); } catch (error) { refused = error.message; }
+	assert refused.includes("missing/gone.ttf") && refused.includes("cannot be read"), refused;
+	assert vh.tree.childrenOf(vh.root as VoidNode).length === 0, "the refused slot left its markers in the tree";
 }
