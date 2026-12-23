@@ -20,9 +20,9 @@ import { createContext, useContext } from "../../render/context";
 import { FaceRequest } from "../../render/fontFace";
 import { Dispose } from "../../core/types";
 import {
-	NO_NODE, NO_HANDLER, REGION, REGION_END, MEASURE_ERRORS,
+	NO_NODE, NO_HANDLER, REGION, REGION_END, GENERATIONS, MEASURE_ERRORS,
 	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT, CAN_VOID_AREA,
-	PropKind, can, handleIndex,
+	PropKind, can, handleAt, handleIndex, handleGeneration,
 	AREA_RESIZE, AREA_FOCUS, AREA_POINTER, AREA_KEY, AREA_TEXT, AREA_PREEDIT,
 	areaResizeOf, areaPointerOf, areaKeyOf,
 	GuestWindow, windowOf,
@@ -98,6 +98,7 @@ class GuestRoot {
 	key: int32;
 	remotes: (Remote | null)[] = [];
 	handlers: (Handler | null)[] = [];
+	handlerGenerations: int32[] = [];
 	idleHandlers: int32[] = [];
 	nodeHandlers: Map<int32, int32[]> = new Map<int32, int32[]>();
 	spanHandlers: Map<int32, int32[]> = new Map<int32, int32[]>();
@@ -132,13 +133,15 @@ function handleOf(node: HostNode | null): int32 {
 }
 
 function keep(r: GuestRoot, owned: int32[], handler: Handler): int32 {
-	let id = r.handlers.length as int32;
+	let at = r.handlers.length as int32;
 	if (r.idleHandlers.length > 0) {
-		id = r.idleHandlers.pop() as int32;
-		r.handlers[id] = handler;
+		at = r.idleHandlers.pop() as int32;
+		r.handlers[at] = handler;
 	} else {
 		r.handlers.push(handler);
+		r.handlerGenerations.push(0);
 	}
+	const id = handleAt(at, r.handlerGenerations[at]);
 	owned.push(id);
 	return id;
 }
@@ -147,8 +150,10 @@ function dropHandlers(r: GuestRoot, table: Map<int32, int32[]>, handle: int32): 
 	const ids = table.get(handle);
 	if (ids === undefined) { return; }
 	for (const id of ids) {
-		r.handlers[id] = null;
-		r.idleHandlers.push(id);
+		const at = handleIndex(id);
+		r.handlers[at] = null;
+		r.handlerGenerations[at] = (r.handlerGenerations[at] + 1) % GENERATIONS;
+		r.idleHandlers.push(at);
 	}
 	table.delete(handle);
 }
@@ -483,9 +488,11 @@ export function addEvent3D(node: HostNode, name: string, handler: (e: Pointer3DE
 
 export function raiserDispatch(key: int32, handler: int32, name: string, e: Pointer3DEvent): boolean {
 	const r = rootAt(key);
-	const run = handler >= 0 && handler < r.handlers.length ? r.handlers[handler] : null;
-	if (run === null) { throw new Error(`guest root ${key} holds no handler ${handler} for ${name}`); }
-	run(name, e);
+	const at = handleIndex(handler);
+	if (handler < 0 || at >= r.handlers.length) { throw new Error(`guest root ${key} never made the handler ${handler} for ${name}`); }
+	const droppedWhileTheEventWaited = r.handlerGenerations[at] !== handleGeneration(handler);
+	if (droppedWhileTheEventWaited) { return false; }
+	(r.handlers[at] as Handler)(name, e);
 	flush();
 	return e.propagationStopped;
 }
