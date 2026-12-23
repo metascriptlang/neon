@@ -168,7 +168,12 @@ function PhotoScreen(props: PhotoProps): NeonNode {
 	const gallery = photos();
 	return <Show when={props.masonry()} fallback={<GridList data={gallery} maxItemWidth={110} childAspectRatio={1} itemSpacing={4} rowSpacing={4}
 		renderItem={(info: GridRenderItemInfo<Photo>): NeonNode => {
-			if (info.index() === 0) { say("grid width " + Math.round(info.itemWidth()).toString()); }
+			if (info.index() === 0) {
+				onSettled((): Cleanup | null => {
+					say("grid width " + Math.round(info.itemWidth()).toString());
+					return null;
+				});
+			}
 			return <View style={{ flex: 1, margin: 2, alignItems: "center", justifyContent: "center", borderRadius: 4, backgroundColor: info.item.color }}><Text style={styles.photoText}>{info.item.label}</Text></View>;
 		}} />}>
 		<MasonryList data={gallery} maxItemWidth={140} itemSpacing={4}
