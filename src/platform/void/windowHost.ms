@@ -23,7 +23,7 @@ import { FontId } from "../../../../void/src/void2d/font";
 import { Scene2D, NodeRef, localToGlobal, globalToLocal, scroll } from "../../../../void/src/void2d/node";
 import { hitTest } from "../../../../void/src/void2d/render";
 import { SPAN_HOST } from "../../render/spanHost";
-import { create, close, prepare, drawScreen, drawScreenUntil, paintedSlots, isClosed } from "../../../../void/src/void2d/scene";
+import { create, close, prepare, beginScreen, drawScreen, drawScreenUntil, paintedSlots, isClosed } from "../../../../void/src/void2d/scene";
 when (voidProfiler) {
 	import { profilerPrepare, profilerDraw, profilerOverlaySetMode } from "../../../../void/src/void2d/profilerOverlay";
 	import { OverlayMode } from "../../../../void/src/void2d/profiler";
@@ -37,7 +37,7 @@ when (voidProfiler) {
 	}
 }
 import { fbWidth, fbHeight, dpiScale } from "../../../../void/src/host/gpu";
-import { beginScreenPassWith, endPass, commit } from "../../../../void/src/gpu/door";
+import { endPass, commit } from "../../../../void/src/gpu/door";
 import { doorReadScreen } from "../../../../void/src/gpu/doorGpu.ms";
 import { Color, rgba, vec2 } from "../../../../void/src/void2d/types";
 import { EditAction } from "../../render/editKeys";
@@ -994,7 +994,7 @@ export function drawArea(a: WindowArea): boolean {
 		const h = (fbHeight() as float32) / dpi;
 		scene.prepare(w, h, dpi);
 		when (voidProfiler) { profilerPrepare(w, h, dpi); }
-		beginScreenPassWith(scene.clear.r, scene.clear.g, scene.clear.b, scene.clear.a);
+		scene.beginScreen();
 		scene.drawScreen();
 		when (voidProfiler) { profilerDraw(); }
 		endPass();
@@ -1015,7 +1015,7 @@ export function drawArea(a: WindowArea): boolean {
 	for (const d of due) { order.push(d.layer); }
 	hub.prepareLayers(order, width, height);
 	if (scene.isClosed()) { return false; }
-	beginScreenPassWith(scene.clear.r, scene.clear.g, scene.clear.b, scene.clear.a);
+	scene.beginScreen();
 	hub.drawLayers((layer: AreaLayer): void => { scene.drawScreenUntil(due[order.indexOf(layer)].slot); });
 	scene.drawScreen();
 	when (voidProfiler) { profilerDraw(); }
