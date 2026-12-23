@@ -1,12 +1,12 @@
 import { createVoidHostWith, VoidHost, VoidNode } from "../../src/platform/void/host";
 import { Scene2D, NodeRef, content } from "../../../void/src/void2d/node";
 import { labelTexts } from "../../../void/src/void2d/labelText";
-import { lineBoxAt } from "../../../void/src/void2d/render";
+import { lineBoxAt, textLayout } from "../../../void/src/void2d/render";
 import { Style, TextAlign } from "../../src/render/style";
 import { create } from "../../../void/src/void2d/scene";
 import { rgba } from "../../../void/src/void2d/types";
 import { FontId, addFont } from "../../../void/src/void2d/font";
-import { TextLayout, Align } from "../../../void/src/void2d/textLayout";
+import { TextLayout, LineBox, Align } from "../../../void/src/void2d/textLayout";
 import { createSignal } from "../../src/core/signal";
 import { flush, resetErrorHalt } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
@@ -22,6 +22,7 @@ function testFont(): FontId {
 
 const FONT = testFont();
 const LONG = "a sentence long enough to wrap in a narrow column";
+const ELLIPSIS: int32 = 0x2026;
 
 function mounted(app: NeonNode, w: float32): VoidHost {
 	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), FONT);
@@ -92,14 +93,39 @@ test "a numberOfLines that drops back to zero lets the Text wrap again" {
 	assert t.ref.content().h >= 2.0 * oneLine(LONG), `wrapped again once unclamped, got ${t.ref.content().h}`;
 }
 
-test "numberOfLines above one is refused by name on the void host" {
-	let message = "";
-	try {
-		mounted(element(<View style={{ width: 80 }}><Text numberOfLines={2} style={{ fontSize: 14 }}>{LONG}</Text></View>), 480.0);
-	} catch (e) {
-		message = (e as Error).message;
-	}
-	assert message.includes("numberOfLines 2"), `refused naming the value, got "${message}"`;
+test "numberOfLines above one takes that many rows, ends in an ellipsis, and leaves a shorter Text alone" {
+	const [lines, setLines] = createSignal<number>(2);
+	const vh = mounted(element(<View style={{ width: 80, alignItems: "stretch" }}>
+		<Text numberOfLines={lines()} style={{ fontSize: 14 }}>{LONG}</Text>
+		<Text numberOfLines={3} style={{ fontSize: 14 }}>one</Text>
+	</View>), 480.0);
+	const t = child(vh, child(vh, vh.root as VoidNode, 0), 0);
+	const shown = (): string => {
+		const l = (t.para as NodeRef).textLayout();
+		const last = l.lines[l.lines.length - 1];
+		return `${l.lines.length} rows, ellipsis ${l.glyphs[last.firstGlyph + last.glyphCount - 1].codepoint === ELLIPSIS}`;
+	};
+	assert Math.abs(t.ref.content().h - 2.0 * oneLine(LONG)) <= 1.0 && shown() === "2 rows, ellipsis true", `two rows, got ${t.ref.content().h}, ${shown()}`;
+	assert child(vh, child(vh, vh.root as VoidNode, 0), 1).ref.content().h === oneLine("one"), "a Text that needs one takes one";
+	setLines(3);
+	flush();
+	vh.layout(480.0, 400.0);
+	assert Math.abs(t.ref.content().h - 3.0 * oneLine(LONG)) <= 1.0 && shown() === "3 rows, ellipsis true", `three once asked, got ${t.ref.content().h}, ${shown()}`;
+	setLines(0);
+	flush();
+	vh.layout(480.0, 400.0);
+	assert t.ref.content().h > 3.0 * oneLine(LONG) && shown().endsWith("ellipsis false"), `all of it, got ${t.ref.content().h}, ${shown()}`;
+}
+
+test "a word wider than its box breaks, and one that fits the next row does not" {
+	const vh = mounted(element(<View style={{ width: 60 }}>
+		<Text style={{ fontSize: 14 }}>abcdefghijklmnopqrstuvwxyz</Text>
+		<Text style={{ fontSize: 14 }}>abcd efghi</Text>
+	</View>), 480.0);
+	const box = child(vh, vh.root as VoidNode, 0);
+	const rows = (at: int32): string => (child(vh, box, at).para as NodeRef).textLayout().lines.map((l: LineBox): string => l.indexStart.toString()).join(",");
+	assert child(vh, box, 0).ref.content().w <= 60.0 && rows(0) !== "0", "the long word goes on in the next row: " + rows(0);
+	assert rows(1) === "0,5", "the second word stays whole: " + rows(1);
 }
 
 test "ellipsizeMode head keeps the one line and clip is refused by name" {
