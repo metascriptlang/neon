@@ -852,6 +852,8 @@ function reportRenderEffect(el: Computation): void {
 
 function failPass(el: Computation, thrown: Error, wasPendingSource: boolean, outgoingPending: Computation[] | null): void {
 	if (!(thrown instanceof NotReadyError)) {
+		// The clock may have moved since the pass began, by a flush inside it, and a reader retries an error older than now.
+		el.time = clock;
 		notifyStatus(el, thrown);
 		return;
 	}
