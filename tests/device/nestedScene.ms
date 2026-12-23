@@ -34,6 +34,7 @@ interface Stage {
 	outside: [int32, int32] | null;
 	flat: boolean;
 	overScreen: boolean;
+	middle?: int32;
 }
 
 const WHOLE: Style = { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 };
@@ -44,6 +45,8 @@ const STAGES: Stage[] = [
 	{ name: "filtered", pane: { flex: 1, filter: "drop-shadow(0px 0px 1px #000000)" }, inside: [110, 60], outside: [50, 60], flat: false, overScreen: false },
 	{ name: "rounded", pane: { flex: 1, overflow: "hidden", borderRadius: 40 }, inside: [110, 60], outside: [104, 4], flat: false, overScreen: false },
 	{ name: "tilted", pane: { flex: 1, transform: "perspective(400px) rotateY(60deg)" }, inside: [150, 8], outside: [110, 60], flat: false, overScreen: false },
+	{ name: "grown to the window", pane: { ...WHOLE, filter: "drop-shadow(0px 0px 1px #000000)" }, inside: [190, 60], outside: null, flat: false, overScreen: false },
+	{ name: "shrunk", pane: { position: "absolute", left: 0, top: 0, bottom: 0, width: 60 }, inside: [30, 10], outside: [80, 60], flat: false, overScreen: false, middle: 30 },
 	{ name: "a Scene2D", pane: { flex: 1 }, inside: [110, 60], outside: [50, 60], flat: true, overScreen: false },
 	{ name: "the whole window", pane: WHOLE, inside: [10, 60], outside: null, flat: false, overScreen: true },
 	{ name: "the whole window, filtered", pane: { ...WHOLE, filter: "drop-shadow(0px 0px 1px #000000)" }, inside: [10, 60], outside: null, flat: false, overScreen: false },
@@ -120,7 +123,7 @@ function press(x: int32, y: int32): string {
 }
 
 function middleOf(at: Stage): int32 {
-	return at.pane.position === "absolute" ? 100 : 150;
+	return at.middle ?? (at.pane.position === "absolute" ? 100 : 150);
 }
 
 function check(frame: AreaFrame): void {
@@ -164,7 +167,7 @@ function frame(): void {
 			setWarming(false);
 		}
 		if (stage() === STAGES.length - 1) {
-			console.log("PASS nested scene device: a Scene3D fills its nested <Void>'s box alone, plain, zoomed and clipped, filtered, rounded and tilted, takes a press there and precompiles there; a Scene2D does too; one that fills a plain window draws over the screen, in a clip around it too, and as an image while a filter is on");
+			console.log("PASS nested scene device: a Scene3D fills its nested <Void>'s box alone, plain, grown, shrunk, zoomed and clipped, filtered, rounded and tilted, takes a press there and precompiles there; a Scene2D does too; one that fills a plain window draws over the screen, in a clip around it too, and as an image while a filter is on");
 			process.exit(0);
 		}
 		setStage(stage() + 1);
