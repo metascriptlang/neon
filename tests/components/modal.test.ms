@@ -59,6 +59,17 @@ test "a transparent Modal routes onRequestClose, and onShow and onDismiss follow
 	assert overlay.children.length === 0, "closed";
 }
 
+test "a Modal closed before its onShow was due never says it is shown" {
+	const [open, setOpen] = createSignal(true);
+	let log = "";
+	render(element(<Modal visible={open()} onShow={(): void => { log += "show;"; }} onDismiss={(): void => { log += "dismiss;"; }}><Text>dialog</Text></Modal>),
+		mockHost(), mockNode("root") as unknown as HostNode);
+	setOpen(false);
+	flush();
+	await sleepAsync(20);
+	assert log === "dismiss;", "events: " + log;
+}
+
 interface Tone {
 	name: string;
 }
