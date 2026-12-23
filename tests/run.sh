@@ -13,11 +13,11 @@
 # under node, so it runs only through tests/browser/run.sh.
 # The macOS window and GPU programs run apart in tests/darwin.sh, so this gate takes any host
 # (run-remote.sh with no platform flag) and only that script takes a Mac (run-remote.sh --mac).
-# The tests/platform/raiser* files each link the compiler, 6 minutes of build, so they are built once, as one index, and
-# --tests-isolated runs each file in a process of its own.
+# The native files are built as one index and --tests-isolated runs each file in a process of its own. The
+# tests/platform/raiser* files are an index apart: they link the compiler, 6 minutes of build.
 # GATE_SHARD=raiser runs only that index. GATE_SHARD=k/n runs only the other test files whose 0-based index is k modulo
 # n, natively and in JS; GATE_SHARD=lanes runs only the lanes beside them. The shards 0/n to n-1/n, raiser and lanes
-# together are the whole gate, on as many hosts. GATE_FILES names the test files to run, each alone, in place of all.
+# together are the whole gate, on as many hosts. GATE_FILES names the test files to run in place of all.
 MSC=${MSC:-msc}
 cd "$(dirname "$0")/.."
 files=${GATE_FILES:-$(find tests neon-ui/tests -name "*.test.ms" -not -name "*Server.test.ms" -not -path "tests/browser/*" -not -path "tests/platform/raiser*" | LC_ALL=C sort)}
@@ -44,23 +44,19 @@ if [ $lanes = 1 ]; then
 	tests/apps/run.sh || fail=1
 	tests/refresh/run.sh || fail=1
 fi
-if [ $guests = 1 ]; then
-	index=tests/platform/.gateGuests.ms
-	(cd tests/platform && ls raiser*.test.ms | sed 's/\(.*\)\.ms$/import ".\/\1";/') > "$index"
-	echo "== native $(grep -c . "$index") guest files, one build"
-	VOID_DUMMY_FRAMES=1 "$MSC" test --release --lto=off -d:voidDummy "$index" --tests-in-dir --tests-isolated || fail=1
+# buildOnce <name> <files> <msc flag>...: the files as one index, linked once, each then run in a process of its own.
+buildOnce() {
+	name=$1; index=.gate-$1.ms; list=$2; shift 2
+	[ -n "$list" ] || return 0
+	echo "$list" | sed 's/\(.*\)\.ms$/import ".\/\1";/' > "$index"
+	echo "== native $name: $(grep -c . "$index") files, one build"
+	VOID_DUMMY_FRAMES=1 "$MSC" test "$@" "$index" --tests-in-dir --tests-isolated || fail=1
 	rm -f "$index"
-fi
-for f in $files; do
-	echo "== native $f"
-	case "$f" in
-	*platform/raiser*) VOID_DUMMY_FRAMES=1 "$MSC" test --release --lto=off -d:voidDummy "$f" --tests-in-dir || fail=1 ;;
-	*platform/sokolCanvas.test.ms|*render/scene3dPrecompile.test.ms|*render/scene3dLine.test.ms|*render/scene3dDecal.test.ms|*render/scene3dAssets.test.ms)
-		VOID_DUMMY_FRAMES=1 "$MSC" test -d:voidDummy "$f" --tests-in-dir || fail=1
-		;;
-	*) "$MSC" test "$f" --tests-in-dir || fail=1 ;;
-	esac
-done
+}
+DUMMY='platform/(sokolCanvas|raiser[A-Za-z0-9]*)[.]|render/scene3d(Precompile|Line|Decal|Assets)[.]'
+if [ $guests = 1 ]; then buildOnce guests "$(ls tests/platform/raiser*.test.ms)" --release --lto=off -d:voidDummy; fi
+buildOnce host "$(echo "$files" | grep -vE "$DUMMY")"
+buildOnce dummy "$(echo "$files" | grep -E "$DUMMY")" -d:voidDummy
 for f in $files; do
 	case "$f" in
 	*style/style.test.ms | *style/styleDirectionVoid.test.ms | *platform/void.test.ms | *platform/voidLayout.test.ms | *platform/voidInput.test.ms | *platform/voidField.test.ms | *platform/voidActivity.test.ms | *platform/voidString.test.ms | *platform/voidSwitch.test.ms | *platform/voidPark.test.ms | *platform/voidFont.test.ms | *platform/canvasFont.test.ms | *platform/voidPaint.test.ms | *platform/windowHost.test.ms | *platform/voidCursor.test.ms | *platform/sokolInput.test.ms | *platform/ionAudio.test.ms | *platform/ionSystemFace.test.ms | *platform/ionAppServices.test.ms | *platform/native[A-Z]*.test.ms | *platform/raiserBridge.test.ms | *platform/raiserLayoutRefusal.test.ms | *platform/raiserImage.test.ms | *platform/raiserClock.test.ms | *platform/raiserFonts.test.ms | *platform/raiser3d.test.ms | *platform/voidRaw.test.ms | *render/scene3d.test.ms | *render/scene3dCamera.test.ms | *render/scene3dNodes.test.ms | *render/scene3dGltf.test.ms | *render/scene2d.test.ms | *render/scene2dPaint.test.ms | *render/scene2dText.test.ms | *render/scene2dBackground.test.ms | *render/scene2dFont.test.ms | *render/scene2dOrder.test.ms | *render/scene2dEffects.test.ms | *render/scene2dGraphics.test.ms | *render/scene2dGraphicsPaint.test.ms | *render/scene2dQuery.test.ms | *render/scene2dTile.test.ms | *platform/voidRawPlacement.test.ms | *platform/voidDevScopeKeys.test.ms | *platform/voidLayerOrder.test.ms | *render/scene2dAnimation.test.ms | *render/scene3dArea.test.ms | *render/scene2dIcon.test.ms | *render/scene3dLayers.test.ms | *render/scene3dOutline.test.ms | *render/scene2dCursorClock.test.ms | *render/scene2dLabelStyle.test.ms | *render/scene3dLightBindings.test.ms | *render/scene3dPointer.test.ms | *render/scene3dOrbit.test.ms | *render/scene3dView.test.ms | *platform/voidRetain.test.ms | *platform/voidPointer.test.ms | *platform/voidPressFocus.test.ms | *platform/voidDrop.test.ms | *render/scene2dEvents.test.ms | *render/scene2dGraphicsTexture.test.ms | *render/scene3dAnimation.test.ms | *render/scene3dClip.test.ms | *render/scene3dGltfAssets.test.ms | *render/scene3dHost.test.ms | *render/scene3dDetailed.test.ms | *render/scene3dLook.test.ms | *render/scene3dMaterialBindings.test.ms | *render/scene3dParticles.test.ms | *render/scene3dSkin.test.ms | *render/scene3dLabel.test.ms | *platform/voidActivation.test.ms | *render/scene3dMaterial.test.ms | *render/scene3dCenter.test.ms | *render/scene3dGltfAsync.test.ms | *render/scene3dGltfPointer.test.ms | *render/scene3dPointerMove.test.ms | *render/scene3dMaterialColor.test.ms | *render/scene3dMaterialMoving.test.ms | *render/scene3dSpotLight.test.ms | *render/scene3dShadows.test.ms | *render/scene3dRenderTexture.test.ms | *render/scene3dDecal.test.ms | *render/scene3dLine.test.ms | *render/scene3dAssets.test.ms | *render/assetHolder.test.ms | *render/scene3dPrecompile.test.ms | *platform/sokolCanvas.test.ms | *platform/voidClip.test.ms | *platform/voidDevScope.test.ms | *platform/voidDevScopeScroll.test.ms | *platform/voidDevScopeCapture.test.ms | *platform/voidDevScopeHit.test.ms | *platform/voidTextSize.test.ms | *platform/voidTransform.test.ms | *platform/voidViewOver3D.test.ms | *platform/voidWheelScroll.test.ms | *platform/voidImage.test.ms | *platform/desktopBack.test.ms | *motion/neonVoid.test.ms | *platform/voidGrid.test.ms | *platform/voidStackFade.test.ms | *platform/voidSvg.test.ms | *platform/voidFontFaces.test.ms | *render/scene3dBorrow.test.ms | *render/scene3dGltfEdit.test.ms | *render/scene3dDescribedMaterial.test.ms | *platform/raiserGridRefusal.test.ms | *platform/raiserRefreshArea.test.ms | *animation/nativeClock.test.ms | *platform/ionStorage.test.ms | *platform/windowsLayerCurve.test.ms)
