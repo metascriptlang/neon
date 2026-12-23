@@ -1,6 +1,8 @@
 import { Host, HostNode } from "../render/hostTypes";
 import { VoidHost, VoidNode, GUARD_NESTED } from "../platform/void/host";
 import { DOM_DELTA_PIXEL } from "../render/event";
+import { AreaKeyAction, AreaKeyEvent, AreaKeyMod } from "../render/voidAreaHandle";
+import { ScriptedKey, scriptedKey, keyEvent, modifierCode } from "./keys";
 
 export type TouchStep = "began" | "moved" | "ended" | "cancelled";
 
@@ -10,6 +12,8 @@ export interface DevArea {
 	move: (x: float32, y: float32) => EdgeStop | null;
 	touch: (step: TouchStep, x: float32, y: float32, at: float64 | null) => EdgeStop | null;
 	wheel: (x: float32, y: float32, dx: float32, dy: float32) => EdgeStop | null;
+	hover: (x: float32, y: float32) => EdgeStop | null;
+	key: (e: AreaKeyEvent, code: string) => EdgeStop | null;
 	text: (text: string) => EdgeStop | null;
 	clearHeld: () => void;
 	busy: () => boolean;
@@ -494,8 +498,15 @@ export interface ContactOptions {
 	touch?: boolean;
 }
 
-export function scopeDown(scope: DevScope, ref: DevRef, options: ContactOptions = {}): Result<HeldContact, DevActRefusal> {
-	const touch = options.touch === true;
+interface Aim {
+	area: DevArea;
+	x: float32;
+	y: float32;
+	hit: VoidNode;
+}
+
+// The node's centre, where a pointer reaches the node itself and nothing over it.
+function aimAt(scope: DevScope, ref: DevRef): Result<Aim, DevActRefusal> {
 	const aimed = target(scope, ref);
 	if (!aimed.ok) { return Result.err(aimed.error); }
 	const area = aimed.value;
@@ -513,13 +524,23 @@ export function scopeDown(scope: DevScope, ref: DevRef, options: ContactOptions 
 		const what = hit === null ? "no node" : at === null ? `<${(hit as VoidNode).tag}> outside the scope` : `<${(hit as VoidNode).tag}> inside the scope`;
 		return Result.err(refusal(DevRefusal.Intercepted, `the point (${x}, ${y}) lands on ${what}`, at));
 	}
-	const loses = vh.focusHeldOutside(hit as VoidNode, scope.root);
+	return Result.ok({ area, x, y, hit: hit as VoidNode });
+}
+
+export function scopeDown(scope: DevScope, ref: DevRef, options: ContactOptions = {}): Result<HeldContact, DevActRefusal> {
+	const touch = options.touch === true;
+	const aimed = aimAt(scope, ref);
+	if (!aimed.ok) { return Result.err(aimed.error); }
+	const { area, x, y, hit } = aimed.value;
+	const vh = area.vh;
+	const loses = vh.focusHeldOutside(hit, scope.root);
 	if (loses !== null) {
 		return Result.err(refusal(DevRefusal.Intercepted, `the press would take the focus <${(loses as VoidNode).tag}> outside the scope holds`));
 	}
+	endHover(vh, "scope");
 	const down = stopped(runEdge(scope, area, (): EdgeStop | null => touch ? area.touch("began", x, y, null) : area.pointer(x, y, true)));
 	if (down !== null) { return Result.err(withNote(down as DevActRefusal, cleanup(scope, area))); }
-	const contact = new HeldContact(scope, ref, area, hit as VoidNode, x, y);
+	const contact = new HeldContact(scope, ref, area, hit, x, y);
 	contact.touch = touch;
 	heldContacts.push(contact);
 	const after = heldStep(contact, "the down");
@@ -572,6 +593,90 @@ export function scopePress(scope: DevScope, ref: DevRef): Result<void, DevActRef
 	return scopeUp(down.value);
 }
 
+// Where a scripted pointer rests with no button down, until the next pointer event on the area: the person's own
+// ("pointer") or another scoped operation's ("scope").
+export type HoverEnd = "pointer" | "scope";
+
+export class ScopeHover {
+	vh: VoidHost;
+	endedBy: HoverEnd | null = null;
+
+	constructor(vh: VoidHost) { this.vh = vh; }
+}
+
+let hoverRests: ScopeHover[] = [];
+
+export function endHover(vh: VoidHost, by: HoverEnd): void {
+	if (hoverRests.length === 0) { return; }
+	for (const rest of hoverRests) {
+		if (rest.vh === vh) { rest.endedBy = by; }
+	}
+	hoverRests = hoverRests.filter((rest: ScopeHover): boolean => rest.vh !== vh);
+}
+
+export function scopeHover(scope: DevScope, ref: DevRef): Result<ScopeHover, DevActRefusal> {
+	const aimed = aimAt(scope, ref);
+	if (!aimed.ok) { return Result.err(aimed.error); }
+	const { area, x, y } = aimed.value;
+	endHover(area.vh, "scope");
+	const moved = stopped(runEdge(scope, area, (): EdgeStop | null => area.hover(x, y)));
+	if (moved !== null) { return Result.err(moved as DevActRefusal); }
+	const rest = new ScopeHover(area.vh);
+	hoverRests.push(rest);
+	return Result.ok(rest);
+}
+
+// A press is the down and the up; the halves let a host advance a held clock between them, and send `repeat` meanwhile.
+export type KeyPhase = "press" | "down" | "repeat" | "up";
+
+// A key as a keyboard would send it, at the node, which takes the focus first, or, with no node, at what has the focus in
+// the scope, else at the scope's root. Its handlers end at the root, and it never goes back through the app as a real one may.
+export function scopeKey(scope: DevScope, ref: DevRef | null, chord: string, phase: KeyPhase = "press"): Result<void, DevActRefusal> {
+	const aimed = ref === null ? openArea(scope) : target(scope, ref as DevRef);
+	if (!aimed.ok) { return Result.err(aimed.error); }
+	const area = aimed.value;
+	const vh = area.vh;
+	const named = scriptedKey(chord);
+	if (!named.ok) { return Result.err(refusal(DevRefusal.Unsupported, named.error)); }
+	if (area.busy()) { return Result.err(refusal(DevRefusal.Busy, "a button is held or input is waiting for the next frame on this area; it is left alone")); }
+	const unproven = area.unproven(true);
+	if (unproven !== null) { return Result.err(refusal(DevRefusal.Unsupported, unproven as string)); }
+	const focused = vh.focused();
+	if (ref === null) {
+		if (focused !== null && !inside(vh, focused as VoidNode, scope.root)) { return Result.err(refusal(DevRefusal.ForeignFocus, "a node outside the scope holds focus")); }
+	} else if (focused !== (ref as DevRef).node) {
+		const node = (ref as DevRef).node;
+		if (!vh.takesFocus(node)) { return Result.err(refusal(DevRefusal.NotFocused, `<${node.tag}> takes no focus`)); }
+		if (vh.focusHeldOutside(node, scope.root) !== null) { return Result.err(refusal(DevRefusal.ForeignFocus, "a field outside the scope holds focus")); }
+		const given = stopped(runEdge(scope, area, (): EdgeStop | null => { vh.focus(node); return null; }));
+		if (given !== null) { return Result.err(given as DevActRefusal); }
+		if (vh.focused() !== node) { return Result.err(refusal(DevRefusal.NotFocused, "the target did not keep the focus", hitRef(scope, vh, vh.focused()))); }
+	}
+	return sendKey(scope, area, named.value, phase);
+}
+
+function sendKey(scope: DevScope, area: DevArea, key: ScriptedKey, phase: KeyPhase): Result<void, DevActRefusal> {
+	const edges: { event: AreaKeyEvent; code: string }[] = [];
+	const add = (action: AreaKeyAction, sent: ScriptedKey, mods: AreaKeyMod[]): void => { edges.push({ event: keyEvent(action, sent, mods), code: sent.code }); };
+	const modifier = (mod: AreaKeyMod): ScriptedKey => ({ code: modifierCode(mod), text: "", unshifted: 0, own: mod, held: [] });
+	const during = key.own === null || key.held.includes(key.own as AreaKeyMod) ? key.held : [...key.held, key.own as AreaKeyMod];
+	if (phase === "press" || phase === "down") {
+		for (let i = 0; i < key.held.length; i += 1) { add(AreaKeyAction.Press, modifier(key.held[i]), key.held.slice(0, i + 1)); }
+		add(AreaKeyAction.Press, key, during);
+	}
+	if (phase === "repeat") { add(AreaKeyAction.Repeat, key, during); }
+	if (phase === "press" || phase === "up") {
+		add(AreaKeyAction.Release, key, key.held);
+		for (let i = key.held.length - 1; i >= 0; i -= 1) { add(AreaKeyAction.Release, modifier(key.held[i]), key.held.slice(0, i)); }
+	}
+	for (const edge of edges) {
+		if (scope.area === null || scope.root.disposed) { return Result.err(refusal(DevRefusal.TargetGoneDuringPress, "the scope's root left during the key; what was still to come up was not sent")); }
+		const sent = stopped(runEdge(scope, area, (): EdgeStop | null => area.key(edge.event, edge.code)));
+		if (sent !== null) { return Result.err(sent as DevActRefusal); }
+	}
+	return Result.ok(undefined);
+}
+
 export function scopeType(scope: DevScope, ref: DevRef, text: string): Result<void, DevActRefusal> {
 	const aimed = target(scope, ref);
 	if (!aimed.ok) { return Result.err(aimed.error); }
@@ -595,30 +700,18 @@ export function scopeType(scope: DevScope, ref: DevRef, text: string): Result<vo
 // takes it. dx and dy are logical pixels the content moves by, dy > 0 further down as DOM's scrollBy; the wheel the
 // area sees carries Neon's sign, dy > 0 away from the user (src/render/event.ms).
 export function scopeScroll(scope: DevScope, ref: DevRef, dx: float32, dy: float32): Result<void, DevActRefusal> {
-	const aimed = target(scope, ref);
+	const aimed = aimAt(scope, ref);
 	if (!aimed.ok) { return Result.err(aimed.error); }
-	const area = aimed.value;
+	const { area, x, y, hit } = aimed.value;
 	const vh = area.vh;
-	if (area.busy()) { return Result.err(refusal(DevRefusal.Busy, "a button is held or input is waiting for the next frame on this area; it is left alone")); }
-	const unproven = area.unproven(false);
-	if (unproven !== null) { return Result.err(refusal(DevRefusal.Unsupported, unproven as string)); }
-	if (vh.settle(ref.node) === null) { return Result.err(refusal(DevRefusal.Removed, "the node was removed")); }
-	const d = vh.describe(ref.node);
-	const x = d.x + d.w / 2.0;
-	const y = d.y + d.h / 2.0;
-	const hit = vh.hitAt(x, y);
-	if (hit === null || !inside(vh, hit as VoidNode, ref.node)) {
-		const at = hitRef(scope, vh, hit);
-		const what = hit === null ? "no node" : at === null ? `<${(hit as VoidNode).tag}> outside the scope` : `<${(hit as VoidNode).tag}> inside the scope`;
-		return Result.err(refusal(DevRefusal.Intercepted, `the point (${x}, ${y}) lands on ${what}`, at));
-	}
-	const reach = vh.wheelReach(hit as VoidNode, scope.root, dx, -dy, DOM_DELTA_PIXEL);
+	const reach = vh.wheelReach(hit, scope.root, dx, -dy, DOM_DELTA_PIXEL);
 	if (reach.scroller !== null && !inside(vh, reach.scroller as VoidNode, scope.root)) {
 		return Result.err(refusal(DevRefusal.Intercepted, "the wheel would scroll a ScrollView outside the scope: nothing inside it can move that way"));
 	}
 	if (reach.scroller === null && !reach.heard) {
 		return Result.err(refusal(DevRefusal.Unsupported, "nothing under the point scrolls that way or listens to the wheel"));
 	}
+	endHover(vh, "scope");
 	const moved = stopped(runEdge(scope, area, (): EdgeStop | null => area.wheel(x, y, dx, -dy)));
 	if (moved !== null) { return Result.err(moved as DevActRefusal); }
 	return Result.ok(undefined);

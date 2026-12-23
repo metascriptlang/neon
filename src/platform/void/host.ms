@@ -499,6 +499,7 @@ export interface VoidHost {
 	hitAt: (x: float32, y: float32) => VoidNode | null;
 	hitFrom: (top: VoidNode, x: float32, y: float32) => VoidNode | null;
 	focusHeldOutside: (hit: VoidNode, top: VoidNode) => VoidNode | null;
+	takesFocus: (n: VoidNode) => boolean;
 	wheelReach: (hit: VoidNode, top: VoidNode, dx: float32, dy: float32, deltaMode: number) => WheelReach;
 	guarded: (top: VoidNode, cleanup: boolean, body: () => void) => string | null;
 	lastBlocked: () => string | null;
@@ -1626,7 +1627,7 @@ export function createVoidHostWith(
 	};
 
 	const bubble = (name: string, e: NeonEvent): void => {
-		fireAlong(inputPath(focusedNode), name, e);
+		fireAlong(inputPath(focusedNode === null ? guardTop : focusedNode), name, e);
 	};
 
 	const unlink = (c: VoidNode, into: VoidNode): void => {
@@ -3056,5 +3057,6 @@ export function createVoidHostWith(
 		},
 		focusHeldOutside: (hit: VoidNode, top: VoidNode): VoidNode | null =>
 			focusableAlong(pathWithin(hit, top)) === null ? null : focusHeldOutside(top),
+		takesFocus: focusable,
 	};
 }

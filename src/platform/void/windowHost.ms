@@ -40,7 +40,7 @@ import { beginScreenPassWith, endPass, commit } from "../../../../void/src/gpu/d
 import { doorReadScreen } from "../../../../void/src/gpu/doorGpu.ms";
 import { Color, rgba, vec2 } from "../../../../void/src/void2d/types";
 import { VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
-import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput, takePointer, TouchStep } from "../../devtools/scope";
+import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput, takePointer, endHover, TouchStep } from "../../devtools/scope";
 when (hcr || testBuild) {
 	import { DevNode, setDevDriver } from "../../devtools/driver";
 }
@@ -242,6 +242,20 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 				kind: AreaPointerKind.Wheel, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 0 as int32, pressed: false,
 				dx: (dx * area.scale) as float64, dy: (dy * area.scale) as float64, deltaMode: DOM_DELTA_PIXEL,
 			});
+			w.requestFrame();
+			return null;
+		},
+		hover: (x: float32, y: float32): EdgeStop | null => {
+			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
+			if (area.hub.pointerListeners() > 0) { return { busy: false, detail: "the area has pointer listeners of its own, outside any scope" }; }
+			deliverFramePointer(area, { kind: AreaPointerKind.Motion, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 0 as int32, pressed: false, dx: 0.0, dy: 0.0 });
+			w.requestFrame();
+			return null;
+		},
+		key: (e: AreaKeyEvent, code: string): EdgeStop | null => {
+			if (area.queued.length > 0) { return { busy: true, detail: "physical input waits for its frame; it is left queued" }; }
+			if (area.hub.textListeners() > 0) { return { busy: false, detail: "the area has text or key listeners of its own, outside any scope" }; }
+			flush((): void => { dispatchKey(area, e, code, false); });
 			w.requestFrame();
 			return null;
 		},
@@ -561,17 +575,17 @@ function chordBack(e: AreaKeyEvent, code: string): boolean {
 export function deliverKey(a: WindowArea, e: AreaKeyEvent, code: string): void {
 	a.hub.key(e);
 	drainInput(a);
-	flush((): void => { dispatchKey(a, e, code); });
+	flush((): void => { dispatchKey(a, e, code, true); });
 }
 
-function dispatchKey(a: WindowArea, e: AreaKeyEvent, code: string): void {
+function dispatchKey(a: WindowArea, e: AreaKeyEvent, code: string, goesBack: boolean): void {
 	const ev = areaKeyEvent(e, code, a.composing);
 	if (e.action === AreaKeyAction.Release) {
 		a.vh.keyUp(ev);
 		return;
 	}
 	a.vh.keyDown(ev);
-	if (e.action === AreaKeyAction.Press && !ev.propagationStopped && chordBack(e, code)) {
+	if (goesBack && e.action === AreaKeyAction.Press && !ev.propagationStopped && chordBack(e, code)) {
 		dispatchHardwareBackPress();
 		return;
 	}
@@ -610,6 +624,7 @@ export function deliverPointer(a: WindowArea, e: AreaPointerEvent): void {
 	if (e.kind !== AreaPointerKind.Leave) { takePointer(a.vh); }
 	const kind = captureKind(e);
 	if (kind !== null && captureInput(a.vh, kind as CaptureKind, (e.pixelX as float32) / a.scale, (e.pixelY as float32) / a.scale, e.button)) { return; }
+	endHover(a.vh, "pointer");
 	if (e.kind === AreaPointerKind.Motion || e.kind === AreaPointerKind.Wheel) {
 		if (keptFromContent(a, e)) { return; }
 		a.hub.pointer(e);
