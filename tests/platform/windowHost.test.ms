@@ -10,6 +10,7 @@ import {
 	AreaKeyAction,
 	AreaKeyEvent,
 	AreaKeyMod,
+	AreaPointerDevice,
 	AreaPointerEvent,
 	AreaPointerKind,
 	AreaResize,
@@ -33,6 +34,7 @@ import {
 	deliverText,
 	deliverPreedit,
 	deliverFocus,
+	drainInput,
 	deliverResize,
 	logicalWidth,
 	logicalHeight,
@@ -691,7 +693,7 @@ test "two sub-areas side by side keep their own sizes and pointer input" {
 }
 
 // Where the scene's camera stands after a right drag over it, inside a View with these handlers.
-function orbitedInside(around: ((e: NeonEvent) => void) | null): string {
+function orbitedInside(around: ((e: NeonEvent) => void) | null, leaves: boolean = false): string {
 	const p = probe();
 	const scenes: Scene3DHandle[] = [];
 	const dispose = render(element(
@@ -715,7 +717,12 @@ function orbitedInside(around: ((e: NeonEvent) => void) | null): string {
 	at(AreaPointerKind.Button, 60.0, true);
 	at(AreaPointerKind.Button, 60.0, false);
 	at(AreaPointerKind.Button, 60.0, true);
-	at(AreaPointerKind.Motion, 110.0, true);
+	at(AreaPointerKind.Motion, leaves ? 80.0 : 110.0, true);
+	if (leaves) {
+		at(AreaPointerKind.Leave, 0.0, false);
+		at(AreaPointerKind.Motion, 260.0, true);
+		at(AreaPointerKind.Motion, 110.0, true);
+	}
 	at(AreaPointerKind.Button, 110.0, false);
 	flush();
 	const eye = scenes[0].scene.locals[scenes[0].scene.cameras[0].node.index].position;
@@ -730,4 +737,55 @@ test "a right drag turns a scene in a nested Void, and a View around it that hea
 	const inside = orbitedInside((e: NeonEvent): void => { heard += 1; });
 	assert inside === alone, `inside a View with onPointerDown the camera is at ${inside}, without it at ${alone}`;
 	assert heard === 2, `the View hears each press as well: ${heard}`;
+}
+
+test "a drag that turns a scene goes on after the pointer leaves the window and comes back" {
+	const stayed = orbitedInside(null);
+	const left = orbitedInside(null, true);
+	assert left === stayed, `the camera is at ${left} after leaving, at ${stayed} without`;
+}
+
+function draggedOut(device: AreaPointerDevice, blurs: boolean): string {
+	const p = probe();
+	const heard: string[] = [];
+	const inner: string[] = [];
+	const dispose = render(element(
+		<Void>
+			<View style={{ width: 200, height: 100 }}
+				onPointerMove={(e: NeonEvent): void => { heard.push(`${e.pressed ? "drag" : "move"} ${e.x}`); }}
+				onTouchCancel={(e: NeonEvent): void => { heard.push("cancel"); }}
+				onPointerUp={(e: NeonEvent): void => { heard.push(`up ${e.x}`); }} />
+			<Void style={{ width: 200, height: 100 }} ref={(h: VoidAreaHandle): void => {
+				h.onPointer((e: AreaPointerEvent): void => { inner.push(`${e.kind.toString()} ${e.pixelX}`); });
+			}}>
+				<View style={{ flex: 1 }} />
+			</Void>
+		</Void>
+	), windowHost(p.window), windowNode("window"));
+	const area = p.areas[0];
+	deliverResize(area, 200 as int32, 200 as int32, 1.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight(), area.scale);
+	for (const y of [50.0, 150.0]) {
+		const at = (kind: AreaPointerKind, x: float64, pressed: boolean): void => {
+			deliverPointer(area, { kind, pixelX: x, pixelY: y, button: 1 as int32, pressed, dx: 0.0, dy: 0.0, device });
+			drainInput(area);
+		};
+		at(AreaPointerKind.Button, 60.0, true);
+		at(AreaPointerKind.Leave, 0.0, false);
+		if (blurs) { deliverFocus(area, false); }
+		at(AreaPointerKind.Motion, 260.0, true);
+		at(AreaPointerKind.Button, 260.0, false);
+		if (blurs) { deliverFocus(area, true); }
+	}
+	dispose();
+	return `${heard.join(" ")} | ${inner.join(" ")}`;
+}
+
+test "a mouse drag outside the window reaches its View and its nested <Void>, a cancelled touch and a window that lost focus end it" {
+	const mouse = draggedOut(AreaPointerDevice.Mouse, false);
+	assert mouse === "drag 260 up 260 | Button 60 Leave 0 Motion 260 Button 260", mouse;
+	const touch = draggedOut(AreaPointerDevice.Touch, false);
+	assert touch === "cancel | Button 60 Leave 0", touch;
+	const blurred = draggedOut(AreaPointerDevice.Mouse, true);
+	assert blurred.startsWith("cancel |"), blurred;
 }

@@ -180,6 +180,28 @@ test "a pressable that listens only to hover out hears it" {
 	assert log.join("|") === "out", log.join("|");
 }
 
+test "a drag that leaves the window ends its hover and keeps its holder until the release" {
+	const vh = host();
+	const log: string[] = [];
+	render(element(
+		<Pressable style={{ width: 300, height: 100 }} onHoverOut={note(log, "out")}>
+			<View style={{ width: 300, height: 100 }}
+				onPointerDown={(e: NeonEvent): void => { log.push(`down ${e.button}`); }}
+				onPointerMove={(e: NeonEvent): void => { if (e.pressed) { log.push(`drag ${e.x}`); } }}
+				onTouchCancel={note(log, "cancel")}
+				onPointerUp={(e: NeonEvent): void => { log.push(`up ${e.x}`); }} />
+		</Pressable>
+	), vh.host, vh.root);
+	vh.layout(300.0, 100.0);
+	vh.pointerDown(100.0, 50.0, 3);
+	vh.pointerMove(290.0, 50.0, 3, true);
+	vh.pointerLeave();
+	vh.pointerMove(400.0, 50.0, 3, true);
+	vh.pointerMove(150.0, 50.0, 3, true);
+	vh.pointerUp(150.0, 50.0, 3);
+	assert log.join("|") === "down 3|drag 290|out|drag 400|drag 150|up 150", log.join("|");
+}
+
 class Mark {}
 
 function fakeLayer(vh: VoidHost, name: string, takes: (x: float32, y: float32) => boolean, log: string[]): AreaLayer {
