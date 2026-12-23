@@ -8,14 +8,14 @@ import { View, TextInput, TextInputHandle, TextSelection } from "../../src/compo
 import { Show } from "../../src/macros/ui/flow";
 import { EditAction } from "../../src/render/editKeys";
 import { targetPlatform, TargetPlatform } from "../../src/scroll/platform";
-import { createVoidHostWith, VoidHost, VoidNode, CaretRect, TextClipboard } from "../../src/platform/void/host";
-import { Scene2D, NodeRef, text, getChildAt, content, local, scroll, localToGlobal } from "../../../void/src/void2d/node";
+import { createVoidHostWith, VoidHost, VoidNode, CaretRect, TextClipboard, familyFont } from "../../src/platform/void/host";
+import { Scene2D, NodeRef, text, getChildAt, content, local, scroll, localToGlobal, textStyle } from "../../../void/src/void2d/node";
 import { create } from "../../../void/src/void2d/scene";
 import { xForIndex, lineBoxAt, textHeight, textLayout } from "../../../void/src/void2d/render";
 import { LineBox } from "../../../void/src/void2d/textLayout";
 import { labelTexts } from "../../../void/src/void2d/labelText";
 import { rgba, Color, vec2, Vec2 } from "../../../void/src/void2d/types";
-import { FontId, addFont } from "../../../void/src/void2d/font";
+import { FontId, addFont, registerFace, FontStyle as FaceStyle } from "../../../void/src/void2d/font";
 
 const FONT_PATH = "../void/assets/font.ttf";
 
@@ -714,4 +714,18 @@ test "a press in a field that was scrolled nowhere is placed on what was shown, 
 	press(vh, n, 3);
 	release(vh, n, 3);
 	assert lit(vh, n) === "3+0 caret 3" && n.ref.getChildAt(0).scroll().x === 0.0, "where it was pressed: " + lit(vh, n);
+}
+
+test "a field draws in its style's family and weight, and in the area's own face without them" {
+	const vh = host();
+	registerFace(FONT_PATH, "Field Family", 700, FaceStyle.Normal);
+	const [named, setNamed] = createSignal(true);
+	render(element(<TextInput defaultValue="a" style={named() ? { fontFamily: "Field Family", fontWeight: "bold" } : {}} />), vh.host, vh.root);
+	flush();
+	const font = labelOf(top(vh)).textStyle().font;
+	const bold = familyFont("Field Family", 700, false);
+	assert bold.ok && font === bold.value, "the family's bold";
+	setNamed(false);
+	flush();
+	assert labelOf(top(vh)).textStyle().font !== font, "the area's face again";
 }
