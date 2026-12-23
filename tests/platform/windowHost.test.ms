@@ -235,6 +235,25 @@ test "a key the input method took says so on keydown and keyup, so a terminal do
 	assert !neonEvent("keydown").imeHandled, "a host that does not report it leaves false";
 }
 
+test "a letter typed with Option or AltGr is typed, and a chord is not" {
+	const p = probe();
+	const none = 0 as BitSet<AreaKeyMod>;
+	const alt = none.incl(AreaKeyMod.Alt);
+	const altGr = alt.incl(AreaKeyMod.Ctrl);
+	const seen: string[] = [];
+	render(element(<Void><TextInput onChangeText={(t: string): void => { seen.push(t); }} /></Void>), windowHost(p.window), windowNode("window"));
+	const area = p.areas[0];
+	area.vh.focus(area.vh.tree.childrenOf(area.vh.root as VoidNode)[0]);
+	const typed = (text: string, mods: BitSet<AreaKeyMod>, consumedMods: BitSet<AreaKeyMod>): void => {
+		deliverKey(area, { ...key(AreaKeyAction.Press, text, mods), consumedMods }, "KeyQ");
+	};
+	typed("@", altGr, altGr);
+	typed("å", alt, alt);
+	typed("q", alt, none);
+	typed("q", none.incl(AreaKeyMod.Super), none);
+	assert seen.join(",") === "@,@å", "AltGr and Option choose a letter; Alt and Command held are a chord: " + seen.join(",");
+}
+
 test "window input reaches the handle's subscribers and the focused node alike" {
 	const p = probe();
 	const log: string[] = [];
