@@ -39,19 +39,23 @@ test "retimeFrameDriver keeps a pending frame and a deferred wake, and drops the
 	setFrameDriver(null);
 }
 
-test "a release ahead of the wall keeps the frames off the wall until the wall reaches the held time, then gives them back" {
+test "a release ahead of the wall gives the frames back at once, and the clock runs on from the held time" {
 	setFrameDriver(null);
 	holdNativeClock(1000);
 	const at = frameNow();
-	advanceNativeClock(at + 80);
+	advanceNativeClock(at + 5000);
 	releaseNativeClock();
-	assert !frameClockIsWall(), "a release ahead of the wall keeps the frames held while the wall catches up";
-	assert frameNow() >= at + 80, "the frame clock never goes back";
-	await new Promise<int32>((resolve: (value: int32) => void): void => { setTimeout((): void => { resolve(0); }, 200); });
-	assert frameClockIsWall(), "the frames are back on the wall once it passed the held time";
+	assert frameClockIsWall(), "the frames are the wall's again";
+	const released = frameNow();
+	assert released >= at + 5000, "the frame clock never goes back";
+	const seen: number[] = [];
+	requestFrame((time: number): void => { seen.push(time); });
+	await new Promise<int32>((resolve: (value: int32) => void): void => { setTimeout((): void => { resolve(0); }, 100); });
+	const passed = frameNow() - released;
+	assert passed >= 90 && passed < 2000, `100 ms of the wall moved the frame clock ${passed} ms`;
+	assert seen.length === 1 && seen[0] >= released, `a frame came at ${seen.join(",")} after ${released}`;
 	setFrameDriver(null);
 }
-
 
 test "a held native clock presents frames on the held grid and fires timers at their held times" {
 	setFrameDriver(null);
