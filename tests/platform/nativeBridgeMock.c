@@ -419,6 +419,9 @@ static int g_responderTag = 0, g_responderBlocks = 0;
 float niLastTouchX(void) { return g_touchX; }
 float niLastTouchY(void) { return g_touchY; }
 double niLastTouchTime(void) { return g_touchTime; }
+static double g_clockAhead = 0;
+void nmClockAhead(double ms) { g_clockAhead = ms; }
+double niProgramTime(double touchTimeMs) { return touchTimeMs + g_clockAhead; }
 void niSetResponder(void *view, int block) {
 	g_responderTag = ((MockView *)view)->tag;
 	g_responderBlocks = block;

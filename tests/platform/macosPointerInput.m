@@ -19,6 +19,8 @@ static NSEvent *mouse(NSEventType type, float x, double time) {
 		eventNumber:0 clickCount:1 pressure:1];
 }
 
+double npiUptimeMs(void) { return NSProcessInfo.processInfo.systemUptime * 1000.0; }
+
 void npiDrag(float x, double time) {
 	[root mouseDragged:mouse(NSEventTypeLeftMouseDragged, x, time)];
 }

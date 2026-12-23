@@ -9,8 +9,15 @@ when (macos && !js) {
 		npiRequests, npiLastX, npiLastTime, npiShutdown,
 		npiScroll, npiUnregisterScroll, npiReenterScroll,
 		npiStopFromScroll, npiScrolls, npiScrollY, npiOffsetY,
-		npiReleaseScroll,
+		npiReleaseScroll, npiUptimeMs,
 	} from "./macosPointerInput.h";
+	import { niProgramTime } from "../../src/platform/native/bridge.h";
+
+	test "macOS puts a touch's time on the program's clock" {
+		const stamped = niProgramTime(npiUptimeMs() - 40);
+		const age = performance.now() - stamped;
+		assert age > 39 && age < 60, `a touch 40 ms ago is stamped ${age} ms ago`;
+	}
 
 	test "macOS keeps the last drag until the frame input phase" {
 		npiBegin();

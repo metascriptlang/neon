@@ -1,5 +1,6 @@
 #include <stdint.h>
 void npiBegin(void);
+double npiUptimeMs(void);
 void npiDrag(float x, double time);
 void npiTick(void);
 void npiUp(void);

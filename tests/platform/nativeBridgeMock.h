@@ -4,6 +4,7 @@ int32_t nmViewsCreated(void);
 int32_t nmReleaseCalls(void);
 void nmTouch(int32_t tag, int32_t phase);
 void nmTap(int32_t tag);
+void nmClockAhead(double ms);
 void nmTouchFull(int32_t tag, int32_t phase, float x, float y, double time);
 int32_t nmResponderTag(void);
 int32_t nmResponderBlocks(void);

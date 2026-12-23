@@ -15,7 +15,7 @@ import { element } from "../../src/macros/ui/element";
 import { sleepAsync } from "std/core/promise";
 import {
 	nmTouchFull, nmLastPressableTag, nmLastViewTag, nmLastInputTag, nmLastControlTag, nmLastScrollTag, nmScroll,
-	nmTagWithProp, nmProp, nmTeardown, nmLoop,
+	nmTagWithProp, nmProp, nmTeardown, nmLoop, nmClockAhead,
 } from "./nativeBridgeMock.h";
 
 function feedback(e: NeonEvent): void {}
@@ -520,4 +520,20 @@ test "native onPress restart gives fresh minimum feedback its own timer" {
 	}
 	assert validWindow, "timing setup window lost: " + timing;
 	assert actual === expected && timerOwner, actual + " " + timing;
+}
+
+test "a touch's timeStamp is on the program's clock, and one touch told twice is still one" {
+	let log = "";
+	runApp((): NeonNode => <View onTouchStart={(e: NeonEvent): void => { log += `${e.timeStamp};`; }}>
+		<View accessibilityLabel="clocked-touch" onLayout={feedback} />
+	</View>);
+	const source = nmTagWithProp("accessibilityLabel", "clocked-touch");
+	nmClockAhead(1500.0);
+	physical(source, 0, 200000.0);
+	nmClockAhead(1500.25);
+	physical(source, 0, 200000.0);
+	physical(source, 1, 200020.0);
+	nmClockAhead(0.0);
+	nmTeardown();
+	assert log === "201500;", log;
 }
