@@ -53,6 +53,7 @@ const STAGES: Stage[] = [
 	{ name: "the whole window again", pane: WHOLE, inside: [10, 60], outside: null, flat: false, overScreen: true },
 	{ name: "the whole window, in a clip around it", pane: { ...WHOLE, overflow: "hidden" }, inside: [10, 60], outside: null, flat: false, overScreen: true },
 	{ name: "the whole window, in round corners", pane: { ...WHOLE, overflow: "hidden", borderRadius: 40 }, inside: [10, 60], outside: [2, 2], flat: false, overScreen: false },
+	{ name: "the whole window, in two round bottom corners", pane: { ...WHOLE, overflow: "hidden", borderBottomLeftRadius: 40, borderBottomRightRadius: 40 }, inside: [2, 2], outside: [2, 118], flat: false, overScreen: false },
 	{ name: "a Scene2D over the whole window", pane: WHOLE, inside: [10, 60], outside: null, flat: true, overScreen: true },
 ];
 

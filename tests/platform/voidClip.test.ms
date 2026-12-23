@@ -28,6 +28,17 @@ function mounted(app: NeonNode): VoidHost {
 
 function card(vh: VoidHost): VoidNode { return vh.tree.childrenOf(vh.root as VoidNode)[0]; }
 
+test "a View with overflow hidden and two rounded corners clips at those two" {
+	const vh = mounted(element(
+		<View style={{ width: 100, height: 100, borderBottomLeftRadius: 12, borderBottomRightRadius: 6, overflow: "hidden" }}>
+			<View style={{ width: 200, height: 200 }} />
+		</View>
+	));
+	const r = (card(vh).clip as NodeRef).scroll().radii;
+	const all = `${r.topLeft} ${r.topRight} ${r.bottomRight} ${r.bottomLeft}`;
+	assert all === "0 0 6 12", all;
+}
+
 test "a View with overflow hidden clips its children to its rounded box" {
 	const vh = mounted(element(
 		<View style={{ width: 100, height: 100, borderRadius: 10, overflow: "hidden" }}>

@@ -33,6 +33,20 @@ test "a View's border, corner radius and box shadow paint on the Void host" {
 	assert inner.inset && near(inner.offsetX, 1) && near(inner.color.g, 1) && near(inner.color.a, 128.0 / 255.0), "inset shadow";
 }
 
+test "each corner takes its own radius, then its logical side's, then borderRadius" {
+	const vh = createVoidHost();
+	const n = vh.host.createElement("div") as VoidNode;
+	const corners = (s: Style): string => {
+		vh.host.setStyle(n, s);
+		const r = boxOf(vh, n).radii;
+		return `${r.topLeft} ${r.topRight} ${r.bottomRight} ${r.bottomLeft}`;
+	};
+	const bottom = corners({ backgroundColor: "#ffffff", borderBottomLeftRadius: 12, borderBottomRightRadius: 6 } as Style);
+	assert bottom === "0 0 6 12", bottom;
+	const mixed = corners({ borderRadius: 8, borderTopLeftRadius: 0, borderTopStartRadius: 4, borderTopEndRadius: 3, borderBottomStartRadius: 2 } as Style);
+	assert mixed === "0 3 8 2", mixed;
+}
+
 test "a border on a view with no background draws over a clear fill, and dropping it unboxes the view" {
 	const vh = createVoidHost();
 	const n = vh.host.createElement("div") as VoidNode;
