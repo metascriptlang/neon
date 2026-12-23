@@ -9,7 +9,7 @@ import { onCleanup } from "../../core/cleanup";
 import {
 	Scene2D, NodeRef, DrawKind, group, label, mask, addChild, addChildAt, getChildIndex, dispose, kind,
 	setPosition, setSize, setX, setZIndex, setAlpha, setVisible, setColor, setBackground, clearBackground,
-	setText, text as labelText, setOutline, setFont, textStyle, setTextStyle, setCursorIndex, setSelectionRange, setCursorBlinkTime, setMaxWidth, setWordBreak,
+	setText, text as labelText, setOutline, setFont, textStyle, setTextStyle, setCursorIndex, setSelectionRange, setCursorBlinkTime, setMaxLines, setMaxWidth, setWordBreak,
 	local, content, scroll, setTransform3d, scrollTo as scrollNodeTo, localToGlobal, globalToLocal,
 	setTextRuns, setMaxWidth, setTextAlign, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
 	setRotation, setScaleX, setScaleY, setPivot, sprite, setTile, setTileWrap, setImageStyle,
@@ -26,7 +26,7 @@ import { familyFont, scopedFamilies, realizeFaces } from "./fontFaces";
 import { AreaFace, getAreaFaceContext } from "./areaFace";
 import { useContext } from "../../render/context";
 import {
-	TextRun, TextLayout, UnderlineStyle, Align as TextAlign, Truncate, layoutRuns, LineBox, PLAIN_LINES, shapeText, WrapAffinity, wrapText,
+	TextRun, TextLayout, UnderlineStyle, Align as TextAlign, Truncate, LineBox, LineOptions, PLAIN_LINES, shapeText, WrapAffinity, wrapText,
 } from "../../../../void/src/void2d/textLayout";
 import { BoxStyle, BoxShadow, CornerRadii, BorderWidths } from "../../../../void/src/void2d/boxStyle";
 import { hitTest, xForIndex, lineBoxAt, indexAt, characterAt, textWidth, textHeight } from "../../../../void/src/void2d/render";
@@ -151,7 +151,8 @@ export class VoidNode {
 	paraStale: boolean = false;
 	cell: float32 = 0.0;
 	cellWidths: uint8[] = [];
-	singleLine: boolean = false;
+	// How many rows a Text may take, 0 for as many as it needs.
+	maxLines: int32 = 0;
 	ellipsize: Truncate = Truncate.End;
 	boxed: boolean = false;
 	stroked: boolean = false;
@@ -385,8 +386,16 @@ function truncateMode(mode: string): Truncate {
 	throw new Error(`void host: ellipsizeMode ${mode} has no Void truncation; head, middle and tail are supported`);
 }
 
-function truncateOf(n: VoidNode): Truncate {
-	return n.singleLine ? n.ellipsize : Truncate.None;
+// A word wider than its box breaks, as in React Native's Text and React Native Web's `wordWrap: 'break-word'`.
+function linesOf(n: VoidNode): LineOptions {
+	return { ...PLAIN_LINES, truncate: n.maxLines > 0 ? n.ellipsize : Truncate.None, maxLines: n.maxLines > 1 ? n.maxLines : 0, wordBreak: true };
+}
+
+function setLines(label: NodeRef, n: VoidNode): void {
+	const lines = linesOf(n);
+	label.setTruncate(lines.truncate);
+	label.setMaxLines(lines.maxLines);
+	label.setWordBreak(lines.wordBreak);
 }
 
 function measureParagraph(n: VoidNode, width: float32, widthMode: MeasureMode, height: float32, heightMode: MeasureMode): MeasureSize {
@@ -395,11 +404,14 @@ function measureParagraph(n: VoidNode, width: float32, widthMode: MeasureMode, h
 		return { width: widthMode === "exactly" ? width : 0.0, height: heightMode === "exactly" ? height : 0.0 };
 	}
 	const label = held as NodeRef;
-	const wrap: float32 = widthMode === "undefined" || n.singleLine ? 0.0 : width;
-	const laid = layoutRuns(label.text(), { ...label.textStyle(), maxWidth: wrap }, n.runs);
-	if (!laid.ok) { throw new Error(`void host: a Text could not lay out "${label.text()}": ${laid.error.toString()}`); }
-	const laidHeight: float32 = n.singleLine && laid.value.lines.length > 0 ? laid.value.lines[0].height : laid.value.height;
-	return { width: fitTo(laid.value.width, width, widthMode), height: fitTo(laidHeight, height, heightMode) };
+	const oneRow = n.maxLines === 1;
+	const wrap: float32 = widthMode === "undefined" || oneRow ? 0.0 : width;
+	const style = { ...label.textStyle(), maxWidth: wrap };
+	const shaped = shapeText(label.text(), style, n.runs, []);
+	if (!shaped.ok) { throw new Error(`void host: a Text could not lay out "${label.text()}": ${shaped.error.toString()}`); }
+	const laid = wrapText(shaped.value, style, linesOf(n));
+	const laidHeight: float32 = oneRow && laid.lines.length > 0 ? laid.lines[0].height : laid.height;
+	return { width: fitTo(laid.width, width, widthMode), height: fitTo(laidHeight, height, heightMode) };
 }
 
 // A field is as high as its text and one row at least, and as wide, with room for the caret (RN's TextInputShadowNode).
@@ -1861,8 +1873,8 @@ export function createVoidHostWith(
 		return false;
 	};
 
-	const applyTruncate = (n: VoidNode): void => {
-		if (n.para !== null) { (n.para as NodeRef).setTruncate(truncateOf(n)); }
+	const applyLines = (n: VoidNode): void => {
+		if (n.para !== null) { setLines(n.para as NodeRef, n); }
 		remeasure(n);
 	};
 
@@ -1890,7 +1902,7 @@ export function createVoidHostWith(
 			const made = textLabel("");
 			if (root.cell > 0.0) { made.setForceWidth(root.cell); }
 			if (root.cellWidths.length > 0) { made.setCellWidths(root.cellWidths); }
-			made.setTruncate(truncateOf(root));
+			setLines(made, root);
 			root.ref.addChild(made);
 			root.para = made;
 		}
@@ -2320,14 +2332,12 @@ export function createVoidHostWith(
 				remeasure(n);
 			} else if (name === "numberOfLines") {
 				if (!n.isText) { throw new Error("void host: numberOfLines belongs on a Text"); }
-				const lines = parseInt(value);
-				if (lines > 1) { throw new Error(`void host: numberOfLines ${lines} needs a line clamp Void does not have; 0 and 1 are supported`); }
-				n.singleLine = lines === 1;
-				applyTruncate(n);
+				n.maxLines = parseInt(value) as int32;
+				applyLines(n);
 			} else if (name === "ellipsizeMode") {
 				if (!n.isText) { throw new Error("void host: ellipsizeMode belongs on a Text"); }
 				n.ellipsize = truncateMode(value);
-				applyTruncate(n);
+				applyLines(n);
 			} else if (name === "source") {
 				if (n.tag !== "image") { throw new Error(`void host: source belongs on an Image, not a <${n.tag}>`); }
 				setImageSource(n, value);
@@ -2413,12 +2423,12 @@ export function createVoidHostWith(
 				if (n.position !== null) { repickPhysics(n); }
 			}
 			else if (name === "numberOfLines") {
-				n.singleLine = false;
-				applyTruncate(n);
+				n.maxLines = 0;
+				applyLines(n);
 			}
 			else if (name === "ellipsizeMode") {
 				n.ellipsize = Truncate.End;
-				applyTruncate(n);
+				applyLines(n);
 			}
 			else if (name === "cellWidth") {
 				n.cell = 0.0;
@@ -2625,10 +2635,8 @@ export function createVoidHostWith(
 		if (!n.isText || n.para === null || held === null) { return null; }
 		const label = n.para as NodeRef;
 		const at = label.globalToLocal(vec2(x, y));
-		let index = label.indexAt(at.x, at.y);
-		if (index > 0 && label.xForIndex(index) > at.x) { index -= 1; }
-		const line = label.lineBoxAt(index);
-		if (at.x < line.x || at.x > line.x + line.width) { return null; }
+		const index = label.characterAt(at.x, at.y);
+		if (index < 0) { return null; }
 		let start: int32 = 0;
 		for (const s of held as TextSpan[]) {
 			const end = start + (s.text.length as int32);
