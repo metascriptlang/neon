@@ -72,6 +72,8 @@ export class GuestProgram {
 	natives: NativeLibrary | null = null;
 	system: System | null;
 	root: string = ".";
+	overlay: ProjectOverlay | null = null;
+	configured: Interpreter | null = null;
 	generation: int32 = 0;
 	dispatch: Routine | null = null;
 	dispose: Routine | null = null;
@@ -1532,25 +1534,34 @@ export function guestClockOf(p: GuestProgram): GuestClock {
 	return { held: p.held, nowMs: nowOf(p), heldAtMs: p.held ? p.heldAt : null };
 }
 
-// The interpreter a guest compiles in: the project's configuration, with Neon's refresh pass when asked.
-function configuredInterpreter(options: GuestOptions, entry: string): Result<Interpreter, string> {
+function guestInterpreter(options: GuestOptions): Result<Interpreter, string> {
 	const runtimeRoot = options.runtimeRoot ?? `${homeDir()}/.metascript`;
 	const made = createInterpreter(runtimeRoot, [], options.system ?? null);
-	if (!made.ok) { return Result.err(made.error); }
+	if (!made.ok) { return made; }
 	const natives = options.natives ?? null;
 	if (natives !== null) { linkNatives(made.value, natives); }
-	let overlay: ProjectOverlay | null = null;
-	if (options.refresh === true) {
-		const neonRoot = options.neonRoot ?? builtNeonRoot();
-		const converters = `${neonRoot}/src/converters.ms`;
-		const system = options.system ?? null;
-		const present = system !== null ? (system as System).isFile(converters) : exists(converters);
-		if (!present) { return Result.err(`${entry}: refresh needs Neon's converters at ${converters}, which does not exist; pass neonRoot, the Neon checkout the guest imports`); }
-		overlay = refreshOverlay(neonRoot);
-	}
-	const configured = applyProjectConfig(made.value.opts, realpath(options.projectRoot), overlay);
-	if (!configured.ok) { return Result.err(configured.error); }
-	return Result.ok(made.value);
+	return made;
+}
+
+// What a guest's project configuration gets on top of its build.ms: Neon's refresh pass when asked.
+function overlayOf(options: GuestOptions, entry: string): Result<ProjectOverlay | null, string> {
+	if (options.refresh !== true) { return Result.ok(null); }
+	const neonRoot = options.neonRoot ?? builtNeonRoot();
+	const converters = `${neonRoot}/src/converters.ms`;
+	const system = options.system ?? null;
+	const present = system !== null ? (system as System).isFile(converters) : exists(converters);
+	if (!present) { return Result.err(`${entry}: refresh needs Neon's converters at ${converters}, which does not exist; pass neonRoot, the Neon checkout the guest imports`); }
+	return Result.ok(refreshOverlay(neonRoot));
+}
+
+// Gives the guest its project's configuration before it compiles. applyProjectConfig also puts it in a variable of the
+// process that a compile on another thread reads, so a guest that only runs saved programs never gets here.
+function configured(p: GuestProgram, path: string): Result<int32, Diagnostic[]> {
+	if (p.configured === p.interp) { return Result.ok(0); }
+	const applied = applyProjectConfig(p.interp.opts, p.root, p.overlay);
+	if (!applied.ok) { return Result.err([guestError(path, applied.error)]); }
+	p.configured = p.interp;
+	return Result.ok(0);
 }
 
 // An interpreter that compiles guests and runs none, with no GuestProgram, clock or state of this module, so a task off
@@ -1560,9 +1571,13 @@ function configuredInterpreter(options: GuestOptions, entry: string): Result<Int
 export function openGuestCompiler(options: GuestOptions): Result<Interpreter, string> {
 	const own = hostRoutinesOf(options, "openGuestCompiler");
 	if (!own.ok) { return Result.err(own.error); }
-	const made = configuredInterpreter(options, "openGuestCompiler");
+	const overlay = overlayOf(options, "openGuestCompiler");
+	if (!overlay.ok) { return Result.err(overlay.error); }
+	const made = guestInterpreter(options);
 	if (!made.ok) { return made; }
 	const interp = made.value;
+	const applied = applyProjectConfig(interp.opts, realpath(options.projectRoot), overlay.value);
+	if (!applied.ok) { return Result.err(applied.error); }
 	for (const d of uiDeclarations()) { declareRoutine(interp, d.name, d.signature); }
 	for (const d of clockDeclarations()) { declareRoutine(interp, d.name, d.signature); }
 	for (const r of own.value) { declareRoutine(interp, r.name, r.signature); }
@@ -1579,10 +1594,13 @@ export function compileGuest(options: GuestOptions, path: string, targetOs: stri
 export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 	const own = hostRoutinesOf(options, "openGuest");
 	if (!own.ok) { return Result.err(own.error); }
-	const made = configuredInterpreter(options, "openGuest");
+	const overlay = overlayOf(options, "openGuest");
+	if (!overlay.ok) { return Result.err(overlay.error); }
+	const made = guestInterpreter(options);
 	if (!made.ok) { return Result.err(made.error); }
 	const p = new GuestProgram(made.value, options.system ?? null);
 	p.root = realpath(options.projectRoot);
+	p.overlay = overlay.value;
 	p.hostRoutines = own.value;
 	p.natives = options.natives ?? null;
 	for (const r of guestRoutines(p)) { implementRoutine(p.interp, r.name, r.routine, r.signature); }
@@ -1600,6 +1618,8 @@ export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 export function loadGuest(p: GuestProgram, path: string): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "loadGuest");
 	if (p.held) { return Result.err([guestError(path, "the program's clock is held; releaseGuestClock before reloading it")]); }
+	const ready = configured(p, path);
+	if (!ready.ok) { return ready; }
 	const ran = guestCall(p, (): Result<int32, Diagnostic[]> => {
 		const evaluated = evalModule(p.interp, path);
 		return evaluated.ok ? Result.ok(0) : Result.err(evaluated.error);
@@ -1612,6 +1632,8 @@ export function loadGuest(p: GuestProgram, path: string): Result<int32, Diagnost
 // refuses the bytes.
 export function saveGuest(p: GuestProgram, path: string, targetOs: string = ""): Result<Uint8Array, Diagnostic[]> {
 	refuseClosed(p, "saveGuest");
+	const ready = configured(p, path);
+	if (!ready.ok) { return Result.err(ready.error); }
 	return saveProgram(p.interp, path, targetOs);
 }
 

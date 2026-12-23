@@ -18,6 +18,7 @@ import {
 } from "../../src/platform/raiser/native";
 import { Card } from "./raiser/views";
 import { declareRoutine, implementRoutine, saveProgram, HostCall, RaiserValue } from "msc/embed/index";
+import { installedProjectConfig } from "msc/checker/prelude";
 
 const errors: string[] = [];
 let shared: GuestProgram | null = null;
@@ -515,6 +516,36 @@ test "a saved guest loads from its bytes into a new guest and mounts the tree it
 	assert shown(copy).includes("saved"), shown(copy);
 	closeGuest(source);
 	closeGuest(copy);
+}
+
+test "opening a guest and loading a saved program leave the process's project configuration to a compile under way" {
+	const source = loaded(opened(), "app.ms");
+	const saved = saveGuest(source, "tests/platform/raiser/app.ms");
+	assert saved.ok, saved.ok ? "" : saved.error.map((d) => d.message).join("\n");
+	const underWay = installedProjectConfig();
+	const copy = opened();
+	assert installedProjectConfig() === underWay, "openGuest replaced it";
+	const got = loadSavedGuest(copy, saved.value);
+	assert got.ok, messages(got);
+	assert installedProjectConfig() === underWay, "loadSavedGuest replaced it";
+	closeGuest(source);
+	closeGuest(copy);
+}
+
+test "a build.ms the compiler refuses is told by the first compile, and the guest still opens and runs saved programs" {
+	const dir = "out/raiserBadBuild";
+	mkdir("out");
+	mkdir(dir);
+	written(`${dir}/build.ms`, `const config = { defines: { macos: true } };\nexport default config;\n`);
+	written(`${dir}/app.ms`, `export function start(): void {}\n`);
+	const made = openGuest({ projectRoot: dir });
+	assert made.ok, made.ok ? "" : made.error;
+	if (!made.ok) { return; }
+	const got = loadGuest(made.value, `${dir}/app.ms`);
+	assert !got.ok && messages(got).includes("define 'macos' is a name msc sets"), messages(got);
+	const saved = saveGuest(made.value, `${dir}/app.ms`);
+	assert !saved.ok && saved.error[0].message.includes("define 'macos' is a name msc sets"), saved.ok ? "saved" : saved.error[0].message;
+	closeGuest(made.value);
 }
 
 test "a saved guest calling a host routine registered without a signature does not load, and names the routine" {
