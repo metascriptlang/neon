@@ -5,7 +5,7 @@ import { NeonEvent } from "../../src/render/event";
 import { View } from "../../src/components/primitives";
 import { Image } from "../../src/components/image";
 import { createVoidHost, VoidHost, VoidNode } from "../../src/platform/void/host";
-import { imageCache } from "../../../void/src/assets/imageLoad";
+import { imageCache, loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
 import { ImageTexture } from "../../../void/src/assets/imageTexture";
 import { imagesLoading } from "../../src/render/imageLoads";
 import { accessor, createSignal } from "../../src/core/signal";
@@ -31,7 +31,7 @@ async function laidOutUntil(vh: VoidHost, done: () => boolean): Promise<void> {
 
 function urlShown(vh: VoidHost): string {
 	const image = vh.tree.childrenOf(vh.root as VoidNode)[0].image;
-	return image === null ? "nothing" : image.entry.url;
+	return image === null ? "nothing" : image.entry.fileUrl;
 }
 
 function holdersOf(url: string): int32 {
@@ -75,18 +75,20 @@ test "a new source leaves the image before it on screen until it arrives, and th
 		<Image source={{ uri: source() }} style={{ width: 100, height: 100 }} onLoad={(e: NeonEvent): void => { loads.push(source()); }} />
 		<Image source={{ uri: GREEN }} style={{ width: 100, height: 100 }} />
 	</>), vh.host, vh.root as HostNode);
-	assert urlShown(vh) === "nothing" && holdersOf(GREEN) === 2, `${urlShown(vh)}, held ${holdersOf(GREEN)} times`;
+	assert urlShown(vh) === "nothing" && loads.length === 0, urlShown(vh);
 	await laidOutUntil(vh, (): boolean => loads.length > 0);
 	assert urlShown(vh) === GREEN, urlShown(vh);
 	const twins = vh.tree.childrenOf(vh.root as VoidNode).map((n: VoidNode): ImageTexture => n.image as ImageTexture);
-	assert twins[0].entry === twins[1].entry && twins[0].texture === twins[1].texture, "two Images of one file hold two textures";
+	const green = twins[0].entry;
+	assert green === twins[1].entry && twins[0].texture === twins[1].texture, "two Images of one file at one size hold two textures";
 	setSource(TILE);
 	flush();
 	assert urlShown(vh) === GREEN && loads.length === 1, "the first image stays while the second loads: " + urlShown(vh);
 	await laidOutUntil(vh, (): boolean => loads.length > 1);
 	assert urlShown(vh) === TILE && loads.join(",") === `${GREEN},${TILE}`, `${urlShown(vh)} after ${loads.join(",")}`;
+	const shownTile = (vh.tree.childrenOf(vh.root as VoidNode)[0].image as ImageTexture).entry;
 	dispose();
-	assert holdersOf(GREEN) === 0 && holdersOf(TILE) === 0, `${holdersOf(GREEN)} and ${holdersOf(TILE)} holds left`;
+	assert green.holders === 0 && shownTile.holders === 0, `${green.holders} and ${shownTile.holders} holds left`;
 }
 
 test "an Image removed while its file loads says nothing and holds nothing" {
@@ -138,4 +140,68 @@ test "an Image names its file through the assetUrlScope it mounts under, as useT
 	assert asked.join(",") === MISSING, asked.join(",");
 	assert heard.length === 1 && heard[0].includes("the scope refuses it"), heard.join(" | ");
 	dispose();
+}
+
+function decoded(vh: VoidHost, at: int32): string {
+	const image = vh.tree.childrenOf(vh.root as VoidNode)[at].image;
+	return image === null ? "nothing" : `${image.entry.width}x${image.entry.height}`;
+}
+
+test "an Image is decoded at the size of its box on the screen, and one with no size or stretched is decoded whole" {
+	const vh = createVoidHost();
+	let loaded = 0;
+	const heard = (e: NeonEvent): void => { loaded += 1; };
+	const dispose = render(element(<>
+		<Image source={{ uri: GREEN }} style={{ width: 4, height: 2 }} onLoad={heard} />
+		<Image source={{ uri: GREEN }} resizeMode="contain" style={{ width: 4, height: 2 }} onLoad={heard} />
+		<Image source={{ uri: TILE }} resizeMode="stretch" style={{ width: 4, height: 2 }} onLoad={heard} />
+		<Image source={{ uri: TILE }} style={{ width: 0, height: 0 }} onLoad={heard} />
+	</>), vh.host, vh.root as HostNode);
+	await laidOutUntil(vh, (): boolean => loaded === 4);
+	const said = [0, 1, 2, 3].map((i: int32): string => decoded(vh, i)).join(" ");
+	assert loaded === 4 && said === "4x4 2x2 8x8 8x8", `${loaded} loaded: ${said}`;
+	dispose();
+
+	const dense = createVoidHost();
+	loaded = 0;
+	const drop = render(element(<Image source={{ uri: GREEN }} style={{ width: 3, height: 3 }} onLoad={heard} />), dense.host, dense.root as HostNode);
+	for (let turn = 0; turn < 400 && loaded === 0; turn += 1) {
+		await sleepAsync(5);
+		dense.layout(200.0, 200.0, 2.0);
+	}
+	assert decoded(dense, 0) === "6x6", "two pixels to a point: " + decoded(dense, 0);
+	drop();
+}
+
+test "an Image whose box outgrows its picture gets a larger one, keeps the first until then, and says onLoad once" {
+	const vh = createVoidHost();
+	const [side, setSide] = createSignal<number>(4);
+	let loaded = 0;
+	const dispose = render(element(
+		<Image source={{ uri: GREEN }} style={{ width: side(), height: side() }} onLoad={(e: NeonEvent): void => { loaded += 1; }} />
+	), vh.host, vh.root as HostNode);
+	await laidOutUntil(vh, (): boolean => loaded === 1);
+	assert decoded(vh, 0) === "4x4", decoded(vh, 0);
+	setSide(6);
+	flush();
+	vh.layout(200.0, 200.0, 1.0);
+	assert decoded(vh, 0) === "4x4" || decoded(vh, 0) === "6x6", "never blank between the two: " + decoded(vh, 0);
+	await laidOutUntil(vh, (): boolean => decoded(vh, 0) === "6x6");
+	assert decoded(vh, 0) === "6x6", decoded(vh, 0);
+	setSide(7);
+	flush();
+	vh.layout(200.0, 200.0, 1.0);
+	assert decoded(vh, 0) === "6x6" && imagesLoading() === 0, `a box a little larger keeps its picture: ${decoded(vh, 0)}, ${imagesLoading()} loading`;
+	assert loaded === 1, `onLoad ran ${loaded} times`;
+	dispose();
+}
+
+test "a whole picture that is already loaded serves an Image of any size as it mounts" {
+	const whole = loadImage(GREEN);
+	await whole.loaded;
+	const vh = createVoidHost();
+	const dispose = render(element(<Image source={{ uri: GREEN }} style={{ width: 4, height: 4 }} />), vh.host, vh.root as HostNode);
+	assert decoded(vh, 0) === "8x8", decoded(vh, 0);
+	dispose();
+	whole.releaseImage();
 }
