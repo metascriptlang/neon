@@ -85,6 +85,10 @@ test "Detailed world scale grows the projected size and forcedLevel overrides th
 	flush();
 	runBeforeRefresh(states[0], 320, 240);
 	assert shownLevels(handle, levels) === "10", "the largest world axis scales the radius: " + shownLevels(handle, levels);
+	setScale(vec3(-1.0, 2.0, 1.0));
+	flush();
+	runBeforeRefresh(states[0], 320, 240);
+	assert shownLevels(handle, levels) === "10", "a mirrored group selects as its image does: " + shownLevels(handle, levels);
 	setForced(1);
 	flush();
 	runBeforeRefresh(states[0], 320, 240);
