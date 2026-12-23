@@ -55,7 +55,7 @@ import { Filter, colorMatrixFilter, blurFilter, dropShadowFilter } from "../../.
 import { Mat4 } from "../../../../void/src/math/math3d";
 import {
 	TextEditingValue, editingValue, isEmptyRange,
-	commitText, composeText, deleteBackward, deleteForward, moveCaret,
+	commitWithin, UNLIMITED, composeText, deleteBackward, deleteForward, moveCaret,
 } from "./editing";
 
 export { layoutPassAt, freeLayoutTreeAt } from "../../../../yoga/src/index";
@@ -677,6 +677,7 @@ const WHEEL_NOTCH_POINTS: float32 = 120.0;
 const CLEANUP_HANDLERS = ["onPointerCancel", "onTouchCancel", "onPointerLeave"];
 export const GUARD_NESTED = "a scoped operation is already running";
 const CARET_WIDTH: float32 = 1.0;
+const OBSCURING = "•";
 const WHITE: Color = rgba(1.0, 1.0, 1.0, 1.0);
 // The Android host's hint colour, #888888: a mid grey that reads on a light or a dark field.
 const PLACEHOLDER_COLOR: Color = rgba(0x88 / 255.0, 0x88 / 255.0, 0x88 / 255.0, 1.0);
@@ -716,6 +717,12 @@ interface Field {
 	color: Color;
 	placeholder: string;
 	placeholderColor: Color;
+	secret: boolean;
+	editable: boolean;
+	blurOnSubmit: boolean;
+	maxLength: int32;
+	controlled: boolean;
+	touched: boolean;
 }
 
 function live(node: HostNode, op: string): VoidNode {
@@ -1424,16 +1431,16 @@ export function createVoidHostWith(
 		return n.ref.hitTest(vec2(x, y));
 	};
 
-	const showField = (f: Field, v: TextEditingValue): void => {
-		const hint = v.text === "" && f.placeholder !== "";
-		f.label.setText(hint ? f.placeholder : v.text);
-		f.label.setColor(hint ? f.placeholderColor : f.color);
-		f.caret = v.selection.end;
-		f.label.setCursorIndex(windowFocused && focusedNode === f.node ? f.caret : -1, WHITE);
+	const showCaret = (f: Field): void => {
+		f.label.setCursorIndex(windowFocused && focusedNode === f.node ? f.caret : -1, f.color);
 	};
 
-	const hideCaret = (f: Field): void => {
-		f.label.setCursorIndex(-1, WHITE);
+	const showField = (f: Field, v: TextEditingValue): void => {
+		const hint = v.text === "" && f.placeholder !== "";
+		f.label.setText(hint ? f.placeholder : f.secret ? OBSCURING.repeat(v.text.length) : v.text);
+		f.label.setColor(hint ? f.placeholderColor : f.color);
+		f.caret = v.selection.end;
+		showCaret(f);
 	};
 
 	const setValue = (c: ClientEntry, v: TextEditingValue): void => {
@@ -1478,15 +1485,53 @@ export function createVoidHostWith(
 		if (old !== null) {
 			fire(old as VoidNode, "onBlur", neonEvent("blur"));
 			const of = fieldOf(old as VoidNode);
-			if (of !== null) { hideCaret(of as Field); }
+			if (of !== null) { showCaret(of as Field); }
 		}
 		if (n !== null) {
 			fire(n as VoidNode, "onFocus", neonEvent("focus"));
 			if ((n as VoidNode).imeBox !== null && dirtyListener !== null) { (dirtyListener as () => void)(); }
 			const nf = fieldOf(n as VoidNode);
-			if (nf !== null && windowFocused) { (nf as Field).label.setCursorIndex((nf as Field).caret, WHITE); }
+			if (nf !== null) { showCaret(nf as Field); }
 		}
 		woke(was);
+	};
+
+	// A focus asked for while the node is built off the tree waits until it is on it.
+	let focusWaiting: VoidNode | null = null;
+
+	const askFocus = (n: VoidNode): void => {
+		if (attached(n)) { focus(n); } else { focusWaiting = n; }
+	};
+
+	const focusPlaced = (): void => {
+		const n = focusWaiting;
+		if (n === null || !attached(n as VoidNode)) { return; }
+		focusWaiting = null;
+		focus(n);
+	};
+
+	const fill = (f: Field, text: string): void => {
+		if (f.committed === text) { return; }
+		f.committed = text;
+		setValue(clientOf(f.node) as ClientEntry, editingValue(text));
+	};
+
+	// Whether name is a TextInput's own; a null value puts its default back.
+	const setFieldProp = (n: VoidNode, name: string, value: string | null): boolean => {
+		const found = fieldOf(n);
+		if (found === null) { return false; }
+		const f = found as Field;
+		if (name === "secureTextEntry") {
+			f.secret = value === "true";
+			showField(f, (clientOf(n) as ClientEntry).value);
+		}
+		else if (name === "defaultValue") { if (!f.controlled && !f.touched) { fill(f, value ?? ""); } }
+		else if (name === "editable") { f.editable = value !== "false"; }
+		else if (name === "blurOnSubmit") { f.blurOnSubmit = value !== "false"; }
+		else if (name === "maxLength") { f.maxLength = value === null ? UNLIMITED : parseInt(value as string) as int32; }
+		else if (name === "autoFocus") { if (value === "true" && !attached(n)) { focusWaiting = n; } }
+		else { return false; }
+		return true;
 	};
 
 	const attachTextInput = (node: VoidNode, client: TextInputClient, value: TextEditingValue): void => {
@@ -1516,6 +1561,7 @@ export function createVoidHostWith(
 		const f: Field = {
 			node, label: inner, committed: "", caret: 0,
 			color: WHITE, placeholder: "", placeholderColor: PLACEHOLDER_COLOR,
+			secret: false, editable: true, blurOnSubmit: true, maxLength: UNLIMITED, controlled: false, touched: false,
 		};
 		fields.push(f);
 		attachTextInput(node, {
@@ -1523,6 +1569,7 @@ export function createVoidHostWith(
 				showField(f, v);
 				if (isEmptyRange(v.composing) && v.text !== f.committed) {
 					f.committed = v.text;
+					f.touched = true;
 					const e = neonEvent("changetext");
 					e.value = v.text;
 					fire(node, "onChangeText", e);
@@ -1719,8 +1766,8 @@ export function createVoidHostWith(
 	const editField = (f: Field, e: NeonEvent): void => {
 		const c = clientOf(f.node) as ClientEntry;
 		const v = c.value;
-		if (e.key === "Backspace") { setValue(c, deleteBackward(v)); }
-		else if (e.key === "Delete") { setValue(c, deleteForward(v)); }
+		if (e.key === "Backspace") { if (f.editable) { setValue(c, deleteBackward(v)); } }
+		else if (e.key === "Delete") { if (f.editable) { setValue(c, deleteForward(v)); } }
 		else if (e.key === "ArrowLeft") { setValue(c, moveCaret(v, v.selection.end - 1)); }
 		else if (e.key === "ArrowRight") { setValue(c, moveCaret(v, v.selection.end + 1)); }
 		else if (e.key === "Home") { setValue(c, moveCaret(v, 0)); }
@@ -1729,6 +1776,7 @@ export function createVoidHostWith(
 			const s = neonEvent("submitediting");
 			s.value = v.text;
 			fire(f.node, "onSubmitEditing", s);
+			if (f.blurOnSubmit && focusedNode === f.node) { focus(null); }
 		}
 	};
 
@@ -1772,6 +1820,7 @@ export function createVoidHostWith(
 			dropImage(images[i]);
 			images.splice(i, 1);
 		}
+		if (focusWaiting !== null && (focusWaiting as VoidNode).disposed) { focusWaiting = null; }
 		tree.drop(n);
 	};
 
@@ -1967,7 +2016,7 @@ export function createVoidHostWith(
 		setAttr: (node: HostNode, name: string, value: string): void => {
 			const n = live(node, "setAttr");
 			const was = wasDirty();
-			if (setToggle(n, name, value)) {
+			if (setToggle(n, name, value) || setFieldProp(n, name, value)) {
 				woke(was);
 				return;
 			}
@@ -2029,9 +2078,9 @@ export function createVoidHostWith(
 				if (focusedNode === n && dirtyListener !== null) { (dirtyListener as () => void)(); }
 			} else if (name === "value") {
 				const f = fieldOf(n);
-				if (f !== null && (f as Field).committed !== value) {
-					(f as Field).committed = value;
-					setValue(clientOf(n) as ClientEntry, editingValue(value));
+				if (f !== null) {
+					(f as Field).controlled = true;
+					fill(f as Field, value);
 				}
 			} else if (name === "placeholder") {
 				const f = placeholderField(n, name);
@@ -2060,7 +2109,7 @@ export function createVoidHostWith(
 		removeAttr: (node: HostNode, name: string): void => {
 			const n = live(node, "removeAttr");
 			const was = wasDirty();
-			if (setToggle(n, name, null)) {
+			if (setToggle(n, name, null) || setFieldProp(n, name, null)) {
 				woke(was);
 				return;
 			}
@@ -2169,6 +2218,7 @@ export function createVoidHostWith(
 			childHolder(p).addChild(c.ref);
 			inheritTextPaint(c, p);
 			if (waiting.length > 0) { refreshWaiting(); }
+			focusPlaced();
 			woke(was);
 		},
 		insertBefore: (parent: HostNode, node: HostNode, before: HostNode | null): void => {
@@ -2185,6 +2235,7 @@ export function createVoidHostWith(
 				tree.attach(n, p, -1);
 				inheritTextPaint(n, p);
 				if (waiting.length > 0) { refreshWaiting(); }
+				focusPlaced();
 				woke(was);
 				return;
 			}
@@ -2206,6 +2257,7 @@ export function createVoidHostWith(
 			tree.attach(n, p, idx as int32);
 			inheritTextPaint(n, p);
 			if (waiting.length > 0) { refreshWaiting(); }
+			focusPlaced();
 			woke(was);
 		},
 		removeChild: (parent: HostNode, node: HostNode): void => {
@@ -2251,7 +2303,8 @@ export function createVoidHostWith(
 		},
 		focus: (node: HostNode, focused: boolean): void => {
 			const n = live(node, "focus");
-			if (focused) { focus(n); }
+			if (focused) { askFocus(n); }
+			else if (focusWaiting === n) { focusWaiting = null; }
 			else if (focusedNode === n) { focus(null); }
 		},
 		// RN's scrollTo: a jump, or Flutter's animateTo with the status-bar scroll's duration and curve of the platform's look,
@@ -2764,7 +2817,7 @@ export function createVoidHostWith(
 		const press = neonEvent("keypress");
 		press.key = e.key;
 		fire((f as Field).node, "onKeyPress", press);
-		editField(f as Field, e);
+		if (!e.isComposing && !e.imeHandled) { editField(f as Field, e); }
 	};
 
 	const keyUp = (e: NeonEvent): void => {
@@ -2775,7 +2828,9 @@ export function createVoidHostWith(
 		if (focusedNode === null) { return; }
 		const c = clientOf(focusedNode as VoidNode);
 		if (c === null) { return; }
-		setValue(c as ClientEntry, commitText((c as ClientEntry).value, s));
+		const f = fieldOf(focusedNode as VoidNode);
+		if (f !== null && !(f as Field).editable) { return; }
+		setValue(c as ClientEntry, commitWithin((c as ClientEntry).value, s, f === null ? UNLIMITED : (f as Field).maxLength));
 	};
 
 	const compose = (s: string, cursor: int32): void => {
@@ -2788,6 +2843,8 @@ export function createVoidHostWith(
 			bubble("onPreedit", ev);
 			return;
 		}
+		const f = fieldOf(focusedNode as VoidNode);
+		if (f !== null && !(f as Field).editable) { return; }
 		setValue(c as ClientEntry, composeText((c as ClientEntry).value, s, cursor));
 	};
 
@@ -2812,7 +2869,7 @@ export function createVoidHostWith(
 		if (focusedNode === null) { return; }
 		fire(focusedNode as VoidNode, focused ? "onFocus" : "onBlur", neonEvent(focused ? "focus" : "blur"));
 		const f = fieldOf(focusedNode as VoidNode);
-		if (f !== null) { (f as Field).label.setCursorIndex(focused ? (f as Field).caret : -1, WHITE); }
+		if (f !== null) { showCaret(f as Field); }
 		woke(was);
 	};
 
@@ -3041,6 +3098,8 @@ export function createVoidHostWith(
 			const at = n.ref.localToGlobal(vec2(box.x, box.y));
 			return { x: at.x, y: at.y, w: box.w, h: box.h };
 		}
+		const f = fieldOf(n);
+		if (f !== null && !(f as Field).editable) { return null; }
 		const r = (c as ClientEntry).client.caretRect();
 		const at = n.ref.localToGlobal(vec2(r.x, r.y));
 		return { x: at.x, y: at.y, w: r.w, h: r.h };
