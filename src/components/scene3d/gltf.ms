@@ -6,7 +6,7 @@ import { Cleanup } from "../../core/types";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import {
 	Scene3D as VoidScene3D, NodeId3D, NO_NODE_ID, Transform3D, SceneMorph, addGroup, remove, insertBefore, findByName,
-	setMorphWeights, setLocal, setCastShadows, setReceiveShadows, NodeKind,
+	setMorphWeights, setLocal, setCastShadows, setReceiveShadows, setRenderOrder, NodeKind,
 } from "../../../../void/src/void3d/scene";
 import { GltfNodeEdit } from "./gltfEdit";
 import { GltfData, GltfDiagnostic, describe, validateGltfGraph } from "../../../../void/src/void3d/gltf";
@@ -138,12 +138,14 @@ class ImportedNode {
 	local: Transform3D;
 	cast: boolean;
 	receive: boolean;
+	order: int32;
 
-	constructor(id: NodeId3D, local: Transform3D, cast: boolean, receive: boolean) {
+	constructor(id: NodeId3D, local: Transform3D, cast: boolean, receive: boolean, order: int32) {
 		this.id = id;
 		this.local = local;
 		this.cast = cast;
 		this.receive = receive;
+		this.order = order;
 	}
 }
 
@@ -157,6 +159,7 @@ function importedNode(scene: VoidScene3D, root: NodeId3D, name: string): Importe
 		id, scene.locals[id.index],
 		mesh ? !scene.meshes[row.payload].notShadowCaster : true,
 		mesh ? !scene.meshes[row.payload].notShadowReceiver : true,
+		row.renderOrder,
 	);
 }
 
@@ -169,14 +172,19 @@ function applyNode(scene: VoidScene3D, node: ImportedNode, edit: GltfNodeEdit | 
 	});
 	const cast = edit?.castShadows;
 	const receive = edit?.receiveShadows;
+	const order = edit?.renderOrder;
 	if (scene.nodes[node.id.index].kind !== NodeKind.Mesh) {
 		if (cast !== undefined || receive !== undefined) {
 			throw new Error(`Gltf nodes: ${scene.nodes[node.id.index].name} is not a mesh, so it neither casts nor receives shadows`);
+		}
+		if (order !== undefined) {
+			throw new Error(`Gltf nodes: ${scene.nodes[node.id.index].name} is not a mesh, so it has no draw to order; a renderOrder is not inherited`);
 		}
 		return;
 	}
 	setCastShadows(scene, node.id, cast ?? node.cast);
 	setReceiveShadows(scene, node.id, receive ?? node.receive);
+	setRenderOrder(scene, node.id, order ?? node.order);
 }
 
 function bindNodes(scene: VoidScene3D, root: Accessor<NodeId3D>, nodes: Accessor<GltfNodeEdit[]>, invalidate: () => void): void {

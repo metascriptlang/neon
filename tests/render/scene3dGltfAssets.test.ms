@@ -195,11 +195,11 @@ test "Gltf refuses borrowed assets their owner already closed" {
 	assert closed === "Gltf: borrowed assets were closed by their owner";
 }
 
-test "Gltf nodes sets shadows and the transform of imported nodes by name, follows a change, and refuses a name the model lacks" {
+test "Gltf nodes sets shadows, the draw order and the transform of imported nodes by name, follows a change, and refuses a name the model lacks" {
 	let handle: Scene3DHandle = null as unknown as Scene3DHandle;
 	let assets: GltfAssets = null as unknown as GltfAssets;
 	const [nodes, setNodes] = createSignal<GltfNodeEdit[]>([
-		{ name: "lid", castShadows: false, receiveShadows: false, position: vec3(1.0, 2.0, 3.0) },
+		{ name: "lid", castShadows: false, receiveShadows: false, renderOrder: 2, position: vec3(1.0, 2.0, 3.0) },
 	]);
 	const cleanup = render(element(<Void><Scene3D ref={(value: Scene3DHandle): void => {
 		handle = value;
@@ -214,6 +214,7 @@ test "Gltf nodes sets shadows and the transform of imported nodes by name, follo
 		assert lid.ok;
 		const mesh = scene.meshes[scene.nodes[lid.value.index].payload];
 		assert mesh.notShadowCaster && mesh.notShadowReceiver, "both shadow flags reach the mesh";
+		assert scene.nodes[lid.value.index].renderOrder === 2, "the draw order reaches the mesh";
 		const at = scene.locals[lid.value.index];
 		assert at.position.x === 1 && at.position.y === 2 && at.position.z === 3 && at.scale.x === 1, "a position edit keeps the imported scale";
 		const turn = eulerQuat(0.0, 1.0, 0.0);
@@ -224,6 +225,7 @@ test "Gltf nodes sets shadows and the transform of imported nodes by name, follo
 		assert turned.position.x === 0, "a node no longer edited for position gets its imported one back";
 		const after = scene.meshes[scene.nodes[lid.value.index].payload];
 		assert !after.notShadowCaster && !after.notShadowReceiver, "a node no longer edited for shadows gets the imported flags back";
+		assert scene.nodes[lid.value.index].renderOrder === 0, "a node no longer edited for its draw order gets the imported one back";
 	} finally { cleanup(); }
 	const message = mountError(element(<Void><Scene3D ref={(value: Scene3DHandle): void => {
 		assets = callerAssets(value.context);
@@ -232,4 +234,6 @@ test "Gltf nodes sets shadows and the transform of imported nodes by name, follo
 		<Gltf data={model("lid")} assets={assets} nodes={[{ name: "missing", castShadows: false }]} />
 	</Scene3D></Void>));
 	assert message === "Gltf nodes: missing is not a node of the imported model", message;
+	const grouped = mountError(element(<Void><Scene3D><Gltf data={groupModel("box")} setup={setup()} nodes={[{ name: "box", renderOrder: 1 }]} /></Scene3D></Void>));
+	assert grouped === "Gltf nodes: box is not a mesh, so it has no draw to order; a renderOrder is not inherited", grouped;
 }

@@ -1,10 +1,11 @@
-import { gltfData, gltfMaterials, editGltf, GltfMaterialEdit } from "../../src/components/scene3d";
-import { packEdits, unpackEdits, packInfos, unpackInfos } from "../../src/components/scene3d/gltfEdit";
+import { gltfData, gltfMaterials, editGltf, GltfMaterialEdit, GltfNodeEdit } from "../../src/components/scene3d";
+import { packEdits, unpackEdits, packInfos, unpackInfos, packNodes, packNodeNames, unpackNodes } from "../../src/components/scene3d/gltfEdit";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
 import { GltfData, GltfAlphaMode, GltfMaterial, GltfMaterialImport, NO_TEXTURE_INDEX, loadGlbDetailed } from "../../../void/src/void3d/gltf";
 import { gltfProgramOf } from "../../../void/src/void3d/gltfScene";
 import { MeshData, stride, vertexCount } from "../../../void/src/void3d/meshData";
 import { Program } from "../../../void/src/void3d/program";
+import { vec3 } from "../../../void/src/math/math3d";
 
 const EMISSIVE = "tests/render/fixtures/emissive.glb";
 const MAPPED = "tests/render/fixtures/mappedTile.glb";
@@ -151,4 +152,15 @@ test "edits cross the bridge as numbers and come back the same" {
 	assert back[0].unlit === undefined && back[1].unlit === undefined, "an edit without unlit crosses without one";
 	const flat = unpackEdits(packEdits([{ index: 0, unlit: true }, { index: 1, unlit: false }]));
 	assert flat[0].unlit === true && flat[1].unlit === false, "unlit true and false cross as given";
+}
+
+test "node edits cross the bridge as numbers and come back the same" {
+	const edits: GltfNodeEdit[] = [
+		{ name: "board", renderOrder: -3, castShadows: false },
+		{ name: "lid", position: vec3(1.0, 2.0, 3.0), scale: vec3(4.0, 5.0, 6.0) },
+	];
+	const back = unpackNodes(packNodeNames(edits), packNodes(edits));
+	assert back.length === 2 && back[0].name === "board" && back[0].renderOrder === -3 && back[0].castShadows === false;
+	assert back[0].receiveShadows === undefined && back[0].position === undefined, "what an edit leaves out crosses as left out";
+	assert back[1].name === "lid" && back[1].renderOrder === undefined && back[1].position == vec3(1.0, 2.0, 3.0) && back[1].scale == vec3(4.0, 5.0, 6.0);
 }

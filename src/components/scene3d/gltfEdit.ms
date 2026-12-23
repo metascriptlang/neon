@@ -24,18 +24,20 @@ export interface GltfNodeEdit {
 	name: string;
 	castShadows?: boolean;
 	receiveShadows?: boolean;
+	renderOrder?: int32;
 	position?: Vec3;
 	rotation?: Quat;
 	scale?: Vec3;
 }
 
 const EDIT_WIDTH = 8;
-const NODE_WIDTH = 13;
+const NODE_WIDTH = 14;
 const CAST = 1;
 const RECEIVE = 2;
 const POSITION = 4;
 const ROTATION = 8;
 const SCALE = 16;
+const ORDER = 32;
 const NAME_SEPARATOR = "\n";
 const INFO_WIDTH = 4;
 
@@ -106,10 +108,11 @@ export function packNodes(edits: GltfNodeEdit[]): number[] {
 		const r = edit.rotation ?? identityQuat();
 		const s = edit.scale ?? vec3(1, 1, 1);
 		const mask = (edit.castShadows === undefined ? 0 : CAST) | (edit.receiveShadows === undefined ? 0 : RECEIVE) |
-			(edit.position === undefined ? 0 : POSITION) | (edit.rotation === undefined ? 0 : ROTATION) | (edit.scale === undefined ? 0 : SCALE);
+			(edit.position === undefined ? 0 : POSITION) | (edit.rotation === undefined ? 0 : ROTATION) | (edit.scale === undefined ? 0 : SCALE) |
+			(edit.renderOrder === undefined ? 0 : ORDER);
 		const fields: number[] = [
 			mask, edit.castShadows === true ? 1 : 0, edit.receiveShadows === true ? 1 : 0,
-			p.x, p.y, p.z, r.x, r.y, r.z, r.w, s.x, s.y, s.z,
+			p.x, p.y, p.z, r.x, r.y, r.z, r.w, s.x, s.y, s.z, (edit.renderOrder ?? 0) as number,
 		];
 		for (const field of fields) { out.push(field); }
 	}
@@ -133,6 +136,7 @@ export function unpackNodes(names: string, values: number[]): GltfNodeEdit[] {
 			edit.rotation = { x: values[at + 6] as float32, y: values[at + 7] as float32, z: values[at + 8] as float32, w: values[at + 9] as float32 };
 		}
 		if ((mask & SCALE) !== 0) { edit.scale = vec3(values[at + 10] as float32, values[at + 11] as float32, values[at + 12] as float32); }
+		if ((mask & ORDER) !== 0) { edit.renderOrder = values[at + 13] as int32; }
 		out.push(edit);
 	}
 	return out;
