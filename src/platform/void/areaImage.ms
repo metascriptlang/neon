@@ -1,6 +1,6 @@
 import { LayerAnchor } from "../../render/voidAreaHandle";
 import { RenderTarget } from "../../../../void/src/gpu/target";
-import { NodeRef, sprite, setTile, setPosition, setVisible, addChild, dispose, isLive, localToGlobal, globalToLocal, content } from "../../../../void/src/void2d/node";
+import { NodeRef, sprite, setTile, setSize, setPosition, setVisible, addChild, dispose, isLive, localToGlobal, globalToLocal, content } from "../../../../void/src/void2d/node";
 import { premultipliedTargetTile, vec2 } from "../../../../void/src/void2d/types";
 import { VoidHost, VoidNode } from "./host";
 
@@ -35,7 +35,7 @@ export class AreaImage {
 			this.node = node;
 		}
 		const at = (slot as NodeRef).globalToLocal(this.box.ref.localToGlobal(vec2(0.0, 0.0)));
-		(node as NodeRef).setTile(tile).setPosition(at.x, at.y).setVisible(true);
+		(node as NodeRef).setTile(tile).setSize(size.w, size.h).setPosition(at.x, at.y).setVisible(true);
 	}
 
 	hide(): void {
