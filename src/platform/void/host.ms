@@ -159,8 +159,8 @@ export class VoidNode {
 	svgPicture: NodeRef | null = null;
 	spinner: Spinner | null = null;
 	toggle: Toggle | null = null;
-	image: SharedImage | null = null;
-	awaitedImage: SharedImage | null = null;
+	image: ImageTexture | null = null;
+	awaitedImage: ImageTexture | null = null;
 	imageSource: string = "";
 	assetUrl: AssetUrl | null = null;
 	faces: FontFaceScope | null = null;
@@ -337,57 +337,23 @@ function imagePath(uri: string): string {
 	return uri;
 }
 
-// One texture per image URL, as Heaps' Image.toTexture caches it (hxd/res/Image.hx:695-697): the Images of one URL share
-// it, and the last of them closes it.
-class SharedImage {
-	url: string;
-	image: ImageTexture;
-	users: int32 = 1;
-
-	constructor(url: string, image: ImageTexture) {
-		this.url = url;
-		this.image = image;
-	}
-}
-
-let sharedImages: SharedImage[] = [];
-
 // Images not yet reported: one counts from the moment its source is set until its onLoad or onError fires, at the layout
 // after its load settles.
 let unsettledImages: int32 = 0;
 countImageLoads((): int32 => unsettledImages);
 
-export function sharedImageCount(): int32 {
-	return sharedImages.length as int32;
-}
-
-function holdImage(url: string): Result<SharedImage, string> {
-	for (const shared of sharedImages) {
-		if (shared.url !== url) { continue; }
-		shared.users += 1;
-		return Result.ok(shared);
-	}
+function openImage(url: string): Result<ImageTexture, string> {
 	const entry = loadImage(url);
 	defer entry.releaseImage();
 	if (entry.loadState() === LoadState.Failed) { return Result.err(entry.error); }
 	const made = imageTexture(entry);
-	if (!made.ok) { return Result.err(made.error.toString()); }
-	const shared = new SharedImage(url, made.value);
-	sharedImages.push(shared);
-	return Result.ok(shared);
-}
-
-function letGoImage(shared: SharedImage): void {
-	shared.users -= 1;
-	if (shared.users > 0) { return; }
-	sharedImages = sharedImages.filter((other: SharedImage): boolean => other !== shared);
-	shared.image.releaseTexture();
+	return made.ok ? Result.ok(made.value) : Result.err(made.error.toString());
 }
 
 function dropImage(n: VoidNode): void {
 	const held = n.image;
 	n.image = null;
-	if (held !== null) { letGoImage(held as SharedImage); }
+	if (held !== null) { (held as ImageTexture).releaseTexture(); }
 }
 
 function dropAwaitedImage(n: VoidNode): void {
@@ -395,7 +361,7 @@ function dropAwaitedImage(n: VoidNode): void {
 	n.awaitedImage = null;
 	if (held === null) { return; }
 	unsettledImages -= 1;
-	letGoImage(held as SharedImage);
+	(held as ImageTexture).releaseTexture();
 }
 
 function truncateMode(mode: string): Truncate {
@@ -1822,18 +1788,18 @@ export function createVoidHostWith(
 		settle(n, uri, `void host: Image source "${uri}" did not load: ${error}`);
 	};
 
-	const showImage = (n: VoidNode, uri: string, next: SharedImage): void => {
+	const showImage = (n: VoidNode, uri: string, next: ImageTexture): void => {
 		dropImage(n);
 		n.image = next;
-		const entry = next.image.entry;
-		n.ref.setTile(tile(next.image.texture, entry.width as float32, entry.height as float32));
+		const entry = next.entry;
+		n.ref.setTile(tile(next.texture, entry.width as float32, entry.height as float32));
 		n.ref.setVisible(true);
 		settle(n, uri, "");
 	};
 
-	const showWhenLoaded = async (n: VoidNode, uri: string, next: SharedImage): Promise<void> => {
+	const showWhenLoaded = async (n: VoidNode, uri: string, next: ImageTexture): Promise<void> => {
 		let error = "";
-		try { await next.image.entry.loaded; } catch (e) { error = e.message; }
+		try { await next.entry.loaded; } catch (e) { error = e.message; }
 		if (n.awaitedImage !== next || n.imageSource !== uri) { return; }
 		if (error !== "") {
 			dropAwaitedImage(n);
@@ -1862,19 +1828,19 @@ export function createVoidHostWith(
 			failImage(n, uri, error.message);
 			return;
 		}
-		const held = holdImage(url);
-		if (!held.ok) {
-			failImage(n, uri, held.error);
+		const opened = openImage(url);
+		if (!opened.ok) {
+			failImage(n, uri, opened.error);
 			return;
 		}
-		const next = held.value;
-		if (next.image.entry.loadState() === LoadState.Failed) {
-			const error = next.image.entry.error;
-			letGoImage(next);
+		const next = opened.value;
+		if (next.entry.loadState() === LoadState.Failed) {
+			const error = next.entry.error;
+			next.releaseTexture();
 			failImage(n, uri, error);
 			return;
 		}
-		if (next.image.entry.loadState() === LoadState.Ready) {
+		if (next.entry.loadState() === LoadState.Ready) {
 			showImage(n, uri, next);
 			return;
 		}

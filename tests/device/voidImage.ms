@@ -11,7 +11,8 @@ import { imagesLoading } from "../../src/render/imageLoads";
 import { settleLoads } from "../../../void/src/loader/load";
 import { View } from "../../src/components/primitives";
 import { Image, ImageSource } from "../../src/components/image";
-import { createVoidHost, sharedImageCount } from "../../src/platform/void/host";
+import { createVoidHost } from "../../src/platform/void/host";
+import { imageCache } from "../../../void/src/assets/imageLoad";
 import { prepare, drawScreen } from "../../../void/src/void2d/scene";
 import { setup2d, preparePipelines } from "../../../void/src/void2d/draw";
 import { BlendMode } from "../../../void/src/gpu/state";
@@ -67,6 +68,11 @@ function expect(x: int32, y: int32, label: string, red: boolean, green: boolean,
 	if (lit(0) !== red || lit(1) !== green || lit(2) !== blue) { fail(`${label}: ${describe(pixel)} at ${x},${y}`); }
 }
 
+function holdersOf(url: string): int32 {
+	const entry = imageCache().peek(url);
+	return entry === null ? 0 : entry.holders;
+}
+
 function init(): void {
 	if (voidCaptureBackend() !== METAL_WINDOW_BACKEND) { fail(`readback backend ${voidCaptureBackend()}, expected the Metal window`); }
 	gfxSetup(); setup2d(); preparePipelines([BlendMode.Alpha]);
@@ -105,7 +111,7 @@ function frame(): void {
 		expect(150, 50, "the green Image beside it", false, true, false);
 		expect(250, 50, "a second Image of the same file", false, true, false);
 		expect(310, 50, "the blue background past the Images", false, false, true);
-		if (sharedImageCount() !== 1) { fail(`two Images of one file hold ${sharedImageCount()} textures`); }
+		if (holdersOf(GREEN) !== 2) { fail(`two Images of one file hold it ${holdersOf(GREEN)} times`); }
 		setSource(MISSING);
 	}
 	if (step === 1) {
@@ -120,13 +126,13 @@ function frame(): void {
 	if (step === 3) {
 		expect(150, 50, "the second Image, moved into the removed one's box, still draws the shared texture", false, true, false);
 		expect(250, 50, "the removed Image left the background", false, false, true);
-		if (sharedImageCount() !== 1) { fail(`the texture went with one of its two Images: ${sharedImageCount()}`); }
+		if (holdersOf(GREEN) !== 1) { fail(`after one of its two Images left, the file is held ${holdersOf(GREEN)} times`); }
 		setTwinShown(false);
 	}
 	if (step === 4) {
 		expect(150, 50, "the last Image of the file left", false, false, true);
-		if (sharedImageCount() !== 0) { fail(`the last Image of a file left ${sharedImageCount()} textures`); }
-		console.log("PASS voidImage device: an Image draws its file in its flex box beside a View, reports a missing file through onError, reloads, and leaves when removed; two Images of one file share one texture, which the last of them frees");
+		if (holdersOf(GREEN) !== 0) { fail(`the last Image of a file left ${holdersOf(GREEN)} holds`); }
+		console.log("PASS voidImage device: an Image draws its file in its flex box beside a View, reports a missing file through onError, reloads, and leaves when removed; two Images of one file share one texture, which the last of them lets go");
 		process.exit(0);
 	}
 	step += 1;
