@@ -157,8 +157,8 @@ expect_no_void bundlePlainApp
 expect_no_void bundleSvgApp
 expect_no_void bundleIndexApp
 expect_native_modules bundleTerminalApp "platform/terminal/host" "render/spanHost components/svg/scene platform/native/host platform/browser/dom $voidModules"
-expect_size bundlePlainApp js 427000
-expect_size bundleIndexApp js 551000
+expect_size bundlePlainApp js 375000
+expect_size bundleIndexApp js 487000
 if [ "$(uname)" = Darwin ]; then
 	expect_size bundleTerminalApp native 630972
 	expect_macos_app bundleMacosApp "NeonSwitch NeonSwitchControl NeonIndicator NeonModal NeonWebView NeonWebKitView NeonScriptProxy NeonVideo NeonCamera NeonPhotoCapture NeonSvgView NeonSvgCanvas" "niSwitchCreate niIndicatorCreate niModalCreate niWebViewCreate niVideoCreate niCameraCreate niSvgCreate" "AVKit CoreMedia"
