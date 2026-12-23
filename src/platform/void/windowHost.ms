@@ -866,13 +866,29 @@ function drawNestedScenes(a: WindowArea): void {
 	}
 }
 
+// Whether the node's clip takes something from the window: one around the whole of it, as a Stack's frame is, takes nothing.
+function clipsWindow(a: WindowArea, n: VoidNode): boolean {
+	if (n.clip === null) { return false; }
+	const radius = n.style === null ? null : (n.style as Style).borderRadius;
+	if (radius !== null && radius !== 0) { return true; }
+	const size = n.ref.content();
+	const slack: float32 = 0.5 / a.scale;
+	const holds = (x: float32, y: float32): boolean => {
+		const at = n.ref.globalToLocal(vec2(x, y));
+		return at.x >= -slack && at.y >= -slack && at.x <= size.w + slack && at.y <= size.h + slack;
+	};
+	const right = (fbWidth() as float32) / a.scale;
+	const bottom = (fbHeight() as float32) / a.scale;
+	return !(holds(0.0, 0.0) && holds(right, 0.0) && holds(0.0, bottom) && holds(right, bottom));
+}
+
 // A scene whose way to the window clips, fades, filters, turns or scrolls nothing looks the same without an image.
 function plainToWindow(a: WindowArea, layer: AreaLayer): boolean {
 	if (layer.anchor.inText) { return false; }
 	let n: VoidNode | null = layer.anchor.node as VoidNode;
 	while (n !== null) {
 		const at = n as VoidNode;
-		if (at.clip !== null || at.scroller !== null || at.filterCss !== null || at.transform3d !== null || at.ref.paint().alpha !== 1.0) { return false; }
+		if (clipsWindow(a, at) || at.scroller !== null || at.filterCss !== null || at.transform3d !== null || at.ref.paint().alpha !== 1.0) { return false; }
 		n = a.vh.tree.parentOf(at);
 	}
 	return true;
@@ -890,8 +906,8 @@ function fillsWindow(a: WindowArea, s: SubArea): boolean {
 	return corner(0.0, 0.0) && corner(size.w, 0.0) && corner(0.0, size.h);
 }
 
-// The one nested <Void> whose scenes draw straight over the window's pass, as the window's own do: an image costs a
-// phone 3.7 ms a frame (Mali-G615, 2670x1200, 2026-12-23). Two areas with scenes keep their images, because one hub draws its layers in one run.
+// The one nested <Void> whose scenes draw straight over the window's pass, as the window's own do: an image took a
+// 3D table on a phone under 60 fps (Mali-G615, 2670x1200, 2026-12-23). Two areas with scenes keep their images, because one hub draws its layers in one run.
 function overScreenArea(a: WindowArea): SubArea | null {
 	let only: SubArea | null = null;
 	let alone = a.hub.layers().length === 0;
