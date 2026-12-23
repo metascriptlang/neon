@@ -2,6 +2,10 @@ import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { View, Text } from "../../src/components/primitives";
 import { FontFaces } from "../../src/render/fontFaces";
+import { AssetRead, assetScope } from "../../src/render/assetScope";
+import { FontWeight } from "../../src/render/style";
+import { accessor } from "../../src/core/signal";
+import { readFileBytes } from "../../../void/src/assets/imageFile";
 import { createVoidHostWith, VoidHost, VoidNode } from "../../src/platform/void/host";
 import { Scene2D, NodeRef } from "../../../void/src/void2d/node";
 import { rgba } from "../../../void/src/void2d/types";
@@ -9,6 +13,7 @@ import { create } from "../../../void/src/void2d/scene";
 import { FontId, addFont, fontFace } from "../../../void/src/void2d/font";
 
 const LATIN = "../void/assets/font.ttf";
+const AGAIN = "../void/assets/../assets/font.ttf";
 const CJK = "../void/tests/fonts/NotoSansSC-subset.ttf";
 
 function host(): VoidHost {
@@ -88,4 +93,25 @@ test "a family name a family list cannot carry, and one face declared twice, are
 		render(element(<FontFaces faces={[{ family: "A", src: LATIN }, { family: "A", src: CJK, weight: "normal" }]}><View /></FontFaces>), vh.host, vh.root);
 	});
 	assert twice.includes(`FontFaces: face "A" 400 normal is declared twice`), twice;
+}
+
+test "the same declaration mounted again reads its file once and draws with the same font, and another weight of the file does not" {
+	let reads = 0;
+	const drawn = (weight: FontWeight): FontId => {
+		const vh = host();
+		const dispose = render(assetScope.provider({
+			value: accessor((): AssetRead => (path: string): Buffer => { reads += 1; return readFileBytes(path); }),
+			children: element(<FontFaces faces={[{ family: "Again", src: AGAIN, weight }]}>
+				<Text style={{ fontFamily: "Again", fontWeight: weight }}>a</Text>
+			</FontFaces>),
+		}), vh.host, vh.root);
+		vh.layout(400.0, 200.0, 1.0);
+		const font = fontOfText(vh, [0]);
+		dispose();
+		return font;
+	};
+	const first = drawn("400");
+	assert drawn("400") === first, "a second mount took another font";
+	assert reads === 1, `the file was read ${reads} times`;
+	assert drawn("700") !== first, "a 700 face resolved to the 400 one";
 }
