@@ -2268,11 +2268,25 @@ export function createVoidHostWith(
 		return under !== null && slot !== null && paintsAfterSlot(tree, under as VoidNode, slot as VoidNode);
 	};
 
-	const topLayerTaking = (x: float32, y: float32, kind: AreaPointerKind, ev: NeonEvent, under: VoidNode | null): AreaLayer | null => {
+	// A View around the layer's slot hears after it, as an element around a canvas does; any other that claims keeps it.
+	const claimedOver = (layer: AreaLayer, under: VoidNode | null, names: string[], byFocus: boolean): boolean => {
+		const slot = slotNode(layer);
+		const around = pathFrom(slot);
+		for (const at of inputPath(under)) {
+			if (around.includes(at)) { return false; }
+			if (byFocus && focusable(at)) { return true; }
+			for (const name of names) {
+				if (hasHandler(at, name)) { return true; }
+			}
+		}
+		return false;
+	};
+
+	const topLayerTaking = (x: float32, y: float32, kind: AreaPointerKind, ev: NeonEvent, under: VoidNode | null, names: string[], byFocus: boolean = false): AreaLayer | null => {
 		if (layerOrder === null) { return null; }
 		const order = (layerOrder as () => AreaLayer[])();
 		for (let i = order.length - 1; i >= 0; i -= 1) {
-			if (covered(order[i], under)) { continue; }
+			if (covered(order[i], under) || claimedOver(order[i], under, names, byFocus)) { continue; }
 			const slot = slotNode(order[i]);
 			if (slot !== null && !takesPointer(tree, slot as VoidNode)) { continue; }
 			const hit = order[i].hit;
@@ -2402,12 +2416,13 @@ export function createVoidHostWith(
 		const spanPress = span !== null && (span as TextSpan).onPress !== null;
 		const takes = captured !== null || focusTarget !== null || spanPress || handles(under, PRESS_HANDLERS);
 		hoverTo(under, x, y);
-		if (!takes) {
-			const layer = topLayerTaking(x, y, AreaPointerKind.Button, ev, under);
+		if (captured === null && !spanPress) {
+			const layer = topLayerTaking(x, y, AreaPointerKind.Button, ev, under, PRESS_HANDLERS, true);
 			if (layer !== null) {
-				focus(null);
+				focus(focusTarget);
 				capturedLayer = layer;
 				capturedButton = button;
+				pointerAt("onPointerDown", slotNode(layer), x, y, ev);
 				return true;
 			}
 		}
@@ -2436,13 +2451,14 @@ export function createVoidHostWith(
 		const ev = pointerEvent("pointermove", x, y, button, pressed, mods);
 		if (capturedLayer !== null) {
 			tellLayer(capturedLayer as AreaLayer, x, y, AreaPointerKind.Motion, ev);
+			pointerAt("onPointerMove", slotNode(capturedLayer as AreaLayer), x, y, ev);
 			return true;
 		}
 		const under = deepestAt(tree, root, x, y, null);
 		const takes = captured !== null || handles(under, HOVER_HANDLERS);
-		if (takes) { leaveLayer(x, y); }
+		if (captured !== null) { leaveLayer(x, y); }
 		else {
-			const over = topLayerTaking(x, y, AreaPointerKind.Motion, ev, under);
+			const over = topLayerTaking(x, y, AreaPointerKind.Motion, ev, under, HOVER_HANDLERS);
 			if (over !== hoverLayer) {
 				leaveLayer(x, y);
 				hoverLayer = over;
@@ -2465,6 +2481,7 @@ export function createVoidHostWith(
 		if (layer !== null) {
 			if (button === capturedButton) { capturedLayer = null; }
 			tellLayer(layer as AreaLayer, x, y, AreaPointerKind.Button, ev);
+			pointerAt("onPointerUp", slotNode(layer as AreaLayer), x, y, ev);
 			return true;
 		}
 		const under = deepestAt(tree, root, x, y, null);
@@ -2574,7 +2591,11 @@ export function createVoidHostWith(
 			return true;
 		}
 		const under = deepestAt(tree, root, x, y, null);
-		if (!handles(under, WHEEL_HANDLERS) && topLayerTaking(x, y, AreaPointerKind.Wheel, ev, under) !== null) { return true; }
+		const zoomed = topLayerTaking(x, y, AreaPointerKind.Wheel, ev, under, WHEEL_HANDLERS);
+		if (zoomed !== null) {
+			pointerAt("onWheel", slotNode(zoomed as AreaLayer), x, y, ev);
+			return true;
+		}
 		const heard = handles(under, WHEEL_HANDLERS);
 		pointerAt("onWheel", under, x, y, ev);
 		return scrollUnder(under, dx, dy, deltaMode) || heard;
