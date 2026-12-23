@@ -62,6 +62,7 @@ export function OrbitControls(props: OrbitControlsProps): NeonNode {
 			let mode = OrbitAction.None;
 			let lastX: float32 = 0.0;
 			let lastY: float32 = 0.0;
+			let aimed: NodeId3D | null = null;
 
 			const camera = (): NodeId3D => {
 				const active = controlledCamera(scope);
@@ -181,9 +182,21 @@ export function OrbitControls(props: OrbitControlsProps): NeonNode {
 			const aim = (notify: boolean): void => {
 				const active = controlledCamera(scope);
 				if (active === null || !scene.isLive(active as NodeId3D)) { return; }
+				aimed = active;
 				const at = spherical(active as NodeId3D);
 				pose(active as NodeId3D, at.x, at.y, at.z, notify);
 			};
+
+			// drei makes new controls, which aim, for each camera that becomes the scene's: one swapped in, or one whose
+			// content is placed after this component mounted.
+			const follow = (): void => {
+				const active = controlledCamera(scope);
+				if (active !== null && (aimed === null || (active as NodeId3D) !== (aimed as NodeId3D))) { aim(false); }
+			};
+			state.cameraFollowers.push(follow);
+			onCleanup((): void => {
+				state.cameraFollowers = state.cameraFollowers.filter((other: () => void): boolean => other !== follow);
+			});
 
 			const drag: PointerDrag = {
 				begin: (x: float32, y: float32, e: NeonEvent): boolean => {

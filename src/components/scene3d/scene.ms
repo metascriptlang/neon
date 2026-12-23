@@ -184,7 +184,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 				invalidate();
 			};
 			const state: SceneState = {
-				handle: handle, defaultMaterial: null, cameras: [], geometries: [], textures: [], invalidate: invalidate, beforeRefresh: [],
+				handle: handle, defaultMaterial: null, cameras: [], geometries: [], textures: [], invalidate: invalidate, beforeRefresh: [], cameraFollowers: [],
 				shadowMaterials: [null, null, null, null], shadowOf: shadowOf,
 			};
 			if (hdr) { setToneMode(renderer.core, ToneMode.Filmic); }

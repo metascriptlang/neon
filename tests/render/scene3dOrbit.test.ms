@@ -3,9 +3,11 @@ import { element } from "../../src/macros/ui/element";
 import { HostNode, MockNode, mockNode, mockHost, render, mockAreaHub } from "../../src/render/host";
 import { NeonEvent, neonEvent } from "../../src/render/event";
 import { AreaLayer, AreaPointerKind } from "../../src/render/voidAreaHandle";
+import { createSignal } from "../../src/core/signal";
+import { Show } from "../../src/macros/ui/flow";
 import { Void } from "../../src/components/primitives";
 import { Scene3D, Scene3DHandle, Camera3D, Group, Mesh, OrbitControls, Pointer3DEvent } from "../../src/components/scene3d";
-import { NodeId3D, cameraViewOf } from "../../../void/src/void3d/scene";
+import { NodeId3D, cameraViewOf, setLocal } from "../../../void/src/void3d/scene";
 import { Camera3D as VoidCamera3D, ProjectionKind } from "../../../void/src/void3d/camera";
 import { MeshId, NO_MESH } from "../../../void/src/void3d/draw";
 import { MeshData, Rgba, addVertex, addTriangle } from "../../../void/src/void3d/meshData";
@@ -234,6 +236,56 @@ test "an orthographic pan moves the target by the visible extent over the view s
 test "the camera aims at the target on mount" {
 	assert aimedAtOrigin(offsetRig(false)), "the default target is aimed at";
 	assert aimedAtOrigin(offsetRig(true)), "an authored target is aimed at";
+}
+
+test "controls aim the camera that a Show places after the scene, wherever they stand beside it" {
+	for (const controlsFirst of [false, true]) {
+		const refs: Scene3DHandle[] = [];
+		const cameras: NodeId3D[] = [];
+		const [editing, setEditing] = createSignal(false);
+		const root = mockNode("root");
+		const eye = element(<Camera3D position={vec3(5.0, 0.0, 5.0)} ref={(value: NodeId3D): void => { cameras.push(value); }} />);
+		const controls = element(<OrbitControls target={vec3(0.0, 0.0, 0.0)} />);
+		render(element(<Void>
+			<Scene3D ref={(value: Scene3DHandle): void => { refs.push(value); }}>
+				<Show when={editing()}>
+					<Group>{controlsFirst ? controls : eye}{controlsFirst ? eye : controls}</Group>
+				</Show>
+			</Scene3D>
+		</Void>), mockHost(), root as unknown as HostNode);
+		flush();
+		setEditing(true);
+		flush();
+		const r: Rig = { handle: refs[0], camera: cameras[0], layer: layerOf(root), log: [] };
+		assert near(worldCamera(r).position.x, 5.0), "the camera keeps its place";
+		assert aimedAtOrigin(r), controlsFirst ? "the controls stand before the camera" : "the controls stand after the camera";
+	}
+}
+
+test "controls aim the camera that takes over from another, each time it does" {
+	const refs: Scene3DHandle[] = [];
+	const cameras: NodeId3D[] = [];
+	const [second, setSecond] = createSignal(false);
+	const root = mockNode("root");
+	render(element(<Void>
+		<Scene3D ref={(value: Scene3DHandle): void => { refs.push(value); }}>
+			<Camera3D position={vec3(0.0, 0.0, 5.0)} />
+			<Camera3D active={second()} position={vec3(5.0, 0.0, 5.0)} ref={(value: NodeId3D): void => { cameras.push(value); }} />
+			<OrbitControls />
+		</Scene3D>
+	</Void>), mockHost(), root as unknown as HostNode);
+	flush();
+	const r: Rig = { handle: refs[0], camera: cameras[0], layer: layerOf(root), log: [] };
+	setSecond(true);
+	flush();
+	assert aimedAtOrigin(r), "the second camera is aimed as it takes over";
+	const scene = r.handle.scene;
+	setLocal(scene, r.camera, { ...scene.locals[r.camera.index], position: vec3(5.0, 1.0, 5.0) });
+	setSecond(false);
+	flush();
+	setSecond(true);
+	flush();
+	assert aimedAtOrigin(r), "a camera that takes over again is aimed again";
 }
 
 test "a camera under a moved group orbits the target in world space" {

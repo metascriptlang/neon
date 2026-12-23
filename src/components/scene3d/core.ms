@@ -84,6 +84,7 @@ export interface SceneState {
 	shadowMaterials: Vec<MaterialId | null>;
 	shadowOf: (light: NodeId3D, slot: LightSlot, shadow: LightShadow | null) => void;
 	beforeRefresh: FrameHook[];
+	cameraFollowers: (() => void)[];
 }
 
 export interface FrameHook {
@@ -256,6 +257,7 @@ export function selectCamera(state: SceneState): void {
 	if (state.handle.scene.closed) { state.handle.camera = null; return; }
 	const outside = chosenCamera(state, true);
 	applyCamera(state, outside === null ? chosenCamera(state, false) : outside);
+	for (const follow of state.cameraFollowers) { follow(); }
 }
 
 export function controlledCamera(scope: NodeScope): NodeId3D | null {
