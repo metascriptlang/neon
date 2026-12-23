@@ -5,7 +5,7 @@ import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { CameraView } from "../../../../void/src/void3d/camera";
 import { NodeId3D, NodeFlag, addGroup, setVisible, worldOf } from "../../../../void/src/void3d/scene";
 import { MeshLod, MeshLodProjectedSize } from "../../../../void/src/void3d/meshLod";
-import { Mat4, Vec3, vec3, identity, position, length, determinant3x3 } from "../../../../void/src/math/math3d";
+import { Mat4, Vec3, vec3, identity, position, length } from "../../../../void/src/math/math3d";
 import { NodeProps, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren, onBeforeRefresh, valueOr } from "./core";
 
 export interface DetailedProps extends NodeProps {
@@ -27,12 +27,11 @@ function configOf(thresholds: float32[], cullingRatio: float32): MeshLod {
 // Void's renderer hands MeshLod the projection diagonals, the near plane and `meshLodScale` as they are (renderer.ms:720-721).
 function projectedSize(view: CameraView, world: Mat4, radius: float32, meshLodScale: float64): MeshLodProjectedSize {
 	return {
-		localOriginRadius: radius as float64,
+		boundsRadius: radius as float64,
 		worldScaleX: vec3(world.m11, world.m12, world.m13).length() as float64,
 		worldScaleY: vec3(world.m21, world.m22, world.m23).length() as float64,
 		worldScaleZ: vec3(world.m31, world.m32, world.m33).length() as float64,
-		worldMirrored: world.determinant3x3() < 0.0,
-		cameraDistanceFromWorldOrigin: (view.eye - world.position()).length() as float64,
+		cameraDistance: (view.eye - world.position()).length() as float64,
 		projectionDiagonalX: view.projectionX as float64,
 		projectionDiagonalY: view.projectionY as float64,
 		nearPlane: view.nearPlane as float64,
