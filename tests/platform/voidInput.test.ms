@@ -63,7 +63,8 @@ function field(vh: VoidHost): VoidNode {
 }
 
 function labelOf(n: VoidNode): NodeRef {
-	return n.ref.getChildAt(0);
+	const first = n.ref.getChildAt(0);
+	return n.tag === "textinput" ? first.getChildAt(0) : first;
 }
 
 function paragraph(text: VoidNode): NodeRef {
@@ -342,7 +343,8 @@ test "a text field draws its text inside its padding and border, centred, and th
 	const f = top(vh);
 	const label = labelOf(f);
 	const line = label.lineBoxAt(0).height;
-	assert label.local().x === 13.0, "the placeholder starts after the border and the padding, got " + label.local().x.toString();
+	const inset = f.ref.getChildAt(0).local().x;
+	assert inset === 13.0 && label.local().x === 0.0, "the placeholder starts after the border and the padding, got " + inset.toString();
 	assert Math.abs(label.local().y - (7.0 + (36.0 - line) * 0.5)) < 0.001, "and is centred in what they leave, got " + label.local().y.toString();
 	vh.focus(f);
 	setValue("ab");

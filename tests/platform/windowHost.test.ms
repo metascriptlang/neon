@@ -31,6 +31,7 @@ import {
 	deliverKey,
 	deliverPointer,
 	deliverDrop,
+	deliverPaste,
 	deliverText,
 	deliverPreedit,
 	deliverFocus,
@@ -252,6 +253,18 @@ test "a letter typed with Option or AltGr is typed, and a chord is not" {
 	typed("q", alt, none);
 	typed("q", none.incl(AreaKeyMod.Super), none);
 	assert seen.join(",") === "@,@å", "AltGr and Option choose a letter; Alt and Command held are a chord: " + seen.join(",");
+}
+
+test "a page's paste event reaches the focused field" {
+	const p = probe();
+	render(element(<Void><TextInput defaultValue="a" /></Void>), windowHost(p.window), windowNode("window"));
+	const area = p.areas[0];
+	const n = area.vh.tree.childrenOf(area.vh.root as VoidNode)[0];
+	deliverPaste(area, "x");
+	assert area.vh.describe(n).value === "a", "a field without the keyboard takes no paste";
+	area.vh.focus(n);
+	deliverPaste(area, "b\nc");
+	assert area.vh.describe(n).value === "ab c", area.vh.describe(n).value as string;
 }
 
 test "window input reaches the handle's subscribers and the focused node alike" {

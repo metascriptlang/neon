@@ -3,13 +3,16 @@ import { element } from "../../src/macros/ui/element";
 import { flush } from "../../src/core/runtime";
 import { render } from "../../src/render/host";
 import { NeonEvent, neonEvent } from "../../src/render/event";
-import { View, TextInput, TextInputHandle } from "../../src/components/primitives";
+import { View, TextInput, TextInputHandle, TextSelection } from "../../src/components/primitives";
 import { Show } from "../../src/macros/ui/flow";
-import { createVoidHostWith, VoidHost, VoidNode } from "../../src/platform/void/host";
-import { Scene2D, NodeRef, text, getChildAt } from "../../../void/src/void2d/node";
+import { EditAction } from "../../src/render/editKeys";
+import { targetPlatform, TargetPlatform } from "../../src/scroll/platform";
+import { createVoidHostWith, VoidHost, VoidNode, CaretRect, TextClipboard } from "../../src/platform/void/host";
+import { Scene2D, NodeRef, text, getChildAt, content, local, scroll, localToGlobal } from "../../../void/src/void2d/node";
 import { create } from "../../../void/src/void2d/scene";
+import { xForIndex } from "../../../void/src/void2d/render";
 import { labelTexts } from "../../../void/src/void2d/labelText";
-import { rgba, Color } from "../../../void/src/void2d/types";
+import { rgba, Color, vec2, Vec2 } from "../../../void/src/void2d/types";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 
 const FONT_PATH = "../void/assets/font.ttf";
@@ -33,7 +36,7 @@ function field(vh: VoidHost, at: int32): VoidNode {
 }
 
 function labelOf(n: VoidNode): NodeRef {
-	return n.ref.getChildAt(0);
+	return n.ref.getChildAt(0).getChildAt(0);
 }
 
 function shown(n: VoidNode): string {
@@ -45,6 +48,28 @@ function key(k: string): NeonEvent {
 	e.key = k;
 	e.code = k;
 	return e;
+}
+
+function shifted(k: string): NeonEvent {
+	const e = key(k);
+	e.shiftKey = true;
+	return e;
+}
+
+// A key held with the modifier this platform edits with.
+function command(k: string): NeonEvent {
+	const e = key(k);
+	if (targetPlatform() === TargetPlatform.MacOS) { e.metaKey = true; } else { e.ctrlKey = true; }
+	return e;
+}
+
+function rowStart(): NeonEvent {
+	return targetPlatform() === TargetPlatform.MacOS ? command("ArrowLeft") : key("Home");
+}
+
+function lit(vh: VoidHost, n: VoidNode): string {
+	const t = labelTexts[vh.scene.payloads[labelOf(n).id.index]];
+	return `${t.selectionStart}+${t.selectionLength} caret ${t.cursorIndex}`;
 }
 
 test "a secure field draws a bullet for each character and reports the text itself" {
@@ -216,4 +241,346 @@ test "the caret takes the text's colour" {
 	setColor("#ff0000");
 	flush();
 	assert caret().r === 1.0 && caret().g === 0.0, "and follows it";
+}
+
+test "Shift and the arrows select, the selection is drawn in place of the caret, and typing replaces it" {
+	const vh = host();
+	let log = "";
+	render(element(<TextInput defaultValue="abc" onChangeText={(t: string): void => { log = log + t + " "; }}
+		onSelectionChange={(s: TextSelection): void => { log = log + `${s.start}-${s.end as number} `; }} />), vh.host, vh.root);
+	flush();
+	vh.focus(top(vh));
+	assert lit(vh, top(vh)) === "3+0 caret 3", "a caret at the end: " + lit(vh, top(vh));
+	vh.keyDown(shifted("ArrowLeft"));
+	vh.keyDown(shifted("ArrowLeft"));
+	assert lit(vh, top(vh)) === "1+2 caret -1", "bc is selected: " + lit(vh, top(vh));
+	vh.setWindowFocus(false);
+	assert lit(vh, top(vh)) === "1+0 caret -1", "a window behind shows neither: " + lit(vh, top(vh));
+	vh.setWindowFocus(true);
+	vh.commitText("X");
+	assert shown(top(vh)) === "aX", "typing replaced it: " + shown(top(vh));
+	assert log === "2-3 1-3 aX 2-2 ", "the app hears each change once: " + log;
+}
+
+test "select all with this platform's key, then typing, renames" {
+	const vh = host();
+	render(element(<TextInput value="hello" />), vh.host, vh.root);
+	flush();
+	vh.focus(top(vh));
+	vh.keyDown(command("a"));
+	assert lit(vh, top(vh)) === "0+5 caret -1", "all of it: " + lit(vh, top(vh));
+	vh.commitText("greeting");
+	assert shown(top(vh)) === "greeting", shown(top(vh));
+}
+
+test "an app's selection is shown and typed over, and is not reported back to it" {
+	const vh = host();
+	const [selection, setSelection] = createSignal<TextSelection>({ start: 0, end: 5 });
+	let heard = "";
+	render(element(<TextInput value="hello" selection={selection()}
+		onSelectionChange={(s: TextSelection): void => { heard = heard + `${s.start}-${s.end as number} `; }} />), vh.host, vh.root);
+	flush();
+	vh.focus(top(vh));
+	assert lit(vh, top(vh)) === "0+5 caret -1", "the whole name: " + lit(vh, top(vh));
+	setSelection({ start: 1, end: 3 });
+	flush();
+	assert lit(vh, top(vh)) === "1+2 caret -1" && heard === "", "follows the app in silence: " + lit(vh, top(vh)) + " " + heard;
+	vh.commitText("i");
+	assert shown(top(vh)) === "hilo" && heard === "2-2 ", "then the user moves it: " + heard;
+}
+
+test "a value the app rewrites leaves the caret as far from the end" {
+	const vh = host();
+	const [value, setValue] = createSignal("abcd");
+	render(element(<TextInput value={value()} />), vh.host, vh.root);
+	flush();
+	vh.focus(top(vh));
+	vh.keyDown(key("ArrowLeft"));
+	setValue("ABCD-X");
+	flush();
+	assert lit(vh, top(vh)) === "5+0 caret 5", "one before the end, still: " + lit(vh, top(vh));
+}
+
+test "text longer than its field scrolls to show the caret, and is cut at the padding" {
+	const vh = host();
+	render(element(<TextInput style={{ width: 80, height: 24, paddingLeft: 10, paddingRight: 10 }} />), vh.host, vh.root);
+	flush();
+	vh.layout(300.0, 100.0);
+	vh.focus(top(vh));
+	vh.commitText("a long line that does not fit");
+	const at = vh.imeRect() as CaretRect;
+	assert at.x <= 70.0 && at.x > 60.0, "the caret is at the right edge: " + at.x.toString();
+	const box = top(vh).ref.getChildAt(0);
+	assert box.content().w === 60.0 && box.local().x === 10.0, "cut to the room between the paddings: " + box.content().w.toString();
+	vh.keyDown(rowStart());
+	assert (vh.imeRect() as CaretRect).x === 10.0, "the start is shown again: " + (vh.imeRect() as CaretRect).x.toString();
+	vh.keyDown(command("a"));
+	vh.commitText("ab");
+	assert box.scroll().x === 0.0, "a text that fits is not scrolled: " + box.scroll().x.toString();
+}
+
+test "a read-only field selects and stays as it is, and a secure one is one word" {
+	const vh = host();
+	render(element(<View>
+		<TextInput value="keep" editable={false} />
+		<TextInput defaultValue="two words" secureTextEntry={true} />
+	</View>), vh.host, vh.root);
+	flush();
+	vh.focus(field(vh, 0));
+	vh.keyDown(command("a"));
+	vh.keyDown(key("Backspace"));
+	assert shown(field(vh, 0)) === "keep" && lit(vh, field(vh, 0)) === "0+4 caret -1", "selected, not deleted: " + lit(vh, field(vh, 0));
+	vh.focus(field(vh, 1));
+	const word = key("Backspace");
+	if (targetPlatform() === TargetPlatform.MacOS) { word.altKey = true; } else { word.ctrlKey = true; }
+	vh.keyDown(word);
+	assert shown(field(vh, 1)) === "", "nothing tells where its words end: " + shown(field(vh, 1));
+}
+
+test "copy, cut and paste go through the window's clipboard, with this platform's keys" {
+	const vh = host();
+	let held = "";
+	vh.useClipboard({ write: (t: string): boolean => { held = t; return true; }, read: (): string => held });
+	const seen: string[] = [];
+	render(element(<TextInput defaultValue="one" onChangeText={(t: string): void => { seen.push(t); }} />), vh.host, vh.root);
+	flush();
+	vh.focus(top(vh));
+	vh.keyDown(command("c"));
+	assert held === "", "nothing selected, nothing copied";
+	vh.keyDown(command("a"));
+	vh.keyDown(command("c"));
+	assert held === "one" && seen.length === 0, "a copy leaves the text: " + held;
+	vh.keyDown(shifted("ArrowLeft"));
+	vh.keyDown(command("x"));
+	assert held === "on" && shown(top(vh)) === "e", "a cut takes it: " + held + " " + shown(top(vh));
+	vh.keyDown(command("v"));
+	vh.keyDown(command("v"));
+	assert shown(top(vh)) === "onone", "a paste puts it at the caret: " + shown(top(vh));
+	assert seen.join(",") === "e,one,onone", "each change is reported once: " + seen.join(",");
+}
+
+test "a pasted text of several rows is joined into one, and cut at maxLength" {
+	const vh = host();
+	render(element(<View>
+		<TextInput />
+		<TextInput maxLength={5} />
+		<TextInput value="keep" editable={false} />
+	</View>), vh.host, vh.root);
+	flush();
+	vh.focus(field(vh, 0));
+	vh.pasteText("a\r\nb\nc");
+	assert shown(field(vh, 0)) === "a b c", shown(field(vh, 0));
+	vh.focus(field(vh, 1));
+	vh.pasteText("abcdefgh");
+	assert shown(field(vh, 1)) === "abcde", shown(field(vh, 1));
+	vh.focus(field(vh, 2));
+	vh.pasteText("x");
+	assert shown(field(vh, 2)) === "keep", "a read-only field takes no paste";
+}
+
+test "a secure field gives nothing to the clipboard, and a cut the system refuses keeps the text" {
+	const vh = host();
+	let held = "before";
+	let takes = true;
+	vh.useClipboard({ write: (t: string): boolean => { if (takes) { held = t; } return takes; }, read: (): string => held });
+	render(element(<View>
+		<TextInput defaultValue="secret" secureTextEntry={true} />
+		<TextInput defaultValue="text" />
+	</View>), vh.host, vh.root);
+	flush();
+	vh.focus(field(vh, 0));
+	vh.keyDown(command("a"));
+	vh.keyDown(command("c"));
+	vh.keyDown(command("x"));
+	assert held === "before" && shown(field(vh, 0)) === "••••••", "no copy and no cut: " + held;
+	takes = false;
+	vh.focus(field(vh, 1));
+	vh.keyDown(command("a"));
+	vh.keyDown(command("x"));
+	assert shown(field(vh, 1)) === "text", "what was not copied is not lost: " + shown(field(vh, 1));
+}
+
+test "undo and redo bring back what was typed, and the app hears both" {
+	const vh = host();
+	const seen: string[] = [];
+	const [value, setValue] = createSignal("start");
+	render(element(<TextInput value={value()} onChangeText={(t: string): void => { seen.push(t); setValue(t); }} />), vh.host, vh.root);
+	flush();
+	vh.focus(top(vh));
+	vh.keyDown(command("z"));
+	assert shown(top(vh)) === "start" && seen.length === 0, "the app's first text is not a step: " + shown(top(vh));
+	vh.commitText("!");
+	flush();
+	vh.keyDown(command("z"));
+	flush();
+	assert shown(top(vh)) === "start", "typing undone: " + shown(top(vh));
+	const redo = command("Z");
+	redo.shiftKey = true;
+	vh.keyDown(redo);
+	flush();
+	assert shown(top(vh)) === "start!", "and redone: " + shown(top(vh));
+	assert seen.join(",") === "start!,start,start!", seen.join(",");
+}
+
+test "a composed word is one step, and a composition in progress is none" {
+	const vh = host();
+	render(element(<TextInput defaultValue="a " />), vh.host, vh.root);
+	flush();
+	vh.focus(top(vh));
+	vh.composeText("viê", 3);
+	vh.keyDown(command("z"));
+	assert shown(top(vh)) === "a viê", "the input method has the keys: " + shown(top(vh));
+	vh.composeText("", 0);
+	vh.commitText("việt");
+	vh.keyDown(command("z"));
+	assert shown(top(vh)) === "a ", "the word goes whole: " + shown(top(vh));
+}
+
+// The window's point a third of the way into the character at `index`.
+function pointAt(n: VoidNode, index: int32): Vec2 {
+	const label = labelOf(n);
+	const x = label.xForIndex(index);
+	const next = label.xForIndex(index + 1);
+	return label.localToGlobal(vec2(x + (next - x) * 0.3, 4.0));
+}
+
+const LEFT = 1 as int32;
+const SHIFT = 1.0;
+
+function press(vh: VoidHost, n: VoidNode, index: int32, mods: number = 0.0): void {
+	const p = pointAt(n, index);
+	const _took = vh.pointerDown(p.x, p.y, LEFT, mods);
+}
+
+function release(vh: VoidHost, n: VoidNode, index: int32): void {
+	const p = pointAt(n, index);
+	const _took = vh.pointerUp(p.x, p.y, LEFT);
+}
+
+test "a press puts the caret under the pointer, and a drag selects from there" {
+	const vh = host();
+	render(element(<TextInput defaultValue="hello there" style={{ width: 200, height: 24, paddingLeft: 10 }} />), vh.host, vh.root);
+	flush();
+	vh.layout(300.0, 100.0);
+	const n = top(vh);
+	press(vh, n, 3);
+	assert lit(vh, n) === "3+0 caret 3", "before the second l: " + lit(vh, n);
+	const to = pointAt(n, 7);
+	const _moved = vh.pointerMove(to.x, to.y, LEFT, true);
+	assert lit(vh, n) === "3+4 caret -1", "dragged on: " + lit(vh, n);
+	const back = pointAt(n, 1);
+	const _back = vh.pointerMove(back.x, back.y, LEFT, true);
+	assert lit(vh, n) === "1+2 caret -1", "and back past where it began: " + lit(vh, n);
+	release(vh, n, 1);
+	const _after = vh.pointerMove(to.x, to.y, 0 as int32, false);
+	assert lit(vh, n) === "1+2 caret -1", "a released button selects no more: " + lit(vh, n);
+}
+
+test "shift and a press select up to the pointer" {
+	const vh = host();
+	render(element(<TextInput defaultValue="hello there" style={{ width: 200, height: 24 }} />), vh.host, vh.root);
+	flush();
+	vh.layout(300.0, 100.0);
+	const n = top(vh);
+	press(vh, n, 2);
+	release(vh, n, 2);
+	press(vh, n, 8, SHIFT);
+	release(vh, n, 8);
+	assert lit(vh, n) === "2+6 caret -1", "from the caret to the press: " + lit(vh, n);
+}
+
+test "two quick presses select a secure field's one word" {
+	const vh = host();
+	render(element(<View>
+		<TextInput defaultValue="two words" style={{ width: 200, height: 24 }} />
+		<TextInput defaultValue="two words" secureTextEntry={true} style={{ width: 200, height: 24 }} />
+	</View>), vh.host, vh.root);
+	flush();
+	vh.layout(300.0, 100.0);
+	const secret = field(vh, 1);
+	for (let i = 0; i < 2; i += 1) {
+		press(vh, secret, 5);
+		release(vh, secret, 5);
+	}
+	assert lit(vh, secret) === "0+9 caret -1", "nothing tells where its words end: " + lit(vh, secret);
+}
+
+test "a text field shows the text cursor, unless its style names another" {
+	const vh = host();
+	const shownCursors: string[] = [];
+	vh.onCursor((c: string): void => { shownCursors.push(c); });
+	render(element(<View>
+		<TextInput style={{ width: 200, height: 24 }} />
+		<TextInput style={{ width: 200, height: 24, cursor: "pointer" }} />
+	</View>), vh.host, vh.root);
+	flush();
+	vh.layout(300.0, 100.0);
+	const _first = vh.pointerMove(20.0, 10.0, 0 as int32, false);
+	const _second = vh.pointerMove(20.0, 34.0, 0 as int32, false);
+	const _out = vh.pointerMove(20.0, 90.0, 0 as int32, false);
+	assert shownCursors.join(",") === "text,pointer,default", shownCursors.join(",");
+}
+
+test "two quick presses select a word, a drag goes on by words, and three select the row" {
+	const vh = host();
+	render(element(<TextInput defaultValue="one two three" style={{ width: 200, height: 24 }} />), vh.host, vh.root);
+	flush();
+	vh.layout(300.0, 100.0);
+	const n = top(vh);
+	press(vh, n, 6);
+	release(vh, n, 6);
+	press(vh, n, 6);
+	assert lit(vh, n) === "4+3 caret -1", "two, pressed on its last letter: " + lit(vh, n);
+	const on = pointAt(n, 9);
+	const _on = vh.pointerMove(on.x, on.y, LEFT, true);
+	assert lit(vh, n) === "4+9 caret -1", "to the end of three: " + lit(vh, n);
+	const back = pointAt(n, 1);
+	const _back = vh.pointerMove(back.x, back.y, LEFT, true);
+	assert lit(vh, n) === "0+7 caret -1", "to the start of one, two still held: " + lit(vh, n);
+	release(vh, n, 6);
+	press(vh, n, 6);
+	assert lit(vh, n) === "0+13 caret -1", "the whole row: " + lit(vh, n);
+}
+
+test "a menu hears what the focused field can do, and its items do it" {
+	const vh = host();
+	const told: string[] = [];
+	let held = "";
+	vh.useClipboard({ write: (t: string): boolean => { held = t; return true; }, read: (): string => held });
+	vh.onEditCommands((commands: EditAction[]): void => { told.push(commands.map((a: EditAction): string => a.toString()).join(" ")); });
+	render(element(<View>
+		<TextInput defaultValue="one" />
+		<TextInput defaultValue="secret" secureTextEntry={true} />
+		<TextInput value="fixed" editable={false} />
+	</View>), vh.host, vh.root);
+	flush();
+	vh.editCommand(EditAction.SelectAll);
+	assert told.length === 0, "no field has the focus: " + told.join(",");
+	vh.focus(field(vh, 0));
+	vh.editCommand(EditAction.SelectAll);
+	vh.editCommand(EditAction.Cut);
+	assert held === "one" && shown(field(vh, 0)) === "", "cut from the menu: " + held;
+	vh.editCommand(EditAction.Undo);
+	assert shown(field(vh, 0)) === "one", "and undone: " + shown(field(vh, 0));
+	assert told.join(",") === "Paste SelectAll,Cut Copy Paste SelectAll,Undo Paste,Redo Cut Copy Paste SelectAll", told.join(",");
+	told.length = 0;
+	vh.focus(field(vh, 1));
+	vh.editCommand(EditAction.SelectAll);
+	vh.focus(field(vh, 2));
+	vh.editCommand(EditAction.SelectAll);
+	vh.focus(null);
+	assert told.join(",") === "Paste SelectAll,SelectAll,Copy SelectAll,", "a secure field copies nothing, a read-only one changes nothing: " + told.join(",");
+}
+
+test "a menu hears that the focused field is gone from the screen" {
+	const vh = host();
+	const [there, setThere] = createSignal(true);
+	const told: string[] = [];
+	vh.onEditCommands((commands: EditAction[]): void => { told.push(commands.map((a: EditAction): string => a.toString()).join(" ")); });
+	render(element(<View><Show when={there()}><TextInput defaultValue="one" /></Show></View>), vh.host, vh.root);
+	flush();
+	vh.focus(field(vh, 0));
+	setThere(false);
+	flush();
+	assert told.join(",") === "Paste SelectAll,", told.join(",");
 }
