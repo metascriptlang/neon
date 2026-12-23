@@ -269,3 +269,52 @@ test "an error in a handler gives the terminal back and reports the error" {
 	assert terminal.pending() === 0 && !framePending(), "no timer survives";
 	run.stop();
 }
+
+test "readline's keys move and erase by word and by row, and a letter goes with its accent" {
+	let text = "";
+	const [run, fake, terminal] = start(<TextInput onChangeText={(t: string): void => { text = t; }} />);
+	press(fake, terminal, TAB);
+	press(fake, terminal, "one two three");
+	press(fake, terminal, "\x1bb");
+	press(fake, terminal, "\x17");
+	assert text === "one three", "Alt+B, then Ctrl+W takes the word before: " + text;
+	press(fake, terminal, "\x1b[1;5D");
+	press(fake, terminal, "\x04");
+	assert text === "ne three", "Ctrl+Left, then Ctrl+D takes the letter after: " + text;
+	press(fake, terminal, "\x1bf");
+	press(fake, terminal, "\x0b");
+	assert text === "ne", "Alt+F, then Ctrl+K takes the rest of the row: " + text;
+	press(fake, terminal, "e\u0301");
+	press(fake, terminal, "\x7f");
+	assert text === "ne", "Backspace takes the letter with its accent: " + text;
+	press(fake, terminal, "\x15");
+	assert text === "", "Ctrl+U takes what is before: " + text;
+	run.stop();
+}
+
+test "Up and Down of a multiline input keep their column across a shorter row, and a one-line input leaves them alone" {
+	const carets: number[] = [];
+	const [run, fake, terminal] = start(<TextInput multiline={true} defaultValue={"abcdef\nab\nabcdef"}
+		onSelectionChange={(s: { start: number; end?: number | null }): void => { carets.push(s.start); }} />);
+	press(fake, terminal, TAB);
+	for (const k of ["\x1b[A", "\x1b[A", "\x1b[A", "\x1b[B", "\x01"]) { press(fake, terminal, k); }
+	assert carets.join(",") === "9,6,0,9,7", "short row, full row, the start, the same column again, the row's start: " + carets.join(",");
+	run.stop();
+	const heard: number[] = [];
+	const [one, screen, clock] = start(<TextInput defaultValue="abc" onSelectionChange={(s: { start: number; end?: number | null }): void => { heard.push(s.start); }} />);
+	press(screen, clock, TAB);
+	press(screen, clock, "\x1b[A");
+	assert heard.length === 0, "Up is the app's: " + heard.join(",");
+	one.stop();
+}
+
+test "an input that is not editable takes no text and loses none" {
+	const changes: string[] = [];
+	const [run, fake, terminal] = start(<TextInput defaultValue="keep" editable={false} onChangeText={(t: string): void => { changes.push(t); }} />);
+	press(fake, terminal, TAB);
+	press(fake, terminal, "x");
+	press(fake, terminal, "\x7f");
+	press(fake, terminal, "\x1b[200~paste\x1b[201~");
+	assert changes.length === 0 && fake.screen.text(0).startsWith("keep"), changes.join(",");
+	run.stop();
+}
