@@ -13,19 +13,24 @@
 # under node, so it runs only through tests/browser/run.sh.
 # The macOS window and GPU programs run apart in tests/darwin.sh, so this gate takes any host
 # (run-remote.sh with no platform flag) and only that script takes a Mac (run-remote.sh --mac).
-# GATE_SHARD=k/n runs only the test files whose 0-based index is k modulo n, natively and in JS; GATE_SHARD=lanes runs
-# only the lanes beside them. GATE_FILES names the test files to take in place of all of them. The shards 0/n to n-1/n and lanes together are the whole gate, on as many hosts.
+# The tests/platform/raiser* files each link the compiler, 6 minutes of build, so they are built once, as one index, and
+# --tests-isolated runs each file in a process of its own.
+# GATE_SHARD=raiser runs only that index. GATE_SHARD=k/n runs only the other test files whose 0-based index is k modulo
+# n, natively and in JS; GATE_SHARD=lanes runs only the lanes beside them. The shards 0/n to n-1/n, raiser and lanes
+# together are the whole gate, on as many hosts. GATE_FILES names the test files to run, each alone, in place of all.
 MSC=${MSC:-msc}
 cd "$(dirname "$0")/.."
-files=${GATE_FILES:-$(find tests neon-ui/tests -name "*.test.ms" -not -name "*Server.test.ms" -not -path "tests/browser/*" | LC_ALL=C sort)}
+files=${GATE_FILES:-$(find tests neon-ui/tests -name "*.test.ms" -not -name "*Server.test.ms" -not -path "tests/browser/*" -not -path "tests/platform/raiser*" | LC_ALL=C sort)}
+guests=0
 case "${GATE_SHARD:-}" in
-"") lanes=1 ;;
+"") lanes=1; [ -n "${GATE_FILES:-}" ] || guests=1 ;;
 lanes) lanes=1; files="" ;;
+raiser) lanes=0; files=""; guests=1 ;;
 */*)
 	lanes=0
 	files=$(echo "$files" | awk -v k="${GATE_SHARD%/*}" -v n="${GATE_SHARD#*/}" '(NR - 1) % n == k')
 	;;
-*) echo "GATE_SHARD=$GATE_SHARD is neither k/n nor lanes" >&2; exit 2 ;;
+*) echo "GATE_SHARD=$GATE_SHARD is neither k/n, raiser nor lanes" >&2; exit 2 ;;
 esac
 if [ $lanes = 1 ]; then
 	for d in tests/browser tests/edge; do
@@ -39,11 +44,18 @@ if [ $lanes = 1 ]; then
 	tests/apps/run.sh || fail=1
 	tests/refresh/run.sh || fail=1
 fi
+if [ $guests = 1 ]; then
+	index=tests/platform/.gateGuests.ms
+	(cd tests/platform && ls raiser*.test.ms | sed 's/\(.*\)\.ms$/import ".\/\1";/') > "$index"
+	echo "== native $(grep -c . "$index") guest files, one build"
+	VOID_DUMMY_FRAMES=1 "$MSC" test --release --lto=off -d:voidDummy "$index" --tests-in-dir --tests-isolated || fail=1
+	rm -f "$index"
+fi
 for f in $files; do
 	echo "== native $f"
 	case "$f" in
-	*platform/raiserBridge.test.ms) "$MSC" test --release "$f" --tests-in-dir || fail=1 ;;
-	*platform/sokolCanvas.test.ms|*platform/raiser3d.test.ms|*render/scene3dPrecompile.test.ms|*render/scene3dLine.test.ms|*render/scene3dDecal.test.ms|*render/scene3dAssets.test.ms)
+	*platform/raiser*) VOID_DUMMY_FRAMES=1 "$MSC" test --release --lto=off -d:voidDummy "$f" --tests-in-dir || fail=1 ;;
+	*platform/sokolCanvas.test.ms|*render/scene3dPrecompile.test.ms|*render/scene3dLine.test.ms|*render/scene3dDecal.test.ms|*render/scene3dAssets.test.ms)
 		VOID_DUMMY_FRAMES=1 "$MSC" test -d:voidDummy "$f" --tests-in-dir || fail=1
 		;;
 	*) "$MSC" test "$f" --tests-in-dir || fail=1 ;;
