@@ -8,7 +8,7 @@ import { Scene3D, Scene3DHandle, Camera3D, OrbitControls, OrbitAction } from "..
 import { Show } from "../../src/macros/ui/flow";
 import { NeonEvent, neonEvent } from "../../src/render/event";
 import {
-	GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString, hostValue, boxFloat,
+	GuestProgram, GuestSlot, openGuest, loadGuest, saveGuest, loadSavedGuest, closeGuest, callGuest, hostString, hostValue, boxFloat,
 } from "../../src/platform/raiser/native";
 import { guestScenes } from "../../src/platform/raiser/scene3dHost";
 import { GraphContent, TABLE_FOV_Y } from "./raiser/scene3dViews";
@@ -231,6 +231,57 @@ test "a guest's Void area hears its scale and size, pointer motion, release and 
 	}
 	assert errors.length === 0, errors.join("\n");
 	dispose();
+}
+
+test "of two guests side by side, pointerEvents none around one silences its Void area alone, and a press it holds still ends" {
+	const left = program();
+	const opened = openGuest({ projectRoot: "." });
+	if (!opened.ok) { throw new Error(opened.error); }
+	const right = opened.value;
+	right.onError = (message: string): void => { errors.push(message); };
+	const saved = saveGuest(left, "tests/platform/raiser/scene3d.ms");
+	if (!saved.ok) { throw new Error(saved.error.map((d) => d.message).join("\n")); }
+	const loaded = loadSavedGuest(right, saved.value);
+	if (!loaded.ok) { throw new Error(loaded.error.map((d) => d.message).join("\n")); }
+	const [mode, setMode] = createSignal<string>("none");
+	const areas: WindowArea[] = [];
+	const dispose = render(element(<Void>
+		<View style={{ width: 600, height: 200, flexDirection: "row" }}>
+			<View style={{ width: 300, height: 200, pointerEvents: mode() }}><GuestSlot program={left} view="areaProbe" args={[]} /></View>
+			<View style={{ width: 300, height: 200 }}><GuestSlot program={right} view="areaProbe" args={[]} /></View>
+		</View>
+	</Void>), windowHost(testWindow(areas)), windowNode("window"));
+	deliverResize(areas[0], 600 as int32, 200 as int32, 1.0);
+	areas[0].vh.layout(areas[0].logicalWidth(), areas[0].logicalHeight());
+	flush();
+	const pointed = (x: float64): string => {
+		areaLog(left);
+		areaLog(right);
+		deliverPointer(areas[0], pointerAt(AreaPointerKind.Motion, x, 80.0, false));
+		deliverPointer(areas[0], pointerAt(AreaPointerKind.Button, x, 80.0, true));
+		deliverPointer(areas[0], pointerAt(AreaPointerKind.Button, x, 80.0, false));
+		flush();
+		return `left[${areaLog(left)}] right[${areaLog(right)}]`;
+	};
+	const heard = "motion 100,80 | press 100,80 | release 100,80";
+	assert pointed(100.0) === "left[] right[]", pointed(100.0);
+	assert pointed(400.0) === `left[] right[${heard}]`, pointed(400.0);
+	setMode("auto");
+	flush();
+	assert pointed(100.0) === `left[${heard}] right[]`, pointed(100.0);
+	assert pointed(400.0) === `left[] right[${heard}]`, pointed(400.0);
+	deliverPointer(areas[0], pointerAt(AreaPointerKind.Button, 100.0, 80.0, true));
+	setMode("none");
+	flush();
+	areaLog(left);
+	areaLog(right);
+	deliverPointer(areas[0], pointerAt(AreaPointerKind.Button, 100.0, 80.0, false));
+	flush();
+	assert areaLog(left) === "release 100,80", "a press under way in the silenced guest hears its release";
+	assert areaLog(right) === "", "and the other guest hears none of it";
+	assert errors.length === 0, errors.join("\n");
+	dispose();
+	closeGuest(right);
 }
 
 test "a guest's Void with no pointer listener leaves the window's area without one, so agent input is not refused for it" {
