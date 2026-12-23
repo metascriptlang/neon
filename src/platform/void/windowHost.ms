@@ -580,6 +580,12 @@ export function deliverKey(a: WindowArea, e: AreaKeyEvent, code: string): void {
 	flush((): void => { dispatchKey(a, e, code, true); });
 }
 
+// Option and AltGr that choose the letter are not chords: the window says they went into the text.
+function typesText(e: AreaKeyEvent): boolean {
+	const held = e.mods.difference(e.consumedMods);
+	return !held.has(AreaKeyMod.Ctrl) && !held.has(AreaKeyMod.Alt) && !held.has(AreaKeyMod.Super);
+}
+
 function dispatchKey(a: WindowArea, e: AreaKeyEvent, code: string, goesBack: boolean): void {
 	const ev = areaKeyEvent(e, code, a.composing);
 	if (e.action === AreaKeyAction.Release) {
@@ -591,7 +597,7 @@ function dispatchKey(a: WindowArea, e: AreaKeyEvent, code: string, goesBack: boo
 		dispatchHardwareBackPress();
 		return;
 	}
-	if (printable(e.text) && !ev.ctrlKey && !ev.altKey && !ev.metaKey) { a.vh.commitText(e.text); }
+	if (printable(e.text) && typesText(e)) { a.vh.commitText(e.text); }
 }
 
 function captureKind(e: AreaPointerEvent): CaptureKind | null {
