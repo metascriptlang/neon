@@ -16,7 +16,7 @@ import {
 } from "../../../../void/src/void2d/node";
 import { tile, whiteTile } from "../../../../void/src/void2d/types";
 import { ObjectFit, imageStyle } from "../../../../void/src/void2d/imageStyle";
-import { loadImage, releaseImage } from "../../../../void/src/assets/imageLoad";
+import { ImageEntry, ImageLoadOptions, imageCache, loadImage, releaseImage } from "../../../../void/src/assets/imageLoad";
 import { ImageTexture, imageTexture, release as releaseTexture } from "../../../../void/src/assets/imageTexture";
 import { LoadState } from "../../../../void/src/loader/load";
 import { AssetUrl, assetUrlScope } from "../../render/assetScope";
@@ -173,6 +173,9 @@ export class VoidNode {
 	image: ImageTexture | null = null;
 	awaitedImage: ImageTexture | null = null;
 	imageSource: string = "";
+	shownSource: string = "";
+	imageMode: string = "cover";
+	imageAsk: ImageAsk | null = null;
 	assetUrl: AssetUrl | null = null;
 	faces: FontFaceScope | null = null;
 	face: AreaFace | null = null;
@@ -330,6 +333,37 @@ interface ImageLoad {
 	error: string;
 }
 
+// The size an Image's picture was asked at: whole, or the box it fills in the screen's own pixels.
+interface ImageAsk {
+	url: string;
+	waiting: boolean;
+	mode: string;
+	width: number;
+	height: number;
+}
+
+const ASK_LARGER = 1.2;
+const ASK_SMALLER = 0.5;
+
+function sizeOptions(ask: ImageAsk): ImageLoadOptions {
+	if (ask.width === 0) { return {}; }
+	return { maxWidth: ask.width as int32, maxHeight: ask.height as int32, fit: ask.mode === "cover" ? "cover" : "contain" };
+}
+
+function wholeFile(entry: ImageEntry, ask: ImageAsk): boolean {
+	if (ask.width === 0 || entry.url === entry.fileUrl) { return true; }
+	const narrower = entry.width < ask.width;
+	const shorter = entry.height < ask.height;
+	return ask.mode === "cover" ? narrower || shorter : narrower && shorter;
+}
+
+// React Native's RCTShouldReloadImageForSizeChange (Libraries/Image/RCTImageView.mm:26 @693e9628e8c).
+function outgrown(ask: ImageAsk, width: number, height: number): boolean {
+	const across = width / ask.width;
+	const down = height / ask.height;
+	return across > ASK_LARGER || across < ASK_SMALLER || down > ASK_LARGER || down < ASK_SMALLER;
+}
+
 const SQUARE: CornerRadii = { topLeft: 0.0, topRight: 0.0, bottomRight: 0.0, bottomLeft: 0.0 };
 
 function fitOf(mode: string): ObjectFit {
@@ -353,8 +387,8 @@ function imagePath(uri: string): string {
 let unsettledImages: int32 = 0;
 countImageLoads((): int32 => unsettledImages);
 
-function openImage(url: string): Result<ImageTexture, string> {
-	const entry = loadImage(url);
+function openImage(url: string, options: ImageLoadOptions): Result<ImageTexture, string> {
+	const entry = loadImage(url, options);
 	defer entry.releaseImage();
 	if (entry.loadState() === LoadState.Failed) { return Result.err(entry.error); }
 	const made = imageTexture(entry);
@@ -368,6 +402,11 @@ function dropImage(n: VoidNode): void {
 }
 
 function dropAwaitedImage(n: VoidNode): void {
+	const ask = n.imageAsk;
+	if (ask !== null && ask.waiting) {
+		ask.waiting = false;
+		unsettledImages -= 1;
+	}
 	const held = n.awaitedImage;
 	n.awaitedImage = null;
 	if (held === null) { return; }
@@ -2121,12 +2160,14 @@ export function createVoidHostWith(
 	};
 
 	const showImage = (n: VoidNode, uri: string, next: ImageTexture): void => {
+		const resized = n.image !== null && n.shownSource === uri;
 		dropImage(n);
 		n.image = next;
 		const entry = next.entry;
 		n.ref.setTile(tile(next.texture, entry.width as float32, entry.height as float32));
 		n.ref.setVisible(true);
-		settle(n, uri, "");
+		n.shownSource = uri;
+		if (resized) { askLayout(); } else { settle(n, uri, ""); }
 	};
 
 	const showWhenLoaded = async (n: VoidNode, uri: string, next: ImageTexture): Promise<void> => {
@@ -2143,24 +2184,8 @@ export function createVoidHostWith(
 		showImage(n, uri, next);
 	};
 
-	// A source that has to load leaves the image before it on screen until it arrives, as an <img> does when its src
-	// changes (HTML, "update the image data": the current request stays until the pending one is available).
-	const setImageSource = (n: VoidNode, uri: string): void => {
-		n.imageSource = uri;
-		dropAwaitedImage(n);
-		if (uri === "") {
-			dropImage(n);
-			n.ref.setVisible(false);
-			return;
-		}
-		let url = imagePath(uri);
-		try {
-			if (n.assetUrl !== null) { url = (n.assetUrl as AssetUrl)(url); }
-		} catch (error) {
-			failImage(n, uri, error.message);
-			return;
-		}
-		const opened = openImage(url);
+	const askImage = (n: VoidNode, uri: string, ask: ImageAsk): void => {
+		const opened = openImage(ask.url, sizeOptions(ask));
 		if (!opened.ok) {
 			failImage(n, uri, opened.error);
 			return;
@@ -2179,6 +2204,37 @@ export function createVoidHostWith(
 		n.awaitedImage = next;
 		unsettledImages += 1;
 		const _shown = showWhenLoaded(n, uri, next);
+	};
+
+	// A source that has to load leaves the image before it on screen until it arrives, as an <img> does when its src
+	// changes (HTML, "update the image data": the current request stays until the pending one is available).
+	const setImageSource = (n: VoidNode, uri: string): void => {
+		n.imageSource = uri;
+		dropAwaitedImage(n);
+		n.imageAsk = null;
+		if (uri === "") {
+			dropImage(n);
+			n.ref.setVisible(false);
+			return;
+		}
+		let url = imagePath(uri);
+		try {
+			if (n.assetUrl !== null) { url = (n.assetUrl as AssetUrl)(url); }
+		} catch (error) {
+			failImage(n, uri, error.message);
+			return;
+		}
+		const ask: ImageAsk = { url, waiting: false, mode: n.imageMode, width: 0, height: 0 };
+		n.imageAsk = ask;
+		const wholeOneServes = imageCache().peek(url) !== null;
+		if (wholeOneServes) {
+			askImage(n, uri, ask);
+			return;
+		}
+		ask.waiting = true;
+		unsettledImages += 1;
+		layoutStale = true;
+		askLayout();
 	};
 
 	const free = (n: VoidNode): void => {
@@ -2344,6 +2400,7 @@ export function createVoidHostWith(
 			} else if (name === "resizeMode") {
 				if (n.tag !== "image") { throw new Error(`void host: resizeMode belongs on an Image, not a <${n.tag}>`); }
 				n.ref.setImageStyle(imageStyle(SQUARE, false, fitOf(value)));
+				n.imageMode = value;
 				n.ref.setTileWrap(value === "repeat");
 			} else if (name === "blurRadius") {
 				if (parseFloat(value) > 0) { throw new Error(`void host: Image blurRadius ${value} is not drawn in a Void area`); }
@@ -3357,6 +3414,28 @@ export function createVoidHostWith(
 		}
 	};
 
+	// An Image is asked for at the size it is laid out at, and again when its box or its mode needs another copy. One
+	// with no size, or drawn stretched or repeated, takes the whole file.
+	const askImages = (): void => {
+		for (const n of images.slice(0)) {
+			const last = n.imageAsk;
+			if (last === null || n.disposed || !attached(n)) { continue; }
+			const box = frameOf(n);
+			const width = Math.ceil(box.w * laidScale) as number;
+			const height = Math.ceil(box.h * laidScale) as number;
+			const sized = width > 0 && height > 0 && n.imageMode !== "stretch" && n.imageMode !== "repeat";
+			if (!last.waiting) {
+				const held = n.awaitedImage ?? n.image;
+				if (held === null || wholeFile((held as ImageTexture).entry, last)) { continue; }
+				if (sized && n.imageMode === last.mode && !outgrown(last, width, height)) { continue; }
+			}
+			dropAwaitedImage(n);
+			const ask: ImageAsk = { url: last.url, waiting: false, mode: n.imageMode, width: sized ? width : 0, height: sized ? height : 0 };
+			n.imageAsk = ask;
+			askImage(n, n.imageSource, ask);
+		}
+	};
+
 	const layoutPasses = (w: float32, h: float32): void => {
 		flush();
 		deliverLoads();
@@ -3374,7 +3453,10 @@ export function createVoidHostWith(
 			fitScrollers();
 			const settled = !flush((): boolean => fireLayoutsFiredAny());
 			sceneChangePending = false;
-			if (settled) { return; }
+			if (settled) {
+				askImages();
+				return;
+			}
 		}
 		const refusal = `void host: onLayout handlers still change the layout after ${LAYOUT_PASSES} passes in one frame; a handler that sets what it measures must settle`;
 		let unheard = lastFired.length === 0;
