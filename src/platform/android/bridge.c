@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/timerfd.h>
+#include <time.h>
 #include <unistd.h>
 
 #ifdef NEON_HCR
@@ -575,13 +576,19 @@ static int g_frameHeld = 0;
 
 static double g_frameTime = 0;
 
+extern double msTimeMonotonic(void);
+
 // Frames.doFrame runs in the Java Choreographer's CALLBACK_ANIMATION, before the traversal of the same vsync, as an
-// Android animator and React Native's ReactChoreographer do; frameTimeNanos is CLOCK_MONOTONIC, performance.now()'s clock.
+// Android animator and React Native's ReactChoreographer do. frameTimeNanos is CLOCK_MONOTONIC, which performance.now()
+// leaves for good once a held clock is released, so the frame is stamped by its distance from now.
 JNIEXPORT void JNICALL Java_dev_metascript_neon_Frames_frame(JNIEnv *e, jclass cls, jlong frameTimeNanos) {
 	(void)e;
 	(void)cls;
 	g_framePending = 0;
-	g_frameTime = (double)frameTimeNanos / 1e6;
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	int64_t nowNanos = (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
+	g_frameTime = msTimeMonotonic() + (double)(frameTimeNanos - nowNanos) / 1e6;
 	call0(s_frame);
 }
 
