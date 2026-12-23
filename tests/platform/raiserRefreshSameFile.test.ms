@@ -8,6 +8,7 @@ import {
 } from "../../src/platform/raiser/native";
 
 const DIR = "out/raiserRefreshSameFile";
+const SHOP = "out/raiserRefreshExports";
 const errors: string[] = [];
 
 function neonPath(rel: string): string { return `${realpath(".").split("\\").join("/")}/${rel}`; }
@@ -26,15 +27,15 @@ interface Beside {
 
 const FIRST: Beside = { word: "word 1", helper: "helper 1", deep: "deep 1", unread: "unread 1" };
 
-function writeApp(b: Beside): void {
+function writeProject(dir: string, imports: string, shown: string): void {
 	mkdir("out");
-	mkdir(DIR);
-	written(`${DIR}/build.ms`, `const config = { deps: { neon: "file:${neonPath("")}" }, globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`);
-	written(`${DIR}/app.ms`, `import { mountGuest } from "${neonPath("src/platform/raiser/guest")}";
+	mkdir(dir);
+	written(`${dir}/build.ms`, `const config = { deps: { neon: "file:${neonPath("")}" }, globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`);
+	written(`${dir}/app.ms`, `import { mountGuest } from "${neonPath("src/platform/raiser/guest")}";
 import { onRefreshDone, RefreshDone } from "${neonPath("src/render/refresh")}";
 import { NeonNode } from "${neonPath("src/render/hostTypes")}";
 import { View } from "${neonPath("src/components/primitives")}";
-import { Words, Bystander } from "./words";
+${imports}
 
 export { raiserDispatch, raiserDispose } from "${neonPath("src/platform/raiser/guest")}";
 
@@ -44,9 +45,13 @@ onRefreshDone((r: RefreshDone): void => { rebuilt += r.summary.rebuilt; remounte
 export function takeRefreshed(): int32 { const n = rebuilt * 10 + remounted; rebuilt = 0; remounted = 0; return n; }
 
 export function stage(root: int32): void {
-	mountGuest(root, (): NeonNode => <View><Words /><Bystander /></View>);
+	mountGuest(root, (): NeonNode => <View>${shown}</View>);
 }
 `);
+}
+
+function writeApp(b: Beside): void {
+	writeProject(DIR, `import { Words, Bystander } from "./words";`, "<Words /><Bystander />");
 	written(`${DIR}/words.ms`, `import { NeonNode } from "${neonPath("src/render/hostTypes")}";
 import { View, Text, Pressable } from "${neonPath("src/components/primitives")}";
 import { createSignal } from "${neonPath("src/core/signal")}";
@@ -76,8 +81,54 @@ export function Bystander(): NeonNode {
 `);
 }
 
-function opened(): GuestProgram {
-	const made = openGuest({ projectRoot: DIR, refresh: true });
+interface Shop {
+	note: string;
+	mark: string;
+	cost: string;
+	unit: string;
+	sign: string;
+	artFrom: string;
+	rateFrom: string;
+	added: string;
+}
+
+const SHOP_FIRST: Shop = { note: "note 1", mark: "mark 1", cost: "cost 1", unit: "unit 1", sign: "sign 1", artFrom: "one", rateFrom: "one", added: "" };
+
+function writeShop(b: Shop): void {
+	writeProject(SHOP, `import { Table } from "./table";`, "<Table />");
+	for (const from of ["one", "two"]) {
+		written(`${SHOP}/${from}.ms`, `export function art(): string { return "art ${from}"; }\nexport function rate(): string { return "rate ${from}"; }\n`);
+	}
+	written(`${SHOP}/table.ms`, `import { NeonNode } from "${neonPath("src/render/hostTypes")}";
+import { View, Text } from "${neonPath("src/components/primitives")}";
+import { Card, price } from "./card";
+
+export function Table(): NeonNode {
+	return <View><Card /><Text>{price()}</Text></View>;
+}
+`);
+	written(`${SHOP}/card.ms`, `import { NeonNode } from "${neonPath("src/render/hostTypes")}";
+import { View, Text } from "${neonPath("src/components/primitives")}";
+import { art } from "./${b.artFrom}";
+import { rate } from "./${b.rateFrom}";
+
+const NOTE: string = "${b.note}";
+const COST: string = "${b.cost}";
+${b.added}
+function unit(): string { return "${b.unit}"; }
+function marked(this s: string): string { return s + " ${b.mark}"; }
+function signed(this s: string): string { return s + " ${b.sign}"; }
+
+export function price(): string { return COST.signed() + unit() + rate(); }
+
+export function Card(): NeonNode {
+	return <View><Text>{NOTE.marked()}</Text><Text>{art()}</Text></View>;
+}
+`);
+}
+
+function opened(dir: string = DIR): GuestProgram {
+	const made = openGuest({ projectRoot: dir, refresh: true });
 	if (!made.ok) { throw new Error(made.error); }
 	const p = made.value;
 	p.onError = (message: string): void => { errors.push(message); };
@@ -88,8 +139,8 @@ function messages(found: Diagnostic[]): string {
 	return found.map((d: Diagnostic): string => `${d.file}:${d.line}: ${d.message}`).join("\n");
 }
 
-function bytes(editor: GuestProgram): Uint8Array {
-	const saved = saveGuest(editor, `${DIR}/app.ms`);
+function bytes(editor: GuestProgram, dir: string = DIR): Uint8Array {
+	const saved = saveGuest(editor, `${dir}/app.ms`);
 	if (!saved.ok) { throw new Error(messages(saved.error)); }
 	return saved.value;
 }
@@ -153,4 +204,41 @@ test "an edit to what a component reads in its own file shows, with the componen
 	closeGuest(shown);
 	assert errors.length === 0, errors.join("\n");
 	assert said.join(" ") === "+++++:10 +++++:10 +++++:1 +++++:0", said.join(" ");
+}
+
+test "an edit in a component's file rebuilds the regions of another file only when what they can see of it changed" {
+	writeShop(SHOP_FIRST);
+	const editor = opened(SHOP);
+	const shown = opened(SHOP);
+	const first = loadSavedGuest(shown, bytes(editor, SHOP));
+	assert first.ok, first.ok ? "" : messages(first.error);
+	const root = mockNode("root");
+	const unmount = render(element(<GuestSlot program={shown} view="stage" />), mockHost(), root as unknown as HostNode);
+	refreshed(shown);
+	let shop = SHOP_FIRST;
+	const said: string[] = [];
+	const edit = (name: string, to: Shop, shows: string): void => {
+		shop = to;
+		writeShop(shop);
+		const swapped = refreshSavedGuest(shown, bytes(editor, SHOP));
+		if (!swapped.ok) { throw new Error(messages(swapped.error)); }
+		said.push(`${name} ${mockToString(root).includes(shows) ? "shown" : `without ${shows}`} ${refreshed(shown)}`);
+	};
+	edit("unread constant added", { ...shop, added: `const ADDED: string = "added";` }, "note 1 mark 1");
+	edit("constant of the component", { ...shop, note: "note 2" }, "note 2 mark 1");
+	edit("import of the component", { ...shop, artFrom: "two" }, "art two");
+	edit("extension of the component", { ...shop, mark: "mark 2" }, "note 2 mark 2");
+	edit("constant of the export", { ...shop, cost: "cost 2" }, "cost 2 sign 1unit 1rate one");
+	edit("function of the export", { ...shop, unit: "unit 2" }, "cost 2 sign 1unit 2rate one");
+	edit("extension of the export", { ...shop, sign: "sign 2" }, "cost 2 sign 2unit 2rate one");
+	edit("import of the export", { ...shop, rateFrom: "two" }, "cost 2 sign 2unit 2rate two");
+	unmount();
+	closeGuest(editor);
+	closeGuest(shown);
+	assert errors.length === 0, errors.join("\n");
+	const want = [
+		"unread constant added shown 0", "constant of the component shown 10", "import of the component shown 10", "extension of the component shown 20",
+		"constant of the export shown 10", "function of the export shown 10", "extension of the export shown 10", "import of the export shown 10",
+	];
+	assert said.join("\n") === want.join("\n"), said.join("\n");
 }
