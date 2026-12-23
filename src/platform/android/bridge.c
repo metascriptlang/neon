@@ -578,6 +578,12 @@ static double g_frameTime = 0;
 
 extern double msTimeMonotonic(void);
 
+double niProgramTime(double monotonicMs) {
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return msTimeMonotonic() + (monotonicMs - ((double)now.tv_sec * 1e3 + (double)now.tv_nsec / 1e6));
+}
+
 // Frames.doFrame runs in the Java Choreographer's CALLBACK_ANIMATION, before the traversal of the same vsync, as an
 // Android animator and React Native's ReactChoreographer do. frameTimeNanos is CLOCK_MONOTONIC, which performance.now()
 // leaves for good once a held clock is released, so the frame is stamped by its distance from now.
@@ -585,10 +591,7 @@ JNIEXPORT void JNICALL Java_dev_metascript_neon_Frames_frame(JNIEnv *e, jclass c
 	(void)e;
 	(void)cls;
 	g_framePending = 0;
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	int64_t nowNanos = (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
-	g_frameTime = msTimeMonotonic() + (double)(frameTimeNanos - nowNanos) / 1e6;
+	g_frameTime = niProgramTime((double)frameTimeNanos / 1e6);
 	call0(s_frame);
 }
 

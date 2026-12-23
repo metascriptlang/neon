@@ -2265,6 +2265,10 @@ int niLastTouchPhase(void) { return g_touchPhase; }
 float niLastTouchX(void) { return g_touchX; }
 float niLastTouchY(void) { return g_touchY; }
 double niLastTouchTime(void) { return g_touchTime; }
+
+extern double msTimeMonotonic(void);
+
+double niProgramTime(double touchTimeMs) { return msTimeMonotonic() + (touchTimeMs - CACurrentMediaTime() * 1000.0); }
 void niSetResponder(void *view, int blockNativeResponder) { (void)view; (void)blockNativeResponder; }
 void niClearResponder(void) {}
 int niLastScrollTag(void) { return g_scrollTag; }

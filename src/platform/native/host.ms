@@ -56,7 +56,7 @@ import {
 	niSetText, niSetTextColor, niSetFont, niMeasureText, niMeasuredW, niMeasuredH,
 	niMeasureInWindow, niMeasurementX, niMeasurementY, niMeasurementW, niMeasurementH,
 	niContainerView, niScreenWidth, niScreenHeight, niViewSetTag, niViewSetPressable,
-	niLastTouchTag, niLastTouchPhase, niLastTouchX, niLastTouchY, niLastTouchTime, niSetResponder, niClearResponder,
+	niLastTouchTag, niLastTouchPhase, niLastTouchX, niLastTouchY, niLastTouchTime, niProgramTime, niSetResponder, niClearResponder,
 	niScrollCreate, niScrollSetTag, niScrollSetContentSize, niScrollTo, niScrollSetOption,
 	niScrollShift, niScrollOffsetX, niScrollOffsetY,
 	niLastScrollTag, niLastScrollPhase, niLastScrollX, niLastScrollY, niLastScrollWidth, niLastScrollHeight,
@@ -1248,16 +1248,17 @@ function onTouch(): void {
 	deliverTouch(niLastTouchTag(), niLastTouchPhase(), niLastTouchX() as number, niLastTouchY() as number, niLastTouchTime());
 }
 
-function deliverTouch(tag: int32, phase: int32, x: number, y: number, timeStamp: number): void {
+function deliverTouch(tag: int32, phase: int32, x: number, y: number, osTime: number): void {
 	if (phase === 1 || phase === 3) {
 		if (!livePressTag(tag) && tag !== pressSourceTag) { return; }
-		if (timeStamp === releasedPressTime && x === releasedPressX && y === releasedPressY &&
-			(pressSourceTag === 0 || timeStamp < pressTime)) { return; }
+		if (osTime === releasedPressTime && x === releasedPressX && y === releasedPressY &&
+			(pressSourceTag === 0 || osTime < pressTime)) { return; }
 	}
-	const owner = normalizePress(tag, phase, x, y, timeStamp);
+	const owner = normalizePress(tag, phase, x, y, osTime);
+	const timeStamp = niProgramTime(osTime);
 	const raw = !ownsPress(tag);
 	batched((): void => {
-		const tags = touchTags(tag, phase, x, y, timeStamp);
+		const tags = touchTags(tag, phase, x, y, osTime);
 		const touches: NativeEventPacket = { lifecycle: [], listeners: [] };
 		for (const target of tags) {
 			appendPacket(touches, eventRegistry.capture(target, phase, x, y, timeStamp, true));

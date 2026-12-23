@@ -26,6 +26,7 @@ extern "C" {
 #include "../native/loop.h"
 #include "../native/layerMotion.h"
 void ionWakeLoop(void);
+double msTimeMonotonic(void);
 }
 
 namespace {
@@ -1298,6 +1299,7 @@ int niLastTouchPhase(void) { return g_touchPhase; }
 float niLastTouchX(void) { return g_touchX; }
 float niLastTouchY(void) { return g_touchY; }
 double niLastTouchTime(void) { return g_touchTime; }
+double niProgramTime(double touchTimeMs) { return msTimeMonotonic() + (touchTimeMs - nowMs()); }
 
 void niSetResponder(void *view, int blockNativeResponder) { g_responder = blockNativeResponder ? as(view) : nullptr; }
 void niClearResponder(void) { g_responder = nullptr; }

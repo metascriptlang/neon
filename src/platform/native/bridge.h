@@ -83,6 +83,8 @@ int  niLastTouchPhase(void); // 0 = down, 1 = up, 2 = press, 3 = cancel, 4 = mov
 float niLastTouchX(void);
 float niLastTouchY(void);
 double niLastTouchTime(void);
+// A touch's time on performance.now()'s clock, which leaves the OS's once a held clock was released.
+double niProgramTime(double touchTimeMs);
 // The view that holds the touch; a blocking holder keeps ancestor scroll views from taking it.
 void niSetResponder(void *view, int blockNativeResponder);
 void niClearResponder(void);

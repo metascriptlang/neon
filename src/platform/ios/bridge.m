@@ -1799,6 +1799,10 @@ float niLastTouchX(void) { return g_touchX; }
 float niLastTouchY(void) { return g_touchY; }
 double niLastTouchTime(void) { return g_touchTime; }
 
+extern double msTimeMonotonic(void);
+
+double niProgramTime(double touchTimeMs) { return msTimeMonotonic() + (touchTimeMs - CACurrentMediaTime() * 1000.0); }
+
 void niSetResponder(void *view, int blockNativeResponder) {
 	g_responderView = blockNativeResponder ? (__bridge UIView *)view : nil;
 }
@@ -1832,8 +1836,6 @@ static msClosure s_frame;
 @interface NeonFrameTarget : NSObject
 @end
 
-extern double msTimeMonotonic(void);
-
 static BOOL g_frameWanted = NO;
 static int g_frameIdleTicks = 0;
 static double g_frameTime = 0;
@@ -1850,7 +1852,7 @@ enum { FRAME_IDLE_TICKS_BEFORE_PAUSE = 4 };
 	}
 	g_frameWanted = NO;
 	g_frameIdleTicks = 0;
-	g_frameTime = msTimeMonotonic() + (link.targetTimestamp - CACurrentMediaTime()) * 1000.0;
+	g_frameTime = niProgramTime(link.targetTimestamp * 1000.0);
 	call0(s_frame);
 }
 @end
