@@ -1,13 +1,14 @@
 import {
 	createWindow, requestX11, windowContentXid, defaultOptions, runLoop, windowRoot, windowDevice, commit, setImeRect,
 	setFramePolicy, requestFrame, FrameOnDemand, pixelWidth, pixelHeight, show,
-	onPointer, onKey, onText, onImePreedit, onFocus, onResize, onFrame, onDrop,
+	onPointer, onKey, onText, onImePreedit, onFocus, onResize, onFrame, onDrop, onEditCommand, setEditCommands, MenuRole,
 	PointerEvent, DropEvent, PointerKind, DeltaMode, ScrollPhase, KeyEvent, KeyAction, Window, WindowOptions, keyName, setTitle,
 	setOptionAsAlt as ionSetOptionAsAlt, OptionAsAltNeither, OptionAsAltLeft, OptionAsAltRight, OptionAsAltBoth,
 	setCursor, CursorArrow, CursorHand, CursorIbeam, CursorCross, CursorResizeH, CursorResizeV,
 	createCursor, setImageCursor, ImageCursor,
 	titleBarInset, TitleBarInset, startWindowDrag as ionStartWindowDrag, TitleBarStandard, TitleBarOverlay,
 } from "../../../../ion/src/index";
+import { readClipboardText, writeClipboardText } from "../../../../ion/src/clipboard";
 import { embedRegister, viewsDeviceEnsure, viewCreate, viewResize, viewReady, viewFrame, viewDestroy, viewSwapChain, currentView, gfxSetup, ViewId, ViewInvalid } from "../../../../void/src/host/gpu";
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
@@ -26,6 +27,7 @@ import {
 	VoidAreaHandle, AreaKeyEvent, AreaKeyAction, AreaKeyMod, AreaPointerEvent, AreaPointerKind,
 } from "../../render/voidAreaHandle";
 import { DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../render/event";
+import { EditAction } from "../../render/editKeys";
 import { installCaptureServices } from "../../api/captureServices";
 import { installAppServices } from "../../api/services";
 import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
@@ -50,6 +52,7 @@ import {
 	deliverResize,
 	logicalWidth,
 	logicalHeight,
+	deliverEditCommand,
 } from "../void/windowHost";
 
 when (windows) {
@@ -397,6 +400,12 @@ function wireInput(): void {
 		const a = areaOfWindow(e.window);
 		if (a !== null) { deliverKey(a.area, areaKey(e), keyName(e.key)); }
 	});
+	onEditCommand((window: int32, command: MenuRole): void => {
+		const a = areaOfWindow(window);
+		for (const i of EDIT_ITEMS) {
+			if (a !== null && i.role === command) { deliverEditCommand(a.area, i.action); }
+		}
+	});
 	onText((window: int32, text: string): void => {
 		when (voidProfiler) { voidProfileInput(); }
 		const a = areaOfWindow(window);
@@ -411,6 +420,20 @@ function wireInput(): void {
 		if (a !== null) { deliverFocus(a.area, focused); }
 	});
 }
+
+interface EditItem {
+	action: EditAction;
+	role: MenuRole;
+}
+
+const EDIT_ITEMS: EditItem[] = [
+	{ action: EditAction.Undo, role: MenuRole.Undo },
+	{ action: EditAction.Redo, role: MenuRole.Redo },
+	{ action: EditAction.Cut, role: MenuRole.Cut },
+	{ action: EditAction.Copy, role: MenuRole.Copy },
+	{ action: EditAction.Paste, role: MenuRole.Paste },
+	{ action: EditAction.SelectAll, role: MenuRole.SelectAll },
+];
 
 function owe(win: Window): void {
 	const a = areaOfWindow(win.id);
@@ -438,6 +461,10 @@ function ionWindowHost(win: Window): Host {
 			setImeRect(win, pixelX, pixelY, pixelW, pixelH);
 		},
 		setCursor: (cursor: Cursor): void => { showCursorOn(win, cursor); },
+		clipboard: { read: readClipboardText, write: writeClipboardText },
+		setEditCommands: (commands: EditAction[]): void => {
+			setEditCommands(win, EDIT_ITEMS.filter((i: EditItem): boolean => commands.includes(i.action)).map((i: EditItem): MenuRole => i.role));
+		},
 		opened: (area: WindowArea): void => {
 			setFramePolicy(win, FrameOnDemand);
 			const owner: Area = { win, view: ViewInvalid, visual: null, area, touch: new TouchGesture(area), owed: true, shown: false };

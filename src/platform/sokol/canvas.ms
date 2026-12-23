@@ -2,12 +2,15 @@ import { gfxSetup, fbWidth, fbHeight, dpiScale } from "../../../../void/src/host
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
 import { FontId } from "../../../../void/src/void2d/font";
-import { AppEvent, onAppEvent, setTextInput, setImeRect, safeArea, keyboardHeight } from "../../../../void/src/host/window";
+import {
+	AppEvent, onAppEvent, setTextInput, setImeRect, safeArea, keyboardHeight, setClipboard, clipboard,
+} from "../../../../void/src/host/window";
 import { publishKeyboard, publishSafeArea } from "../../render/environment";
 import { canvasFont } from "./canvasFont";
 import { Host, HostNode, NeonNode, render } from "../../render/host";
 import { flush } from "../../core/runtime";
 import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
+import { TextClipboard } from "../void/host";
 import {
 	WindowArea,
 	windowHost,
@@ -77,6 +80,19 @@ when (ios || android) {
 	function followTextFocus(area: WindowArea): void {}
 }
 
+function writeClipboard(text: string): boolean {
+	setClipboard(text);
+	return true;
+}
+
+when (ios || android) {
+	function canvasClipboard(): TextClipboard | null { return null; }
+} else when (emcc) {
+	function canvasClipboard(): TextClipboard | null { return { write: writeClipboard, read: null }; }
+} else {
+	function canvasClipboard(): TextClipboard | null { return { write: writeClipboard, read: clipboard }; }
+}
+
 export interface CanvasOptions {
 	width: number;
 	height: number;
@@ -130,6 +146,7 @@ function canvasHost(c: Canvas): Host {
 		setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32): void => {
 			setImeRect(pixelX, pixelY, pixelW, pixelH);
 		},
+		clipboard: canvasClipboard(),
 		opened: (area: WindowArea): void => {
 			c.area = area;
 			c.input = sokolInput(area);

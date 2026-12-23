@@ -12,9 +12,10 @@ import {
 	deliverDrop,
 	deliverText,
 	deliverFocus,
+	deliverPaste,
 	deliverPreedit,
 } from "../void/windowHost";
-import { AppEvent, AppEventType, droppedFiles } from "../../../../void/src/host/window";
+import { AppEvent, AppEventType, clipboard, droppedFiles } from "../../../../void/src/host/window";
 import { TouchGesture } from "./touch";
 
 export struct KeyName {
@@ -223,6 +224,14 @@ function pointer(s: SokolInput, e: AppEvent, kind: AreaPointerKind, button: int3
 	});
 }
 
+// A page hands over its clipboard only with this event. A native window's field reads the clipboard on the key instead, so
+// that it pastes with every key the platform pastes with.
+when (emcc) {
+	function pasted(area: WindowArea): void { deliverPaste(area, clipboard()); }
+} else {
+	function pasted(area: WindowArea): void {}
+}
+
 export function deliverAppEvent(s: SokolInput, e: AppEvent): void {
 	if (e.type !== AppEventType.Char) { flushKey(s); }
 	match (e.type) {
@@ -251,8 +260,8 @@ export function deliverAppEvent(s: SokolInput, e: AppEvent): void {
 		AppEventType.Focused => { deliverFocus(s.area, true); },
 		AppEventType.Unfocused => { deliverFocus(s.area, false); },
 		AppEventType.MouseEnter | AppEventType.Resized | AppEventType.Iconified | AppEventType.Restored |
-			AppEventType.Suspended | AppEventType.Resumed | AppEventType.QuitRequested |
-			AppEventType.ClipboardPasted => {},
+			AppEventType.Suspended | AppEventType.Resumed | AppEventType.QuitRequested => {},
+		AppEventType.ClipboardPasted => { pasted(s.area); },
 		AppEventType.FilesDropped => { deliverDrop(s.area, e.mouseX as float64, e.mouseY as float64, droppedFiles(), ""); },
 		AppEventType.TouchesBegan | AppEventType.TouchesMoved | AppEventType.TouchesEnded |
 			AppEventType.TouchesCancelled => { s.touch.deliver(e.type, e.touches, modsOf(e)); },

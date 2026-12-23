@@ -40,7 +40,8 @@ import { fbWidth, fbHeight, dpiScale } from "../../../../void/src/host/gpu";
 import { beginScreenPassWith, endPass, commit } from "../../../../void/src/gpu/door";
 import { doorReadScreen } from "../../../../void/src/gpu/doorGpu.ms";
 import { Color, rgba, vec2 } from "../../../../void/src/void2d/types";
-import { VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
+import { EditAction } from "../../render/editKeys";
+import { TextClipboard, VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
 import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput, takePointer, endHover, TouchStep } from "../../devtools/scope";
 when (hcr || testBuild) {
 	import { DevNode, setDevDriver } from "../../devtools/driver";
@@ -130,6 +131,9 @@ export interface AreaWindow {
 	dirty: () => void;
 	setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32) => void;
 	setCursor: ((cursor: Cursor) => void) | null;
+	clipboard: TextClipboard | null;
+	// Hears what the focused text field can do, for a window whose menu has an Edit menu.
+	setEditCommands: ((commands: EditAction[]) => void) | null;
 	opened: (area: WindowArea) => void;
 	released: (area: WindowArea) => void;
 }
@@ -286,6 +290,8 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 	});
 	vh.onDirty(w.dirty);
 	if (w.setCursor !== null) { vh.onCursor(w.setCursor as (cursor: Cursor) => void); }
+	if (w.clipboard !== null) { vh.useClipboard(w.clipboard as TextClipboard); }
+	if (w.setEditCommands !== null) { vh.onEditCommands(w.setEditCommands as (commands: EditAction[]) => void); }
 	vh.setLayers((): AreaLayer[] => {
 		const order: AreaLayer[] = [];
 		for (const d of layersInPaintOrder(vh, hub.layers(), area.painted)) { order.push(d.layer); }
@@ -449,6 +455,8 @@ export function windowHost(w: AreaWindow): Host {
 			dirty: w.dirty,
 			setImeRect: w.setImeRect,
 			setCursor: w.setCursor,
+			clipboard: w.clipboard,
+			setEditCommands: w.setEditCommands,
 			opened: (area: WindowArea): void => {
 				current = area;
 				w.opened(area);
@@ -776,6 +784,16 @@ export function deliverText(a: WindowArea, text: string): void {
 	a.hub.text(text);
 	drainInput(a);
 	flush((): void => { a.vh.textInput(text); });
+}
+
+export function deliverPaste(a: WindowArea, text: string): void {
+	drainInput(a);
+	flush((): void => { a.vh.pasteText(text); });
+}
+
+export function deliverEditCommand(a: WindowArea, action: EditAction): void {
+	drainInput(a);
+	flush((): void => { a.vh.editCommand(action); });
 }
 
 export function deliverPreedit(a: WindowArea, text: string, cursor: int32): void {

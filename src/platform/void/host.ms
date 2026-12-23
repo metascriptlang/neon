@@ -9,7 +9,7 @@ import { onCleanup } from "../../core/cleanup";
 import {
 	Scene2D, NodeRef, DrawKind, group, label, mask, addChild, addChildAt, getChildIndex, dispose, kind,
 	setPosition, setSize, setX, setZIndex, setAlpha, setVisible, setColor, setBackground, clearBackground,
-	setText, text as labelText, setOutline, setFont, textStyle, setTextStyle, setCursorIndex, setCursorBlinkTime,
+	setText, text as labelText, setOutline, setFont, textStyle, setTextStyle, setCursorIndex, setSelectionRange, setCursorBlinkTime,
 	local, content, scroll, setTransform3d, scrollTo as scrollNodeTo, localToGlobal, globalToLocal,
 	setTextRuns, setMaxWidth, setTextAlign, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
 	setRotation, setScaleX, setScaleY, setPivot, sprite, setTile, setTileWrap, setImageStyle,
@@ -27,7 +27,7 @@ import { AreaFace, getAreaFaceContext } from "./areaFace";
 import { useContext } from "../../render/context";
 import { TextRun, TextLayout, UnderlineStyle, Align as TextAlign, Truncate, layoutRuns } from "../../../../void/src/void2d/textLayout";
 import { BoxStyle, BoxShadow, CornerRadii, BorderWidths } from "../../../../void/src/void2d/boxStyle";
-import { hitTest, xForIndex, lineBoxAt, indexAt } from "../../../../void/src/void2d/render";
+import { hitTest, xForIndex, lineBoxAt, indexAt, textWidth } from "../../../../void/src/void2d/render";
 import { create, add, isDirty, isClosed } from "../../../../void/src/void2d/scene";
 import { Color, Vec2, rgba, vec2 } from "../../../../void/src/void2d/types";
 import { FontId, DEFAULT_FONT, FontStyle as FaceStyle, SizeAdjust, resolveFont } from "../../../../void/src/void2d/font";
@@ -53,14 +53,20 @@ import { requestFrame, cancelFrame } from "../../animation/frame";
 import { FilterStep, FilterStepKind, cssFilterSteps } from "../../render/cssFilter";
 import { Filter, colorMatrixFilter, blurFilter, dropShadowFilter } from "../../../../void/src/void2d/types";
 import { Mat4 } from "../../../../void/src/math/math3d";
+import { EditAction, EditCommand, editCommand, EditUnit } from "../../render/editKeys";
 import {
-	TextEditingValue, editingValue, isEmptyRange,
-	commitWithin, UNLIMITED, composeText, deleteBackward, deleteForward, moveCaret,
-} from "./editing";
+	applyEdit, caretAt, clampedSelection, commitText, commitWithin, composeText, DrawnText, EditSelection, editingValue,
+	isEmptyRange, oneLine, position, rangeOf, selected, textRange, TextEditingValue, TextPosition, TextRange, UNLIMITED,
+	withSelection,
+} from "../../render/textEditing";
+import { wordAt, wordBeyond } from "../../render/textWords";
+import { ClickSeries, grainOf, SelectionGrain } from "../../render/clickSeries";
+import { UndoHistory } from "../../render/undoHistory";
+import { targetPlatform, TargetPlatform } from "../../scroll/platform";
 
 export { layoutPassAt, freeLayoutTreeAt } from "../../../../yoga/src/index";
 export { DrawKind } from "../../../../void/src/void2d/node";
-export { TextEditingValue, TextRange, editingValue, textRange, noRange } from "./editing";
+export { TextEditingValue, TextRange, editingValue, textRange, noRange } from "../../render/textEditing";
 
 interface EventEntry {
 	node: VoidNode;
@@ -503,6 +509,11 @@ export interface VoidHost {
 	keyUp: (e: NeonEvent) => void;
 	commitText: (text: string) => void;
 	composeText: (text: string, cursor: int32) => void;
+	pasteText: (text: string) => void;
+	useClipboard: (clipboard: TextClipboard) => void;
+	// Hears what the focused field can do now, each time that changes; a menu then asks for one with editCommand.
+	onEditCommands: (listener: (commands: EditAction[]) => void) => void;
+	editCommand: (action: EditAction) => void;
 	setWindowFocus: (focused: boolean) => void;
 	layout: (width: float32, height: float32, pointScale?: float32) => void;
 	focus: (node: VoidNode | null) => void;
@@ -678,6 +689,8 @@ const CLEANUP_HANDLERS = ["onPointerCancel", "onTouchCancel", "onPointerLeave"];
 export const GUARD_NESTED = "a scoped operation is already running";
 const CARET_WIDTH: float32 = 1.0;
 const OBSCURING = "•";
+// iOS and macOS blue at the strength Flutter's text field selects with (material/text_field.dart, 0.40).
+const SELECTION_COLOR: Color = rgba(0.0, 122.0 / 255.0, 1.0, 0.4);
 const WHITE: Color = rgba(1.0, 1.0, 1.0, 1.0);
 // The Android host's hint colour, #888888: a mid grey that reads on a light or a dark field.
 const PLACEHOLDER_COLOR: Color = rgba(0x88 / 255.0, 0x88 / 255.0, 0x88 / 255.0, 1.0);
@@ -698,6 +711,13 @@ function parseCaretRect(s: string): CaretRect {
 	return { x: parseFloat(p[0]) as float32, y: parseFloat(p[1]) as float32, w: parseFloat(p[2]) as float32, h: parseFloat(p[3]) as float32 };
 }
 
+export interface TextClipboard {
+	// Whether the system took the text.
+	write: (text: string) => boolean;
+	// null where a paste comes as an event of the window's, as a page's does.
+	read: (() => string) | null;
+}
+
 export interface TextInputClient {
 	updateEditingValue: (value: TextEditingValue) => void;
 	caretRect: () => CaretRect;
@@ -709,11 +729,23 @@ interface ClientEntry {
 	value: TextEditingValue;
 }
 
+interface FieldDrag {
+	field: Field;
+	grain: SelectionGrain;
+	anchor: TextRange;
+}
+
 interface Field {
 	node: VoidNode;
+	box: NodeRef;
 	label: NodeRef;
 	committed: string;
 	caret: int32;
+	selected: TextRange;
+	reported: TextRange;
+	settled: TextEditingValue;
+	history: UndoHistory;
+	restoring: boolean;
 	color: Color;
 	placeholder: string;
 	placeholderColor: Color;
@@ -1192,6 +1224,8 @@ export function createVoidHostWith(
 	const events: EventEntry[] = [];
 	const clients: ClientEntry[] = [];
 	const fields: Field[] = [];
+	const clicks = new ClickSeries();
+	let fieldDrag: FieldDrag | null = null;
 	const scrollers: VoidNode[] = [];
 	let laidScale: float32 = 1.0;
 	const images: VoidNode[] = [];
@@ -1432,15 +1466,56 @@ export function createVoidHostWith(
 	};
 
 	const showCaret = (f: Field): void => {
-		f.label.setCursorIndex(windowFocused && focusedNode === f.node ? f.caret : -1, f.color);
+		const lit = windowFocused && focusedNode === f.node;
+		const { start, end } = f.selected;
+		f.label.setSelectionRange({ start, length: lit ? end - start : 0 }, SELECTION_COLOR);
+		f.label.setCursorIndex(lit && start === end ? f.caret : -1, f.color);
+	};
+
+	let editListener: ((commands: EditAction[]) => void) | null = null;
+	let toldCommands = "";
+
+	const tellEditCommands = (): void => {
+		if (editListener === null) { return; }
+		const now: EditAction[] = [];
+		const focusedField = focusedNode === null ? null : fieldOf(focusedNode as VoidNode);
+		if (focusedField !== null) {
+			const f = focusedField as Field;
+			if (f.editable && f.history.canUndo()) { now.push(EditAction.Undo); }
+			if (f.editable && f.history.canRedo()) { now.push(EditAction.Redo); }
+			if (f.selected.start < f.selected.end && !f.secret) {
+				if (f.editable) { now.push(EditAction.Cut); }
+				now.push(EditAction.Copy);
+			}
+			if (f.editable) { now.push(EditAction.Paste); }
+			if ((clientOf(f.node) as ClientEntry).value.text !== "") { now.push(EditAction.SelectAll); }
+		}
+		const told = now.map((a: EditAction): string => a.toString()).join(" ");
+		if (told === toldCommands) { return; }
+		toldCommands = told;
+		(editListener as (commands: EditAction[]) => void)(now);
+	};
+
+	// The text scrolls as little as shows the caret, and never leaves room at its end (Flutter's _getOffsetToRevealCaret,
+	// widgets/editable_text.dart:4119-4162 @f101991).
+	const revealCaret = (f: Field): void => {
+		const room = f.box.content().w;
+		if (room <= 0.0) { return; }
+		const x = f.label.xForIndex(f.caret);
+		const from = f.box.scroll().x;
+		const shown = Math.min(Math.max(from, x + CARET_WIDTH - room), x);
+		const last = Math.max(0.0, f.label.textWidth() + CARET_WIDTH - room);
+		f.box.scrollNodeTo(Math.min(Math.max(shown, 0.0), last), 0.0);
 	};
 
 	const showField = (f: Field, v: TextEditingValue): void => {
 		const hint = v.text === "" && f.placeholder !== "";
 		f.label.setText(hint ? f.placeholder : f.secret ? OBSCURING.repeat(v.text.length) : v.text);
 		f.label.setColor(hint ? f.placeholderColor : f.color);
-		f.caret = v.selection.end;
+		f.caret = hint ? 0 : v.selection.extent;
+		f.selected = rangeOf(v.selection);
 		showCaret(f);
+		revealCaret(f);
 	};
 
 	const setValue = (c: ClientEntry, v: TextEditingValue): void => {
@@ -1493,6 +1568,7 @@ export function createVoidHostWith(
 			const nf = fieldOf(n as VoidNode);
 			if (nf !== null) { showCaret(nf as Field); }
 		}
+		tellEditCommands();
 		woke(was);
 	};
 
@@ -1510,10 +1586,18 @@ export function createVoidHostWith(
 		focus(n);
 	};
 
+	const select = (f: Field, v: TextEditingValue, s: EditSelection): void => {
+		f.reported = rangeOf(s);
+		setValue(clientOf(f.node) as ClientEntry, withSelection(v, s));
+	};
+
+	// The caret keeps its distance from the end of a text the app replaces (RCTTextInputComponentView.mm:766-780 @693e9628e8c).
 	const fill = (f: Field, text: string): void => {
 		if (f.committed === text) { return; }
 		f.committed = text;
-		setValue(clientOf(f.node) as ClientEntry, editingValue(text));
+		const old = (clientOf(f.node) as ClientEntry).value;
+		const at = text.length - (old.text.length - rangeOf(old.selection).end);
+		select(f, editingValue(text), caretAt(position(Math.min(Math.max(at, 0), text.length))));
 	};
 
 	// Whether name is a TextInput's own; a null value puts its default back.
@@ -1526,9 +1610,18 @@ export function createVoidHostWith(
 			showField(f, (clientOf(n) as ClientEntry).value);
 		}
 		else if (name === "defaultValue") { if (!f.controlled && !f.touched) { fill(f, value ?? ""); } }
-		else if (name === "editable") { f.editable = value !== "false"; }
+		else if (name === "editable") {
+			f.editable = value !== "false";
+			tellEditCommands();
+		}
 		else if (name === "blurOnSubmit") { f.blurOnSubmit = value !== "false"; }
 		else if (name === "maxLength") { f.maxLength = value === null ? UNLIMITED : parseInt(value as string) as int32; }
+		else if (name === "selection") {
+			const v = (clientOf(n) as ClientEntry).value;
+			if (value === null || !isEmptyRange(v.composing)) { return true; }
+			const ends = (value as string).split(",");
+			select(f, v, clampedSelection(v.text, parseInt(ends[0]) as int32, parseInt(ends[1]) as int32));
+		}
 		else if (name === "autoFocus") { if (value === "true" && !attached(n)) { focusWaiting = n; } }
 		else { return false; }
 		return true;
@@ -1551,15 +1644,28 @@ export function createVoidHostWith(
 		return near ?? ownFace;
 	};
 
+	// A text the app gives a field nobody is typing in is where that field's history begins.
+	const settleField = (f: Field, v: TextEditingValue): void => {
+		if (!isEmptyRange(v.composing)) { return; }
+		if (v.text !== f.settled.text && !f.restoring) {
+			if (focusedNode === f.node) { f.history.record(f.settled, v, performance.now()); }
+			else { f.history = new UndoHistory(v); }
+		}
+		f.settled = v;
+	};
+
 	const makeField = (): VoidNode => {
 		const node = new VoidNode(scene.group());
+		const box = scene.mask(0.0, 0.0);
+		node.ref.addChild(box);
 		const inner = scene.label("", TEXT_SIZE, WHITE);
 		inner.setFont(faceHere().font);
 		inner.setCursorBlinkTime(0.0);
 		inner.setCursorIndex(-1, WHITE);
-		node.ref.addChild(inner);
+		box.addChild(inner);
 		const f: Field = {
-			node, label: inner, committed: "", caret: 0,
+			node, box, label: inner, committed: "", caret: 0, selected: textRange(0, 0), reported: textRange(0, 0),
+			settled: editingValue(""), history: new UndoHistory(editingValue("")), restoring: false,
 			color: WHITE, placeholder: "", placeholderColor: PLACEHOLDER_COLOR,
 			secret: false, editable: true, blurOnSubmit: true, maxLength: UNLIMITED, controlled: false, touched: false,
 		};
@@ -1567,6 +1673,8 @@ export function createVoidHostWith(
 		attachTextInput(node, {
 			updateEditingValue: (v: TextEditingValue): void => {
 				showField(f, v);
+				settleField(f, v);
+				tellEditCommands();
 				if (isEmptyRange(v.composing) && v.text !== f.committed) {
 					f.committed = v.text;
 					f.touched = true;
@@ -1574,11 +1682,19 @@ export function createVoidHostWith(
 					e.value = v.text;
 					fire(node, "onChangeText", e);
 				}
+				const { start, end } = rangeOf(v.selection);
+				if (isEmptyRange(v.composing) && (start !== f.reported.start || end !== f.reported.end)) {
+					f.reported = textRange(start, end);
+					const e = neonEvent("selectionchange");
+					e.value = `${start},${end}`;
+					fire(node, "onSelectionChange", e);
+				}
 			},
 			caretRect: (): CaretRect => {
 				const box = f.label.lineBoxAt(f.caret);
 				const at = f.label.local();
-				return { x: at.x + f.label.xForIndex(f.caret), y: at.y + box.top, w: CARET_WIDTH, h: box.height };
+				const inset = f.box.local().x - f.box.scroll().x;
+				return { x: inset + at.x + f.label.xForIndex(f.caret), y: at.y + box.top, w: CARET_WIDTH, h: box.height };
 			},
 		}, editingValue(""));
 		return node;
@@ -1763,15 +1879,72 @@ export function createVoidHostWith(
 		}
 	};
 
+	// A field of one row, whose hidden text shows no word to stop at.
+	const drawnOf = (f: Field, text: string): DrawnText => {
+		const edge = (from: TextPosition, forward: boolean): TextPosition => position(forward ? text.length : 0);
+		return {
+			wordBeyond: f.secret ? (t: string, from: int32, forward: boolean): int32 => (forward ? t.length : 0) : wordBeyond,
+			rowEdge: edge,
+			rowsAway: (from: TextPosition, forward: boolean, page: boolean): TextPosition => edge(from, forward),
+		};
+	};
+
+	const commit = (s: string): void => {
+		if (focusedNode === null) { return; }
+		const c = clientOf(focusedNode as VoidNode);
+		if (c === null) { return; }
+		const f = fieldOf(focusedNode as VoidNode);
+		if (f !== null && !(f as Field).editable) { return; }
+		setValue(c as ClientEntry, commitWithin((c as ClientEntry).value, s, f === null ? UNLIMITED : (f as Field).maxLength));
+	};
+
+	let clipboard: TextClipboard | null = null;
+
+	const pasteText = (s: string): void => {
+		if (focusedNode === null || fieldOf(focusedNode as VoidNode) === null) { return; }
+		commit(oneLine(s));
+	};
+
+	const copySelected = (f: Field, v: TextEditingValue): boolean => {
+		const { start, end } = rangeOf(v.selection);
+		if (clipboard === null || f.secret || start === end) { return false; }
+		if ((clipboard as TextClipboard).write(v.text.slice(start, end))) { return true; }
+		console.error("TextInput: the system refused the clipboard, so nothing was copied");
+		return false;
+	};
+
+	const paste = (): void => {
+		const read = clipboard === null ? null : (clipboard as TextClipboard).read;
+		if (read !== null) { pasteText((read as () => string)()); }
+	};
+
+	const restore = (f: Field, c: ClientEntry, v: TextEditingValue | null): void => {
+		if (v === null || !f.editable) { return; }
+		f.restoring = true;
+		setValue(c, v as TextEditingValue);
+		f.restoring = false;
+	};
+
+	const runEdit = (f: Field, command: EditCommand): void => {
+		const c = clientOf(f.node) as ClientEntry;
+		const v = c.value;
+		if (!isEmptyRange(v.composing)) { return; }
+		match (command.action) {
+			EditAction.Copy => { const _copied = copySelected(f, v); },
+			EditAction.Cut => { if (f.editable && copySelected(f, v)) { setValue(c, commitText(v, "")); } },
+			EditAction.Paste => { paste(); },
+			EditAction.Undo => { restore(f, c, f.history.undo()); },
+			EditAction.Redo => { restore(f, c, f.history.redo()); },
+			EditAction.Delete => { if (f.editable) { setValue(c, applyEdit(v, command, drawnOf(f, v.text))); } },
+			_ => { setValue(c, applyEdit(v, command, drawnOf(f, v.text))); },
+		};
+	};
+
 	const editField = (f: Field, e: NeonEvent): void => {
 		const c = clientOf(f.node) as ClientEntry;
 		const v = c.value;
-		if (e.key === "Backspace") { if (f.editable) { setValue(c, deleteBackward(v)); } }
-		else if (e.key === "Delete") { if (f.editable) { setValue(c, deleteForward(v)); } }
-		else if (e.key === "ArrowLeft") { setValue(c, moveCaret(v, v.selection.end - 1)); }
-		else if (e.key === "ArrowRight") { setValue(c, moveCaret(v, v.selection.end + 1)); }
-		else if (e.key === "Home") { setValue(c, moveCaret(v, 0)); }
-		else if (e.key === "End") { setValue(c, moveCaret(v, v.text.length)); }
+		const command = editCommand(targetPlatform(), e);
+		if (command !== null) { runEdit(f, command as EditCommand); }
 		else if (e.key === "Enter") {
 			const s = neonEvent("submitediting");
 			s.value = v.text;
@@ -1809,7 +1982,9 @@ export function createVoidHostWith(
 			if (clients[i].node.disposed) { clients.splice(i, 1); }
 		}
 		for (let i = fields.length - 1; i >= 0; i -= 1) {
-			if (fields[i].node.disposed) { fields.splice(i, 1); }
+			if (!fields[i].node.disposed) { continue; }
+			if (fieldDrag !== null && (fieldDrag as FieldDrag).field === fields[i]) { fieldDrag = null; }
+			fields.splice(i, 1);
 		}
 		for (let i = scrollers.length - 1; i >= 0; i -= 1) {
 			if (scrollers[i].disposed) { scrollers.splice(i, 1); }
@@ -2508,10 +2683,51 @@ export function createVoidHostWith(
 		fire(n, name, ev);
 	};
 
+	// What a press or a drag there takes hold of: a place between characters, a word, or the whole row.
+	const grainAt = (f: Field, grain: SelectionGrain, x: float32, y: float32): TextRange => {
+		const text = (clientOf(f.node) as ClientEntry).value.text;
+		const at = f.label.globalToLocal(vec2(x, y));
+		let index: int32 = text === "" ? 0 : f.label.indexAt(at.x, at.y);
+		if (grain === SelectionGrain.Character) { return textRange(index, index); }
+		if (index > 0 && f.label.xForIndex(index) > at.x) { index -= 1; }
+		return f.secret || grain === SelectionGrain.Paragraph ? textRange(0, text.length) : wordAt(text, index);
+	};
+
+	// A finger dragged over a field scrolls what holds it.
+	const phone = (): boolean => targetPlatform() === TargetPlatform.IOS || targetPlatform() === TargetPlatform.Android;
+
+	const dragField = (d: FieldDrag, to: TextRange): void => {
+		const c = clientOf(d.field.node) as ClientEntry;
+		const back = to.start < d.anchor.start;
+		setValue(c, withSelection(c.value, back ? selected(d.anchor.end, to.start) : selected(d.anchor.start, to.end)));
+	};
+
+	// Shift and a press move the end of the selection there: on macOS the nearer one, elsewhere the one that moved last
+	// (onTapDown, widgets/text_selection.dart @f101991).
+	const pressField = (f: Field, x: float32, y: float32, now: number, shift: boolean): void => {
+		const count = clicks.press(x, y, now);
+		const v = (clientOf(f.node) as ClientEntry).value;
+		if (!isEmptyRange(v.composing)) { return; }
+		const platform = targetPlatform();
+		const grain = shift ? SelectionGrain.Character : grainOf(platform, count);
+		const to = grainAt(f, grain, x, y);
+		if (!shift) {
+			fieldDrag = { field: f, grain, anchor: to };
+		} else {
+			const r = rangeOf(v.selection);
+			const nearer = to.start - r.start < r.end - to.start ? r.end : r.start;
+			const base = platform === TargetPlatform.MacOS ? nearer : v.selection.base;
+			fieldDrag = { field: f, grain, anchor: textRange(base, base) };
+		}
+		dragField(fieldDrag as FieldDrag, to);
+	};
+
 	const cursorAlong = (path: VoidNode[]): Cursor => {
 		for (const n of path) {
 			const c = n.style === null ? null : (n.style as Style).cursor;
-			if (c !== null) { return c === "auto" ? "default" : c as Cursor; }
+			if (c !== null && c !== "auto") { return c as Cursor; }
+			if (fieldOf(n) !== null) { return "text"; }
+			if (c !== null) { return "default"; }
 		}
 		return "default";
 	};
@@ -2628,6 +2844,8 @@ export function createVoidHostWith(
 		}
 		pointerAt("onPointerDown", target, x, y, ev);
 		focus(focusTarget !== null && (focusTarget as VoidNode).disposed ? null : focusTarget);
+		const pressed = primary(button) && !spanPress && focusedNode !== null ? fieldOf(focusedNode as VoidNode) : null;
+		if (pressed !== null && focusedNode === focusTarget) { pressField(pressed as Field, x, y, ev.timeStamp, ev.shiftKey); }
 		if (begins && primary(button)) {
 			touching = true;
 			pressNode = spanPress ? under : pressableOn(under);
@@ -2659,6 +2877,8 @@ export function createVoidHostWith(
 			}
 		}
 		hoverTo(under, x, y);
+		const drag = fieldDrag;
+		if (drag !== null && !phone()) { dragField(drag as FieldDrag, grainAt((drag as FieldDrag).field, (drag as FieldDrag).grain, x, y)); }
 		pointerAt("onPointerMove", pointerTarget(x, y), x, y, ev);
 		const held = pointerTarget(x, y);
 		if (touching && held !== null && held === captured) {
@@ -2679,6 +2899,10 @@ export function createVoidHostWith(
 			return true;
 		}
 		const under = deepestAt(tree, root, x, y, null);
+		if (fieldDrag !== null && primary(button)) {
+			fieldDrag = null;
+			clicks.release(x, y, ev.timeStamp);
+		}
 		hoverTo(under, x, y);
 		const target = pointerTarget(x, y);
 		const holder = captured;
@@ -2734,6 +2958,7 @@ export function createVoidHostWith(
 		leaveLayer(x, y);
 		const holder = captured;
 		captured = null;
+		fieldDrag = null;
 		pressNode = null;
 		pressSpan = null;
 		if (holder !== null && !(holder as VoidNode).disposed && attached(holder as VoidNode)) {
@@ -2824,15 +3049,6 @@ export function createVoidHostWith(
 		bubble("onKeyUp", e);
 	};
 
-	const commit = (s: string): void => {
-		if (focusedNode === null) { return; }
-		const c = clientOf(focusedNode as VoidNode);
-		if (c === null) { return; }
-		const f = fieldOf(focusedNode as VoidNode);
-		if (f !== null && !(f as Field).editable) { return; }
-		setValue(c as ClientEntry, commitWithin((c as ClientEntry).value, s, f === null ? UNLIMITED : (f as Field).maxLength));
-	};
-
 	const compose = (s: string, cursor: int32): void => {
 		if (focusedNode === null) { return; }
 		const c = clientOf(focusedNode as VoidNode);
@@ -2888,7 +3104,8 @@ export function createVoidHostWith(
 
 	const insetOf = (yg: Ptr<YGNode>, edge: YGEdge): float32 => YGNodeLayoutGetPadding(yg, edge) + YGNodeLayoutGetBorder(yg, edge);
 
-	// A field's line sits inside the padding and centred, as RCTUITextField's textRectForBounds over UITextField.
+	// A field's line sits inside the padding and centred, as RCTUITextField's textRectForBounds over UITextField, and is cut
+	// at the padding's sides.
 	const placeFieldText = (): void => {
 		for (const f of fields) {
 			if (f.node.yg === null) { continue; }
@@ -2896,7 +3113,12 @@ export function createVoidHostWith(
 			const top = insetOf(yg, YGEdge.YGEdgeTop);
 			const room = f.node.ref.content().h - top - insetOf(yg, YGEdge.YGEdgeBottom);
 			const line = f.label.lineBoxAt(0).height;
-			f.label.setPosition(insetOf(yg, YGEdge.YGEdgeLeft), top + Math.max(0.0, (room - line) * 0.5));
+			const left = insetOf(yg, YGEdge.YGEdgeLeft);
+			const content = f.node.ref.content();
+			f.box.setPosition(left, 0.0);
+			f.box.setSize(Math.max(0.0, content.w - left - insetOf(yg, YGEdge.YGEdgeRight)), content.h);
+			f.label.setPosition(0.0, top + Math.max(0.0, (room - line) * 0.5));
+			revealCaret(f);
 		}
 	};
 
@@ -3191,7 +3413,13 @@ export function createVoidHostWith(
 		host, root, tree, scene, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, wheel, drop, pointerLeave, pointerCancel, textInput, keyDown, keyUp,
 		takesPointer: (n: VoidNode): boolean => takesPointer(tree, n),
 		setLayers: (paintOrder: () => AreaLayer[]): void => { layerOrder = paintOrder; },
-		commitText: commit, composeText: compose, setWindowFocus, layout,
+		commitText: commit, composeText: compose, pasteText, setWindowFocus, layout,
+		useClipboard: (c: TextClipboard): void => { clipboard = c; },
+		onEditCommands: (listener: (commands: EditAction[]) => void): void => { editListener = listener; },
+		editCommand: (action: EditAction): void => {
+			const f = focusedNode === null ? null : fieldOf(focusedNode as VoidNode);
+			if (f !== null) { runEdit(f as Field, { action, unit: EditUnit.Document, forward: true }); }
+		},
 		focus: (n: VoidNode | null): void => { focus(n); },
 		focused: (): VoidNode | null => focusedNode,
 		imeRect, attachTextInput, setEditingState, layerSlot, layerShown,
