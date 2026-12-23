@@ -20,7 +20,7 @@ import { publishScale } from "../../api/dimensions";
 import { DESKTOP_BACK_BUTTON, dispatchHardwareBackPress } from "../../api/backHandler";
 import { publishWindow } from "../../render/environment";
 import { FontId } from "../../../../void/src/void2d/font";
-import { Scene2D, NodeRef, localToGlobal, globalToLocal } from "../../../../void/src/void2d/node";
+import { Scene2D, NodeRef, localToGlobal, globalToLocal, scroll } from "../../../../void/src/void2d/node";
 import { hitTest } from "../../../../void/src/void2d/render";
 import { SPAN_HOST } from "../../render/spanHost";
 import { create, close, prepare, drawScreen, drawScreenUntil, paintedSlots, isClosed } from "../../../../void/src/void2d/scene";
@@ -893,8 +893,8 @@ function drawNestedScenes(a: WindowArea): void {
 // Whether the node's clip takes something from the window: one around the whole of it, as a Stack's frame is, takes nothing.
 function clipsWindow(a: WindowArea, n: VoidNode): boolean {
 	if (n.clip === null) { return false; }
-	const radius = n.style === null ? null : (n.style as Style).borderRadius;
-	if (radius !== null && radius !== 0) { return true; }
+	const r = (n.clip as NodeRef).scroll().radii;
+	if (r.topLeft > 0.0 || r.topRight > 0.0 || r.bottomRight > 0.0 || r.bottomLeft > 0.0) { return true; }
 	const size = n.ref.content();
 	const slack: float32 = 0.5 / a.scale;
 	const holds = (x: float32, y: float32): boolean => {

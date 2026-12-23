@@ -988,12 +988,26 @@ function colorOf(css: string, field: string): Color {
 	return c as Color;
 }
 
+// A corner's own radius, else its logical one, else borderRadius, as React Native resolves them (view/primitives.h:241 @693e9628e8c).
+function cornersOf(s: Style): CornerRadii | null {
+	const rtl = I18nManager.isRTL();
+	const topLeft = s.borderTopLeftRadius ?? (rtl ? s.borderTopEndRadius : s.borderTopStartRadius) ?? s.borderRadius;
+	const topRight = s.borderTopRightRadius ?? (rtl ? s.borderTopStartRadius : s.borderTopEndRadius) ?? s.borderRadius;
+	const bottomRight = s.borderBottomRightRadius ?? (rtl ? s.borderBottomStartRadius : s.borderBottomEndRadius) ?? s.borderRadius;
+	const bottomLeft = s.borderBottomLeftRadius ?? (rtl ? s.borderBottomEndRadius : s.borderBottomStartRadius) ?? s.borderRadius;
+	if (topLeft === null && topRight === null && bottomRight === null && bottomLeft === null) { return null; }
+	return {
+		topLeft: (topLeft ?? 0) as float32, topRight: (topRight ?? 0) as float32,
+		bottomRight: (bottomRight ?? 0) as float32, bottomLeft: (bottomLeft ?? 0) as float32,
+	};
+}
+
 function boxStyleOf(s: Style): BoxStyle | null {
-	if (s.borderWidth === null && s.borderRadius === null && s.borderColor === null && s.boxShadow === null) { return null; }
-	const radius: float32 = s.borderRadius !== null ? s.borderRadius as float32 : 0.0;
+	const corners = cornersOf(s);
+	if (s.borderWidth === null && corners === null && s.borderColor === null && s.boxShadow === null) { return null; }
 	const width: float32 = s.borderWidth !== null ? s.borderWidth as float32 : 0.0;
 	const color = s.borderColor !== null ? colorOf(s.borderColor as string, "borderColor") : BLACK;
-	const box = BoxStyle.create(CornerRadii.uniform(radius), BorderWidths.uniform(width), color);
+	const box = BoxStyle.create(corners ?? SQUARE, BorderWidths.uniform(width), color);
 	return s.boxShadow !== null ? box.castShadows(boxShadows(s.boxShadow as string)) : box;
 }
 
@@ -1522,8 +1536,7 @@ export function createVoidHostWith(
 			n.clip = null;
 		}
 		if (n.clip !== null) {
-			const r: float32 = s.borderRadius !== null ? s.borderRadius as float32 : 0.0;
-			(n.clip as NodeRef).setMaskRadii(CornerRadii.uniform(r));
+			(n.clip as NodeRef).setMaskRadii(cornersOf(s) ?? SQUARE);
 		}
 	};
 	const applyTruncate = (n: VoidNode): void => {
