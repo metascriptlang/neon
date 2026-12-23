@@ -4,7 +4,7 @@ import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
 import { onCleanup } from "../../core/cleanup";
 import { Color, Vec2 } from "../../../../void/src/void2d/types";
-import { Face } from "../../../../void/src/gpu/state";
+import { Compare, Face } from "../../../../void/src/gpu/state";
 import {
 	Program,
 	MATERIAL_UNIFORM_SLOT,
@@ -111,6 +111,8 @@ export interface MaterialProps {
 	unlit?: Accessor<boolean> | null;
 	kind?: Accessor<MaterialKind> | null;
 	doubleSided?: Accessor<boolean> | null;
+	// three.js' Material.depthTest: false draws over whatever is nearer; whether depth is written stays the kind's.
+	depthTest?: Accessor<boolean> | null;
 	castShadow?: Accessor<boolean> | null;
 	receiveShadow?: Accessor<boolean> | null;
 	texture?: Accessor<TextureId> | null;
@@ -227,8 +229,10 @@ function shapeOf(props: MaterialProps): Material {
 	const shaped: Material = { ...base, program: key };
 	const sided: Material = valueOr<boolean>(props.doubleSided, false) ?
 		{ ...shaped, pass: shaped.pass.withCulling(Face.None) } : shaped;
+	const tested: Material = valueOr<boolean>(props.depthTest, true) ?
+		sided : { ...sided, pass: sided.pass.withDepth(sided.pass.depthWrite, Compare.Always) };
 	return {
-		...sided.withShadows(valueOr<boolean>(props.castShadow, false) ? ShadowCasting.On : ShadowCasting.Off, valueOr<boolean>(props.receiveShadow, false)),
+		...tested.withShadows(valueOr<boolean>(props.castShadow, false) ? ShadowCasting.On : ShadowCasting.Off, valueOr<boolean>(props.receiveShadow, false)),
 		texture: texture,
 		normalTexture: normal,
 		emissiveTexture: emissive,

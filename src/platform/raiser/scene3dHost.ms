@@ -468,6 +468,7 @@ function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
 	const unlit = b.flag("material.unlit");
 	const kind = b.kind("material.kind");
 	const doubleSided = b.flag("material.doubleSided");
+	const depthTest = b.flag("material.depthTest");
 	const castShadow = b.flag("material.castShadow");
 	const receiveShadow = b.flag("material.receiveShadow");
 	const texture = b.text("material.texture");
@@ -481,14 +482,14 @@ function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
 	const textureWrap = b.whole("material.textureWrap");
 	const app = b.text("material.app.name");
 	const appWire = app === null ? null : appWireOf(b, app as Accessor<string>);
-	if (unlit === null && kind === null && doubleSided === null && castShadow === null && receiveShadow === null && texture === null && color === null && alphaKill === null
+	if (unlit === null && kind === null && doubleSided === null && depthTest === null && castShadow === null && receiveShadow === null && texture === null && color === null && alphaKill === null
 		&& metalness === null && roughness === null && emissive === null && emissiveIntensity === null && app === null) {
 		return null;
 	}
 	return (): Accessor<MaterialId> => {
 		const path = texture === null ? "" : fixedPath("mesh", "material.texture", texture as Accessor<string>);
 		return createMaterial({
-			unlit, kind, doubleSided, castShadow, receiveShadow, color, alphaKill, metalness, roughness, emissive, emissiveIntensity,
+			unlit, kind, doubleSided, depthTest, castShadow, receiveShadow, color, alphaKill, metalness, roughness, emissive, emissiveIntensity,
 			appMaterial: appWire === null ? null : appSegmentsOf(appWire as AppWire),
 			texture: path === "" ? null : useTexture(path, {
 				filter: fixedWhole("mesh", "material.textureFilter", textureFilter) as FilterMode,
