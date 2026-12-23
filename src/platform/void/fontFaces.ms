@@ -1,4 +1,4 @@
-import { FontFaceScope, declaringScope } from "../../render/fontFaces";
+import { DeclaredFace, FontFaceScope, declaringScope } from "../../render/fontFaces";
 import { FontId, FontError, FontStyle as FaceStyle, SizeAdjust, resolveFont, registerFaceBytes } from "../../../../void/src/void2d/font";
 
 function familyName(families: string, part: string): string {
@@ -27,25 +27,36 @@ export function familyFont(
 	});
 }
 
-const realized: Set<FontFaceScope> = new Set<FontFaceScope>();
+const familyIds: Map<string, int32> = new Map<string, int32>();
 
-function scopedFamily(family: string, scope: FontFaceScope): string {
-	return `${family}\u001f${scope.id}`;
+// One name for every scope that declares the family with the same files, so a remount draws with the faces and glyphs Void already holds.
+function registeredFamily(family: string, faces: DeclaredFace[]): string {
+	const key = [family, ...faces.map((face: DeclaredFace): string => `${face.weight} ${face.italic} ${face.url}`)].join("\u001f");
+	const known = familyIds.get(key);
+	if (known !== null) { return `${family}\u001f${known}`; }
+	const id = familyIds.size as int32;
+	const name = `${family}\u001f${id}`;
+	for (const face of faces) {
+		const held = registerFaceBytes(`${face.url}\u001fface`, face.bytes, name, face.weight, face.italic ? FaceStyle.Italic : FaceStyle.Normal);
+		if (!held.ok) {
+			throw new Error(`FontFaces: face "${family}" ${face.weight} ${face.italic ? "italic" : "normal"}: src "${face.src}" is not a font void can read (${held.error.toString()})`);
+		}
+	}
+	familyIds.set(key, id);
+	return name;
 }
 
 export function realizeFaces(scope: FontFaceScope | null): void {
 	let at = scope;
 	while (at !== null) {
 		const here = at as FontFaceScope;
-		if (realized.has(here)) { return; }
+		if (here.registeredAs !== null) { return; }
+		const names: Map<string, string> = new Map<string, string>();
 		for (const face of here.faces) {
-			const held = registerFaceBytes(`${face.src}\u001f${here.id}`, face.bytes, scopedFamily(face.family, here), face.weight,
-				face.italic ? FaceStyle.Italic : FaceStyle.Normal);
-			if (!held.ok) {
-				throw new Error(`FontFaces: face "${face.family}" ${face.weight} ${face.italic ? "italic" : "normal"}: src "${face.src}" is not a font void can read (${held.error.toString()})`);
-			}
+			if (names.has(face.family)) { continue; }
+			names.set(face.family, registeredFamily(face.family, here.faces.filter((other: DeclaredFace): boolean => other.family === face.family)));
 		}
-		realized.add(here);
+		here.registeredAs = names;
 		at = here.parent;
 	}
 }
@@ -61,7 +72,8 @@ export function scopedFamilies(scope: FontFaceScope | null, families: string): s
 			parts.push(part);
 		} else {
 			realizeFaces(owner);
-			parts.push(`"${scopedFamily(name, owner as FontFaceScope)}"`);
+			const names = (owner as FontFaceScope).registeredAs as Map<string, string>;
+			parts.push(`"${names.get(name) as string}"`);
 			declared = true;
 		}
 	}

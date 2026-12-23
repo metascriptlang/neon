@@ -1051,7 +1051,7 @@ function implementUi(): void {
 				italic: unboxBool(italics.at(i).root), src: srcs.at(i).text(),
 			}));
 		}
-		const scope = declareFaces(assetReader(r.program), requests, parent);
+		const scope = declareFaces(assetReader(r.program), assetUrls(r.program), requests, parent);
 		const key = r.program.nextFaceScope;
 		r.program.nextFaceScope = key + 1;
 		r.faceScopes.set(key, scope);
