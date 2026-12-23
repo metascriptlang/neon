@@ -156,3 +156,27 @@ test "a tracked read of a rejected async memo on a later cycle asks again" {
 	await release(gate);
 	assert log.join(",") === "err boom-retry,second 9,ok 9", "got " + log.join(",");
 }
+
+test "a memo that writes and flushes before it throws runs once and reports its error, read at once or through another memo" {
+	for (const through of [false, true]) {
+		let runs: int32 = 0;
+		let seen = "";
+		const [written, setWritten] = createSignal<int32>(0, { ownedWrite: true });
+		createRoot((dispose: () => void): void => {
+			const failing = createMemo<int32>((): int32 => {
+				runs += 1;
+				if (runs > 5) { return runs; }
+				setWritten(runs);
+				flush();
+				throw new Error("from the memo");
+			});
+			const reader = through ? createMemo<int32>((): int32 => failing()) : failing;
+			try {
+				createMemo<int32>((): int32 => reader())();
+			} catch (e) { seen = (e as Error).message; }
+			dispose();
+		});
+		flush();
+		assert runs === 1 && seen === "from the memo", `through a memo ${through}: ${runs} runs, "${seen}"`;
+	}
+}

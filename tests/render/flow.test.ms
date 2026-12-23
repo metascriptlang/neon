@@ -825,3 +825,24 @@ test "map.ts:624 Repeat: a binding inside a row keeps following its own signal t
 	assert view() === "<root><ul><li>0#</li></ul></root>", "the row left after a shrink follows it: " + view();
 	d();
 }
+
+test "a For row that writes and flushes before it throws reports the error, and is not built again" {
+	let built: int32 = 0;
+	let seen = "";
+	const [other, setOther] = createSignal<int32>(0, { ownedWrite: true });
+	const Row = (): NeonNode => {
+		built += 1;
+		if (built > 5) { return element(<li>built again</li>); }
+		setOther(built);
+		flush();
+		throw new Error("a row that throws");
+	};
+	const ids: Accessor<string[]> = accessor((): string[] => ["one"]);
+	const list = element(<ul><For each={ids()}>{(id: string): NeonNode => Row()}</For></ul>);
+	try {
+		createRoot((): void => { render(list, mockHost(), mockHost().createElement("root")); });
+		flush();
+	} catch (e) { seen = (e as Error).message; }
+	resetErrorHalt();
+	assert built === 1 && seen === "a row that throws", `${built} builds, "${seen}"`;
+}
