@@ -141,7 +141,7 @@ function charactersRound(s: string, at: int32): TextRange {
 		: textRange(start, s.length);
 }
 
-function characterBeyond(s: string, from: int32, forward: boolean): int32 {
+export function characterBeyond(s: string, from: int32, forward: boolean): int32 {
 	if (forward) { return charactersRound(s, from).end; }
 	return from <= 0 ? 0 : charactersRound(s, from - 1).start;
 }

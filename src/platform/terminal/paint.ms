@@ -1,3 +1,4 @@
+import { characterBeyond } from "../../render/textEditing";
 import { PaintCache, TerminalNode, TerminalStyle, inputText, isFocusable, isTextInput } from "./types";
 
 const ESC = 0x1b;
@@ -216,7 +217,7 @@ function paintField(line: string, caret: int32, node: TerminalNode, width: int32
 	if (!node.focused) { return clip(base + line + RESET, width); }
 	const before = line.slice(0, caret);
 	const rest = line.slice(caret, line.length);
-	const unit = rest.length === 0 ? 0 : (codePointAt(rest, 0) > 0xffff ? 2 : 1);
+	const unit = characterBeyond(rest, 0, true);
 	const at = unit === 0 ? " " : rest.slice(0, unit);
 	const visible = dropLeadingCells(before, Math.max(width - cells(at), 0) as int32);
 	return clip(base + visible + INVERSE + at + RESET + base + rest.slice(unit, rest.length) + RESET, width);

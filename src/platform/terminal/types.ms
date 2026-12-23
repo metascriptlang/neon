@@ -42,6 +42,8 @@ export class TerminalNode {
 	kind: string = "";
 	focused: boolean = false;
 	caret: int32 = -1;
+	// The column Up and Down keep across a shorter row, -1 while neither is moving.
+	goalColumn: int32 = -1;
 	propValue: string | null = null;
 	typed: string | null = null;
 	dirty: boolean = true;

@@ -1,7 +1,15 @@
 import { flush } from "../../core/runtime";
 import { NeonEvent, neonEvent } from "../../render/event";
 import { fireTerminalEventWith } from "./host";
+import { EditAction, EditUnit } from "../../render/editKeys";
+import {
+	applyEdit, caretAt, characterBeyond, commitWithin, DrawnText, editingValue, lineFeeds, oneLine, paragraphStart, position,
+	TextEditingValue, TextPosition, withSelection,
+} from "../../render/textEditing";
+import { wordBeyond } from "../../render/textWords";
+import { terminalEdit } from "./editKeys";
 import { TerminalInput } from "./keys";
+import { cells } from "./paint";
 import { TerminalNode, inputText, isFocusable, isTextInput, markDirty } from "./types";
 
 const PRIMARY_BUTTON = 1;
@@ -18,35 +26,9 @@ function keyCode(key: string): string {
 	return key;
 }
 
-function isLowSurrogate(unit: int32): boolean {
-	return unit >= 0xdc00 && unit <= 0xdfff;
-}
-
-function previousBoundary(s: string, at: int32): int32 {
-	if (at <= 0) { return 0; }
-	return at >= 2 && isLowSurrogate(s.charCodeAt(at - 1)) ? at - 2 : at - 1;
-}
-
-function nextBoundary(s: string, at: int32): int32 {
-	if (at >= s.length) { return s.length; }
-	const unit = s.charCodeAt(at);
-	return unit >= 0xd800 && unit <= 0xdbff && at + 1 < s.length ? at + 2 : at + 1;
-}
-
-function lineStart(s: string, at: int32): int32 {
-	let i = at;
-	while (i > 0 && s.charCodeAt(i - 1) !== "\n".code) { i -= 1; }
-	return i;
-}
-
 function lineEnd(s: string, at: int32): int32 {
-	let i = at;
-	while (i < s.length && s.charCodeAt(i) !== "\n".code) { i += 1; }
-	return i;
-}
-
-function withoutNewlines(s: string): string {
-	return s.split("\r\n").join(" ").split("\n").join(" ").split("\r").join(" ");
+	const end = s.indexOf("\n", at) as int32;
+	return end < 0 ? s.length : end;
 }
 
 function maxLengthOf(node: TerminalNode): int32 {
@@ -56,15 +38,20 @@ function maxLengthOf(node: TerminalNode): int32 {
 	return n >= 0 ? n : -1;
 }
 
-function fit(s: string, room: int32): string {
-	if (room < 0 || s.length <= room) { return s; }
-	let end = 0;
-	while (end < s.length) {
-		const next = nextBoundary(s, end);
-		if (next > room) { break; }
-		end = next;
+// The place in the row above or below that is nearest to a column of cells, or the text's end past its last row.
+function rowAway(s: string, at: int32, column: int32, forward: boolean): int32 {
+	const start = paragraphStart(s, at);
+	const end = lineEnd(s, at);
+	if (forward ? end === s.length : start === 0) { return forward ? s.length : 0; }
+	const line = forward ? end + 1 : paragraphStart(s, start - 1);
+	const stop = lineEnd(s, line);
+	let found = line;
+	while (found < stop) {
+		const next = characterBeyond(s, found, true);
+		if (cells(s.slice(line, next)) > column) { break; }
+		found = next;
 	}
-	return s.slice(0, end);
+	return found;
 }
 
 // Where keys, pastes and clicks land in the tree: focus traversal, a Pressable's press, a TextInput's edits. It
@@ -221,13 +208,33 @@ export class InputRouter {
 		return node.caret < 0 || node.caret > text.length ? text.length : node.caret;
 	}
 
-	private insert(node: TerminalNode, typed: string): void {
+	private valueOf(node: TerminalNode): TextEditingValue {
 		const text = inputText(node);
-		const caret = this.caretOf(node, text);
-		const room = maxLengthOf(node) < 0 ? -1 : Math.max(maxLengthOf(node) - text.length, 0) as int32;
-		const add = fit(node.kind === "multilinetextinput" ? typed : withoutNewlines(typed), room);
-		if (add === "") { return; }
-		this.apply(node, text.slice(0, caret) + add + text.slice(caret, text.length), caret + add.length);
+		return withSelection(editingValue(text), caretAt(position(this.caretOf(node, text))));
+	}
+
+	private insert(node: TerminalNode, typed: string): void {
+		if (node.attrs.get("editable") === "false") { return; }
+		node.goalColumn = -1;
+		const next = commitWithin(this.valueOf(node), node.kind === "multilinetextinput" ? lineFeeds(typed) : oneLine(typed), maxLengthOf(node));
+		this.apply(node, next.text, next.selection.extent);
+	}
+
+	private drawnOf(node: TerminalNode, text: string): DrawnText {
+		const rows = node.kind === "multilinetextinput";
+		return {
+			wordBeyond: node.attrs.get("secureTextEntry") === "true"
+				? (s: string, from: int32, forward: boolean): int32 => (forward ? s.length : 0)
+				: wordBeyond,
+			rowEdge: (from: TextPosition, forward: boolean): TextPosition => {
+				if (!rows) { return position(forward ? text.length : 0); }
+				return position(forward ? lineEnd(text, from.offset) : paragraphStart(text, from.offset));
+			},
+			rowsAway: (from: TextPosition, forward: boolean, page: boolean): TextPosition => {
+				if (node.goalColumn < 0) { node.goalColumn = cells(text.slice(paragraphStart(text, from.offset), from.offset)); }
+				return position(rowAway(text, from.offset, node.goalColumn, forward));
+			},
+		};
 	}
 
 	private apply(node: TerminalNode, text: string, caret: int32): void {
@@ -251,46 +258,26 @@ export class InputRouter {
 	}
 
 	private edit(node: TerminalNode, input: TerminalInput): void {
-		const text = inputText(node);
-		const caret = this.caretOf(node, text);
-		const multiline = node.kind === "multilinetextinput";
-		if (input.alt) { return; }
-		if (input.ctrl) {
-			if (input.key === "a") { this.apply(node, text, multiline ? lineStart(text, caret) : 0); }
-			else if (input.key === "e") { this.apply(node, text, multiline ? lineEnd(text, caret) : text.length); }
-			else if (input.key === "u") {
-				const from = multiline ? lineStart(text, caret) : 0;
-				this.apply(node, text.slice(0, from) + text.slice(caret, text.length), from);
-			} else if (input.key === "k") {
-				const to = multiline ? lineEnd(text, caret) : text.length;
-				this.apply(node, text.slice(0, caret) + text.slice(to, text.length), caret);
-			}
+		const rows = node.kind === "multilinetextinput";
+		const command = terminalEdit(input, rows);
+		if (command !== null) {
+			if (command.action === EditAction.Delete && node.attrs.get("editable") === "false") { return; }
+			if (command.unit !== EditUnit.RowAway) { node.goalColumn = -1; }
+			const v = this.valueOf(node);
+			const next = applyEdit(v, command, this.drawnOf(node, v.text));
+			this.apply(node, next.text, next.selection.extent);
 			return;
 		}
-		match (input.key) {
-			"Enter" => {
-				if (multiline) {
-					this.insert(node, "\n");
-					return;
-				}
-				this.fire(node, "onSubmitEditing", "submitediting", text);
-				if (node.attrs.get("blurOnSubmit") === "true") { this.focusNode(null); }
-			},
-			"Backspace" => {
-				const from = previousBoundary(text, caret);
-				if (from < caret) { this.apply(node, text.slice(0, from) + text.slice(caret, text.length), from); }
-			},
-			"Delete" => {
-				const to = nextBoundary(text, caret);
-				if (to > caret) { this.apply(node, text.slice(0, caret) + text.slice(to, text.length), caret); }
-			},
-			"ArrowLeft" => { this.apply(node, text, previousBoundary(text, caret)); },
-			"ArrowRight" => { this.apply(node, text, nextBoundary(text, caret)); },
-			"Home" => { this.apply(node, text, multiline ? lineStart(text, caret) : 0); },
-			"End" => { this.apply(node, text, multiline ? lineEnd(text, caret) : text.length); },
-			_ => {
-				if (input.text !== "") { this.insert(node, input.text); }
-			},
-		};
+		if (input.alt || input.ctrl) { return; }
+		if (input.key !== "Enter") {
+			if (input.text !== "") { this.insert(node, input.text); }
+			return;
+		}
+		if (rows) {
+			this.insert(node, "\n");
+			return;
+		}
+		this.fire(node, "onSubmitEditing", "submitediting", inputText(node));
+		if (node.attrs.get("blurOnSubmit") === "true") { this.focusNode(null); }
 	}
 }
