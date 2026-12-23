@@ -7,7 +7,9 @@ import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { Void } from "../../src/components/primitives";
 import { Scene3DHandle } from "../../src/components/scene3d/core";
 import { Scene3D } from "../../src/components/scene3d/scene";
-import { Particles } from "../../src/components/scene3d/particles";
+import { Particles, sheetOf } from "../../src/components/scene3d/particles";
+import { EffectInstance, create } from "../../../void/src/particles/effect";
+import { AtlasTile } from "../../../void/src/void3d/billboard";
 import { DrawContext, MaterialId, NO_MATERIAL, addMaterial, releaseMaterial } from "../../../void/src/void3d/draw";
 import { Material, MaterialKind } from "../../../void/src/void3d/material";
 import { Program, VertexLayout } from "../../../void/src/void3d/gpu3d";
@@ -152,4 +154,22 @@ test "a new seed restarts the effect on the same stream nodes, a new capacity re
 	setCapacity(32);
 	flush();
 	assert streamNode() !== first, "a capacity change replaces it";
+}
+
+test "frames are the sheet's grid: they give the tile under it, and a wrong count or a tile out of the grid is refused" {
+	const base = system(4);
+	const made = EffectInstance.create({ systems: [{
+		...base, textureSheetAnimation: { ...base.textureSheetAnimation, enabled: true, numTilesX: 2, numTilesY: 1 },
+	}] }, 1);
+	if (!made.ok) { throw new Error("fixture: the effect was refused"); }
+	const sys = made.value.systems[0];
+	const left: AtlasTile = { u: 0.25, v: 0.5, u2: 0.5, v2: 1.0 };
+	const right: AtlasTile = { u: 0.5, v: 0.5, u2: 0.75, v2: 1.0 };
+	const tile = sheetOf(sys, 0, [left, right]);
+	assert tile.u === 0.25 && tile.v === 0.5 && tile.u2 === 0.75 && tile.v2 === 1.0, "the tile the two frames fill";
+	const refusal = (frames: Vec<AtlasTile>): string => {
+		try { const laid = sheetOf(sys, 0, frames); return ""; } catch (e: Error) { return e.message; }
+	};
+	assert refusal([left]).includes("sheet of 2x1 tiles, and frames holds 1"), refusal([left]);
+	assert refusal([right, left]).includes("not where a 2x1 sheet has it"), refusal([right, left]);
 }
