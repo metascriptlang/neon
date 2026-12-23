@@ -1,4 +1,5 @@
-import { createVoidHostWith, VoidHost, VoidNode } from "../../src/platform/void/host";
+import { createVoidHost, createVoidHostWith, VoidHost, VoidNode } from "../../src/platform/void/host";
+import { HostNode } from "../../src/render/hostTypes";
 import { Scene2D, group, text } from "../../../void/src/void2d/node";
 import { create, close } from "../../../void/src/void2d/scene";
 import { addFont } from "../../../void/src/void2d/font";
@@ -47,4 +48,19 @@ test "scoped raw insertion accepts markers while mapped UI still owns visible te
 		assert (label as VoidNode).ref.text() === "mapped UI";
 		assert vh.tree.childrenOf(raw).length === 2;
 	} finally { vh.scene.close(); }
+}
+
+test "a node is refused inside itself and inside its own descendant, and stays where it was" {
+	const vh = createVoidHost();
+	const outer = vh.host.createElement("view");
+	const inner = vh.host.createElement("view");
+	vh.host.append(vh.root, outer);
+	vh.host.append(outer, inner);
+	const refused = (parent: HostNode, node: HostNode): string => {
+		try { vh.host.insertBefore(parent, node, null); } catch (error) { return error.message; }
+		return "";
+	};
+	assert refused(inner, inner).includes("inside itself"), "a node with no children went into itself";
+	assert refused(inner, outer).includes("inside itself"), "a node went into its own child";
+	assert vh.host.parentOf(outer) === vh.root && vh.host.parentOf(inner) === outer;
 }

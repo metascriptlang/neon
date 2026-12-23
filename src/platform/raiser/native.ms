@@ -6,6 +6,7 @@ import {
 	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxFloat, unboxString, unboxBool,
 	hostValue, hostString, hostObject, hostArray, HostCall, HostDeclaration, HostRoutine, declareRoutine, linkNatives,
 } from "msc/embed/index";
+import { heapObjectFieldCount, heapObjectFieldNameAt, heapObjectFieldValueAt } from "msc/raiser/value";
 import { NativeLibrary } from "msc/raiser/nativeLibrary";
 import { applyProjectConfig, ProjectOverlay } from "msc/compiler/options";
 import { builtNeonRoot } from "./here";
@@ -55,7 +56,7 @@ export {
 	Diagnostic, RaiserHostValue, hostValue, hostString, hostObject, hostArray, boxInt, boxFloat, boxBool, unboxInt,
 } from "msc/embed/index";
 
-const STYLE_TABLE: string[][] = styleTable();
+const STYLE_KINDS: Map<string, string> = new Map<string, string>(styleTable().map((row: string[]): [string, string] => [row[0], row[2]]));
 
 interface HeldAsset {
 	bytes: Buffer;
@@ -502,18 +503,25 @@ function removeFrom(r: BridgeRoot, parent: HostNode, node: HostNode): int32[] {
 }
 
 function styleOf(v: RaiserHostValue): Style {
+	if (v.root.kind != RaiserValueKind.Object) { throw new Error(`a guest style is a value of kind ${v.root.kind.toString()}, not an object`); }
 	const style = emptyStyle();
-	for (const row of STYLE_TABLE) {
-		const value = v.field(row[0]);
-		const kind = value.root.kind;
-		if ((row[2] == "gridTemplate" || row[2] == "gridTracks" || row[2] == "gridAreas")
-			&& (kind == RaiserValueKind.Object || kind == RaiserValueKind.Array)) {
-			throw new Error("a guest style sets " + row[0] + ", a track list the guest bridge does not carry: use a host-side style");
+	const handle = v.root.intVal;
+	const count = heapObjectFieldCount(v.objectHeap, handle);
+	for (let i: int32 = 0; i < count; i += 1) {
+		const value = heapObjectFieldValueAt(v.arrayHeap, v.objectHeap, handle, i);
+		if (value.kind == RaiserValueKind.Nil) { continue; }
+		const name = heapObjectFieldNameAt(v.objectHeap, handle, i);
+		const takes = STYLE_KINDS.get(name);
+		if (takes === undefined) { continue; }
+		if ((takes == "gridTemplate" || takes == "gridTracks" || takes == "gridAreas")
+			&& (value.kind == RaiserValueKind.Object || value.kind == RaiserValueKind.Array)) {
+			throw new Error("a guest style sets " + name + ", a track list the guest bridge does not carry: use a host-side style");
 		}
-		if (kind == RaiserValueKind.String) {
-			setStyleField(style, row[0], value.text());
-		} else if (kind == RaiserValueKind.Int || kind == RaiserValueKind.Float) {
-			setStyleField(style, row[0], unboxFloat(value.root));
+		if (value.kind == RaiserValueKind.String) {
+			const written: RaiserHostValue = { root: value, arrayHeap: v.arrayHeap, objectHeap: v.objectHeap };
+			setStyleField(style, name, written.text());
+		} else if (value.kind == RaiserValueKind.Int || value.kind == RaiserValueKind.Float) {
+			setStyleField(style, name, unboxFloat(value));
 		}
 	}
 	return style;

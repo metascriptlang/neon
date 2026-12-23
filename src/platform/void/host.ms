@@ -1656,7 +1656,8 @@ export function createVoidHostWith(
 	};
 
 	const refuseCycle = (p: VoidNode, c: VoidNode, op: string): void => {
-		if (within(tree, p, c)) { throw new Error(`${op}: a node cannot be placed inside itself or its own descendant`); }
+		const inside = tree.childrenOf(c).length === 0 ? p === c : within(tree, p, c);
+		if (inside) { throw new Error(`${op}: a node cannot be placed inside itself or its own descendant`); }
 	};
 
 	const release = (n: VoidNode): void => {
