@@ -521,6 +521,29 @@ test "a View's capture handlers hear the pointer and the wheel first, and what t
 	assert moved.startsWith("outer wheel -30|scroll "), `a wheel let through scrolls: ${moved}`;
 }
 
+test "a nested <Void> hears the button its outer View lets through and none it stops" {
+	const p = probe();
+	const heard: string[] = [];
+	render(element(
+		<Void>
+			<View style={{ width: 200, height: 100 }} onPointerDownCapture={(e: NeonEvent): void => { if (e.button !== 1) { e.stopPropagation(); } }}
+				onPointerUpCapture={(e: NeonEvent): void => { if (e.button !== 1) { e.stopPropagation(); } }}>
+				<Void style={{ width: 200, height: 100 }} ref={(h: VoidAreaHandle): void => {
+					h.onPointer((e: AreaPointerEvent): void => { heard.push(`${e.button}${e.pressed ? "+" : "-"}`); });
+				}} />
+			</View>
+		</Void>
+	), windowHost(p.window), windowNode("window"));
+	const area = p.areas[0];
+	deliverResize(area, 400 as int32, 200 as int32, 1.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	for (const which of [2 as int32, 1 as int32, 3 as int32]) {
+		deliverPointer(area, button(which, true, 20.0, 20.0));
+		deliverPointer(area, button(which, false, 20.0, 20.0));
+	}
+	assert heard.join(" ") === "1+ 1-", heard.join(" ");
+}
+
 test "setWindowTitle before runWindow opened its window names the call" {
 	assert thrown((): void => { setWindowTitle("vim"); }) === "setWindowTitle(\"vim\") ran before runWindow opened its window; the first title goes in desktopOptions", "a title with no window is refused";
 }
