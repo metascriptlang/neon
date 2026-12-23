@@ -276,7 +276,8 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 			area.held = 0 as int32;
 			w.requestFrame();
 		},
-		busy: (): boolean => area.held !== (0 as int32) || area.queued.length > 0 || vh.inGesture(),
+		busy: (): boolean => area.held !== (0 as int32) || vh.inGesture(),
+		drainMotion: (): void => { drainInput(area); },
 		unproven: (typing: boolean): string | null => {
 			if (typing) { return area.hub.textListeners() > 0 ? "the area has text or key listeners of its own, outside any scope" : null; }
 			if (area.hub.pointerListeners() > 0) { return "the area has pointer listeners of its own, outside any scope"; }

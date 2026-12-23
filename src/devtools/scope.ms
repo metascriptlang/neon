@@ -17,6 +17,7 @@ export interface DevArea {
 	text: (text: string) => EdgeStop | null;
 	clearHeld: () => void;
 	busy: () => boolean;
+	drainMotion: () => void;
 	unproven: (typing: boolean) => string | null;
 	capture: (capture: AreaCapture) => void;
 	read: (out: Span<uint8>) => AreaReadRefusal | null;
@@ -505,13 +506,20 @@ interface Aim {
 	hit: VoidNode;
 }
 
+// A moved mouse or a turned wheel waiting for its frame is delivered first, as before a real button.
+function gestureInTheWay(area: DevArea): DevActRefusal | null {
+	if (!area.busy()) { area.drainMotion(); }
+	return area.busy() ? refusal(DevRefusal.Busy, "a button is held or a gesture is open on this area; it is left alone") : null;
+}
+
 // The node's centre, where a pointer reaches the node itself and nothing over it.
 function aimAt(scope: DevScope, ref: DevRef): Result<Aim, DevActRefusal> {
 	const aimed = target(scope, ref);
 	if (!aimed.ok) { return Result.err(aimed.error); }
 	const area = aimed.value;
 	const vh = area.vh;
-	if (area.busy()) { return Result.err(refusal(DevRefusal.Busy, "a button is held or input is waiting for the next frame on this area; it is left alone")); }
+	const busy = gestureInTheWay(area);
+	if (busy !== null) { return Result.err(busy as DevActRefusal); }
 	const unproven = area.unproven(false);
 	if (unproven !== null) { return Result.err(refusal(DevRefusal.Unsupported, unproven as string)); }
 	if (vh.settle(ref.node) === null) { return Result.err(refusal(DevRefusal.Removed, "the node was removed")); }
@@ -638,7 +646,8 @@ export function scopeKey(scope: DevScope, ref: DevRef | null, chord: string, pha
 	const vh = area.vh;
 	const named = scriptedKey(chord);
 	if (!named.ok) { return Result.err(refusal(DevRefusal.Unsupported, named.error)); }
-	if (area.busy()) { return Result.err(refusal(DevRefusal.Busy, "a button is held or input is waiting for the next frame on this area; it is left alone")); }
+	const busy = gestureInTheWay(area);
+	if (busy !== null) { return Result.err(busy as DevActRefusal); }
 	const unproven = area.unproven(true);
 	if (unproven !== null) { return Result.err(refusal(DevRefusal.Unsupported, unproven as string)); }
 	const focused = vh.focused();
@@ -681,7 +690,8 @@ export function scopeType(scope: DevScope, ref: DevRef, text: string): Result<vo
 	const aimed = target(scope, ref);
 	if (!aimed.ok) { return Result.err(aimed.error); }
 	const area = aimed.value;
-	if (area.busy()) { return Result.err(refusal(DevRefusal.Busy, "a button is held or input is waiting for the next frame on this area; it is left alone")); }
+	const busy = gestureInTheWay(area);
+	if (busy !== null) { return Result.err(busy as DevActRefusal); }
 	const unproven = area.unproven(true);
 	if (unproven !== null) { return Result.err(refusal(DevRefusal.Unsupported, unproven as string)); }
 	const focused = area.vh.focused();
