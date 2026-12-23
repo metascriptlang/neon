@@ -146,7 +146,7 @@ function characterBeyond(s: string, from: int32, forward: boolean): int32 {
 	return from <= 0 ? 0 : charactersRound(s, from - 1).start;
 }
 
-function paragraphBeyond(s: string, from: int32, forward: boolean): int32 {
+export function paragraphBeyond(s: string, from: int32, forward: boolean): int32 {
 	if (!forward) { return from <= 0 ? 0 : paragraphStart(s, from - 1); }
 	let i = from;
 	while (i < s.length && s.charCodeAt(i) !== LINE_FEED) { i += 1; }
@@ -287,6 +287,11 @@ function fitted(s: string, room: int32): string {
 // Pasted lines in a field of one row, joined by spaces as UIKit's and Chrome's fields join them.
 export function oneLine(s: string): string {
 	return s.split("\r\n").join(" ").split("\n").join(" ").split("\r").join(" ");
+}
+
+// Pasted lines in a field of several, whichever system they come from.
+export function lineFeeds(s: string): string {
+	return s.split("\r\n").join("\n").split("\r").join("\n");
 }
 
 // RN's maxLength (RCTTextInputComponentView.mm:454-470 @693e9628e8c): what does not fit is cut, and text with no room at all changes nothing.

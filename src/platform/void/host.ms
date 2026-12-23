@@ -9,7 +9,7 @@ import { onCleanup } from "../../core/cleanup";
 import {
 	Scene2D, NodeRef, DrawKind, group, label, mask, addChild, addChildAt, getChildIndex, dispose, kind,
 	setPosition, setSize, setX, setZIndex, setAlpha, setVisible, setColor, setBackground, clearBackground,
-	setText, text as labelText, setOutline, setFont, textStyle, setTextStyle, setCursorIndex, setSelectionRange, setCursorBlinkTime,
+	setText, text as labelText, setOutline, setFont, textStyle, setTextStyle, setCursorIndex, setSelectionRange, setCursorBlinkTime, setMaxWidth, setWordBreak,
 	local, content, scroll, setTransform3d, scrollTo as scrollNodeTo, localToGlobal, globalToLocal,
 	setTextRuns, setMaxWidth, setTextAlign, setForceWidth, setCellWidths, setBoxStyle, setLayerSlot, order,
 	setRotation, setScaleX, setScaleY, setPivot, sprite, setTile, setTileWrap, setImageStyle,
@@ -25,9 +25,11 @@ import { FontFaceScope, fontFaceScope } from "../../render/fontFaces";
 import { familyFont, scopedFamilies, realizeFaces } from "./fontFaces";
 import { AreaFace, getAreaFaceContext } from "./areaFace";
 import { useContext } from "../../render/context";
-import { TextRun, TextLayout, UnderlineStyle, Align as TextAlign, Truncate, layoutRuns } from "../../../../void/src/void2d/textLayout";
+import {
+	TextRun, TextLayout, UnderlineStyle, Align as TextAlign, Truncate, layoutRuns, LineBox, PLAIN_LINES, shapeText, WrapAffinity, wrapText,
+} from "../../../../void/src/void2d/textLayout";
 import { BoxStyle, BoxShadow, CornerRadii, BorderWidths } from "../../../../void/src/void2d/boxStyle";
-import { hitTest, xForIndex, lineBoxAt, indexAt, textWidth } from "../../../../void/src/void2d/render";
+import { hitTest, xForIndex, lineBoxAt, indexAt, characterAt, textWidth, textHeight } from "../../../../void/src/void2d/render";
 import { create, add, isDirty, isClosed } from "../../../../void/src/void2d/scene";
 import { Color, Vec2, rgba, vec2 } from "../../../../void/src/void2d/types";
 import { FontId, DEFAULT_FONT, FontStyle as FaceStyle, SizeAdjust, resolveFont } from "../../../../void/src/void2d/font";
@@ -56,7 +58,7 @@ import { Mat4 } from "../../../../void/src/math/math3d";
 import { EditAction, EditCommand, editCommand, EditUnit } from "../../render/editKeys";
 import {
 	applyEdit, caretAt, clampedSelection, commitText, commitWithin, composeText, DrawnText, EditSelection, editingValue,
-	isEmptyRange, oneLine, position, rangeOf, selected, textRange, TextEditingValue, TextPosition, TextRange, UNLIMITED,
+	extentOf, isEmptyRange, lineFeeds, oneLine, paragraphBeyond, paragraphStart, position, rangeOf, selected, TextAffinity, textRange, TextEditingValue, TextPosition, TextRange, UNLIMITED,
 	withSelection,
 } from "../../render/textEditing";
 import { wordAt, wordBeyond } from "../../render/textWords";
@@ -137,6 +139,8 @@ export class VoidNode {
 	focusAttr: boolean = false;
 	imeBox: CaretRect | null = null;
 	// A bare string's own text; its label may draw its neighbours' too (gatherStrings), or nothing.
+	fieldLabel: NodeRef | null = null;
+	fieldRows: boolean = false;
 	bareText: string | null = null;
 	// A Text draws its spans (src/render/spanHost.ms) as one paragraph label.
 	isText: boolean = false;
@@ -370,6 +374,10 @@ function dropAwaitedImage(n: VoidNode): void {
 	(held as ImageTexture).releaseTexture();
 }
 
+function wrapOf(a: TextAffinity): WrapAffinity {
+	return a === TextAffinity.Upstream ? WrapAffinity.Upstream : WrapAffinity.Downstream;
+}
+
 function truncateMode(mode: string): Truncate {
 	if (mode === "tail") { return Truncate.End; }
 	if (mode === "head") { return Truncate.Start; }
@@ -394,8 +402,24 @@ function measureParagraph(n: VoidNode, width: float32, widthMode: MeasureMode, h
 	return { width: fitTo(laid.value.width, width, widthMode), height: fitTo(laidHeight, height, heightMode) };
 }
 
+// A field is as high as its text and one row at least, and as wide, with room for the caret (RN's TextInputShadowNode).
+function measureField(n: VoidNode, label: NodeRef, width: float32, widthMode: MeasureMode, height: float32, heightMode: MeasureMode): MeasureSize {
+	const wrap: float32 = n.fieldRows && widthMode !== "undefined" ? Math.max(width - CARET_WIDTH, 1.0) : 0.0;
+	const style = { ...label.textStyle(), maxWidth: wrap };
+	const shaped = shapeText(label.text(), style, [], []);
+	if (!shaped.ok) { throw new Error(`void host: a TextInput could not lay out its text: ${shaped.error.toString()}`); }
+	const laid = wrapText(shaped.value, style, { ...PLAIN_LINES, wordBreak: n.fieldRows });
+	const high: float32 = Math.max(laid.height, label.lineBoxAt(0).height);
+	return { width: fitTo(laid.width + CARET_WIDTH, width, widthMode), height: fitTo(high, height, heightMode) };
+}
+
 export function layoutGetMeasure(this l: VoidLayout): LayoutMeasure | null {
 	const n = l.node;
+	const field = n.fieldLabel;
+	if (field !== null) {
+		return (width: float32, widthMode: MeasureMode, height: float32, heightMode: MeasureMode): MeasureSize =>
+			measureField(n, field as NodeRef, width, widthMode, height, heightMode);
+	}
 	if (!n.isText && n.bareText === null) { return null; }
 	return (width: float32, widthMode: MeasureMode, height: float32, heightMode: MeasureMode): MeasureSize =>
 		measureParagraph(n, width, widthMode, height, heightMode);
@@ -729,6 +753,12 @@ interface ClientEntry {
 	value: TextEditingValue;
 }
 
+// What a press takes hold of, and the row it is on when two share its end.
+interface Taken {
+	range: TextRange;
+	affinity: TextAffinity;
+}
+
 interface FieldDrag {
 	field: Field;
 	grain: SelectionGrain;
@@ -739,8 +769,13 @@ interface Field {
 	node: VoidNode;
 	box: NodeRef;
 	label: NodeRef;
+	rows: boolean;
 	committed: string;
 	caret: int32;
+	affinity: WrapAffinity;
+	// Where the caret stood when it began to move from row to row, which a shorter row on the way does not change.
+	goalX: float32 | null;
+	movingRows: boolean;
 	selected: TextRange;
 	reported: TextRange;
 	settled: TextEditingValue;
@@ -1469,7 +1504,7 @@ export function createVoidHostWith(
 		const lit = windowFocused && focusedNode === f.node;
 		const { start, end } = f.selected;
 		f.label.setSelectionRange({ start, length: lit ? end - start : 0 }, SELECTION_COLOR);
-		f.label.setCursorIndex(lit && start === end ? f.caret : -1, f.color);
+		f.label.setCursorIndex(lit && start === end ? f.caret : -1, f.color, f.affinity);
 	};
 
 	let editListener: ((commands: EditAction[]) => void) | null = null;
@@ -1496,23 +1531,42 @@ export function createVoidHostWith(
 		(editListener as (commands: EditAction[]) => void)(now);
 	};
 
-	// The text scrolls as little as shows the caret, and never leaves room at its end (Flutter's _getOffsetToRevealCaret,
-	// widgets/editable_text.dart:4119-4162 @f101991).
+	// Keeps the text's far edges at the box's: no room is left past its end.
+	const scrollField = (f: Field, x: float32, y: float32): void => {
+		const room = f.box.content();
+		const right: float32 = f.rows ? 0.0 : Math.max(0.0, f.label.textWidth() + CARET_WIDTH - room.w);
+		const bottom: float32 = f.rows ? Math.max(0.0, f.label.textHeight() - room.h) : 0.0;
+		f.box.scrollNodeTo(Math.min(Math.max(x, 0.0), right), Math.min(Math.max(y, 0.0), bottom));
+	};
+
+	// The text scrolls as little as shows the caret (Flutter's _getOffsetToRevealCaret, widgets/editable_text.dart:4119-4162
+	// @f101991).
 	const revealCaret = (f: Field): void => {
-		const room = f.box.content().w;
-		if (room <= 0.0) { return; }
-		const x = f.label.xForIndex(f.caret);
-		const from = f.box.scroll().x;
-		const shown = Math.min(Math.max(from, x + CARET_WIDTH - room), x);
-		const last = Math.max(0.0, f.label.textWidth() + CARET_WIDTH - room);
-		f.box.scrollNodeTo(Math.min(Math.max(shown, 0.0), last), 0.0);
+		const room = f.box.content();
+		if (room.w <= 0.0 || focusedNode !== f.node) { return; }
+		const x = f.label.xForIndex(f.caret, f.affinity);
+		const row = f.label.lineBoxAt(f.caret, f.affinity);
+		const from = f.box.scroll();
+		scrollField(f,
+			Math.min(Math.max(from.x, x + CARET_WIDTH - room.w), x),
+			Math.min(Math.max(from.y, row.top + row.height - room.h), row.top));
 	};
 
 	const showField = (f: Field, v: TextEditingValue): void => {
 		const hint = v.text === "" && f.placeholder !== "";
-		f.label.setText(hint ? f.placeholder : f.secret ? OBSCURING.repeat(v.text.length) : v.text);
+		const text = hint ? f.placeholder : f.secret ? OBSCURING.repeat(v.text.length) : v.text;
+		if (f.label.labelText() !== text) {
+			f.label.setText(text);
+			if (f.node.yg !== null) {
+				markLayoutDirty(layoutOf(tree, f.node));
+				askLayout();
+			}
+		}
 		f.label.setColor(hint ? f.placeholderColor : f.color);
-		f.caret = hint ? 0 : v.selection.extent;
+		const caret = extentOf(v.selection);
+		f.caret = hint ? 0 : caret.offset;
+		f.affinity = wrapOf(caret.affinity);
+		if (!f.movingRows) { f.goalX = null; }
 		f.selected = rangeOf(v.selection);
 		showCaret(f);
 		revealCaret(f);
@@ -1545,6 +1599,9 @@ export function createVoidHostWith(
 		return losesIt ? held : null;
 	};
 
+	// A press is on what its field shows, so its focus moves nothing before the press is placed.
+	let pressing = false;
+
 	const focus = (n: VoidNode | null): void => {
 		if (n === focusedNode) { return; }
 		if (guardTop !== null) {
@@ -1566,7 +1623,10 @@ export function createVoidHostWith(
 			fire(n as VoidNode, "onFocus", neonEvent("focus"));
 			if ((n as VoidNode).imeBox !== null && dirtyListener !== null) { (dirtyListener as () => void)(); }
 			const nf = fieldOf(n as VoidNode);
-			if (nf !== null) { showCaret(nf as Field); }
+			if (nf !== null) {
+				showCaret(nf as Field);
+				if (!pressing) { revealCaret(nf as Field); }
+			}
 		}
 		tellEditCommands();
 		woke(was);
@@ -1614,7 +1674,7 @@ export function createVoidHostWith(
 			f.editable = value !== "false";
 			tellEditCommands();
 		}
-		else if (name === "blurOnSubmit") { f.blurOnSubmit = value !== "false"; }
+		else if (name === "blurOnSubmit") { f.blurOnSubmit = value === null ? !f.rows : value !== "false"; }
 		else if (name === "maxLength") { f.maxLength = value === null ? UNLIMITED : parseInt(value as string) as int32; }
 		else if (name === "selection") {
 			const v = (clientOf(n) as ClientEntry).value;
@@ -1654,7 +1714,7 @@ export function createVoidHostWith(
 		f.settled = v;
 	};
 
-	const makeField = (): VoidNode => {
+	const makeField = (rows: boolean): VoidNode => {
 		const node = new VoidNode(scene.group());
 		const box = scene.mask(0.0, 0.0);
 		node.ref.addChild(box);
@@ -1662,12 +1722,16 @@ export function createVoidHostWith(
 		inner.setFont(faceHere().font);
 		inner.setCursorBlinkTime(0.0);
 		inner.setCursorIndex(-1, WHITE);
+		if (rows) { inner.setWordBreak(true); }
 		box.addChild(inner);
+		node.fieldLabel = inner;
+		node.fieldRows = rows;
 		const f: Field = {
-			node, box, label: inner, committed: "", caret: 0, selected: textRange(0, 0), reported: textRange(0, 0),
+			node, box, label: inner, rows, committed: "", caret: 0, affinity: WrapAffinity.Upstream, goalX: null, movingRows: false,
+			selected: textRange(0, 0), reported: textRange(0, 0),
 			settled: editingValue(""), history: new UndoHistory(editingValue("")), restoring: false,
 			color: WHITE, placeholder: "", placeholderColor: PLACEHOLDER_COLOR,
-			secret: false, editable: true, blurOnSubmit: true, maxLength: UNLIMITED, controlled: false, touched: false,
+			secret: false, editable: true, blurOnSubmit: !rows, maxLength: UNLIMITED, controlled: false, touched: false,
 		};
 		fields.push(f);
 		attachTextInput(node, {
@@ -1691,10 +1755,14 @@ export function createVoidHostWith(
 				}
 			},
 			caretRect: (): CaretRect => {
-				const box = f.label.lineBoxAt(f.caret);
+				const row = f.label.lineBoxAt(f.caret, f.affinity);
 				const at = f.label.local();
-				const inset = f.box.local().x - f.box.scroll().x;
-				return { x: inset + at.x + f.label.xForIndex(f.caret), y: at.y + box.top, w: CARET_WIDTH, h: box.height };
+				const from = f.box.local();
+				const by = f.box.scroll();
+				return {
+					x: from.x - by.x + at.x + f.label.xForIndex(f.caret, f.affinity), y: from.y - by.y + at.y + row.top,
+					w: CARET_WIDTH, h: row.height,
+				};
 			},
 		}, editingValue(""));
 		return node;
@@ -1879,15 +1947,40 @@ export function createVoidHostWith(
 		}
 	};
 
-	// A field of one row, whose hidden text shows no word to stop at.
-	const drawnOf = (f: Field, text: string): DrawnText => {
-		const edge = (from: TextPosition, forward: boolean): TextPosition => position(forward ? text.length : 0);
-		return {
-			wordBeyond: f.secret ? (t: string, from: int32, forward: boolean): int32 => (forward ? t.length : 0) : wordBeyond,
-			rowEdge: edge,
-			rowsAway: (from: TextPosition, forward: boolean, page: boolean): TextPosition => edge(from, forward),
-		};
+	// The place nearest to a point of the text, on the row the point is on when it is an end of two.
+	const placeAt = (f: Field, x: float32, y: float32): TextPosition => {
+		const offset = f.label.indexAt(x, y);
+		const lower = y >= f.label.lineBoxAt(offset, WrapAffinity.Downstream).top;
+		return { offset, affinity: lower ? TextAffinity.Downstream : TextAffinity.Upstream };
 	};
+
+	const rowEdge = (f: Field, from: TextPosition, forward: boolean): TextPosition => {
+		const row = f.label.lineBoxAt(from.offset, wrapOf(from.affinity));
+		return forward
+			? { offset: row.indexEnd, affinity: TextAffinity.Upstream }
+			: { offset: row.indexStart, affinity: TextAffinity.Downstream };
+	};
+
+	// Past the first or the last row a move goes to the text's own end, and a page stops at that row first (Flutter's
+	// VerticalCaretMovementRun, rendering/editable.dart @f101991).
+	const rowsAway = (f: Field, from: TextPosition, forward: boolean, page: boolean, end: int32): TextPosition => {
+		const x = f.goalX ?? f.label.xForIndex(from.offset, wrapOf(from.affinity));
+		f.goalX = x;
+		const row = f.label.lineBoxAt(from.offset, wrapOf(from.affinity));
+		const last = f.label.lineBoxAt(end, WrapAffinity.Downstream);
+		if (row.top === (forward ? last.top : 0.0)) { return position(forward ? end : 0); }
+		const middle = row.top + row.height * 0.5;
+		const far: float32 = page ? f.box.content().h : row.height;
+		return placeAt(f, x, Math.min(Math.max(forward ? middle + far : middle - far, 0.0), last.top + last.height * 0.5));
+	};
+
+	// A secure field shows no word to stop at.
+	const drawnOf = (f: Field, text: string): DrawnText => ({
+		wordBeyond: f.secret ? (t: string, from: int32, forward: boolean): int32 => (forward ? t.length : 0) : wordBeyond,
+		rowEdge: (from: TextPosition, forward: boolean): TextPosition => f.rows ? rowEdge(f, from, forward) : position(forward ? text.length : 0),
+		rowsAway: (from: TextPosition, forward: boolean, page: boolean): TextPosition =>
+			f.rows ? rowsAway(f, from, forward, page, text.length) : position(forward ? text.length : 0),
+	});
 
 	const commit = (s: string): void => {
 		if (focusedNode === null) { return; }
@@ -1901,8 +1994,8 @@ export function createVoidHostWith(
 	let clipboard: TextClipboard | null = null;
 
 	const pasteText = (s: string): void => {
-		if (focusedNode === null || fieldOf(focusedNode as VoidNode) === null) { return; }
-		commit(oneLine(s));
+		const f = focusedNode === null ? null : fieldOf(focusedNode as VoidNode);
+		if (f !== null) { commit((f as Field).rows ? lineFeeds(s) : oneLine(s)); }
 	};
 
 	const copySelected = (f: Field, v: TextEditingValue): boolean => {
@@ -1929,6 +2022,7 @@ export function createVoidHostWith(
 		const c = clientOf(f.node) as ClientEntry;
 		const v = c.value;
 		if (!isEmptyRange(v.composing)) { return; }
+		f.movingRows = command.unit === EditUnit.RowAway || command.unit === EditUnit.Page;
 		match (command.action) {
 			EditAction.Copy => { const _copied = copySelected(f, v); },
 			EditAction.Cut => { if (f.editable && copySelected(f, v)) { setValue(c, commitText(v, "")); } },
@@ -1938,6 +2032,7 @@ export function createVoidHostWith(
 			EditAction.Delete => { if (f.editable) { setValue(c, applyEdit(v, command, drawnOf(f, v.text))); } },
 			_ => { setValue(c, applyEdit(v, command, drawnOf(f, v.text))); },
 		};
+		f.movingRows = false;
 	};
 
 	const editField = (f: Field, e: NeonEvent): void => {
@@ -1945,6 +2040,7 @@ export function createVoidHostWith(
 		const v = c.value;
 		const command = editCommand(targetPlatform(), e);
 		if (command !== null) { runEdit(f, command as EditCommand); }
+		else if (e.key === "Enter" && f.rows && !f.blurOnSubmit) { commit("\n"); }
 		else if (e.key === "Enter") {
 			const s = neonEvent("submitediting");
 			s.value = v.text;
@@ -2099,14 +2195,14 @@ export function createVoidHostWith(
 
 	const host: Host = {
 		createElement: (tag: string): HostNode => {
-			if (scene2dScope && tag !== "view" && tag !== "holder" && tag !== "text" && tag !== "textinput" &&
+			if (scene2dScope && tag !== "view" && tag !== "holder" && tag !== "text" && tag !== "textinput" && tag !== "multilinetextinput" &&
 				tag !== "pressable" && tag !== "scrollview") {
 				throw new Error("Scene2D: host element <" + tag + "> needs its UI host");
 			}
 			const was = wasDirty();
 			let n: VoidNode;
-			if (tag === "textinput") {
-				n = makeField();
+			if (tag === "textinput" || tag === "multilinetextinput") {
+				n = makeField(tag === "multilinetextinput");
 			} else if (tag === "scrollview") {
 				n = new VoidNode(scene.group());
 				const m = scene.mask(0.0, 0.0);
@@ -2683,23 +2779,29 @@ export function createVoidHostWith(
 		fire(n, name, ev);
 	};
 
-	// What a press or a drag there takes hold of: a place between characters, a word, or the whole row.
-	const grainAt = (f: Field, grain: SelectionGrain, x: float32, y: float32): TextRange => {
+	// What a press or a drag there takes hold of: a place between characters, a word, or a paragraph.
+	const takenAt = (f: Field, grain: SelectionGrain, x: float32, y: float32): Taken => {
 		const text = (clientOf(f.node) as ClientEntry).value.text;
 		const at = f.label.globalToLocal(vec2(x, y));
-		let index: int32 = text === "" ? 0 : f.label.indexAt(at.x, at.y);
-		if (grain === SelectionGrain.Character) { return textRange(index, index); }
-		if (index > 0 && f.label.xForIndex(index) > at.x) { index -= 1; }
-		return f.secret || grain === SelectionGrain.Paragraph ? textRange(0, text.length) : wordAt(text, index);
+		const place = text === "" ? position(0) : placeAt(f, at.x, at.y);
+		if (grain === SelectionGrain.Character) { return { range: textRange(place.offset, place.offset), affinity: place.affinity }; }
+		if (f.secret) { return { range: textRange(0, text.length), affinity: TextAffinity.Downstream }; }
+		const under = f.label.characterAt(at.x, Math.min(Math.max(at.y, 0.0), f.label.textHeight() - 0.5));
+		const index = text === "" || under < 0 ? place.offset : under;
+		const range = grain === SelectionGrain.Word
+			? wordAt(text, index)
+			: textRange(paragraphStart(text, index), paragraphBeyond(text, index, true));
+		return { range, affinity: TextAffinity.Upstream };
 	};
 
 	// A finger dragged over a field scrolls what holds it.
 	const phone = (): boolean => targetPlatform() === TargetPlatform.IOS || targetPlatform() === TargetPlatform.Android;
 
-	const dragField = (d: FieldDrag, to: TextRange): void => {
+	const dragField = (d: FieldDrag, to: Taken): void => {
 		const c = clientOf(d.field.node) as ClientEntry;
-		const back = to.start < d.anchor.start;
-		setValue(c, withSelection(c.value, back ? selected(d.anchor.end, to.start) : selected(d.anchor.start, to.end)));
+		const back = to.range.start < d.anchor.start;
+		const base = back ? d.anchor.end : d.anchor.start;
+		setValue(c, withSelection(c.value, { base, extent: back ? to.range.start : to.range.end, affinity: to.affinity }));
 	};
 
 	// Shift and a press move the end of the selection there: on macOS the nearer one, elsewhere the one that moved last
@@ -2710,12 +2812,12 @@ export function createVoidHostWith(
 		if (!isEmptyRange(v.composing)) { return; }
 		const platform = targetPlatform();
 		const grain = shift ? SelectionGrain.Character : grainOf(platform, count);
-		const to = grainAt(f, grain, x, y);
+		const to = takenAt(f, grain, x, y);
 		if (!shift) {
-			fieldDrag = { field: f, grain, anchor: to };
+			fieldDrag = { field: f, grain, anchor: to.range };
 		} else {
 			const r = rangeOf(v.selection);
-			const nearer = to.start - r.start < r.end - to.start ? r.end : r.start;
+			const nearer = to.range.start - r.start < r.end - to.range.start ? r.end : r.start;
 			const base = platform === TargetPlatform.MacOS ? nearer : v.selection.base;
 			fieldDrag = { field: f, grain, anchor: textRange(base, base) };
 		}
@@ -2843,7 +2945,9 @@ export function createVoidHostWith(
 			capturedButton = button;
 		}
 		pointerAt("onPointerDown", target, x, y, ev);
+		pressing = true;
 		focus(focusTarget !== null && (focusTarget as VoidNode).disposed ? null : focusTarget);
+		pressing = false;
 		const pressed = primary(button) && !spanPress && focusedNode !== null ? fieldOf(focusedNode as VoidNode) : null;
 		if (pressed !== null && focusedNode === focusTarget) { pressField(pressed as Field, x, y, ev.timeStamp, ev.shiftKey); }
 		if (begins && primary(button)) {
@@ -2878,7 +2982,7 @@ export function createVoidHostWith(
 		}
 		hoverTo(under, x, y);
 		const drag = fieldDrag;
-		if (drag !== null && !phone()) { dragField(drag as FieldDrag, grainAt((drag as FieldDrag).field, (drag as FieldDrag).grain, x, y)); }
+		if (drag !== null && !phone()) { dragField(drag as FieldDrag, takenAt((drag as FieldDrag).field, (drag as FieldDrag).grain, x, y)); }
 		pointerAt("onPointerMove", pointerTarget(x, y), x, y, ev);
 		const held = pointerTarget(x, y);
 		if (touching && held !== null && held === captured) {
@@ -3006,7 +3110,21 @@ export function createVoidHostWith(
 		return null;
 	};
 
+	// A field scrolls its own text, and at its limit leaves the wheel to what holds it.
+	const wheelField = (f: Field, dx: float32, dy: float32, deltaMode: number): boolean => {
+		const k: float32 = deltaMode === DOM_DELTA_LINE ? WHEEL_NOTCH_POINTS : 1.0;
+		const was = wasDirty();
+		const from = f.box.scroll();
+		scrollField(f, from.x + dx * k, from.y - dy * k);
+		const to = f.box.scroll();
+		if (to.x === from.x && to.y === from.y) { return false; }
+		woke(was);
+		return true;
+	};
+
 	const scrollUnder = (under: VoidNode | null, dx: float32, dy: float32, deltaMode: number): boolean => {
+		const f = under === null ? null : fieldOf(under as VoidNode);
+		if (f !== null && wheelField(f as Field, dx, dy, deltaMode)) { return true; }
 		const n = wheelScroller(under, dx, dy, deltaMode);
 		if (n === null) { return false; }
 		((n as VoidNode).position as ScrollPosition).pointerScroll(wheelDelta(n as VoidNode, dx, dy, deltaMode));
@@ -3104,21 +3222,25 @@ export function createVoidHostWith(
 
 	const insetOf = (yg: Ptr<YGNode>, edge: YGEdge): float32 => YGNodeLayoutGetPadding(yg, edge) + YGNodeLayoutGetBorder(yg, edge);
 
-	// A field's line sits inside the padding and centred, as RCTUITextField's textRectForBounds over UITextField, and is cut
-	// at the padding's sides.
+	// A one-line field's text sits inside the padding and centred, as RCTUITextField's textRectForBounds over UITextField, and
+	// is cut at the padding's sides; several rows begin at the top and are cut on every side.
 	const placeFieldText = (): void => {
 		for (const f of fields) {
 			if (f.node.yg === null) { continue; }
 			const yg = f.node.yg as Ptr<YGNode>;
-			const top = insetOf(yg, YGEdge.YGEdgeTop);
-			const room = f.node.ref.content().h - top - insetOf(yg, YGEdge.YGEdgeBottom);
-			const line = f.label.lineBoxAt(0).height;
-			const left = insetOf(yg, YGEdge.YGEdgeLeft);
 			const content = f.node.ref.content();
-			f.box.setPosition(left, 0.0);
-			f.box.setSize(Math.max(0.0, content.w - left - insetOf(yg, YGEdge.YGEdgeRight)), content.h);
-			f.label.setPosition(0.0, top + Math.max(0.0, (room - line) * 0.5));
-			revealCaret(f);
+			const left = insetOf(yg, YGEdge.YGEdgeLeft);
+			const top = insetOf(yg, YGEdge.YGEdgeTop);
+			const w: float32 = Math.max(0.0, content.w - left - insetOf(yg, YGEdge.YGEdgeRight));
+			const room = content.h - top - insetOf(yg, YGEdge.YGEdgeBottom);
+			const h: float32 = f.rows ? Math.max(0.0, room) : content.h;
+			const before = f.box.content();
+			f.box.setPosition(left, f.rows ? top : 0.0);
+			f.box.setSize(w, h);
+			if (f.rows) { f.label.setMaxWidth(Math.max(w - CARET_WIDTH, 1.0)); }
+			else { f.label.setPosition(0.0, top + Math.max(0.0, (room - f.label.lineBoxAt(0).height) * 0.5)); }
+			const by = f.box.scroll();
+			if (before.w !== w || before.h !== h) { revealCaret(f); } else { scrollField(f, by.x, by.y); }
 		}
 	};
 
