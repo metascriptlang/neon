@@ -301,11 +301,9 @@ test "a press while the person's pointer rests on an editor node leaves that hov
 	laid(f);
 	const at = centre(f.editor, pressableIn(f.editor));
 	deliverPointer(f.area, { kind: AreaPointerKind.Motion, pixelX: at[0], pixelY: at[1], button: 0 as int32, pressed: false, dx: 0.0, dy: 0.0 });
-	const queued = scopePress(f.app, pressableIn(f.app));
-	assert reason(queued) === DevRefusal.Busy.toString(), "a motion waiting for its frame makes the press busy: " + why<void>(queued);
-	drainInput(f.area);
+	assert f.area.queued.length === 1, "the motion waits for its frame";
 	const r = scopePress(f.app, pressableIn(f.app));
-	assert r.ok, "delivered: " + why<void>(r);
+	assert r.ok && f.area.queued.length === 0, "the motion is delivered, then the press: " + why<void>(r);
 	assert counts.editorLeave === 0 && counts.app === 1, `a press and no leave: leave ${counts.editorLeave}, app ${counts.app}`;
 	deliverPointer(f.area, { kind: AreaPointerKind.Motion, pixelX: 600.0, pixelY: 300.0, button: 0 as int32, pressed: false, dx: 0.0, dy: 0.0 });
 	drainInput(f.area);
