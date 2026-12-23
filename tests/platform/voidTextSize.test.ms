@@ -33,8 +33,8 @@ function mounted(app: NeonNode, w: float32): VoidHost {
 
 function child(vh: VoidHost, n: VoidNode, i: int32): VoidNode { return vh.tree.childrenOf(n)[i]; }
 
-function oneLine(s: string): float32 {
-	const laid = TextLayout.layout(s, { font: FONT, size: 14.0, letterSpacing: 0.0, lineSpacing: 0.0, maxWidth: 0.0, align: Align.Left });
+function oneLine(s: string, size: float32 = 14.0): float32 {
+	const laid = TextLayout.layout(s, { font: FONT, size, letterSpacing: 0.0, lineSpacing: 0.0, maxWidth: 0.0, align: Align.Left });
 	if (!laid.ok || !(laid.value.height > 0.0)) { throw new Error("the reference layout of one line has no height"); }
 	return Math.ceil(laid.value.height) as float32;
 }
@@ -73,6 +73,41 @@ test "a Text whose content changes is measured again" {
 	flush();
 	vh.layout(480.0, 400.0);
 	assert t.ref.content().h > before, `the longer text grows the Text, ${before} then ${t.ref.content().h}`;
+}
+
+test "a nested Text has its own fontSize: the line grows with the tallest, a smaller one leaves it, and a change is measured again" {
+	const [size, setSize] = createSignal<number | null>(28);
+	const vh = mounted(element(<View style={{ alignItems: "flex-start" }}>
+		<Text style={{ fontSize: 14 }}>small <Text style={{ fontSize: size() }}>nested</Text></Text>
+	</View>), 480.0);
+	const t = child(vh, child(vh, vh.root as VoidNode, 0), 0);
+	const box = (): string => {
+		flush();
+		vh.layout(480.0, 400.0);
+		return `${t.ref.content().w}x${t.ref.content().h}`;
+	};
+	const wide = (): float32 => t.ref.content().w;
+	const big = box();
+	assert big.endsWith(`x${oneLine("nested", 28.0)}`), `as high as a line at 28, ${oneLine("nested", 28.0)}: ${big}`;
+	const bigWide = wide();
+	setSize(null);
+	const same = box();
+	assert same.endsWith(`x${oneLine("nested")}`) && wide() < bigWide, `at the Text's own 14 again: ${same}, was ${big}`;
+	const sameWide = wide();
+	setSize(7);
+	const small = box();
+	assert small.endsWith(`x${oneLine("nested")}`) && wide() < sameWide, `narrower at 7, and no lower: ${small}, was ${same}`;
+}
+
+test "a nested fontSize wraps by its own width, and a row without it stays low" {
+	const word = TextLayout.layout("words", { font: FONT, size: 40.0, letterSpacing: 0.0, lineSpacing: 0.0, maxWidth: 0.0, align: Align.Left });
+	assert word.ok;
+	const vh = mounted(element(<View style={{ width: Math.ceil(word.value.width) + 1 }}>
+		<Text style={{ fontSize: 14 }}>ab <Text style={{ fontSize: 40 }}>words words</Text></Text>
+	</View>), 480.0);
+	const laid = (child(vh, child(vh, vh.root as VoidNode, 0), 0).para as NodeRef).textLayout();
+	assert laid.lines.length === 3, `"ab" and each "words" on a row of their own, got ${laid.lines.length}`;
+	assert laid.lines[0].height < laid.lines[1].height, `the first row holds small text alone: ${laid.lines[0].height} against ${laid.lines[1].height}`;
 }
 
 test "numberOfLines one keeps a long Text on one line in a narrow column" {

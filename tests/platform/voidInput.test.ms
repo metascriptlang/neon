@@ -534,12 +534,6 @@ test "what a Void paragraph cannot draw yet is refused by name" {
 	} catch (e) { message = e.message; }
 	assert message.indexOf("inline view") >= 0, "a View inside a Text: " + message;
 	message = "";
-	const c = host();
-	try {
-		render(element(<Text style={{ fontSize: 14 }}>a <Text style={{ fontSize: 20 }}>b</Text></Text>), c.host, c.root);
-	} catch (e) { message = e.message; }
-	assert message.indexOf("one size") >= 0, "a nested fontSize: " + message;
-	message = "";
 	const d = host();
 	try {
 		render(element(<Text>a <Text cellWidth={8}>b</Text></Text>), d.host, d.root);
