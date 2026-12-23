@@ -4,7 +4,7 @@ import { Cleanup } from "../../core/types";
 import { onCleanup } from "../../core/cleanup";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { useContext } from "../../render/context";
-import { getAreaFaceContext } from "../../platform/void/areaScope";
+import { VOID_FACE, getAreaFaceContext } from "../../platform/void/areaFace";
 import { fontFaceScope, fontWeightNumber } from "../../render/fontFaces";
 import { FontWeight, FontStyle } from "../../render/style";
 import { familyFont, scopedFamilies } from "../../platform/void/fontFaces";
@@ -88,7 +88,7 @@ export function Label3D(props: Label3DProps): NeonNode {
 		if (props.fontFamily === null && namesFont(props)) {
 			throw new Error("Label3D: fontWeight and fontStyle choose a face in a fontFamily; give the fontFamily");
 		}
-		const areaFont = useContext(getAreaFaceContext()).font;
+		const areaFont = (useContext(getAreaFaceContext()) ?? VOID_FACE).font;
 		const faces = useContext(fontFaceScope);
 		const fontNow = (): FontId => {
 			if (props.fontFamily === null) { return areaFont; }

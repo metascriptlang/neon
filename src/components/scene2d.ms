@@ -13,7 +13,8 @@ import { LONG_PRESS_DELAY_MS, pointerCancel, pressEvents } from "./pressability"
 import { Host, HostNode, NeonNode, VoidArea } from "../render/hostTypes";
 import { place } from "../render/reconcile";
 import { createVoidHostWith, VoidHost, VoidNode, freeVoidLayoutTree } from "../platform/void/host";
-import { AreaTarget, ImageMaker, getAreaFaceContext, getAreaTargetContext, getAreaImageContext } from "../platform/void/areaScope";
+import { AreaTarget, ImageMaker, getAreaTargetContext, getAreaImageContext } from "../platform/void/areaScope";
+import { VOID_FACE, getAreaFaceContext } from "../platform/void/areaFace";
 import { AreaImage } from "../platform/void/areaImage";
 import { RenderTarget, allocate, resize, close as closeTarget } from "../../../void/src/gpu/target";
 import { PixelFormat, contextGeneration } from "../../../void/src/gpu/door";
@@ -411,7 +412,7 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 			const anchor = layerAnchor(opened as VoidArea, host, parent, before);
 			const area = (opened as VoidArea).hub;
 			const scene = VoidScene2D.create(rgba(0.0, 0.0, 0.0, 0.0));
-			const face = useContext(getAreaFaceContext());
+			const face = useContext(getAreaFaceContext()) ?? VOID_FACE;
 			const into = useContext(getAreaTargetContext());
 			const imageMaker = into === null ? useContext(getAreaImageContext()) : null;
 			const image: AreaImage | null = imageMaker === null ? null : (imageMaker as ImageMaker)(anchor);

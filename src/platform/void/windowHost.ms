@@ -48,7 +48,8 @@ when (hcr || testBuild) {
 import { accessor } from "../../core/signal";
 import { flush } from "../../core/runtime";
 import { requestInputFrame, cancelFrame } from "../../animation/frame";
-import { AreaFace, ImageMaker, getAreaFaceContext, getAreaImageContext } from "./areaScope";
+import { ImageMaker, getAreaImageContext } from "./areaScope";
+import { AreaFace, getAreaFaceContext } from "./areaFace";
 import { AreaImage } from "./areaImage";
 
 export interface WindowArea {
@@ -187,7 +188,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		enter: (mount: () => void): void => {
 			const face: AreaFace = { font: w.font, family: w.family };
 			getAreaFaceContext().provider({
-				value: accessor((): AreaFace => face),
+				value: accessor((): AreaFace | null => face),
 				children: (host: Host, parent: HostNode, before: HostNode | null): void => { mount(); },
 			})(vh.host, vh.root, null);
 		},

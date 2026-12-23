@@ -23,6 +23,7 @@ import { AssetUrl, assetUrlScope } from "../../render/assetScope";
 import { countImageLoads } from "../../render/imageLoads";
 import { FontFaceScope, fontFaceScope } from "../../render/fontFaces";
 import { familyFont, scopedFamilies, realizeFaces } from "./fontFaces";
+import { AreaFace, getAreaFaceContext } from "./areaFace";
 import { useContext } from "../../render/context";
 import { TextRun, TextLayout, UnderlineStyle, Align as TextAlign, Truncate, layoutRuns } from "../../../../void/src/void2d/textLayout";
 import { BoxStyle, BoxShadow, CornerRadii, BorderWidths } from "../../../../void/src/void2d/boxStyle";
@@ -138,6 +139,7 @@ export class VoidNode {
 	imageSource: string = "";
 	assetUrl: AssetUrl | null = null;
 	faces: FontFaceScope | null = null;
+	face: AreaFace | null = null;
 
 	constructor(ref: NodeRef, raw: boolean = false) {
 		this.ref = ref;
@@ -1159,6 +1161,7 @@ export function createVoidHostWith(
 	scene2dScope: boolean = false,
 ): VoidHost {
 	const rootDirection: Direction = I18nManager.isRTL() ? "rtl" : "ltr";
+	const ownFace: AreaFace = { font, family: defaultFamily };
 	const events: EventEntry[] = [];
 	const clients: ClientEntry[] = [];
 	const fields: Field[] = [];
@@ -1453,10 +1456,16 @@ export function createVoidHostWith(
 		setValue(c as ClientEntry, value);
 	};
 
+	// The face text made here draws in when it names no family: the nearest one provided above it, else the host's.
+	const faceHere = (): AreaFace => {
+		const near = getOwner() !== null ? useContext(getAreaFaceContext()) : null;
+		return near ?? ownFace;
+	};
+
 	const makeField = (): VoidNode => {
 		const node = new VoidNode(scene.group());
 		const inner = scene.label("", TEXT_SIZE, WHITE);
-		inner.setFont(font);
+		inner.setFont(faceHere().font);
 		inner.setCursorBlinkTime(0.0);
 		inner.setCursorIndex(-1, WHITE);
 		node.ref.addChild(inner);
@@ -1486,21 +1495,21 @@ export function createVoidHostWith(
 
 	const textLabel = (s: string): NodeRef => {
 		const l = scene.label(s, TEXT_SIZE, WHITE);
-		l.setFont(font);
+		l.setFont(faceHere().font);
 		return l;
 	};
 
 	const resolved: ResolvedFont[] = [];
 
-	const fontOf = (own: Style, base: Style, faces: FontFaceScope | null): FontId => {
+	const fontOf = (own: Style, base: Style, faces: FontFaceScope | null, plain: AreaFace): FontId => {
 		const named = own.fontFamily !== null ? own.fontFamily : base.fontFamily;
 		const weight = weightOf(own.fontWeight !== null ? own.fontWeight : base.fontWeight);
 		const slant = own.fontStyle !== null ? own.fontStyle : base.fontStyle;
 		const italic = slant === "italic";
 		const adjust = own.fontSizeAdjust !== null ? own.fontSizeAdjust : base.fontSizeAdjust;
 		const sizeAdjust = sizeAdjustOf(adjust);
-		if (named === null && weight === 400 && !italic && sizeAdjust === SizeAdjust.None) { return font; }
-		const fam = named !== null ? named as string : defaultFamily;
+		if (named === null && weight === 400 && !italic && sizeAdjust === SizeAdjust.None) { return plain.font; }
+		const fam = named !== null ? named as string : plain.family;
 		if (fam === null) {
 			const adjusted = sizeAdjust !== SizeAdjust.None ? ` with fontSizeAdjust "${adjust as string}"` : "";
 			throw new Error(`void host: a Text asks for weight ${weight}${italic ? " italic" : ""}${adjusted} and names no fontFamily, and this host has no default family`);
@@ -1581,14 +1590,15 @@ export function createVoidHostWith(
 		}
 		const baseColor = colorOr(base.color, WHITE);
 		const none: Style = {};
-		const baseFont = fontOf(none, base, root.faces);
+		const plain = root.face ?? ownFace;
+		const baseFont = fontOf(none, base, root.faces, plain);
 		if (label.textStyle().font !== baseFont) { label.setFont(baseFont); }
 		label.setText(text);
 		if (styled || decorated(base)) {
 			const runs: TextRun[] = [];
 			for (const s of spans) {
 				const own: Style = s.style !== null ? s.style as Style : none;
-				runs.push(spanRun(s.text, own, base, s.style !== null ? fontOf(own, base, root.faces) : baseFont, baseColor));
+				runs.push(spanRun(s.text, own, base, s.style !== null ? fontOf(own, base, root.faces, plain) : baseFont, baseColor));
 			}
 			label.setColor(WHITE);
 			label.setTextRuns(runs);
@@ -1827,6 +1837,7 @@ export function createVoidHostWith(
 					n.isText = true;
 					if (getOwner() !== null) {
 						n.faces = useContext(fontFaceScope);
+						n.face = useContext(getAreaFaceContext());
 						realizeFaces(n.faces);
 						const text = n;
 						onCleanup((): void => {
@@ -2154,7 +2165,7 @@ export function createVoidHostWith(
 		measureText: (text: string, style: Style): TextMeasure => {
 			const size: float32 = style.fontSize !== null ? style.fontSize as float32 : TEXT_SIZE;
 			const laid = TextLayout.layout(text, {
-				font: fontOf(style, {}, getOwner() !== null ? useContext(fontFaceScope) : null), size, letterSpacing: 0.0, lineSpacing: 0.0, maxWidth: 0.0, align: TextAlign.Left,
+				font: fontOf(style, {}, getOwner() !== null ? useContext(fontFaceScope) : null, faceHere()), size, letterSpacing: 0.0, lineSpacing: 0.0, maxWidth: 0.0, align: TextAlign.Left,
 			});
 			if (!laid.ok) { throw new Error(`void host: measureText could not lay out "${text}": ${laid.error.toString()}`); }
 			return {

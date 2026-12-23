@@ -7,6 +7,7 @@ import { createRenderEffect } from "../../core/effect";
 import { getOwner, createOwner } from "../../core/runtime";
 import { setContext, useContext } from "../../render/context";
 import { FontFaceScope, fontFaceScope } from "../../render/fontFaceScope";
+import { AreaFace, getAreaFaceContext } from "../void/areaFace";
 import { FontWeight, FontStyle } from "../../render/style";
 import { createRoot, runWithOwner } from "../../core/owner";
 import { onCleanup } from "../../core/cleanup";
@@ -786,12 +787,13 @@ function guestFailures(scene: GuestScene3D, view: NeonNode): NeonNode {
 	});
 }
 
-export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: HostNode, sceneView: NeonNode | null): void {
+export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: HostNode, sceneView: NeonNode | null, face: AreaFace | null): void {
 	if (scene.dispose !== null) { throw new Error("Scene3D: the guest mounted one scene twice"); }
 	const parent = area.host.parentOf(marker);
 	if (parent === null) { throw new Error("Scene3D: the guest's scene marker is not in its Void"); }
 	const b = scene.proxy.bag;
 	const heard = b.handler("onPrecompile");
+	const kids = childrenOf(scene.proxy);
 	const view = sceneWithView({
 		ambient: b.vector("ambient"), background: b.vec4("background"), hdr: b.flag("hdr"),
 		exposure: b.real("exposure"), outlineBlend: b.real("outlineBlend"), renderScale: b.real("renderScale"),
@@ -804,7 +806,7 @@ export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: Hos
 		ref: (handle: Scene3DHandle): void => { scene.handle = handle; },
 		children: assetScope.provider({
 			value: accessor((): AssetRead => scene.read),
-			children: assetUrlScope.provider({ value: accessor((): AssetUrl => scene.urls), children: childrenOf(scene.proxy) }),
+			children: assetUrlScope.provider({ value: accessor((): AssetUrl => scene.urls), children: face === null ? kids : getAreaFaceContext().provider({ value: accessor((): AreaFace | null => face), children: kids }) }),
 		}),
 	}, sceneView);
 	checkUsed(scene.proxy);

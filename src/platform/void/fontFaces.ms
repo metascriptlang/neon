@@ -1,4 +1,5 @@
 import { DeclaredFace, FontFaceScope, declaringScope } from "../../render/fontFaces";
+import { AreaFace } from "./areaFace";
 import { FontId, FontError, FontStyle as FaceStyle, SizeAdjust, resolveFont, registerFaceBytes } from "../../../../void/src/void2d/font";
 
 function familyName(families: string, part: string): string {
@@ -78,4 +79,11 @@ export function scopedFamilies(scope: FontFaceScope | null, families: string): s
 		}
 	}
 	return declared ? parts.join(",") : families;
+}
+
+export function faceOfFamily(scope: FontFaceScope, family: string): AreaFace {
+	const name = scopedFamilies(scope, `"${family}"`);
+	const got = familyFont(name, 400, false);
+	if (!got.ok) { throw new Error(`void host: font family "${family}" has no registered face (${got.error.toString()})`); }
+	return { font: got.value, family: name };
 }

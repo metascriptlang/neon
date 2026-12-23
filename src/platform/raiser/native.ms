@@ -11,7 +11,7 @@ import { NativeLibrary } from "msc/raiser/nativeLibrary";
 import { applyProjectConfig, ProjectOverlay } from "msc/compiler/options";
 import { builtNeonRoot } from "./here";
 import { ErrorSeverity } from "msc/module/graph";
-import { Host, HostNode, NeonNode, TextSpan, MeasureRect, MeasureError, VoidArea } from "../../render/hostTypes";
+import { Host, HostNode, NeonNode, TextSpan, TextMeasure, MeasureRect, MeasureError, VoidArea } from "../../render/hostTypes";
 import { Style, emptyStyle, setStyleField } from "../../render/style";
 import { styleTable } from "../../macros/style/fields";
 import { NeonEvent, neonEvent } from "../../render/event";
@@ -50,6 +50,8 @@ import { setAreaClockSource, setNodeClock } from "../../render/voidClock";
 import { setContext } from "../../render/context";
 import { FontFaceScope, fontFaceScope, declareFaces } from "../../render/fontFaceScope";
 import { FaceRequest, checkedFace } from "../../render/fontFace";
+import { AreaFace, getAreaFaceContext } from "../void/areaFace";
+import { faceOfFamily } from "../void/fontFaces";
 import { realpath, exists } from "std/fs";
 
 export {
@@ -139,6 +141,7 @@ export class SlotHandle {
 	end: HostNode;
 	fallback: NeonNode | null;
 	sceneView: NeonNode | null;
+	face: AreaFace | null;
 	root: BridgeRoot | null = null;
 	fallbackRow: Row | null = null;
 	disposeFallback: Dispose | null = null;
@@ -157,6 +160,7 @@ export class SlotHandle {
 		end: HostNode,
 		fallback: NeonNode | null,
 		sceneView: NeonNode | null,
+		face: AreaFace | null,
 		known: WindowDimensions | null,
 	) {
 		this.program = program;
@@ -167,6 +171,7 @@ export class SlotHandle {
 		this.end = end;
 		this.fallback = fallback;
 		this.sceneView = sceneView;
+		this.face = face;
 		const [box, setBox] = createSignal<WindowDimensions | null>(known, { ownedWrite: true });
 		this.box = box;
 		this.setBox = setBox;
@@ -204,6 +209,7 @@ class BridgeRoot {
 	host: Host;
 	region: HostNode | null = null;
 	outer: BridgeRoot | null = null;
+	face: AreaFace | null = null;
 	subs: BridgeRoot[] = [];
 	area: VoidArea | null = null;
 	scene: GuestScene3D | null = null;
@@ -231,7 +237,10 @@ class BridgeRoot {
 		this.generations.push(0);
 		this.nodes.push(slot === null ? null : (slot as SlotHandle).end);
 		this.generations.push(0);
-		if (slot !== null) { this.handles.set((slot as SlotHandle).end, REGION_END); }
+		if (slot !== null) {
+			this.handles.set((slot as SlotHandle).end, REGION_END);
+			this.face = (slot as SlotHandle).face;
+		}
 	}
 }
 
@@ -685,7 +694,9 @@ function measureOf(call: HostCall, r: BridgeRoot, args: RaiserValue[]): RaiserVa
 function measureTextOf(call: HostCall, r: BridgeRoot, args: RaiserValue[]): RaiserValue {
 	const measure = r.host.measureText;
 	if (measure === null) { throw new Error("the guest measured text on a host that measures none"); }
-	const m = measure(unboxString(call, args[1]), styleOf(unboxValue(call, args[2])));
+	const text = unboxString(call, args[1]);
+	const style = styleOf(unboxValue(call, args[2]));
+	const m = inSlotFace(r, (): TextMeasure => measure(text, style));
 	return boxValue(call, hostArray([
 		hostValue(boxFloat(m.width)), hostValue(boxFloat(m.height)),
 		hostValue(boxFloat(m.ascender)), hostValue(boxFloat(m.descender)),
@@ -715,6 +726,7 @@ function openSub(r: BridgeRoot, host: Host, region: HostNode): BridgeRoot {
 	nextKey += 1;
 	sub.region = region;
 	sub.outer = r;
+	sub.face = r.face;
 	r.subs.push(sub);
 	bridgeRoots.set(sub.key, sub);
 	return sub;
@@ -963,6 +975,19 @@ function implementUiRoutine(name: string, impl: (call: HostCall, a: RaiserValue[
 	} });
 }
 
+function slotFaceOf(p: GuestProgram, font: string): AreaFace {
+	return faceOfFamily(declareFaces(assetReader(p), assetUrls(p), [{ family: font, weight: 400, italic: false, src: font }], null), font);
+}
+
+function inSlotFace<T>(r: BridgeRoot, make: () => T): T {
+	const face = r.face;
+	if (face === null) { return make(); }
+	return runWithOwner(createOwner(), (): T => {
+		setContext(getAreaFaceContext(), face);
+		return make();
+	});
+}
+
 function withGuestAssets(r: BridgeRoot, make: () => HostNode): HostNode {
 	const scope = createOwner();
 	return runWithOwner(scope, (): HostNode => {
@@ -1037,7 +1062,8 @@ function implementUi(): void {
 	implementUiRoutine("ui.createElement", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const tag = unboxString(call, a[1]);
-		const node = tag === "image" ? withGuestAssets(r, (): HostNode => r.host.createElement(tag)) : r.host.createElement(tag);
+		const node = tag === "image" ? withGuestAssets(r, (): HostNode => r.host.createElement(tag))
+			: inSlotFace(r, (): HostNode => r.host.createElement(tag));
 		if (tag === "image" || tag === "text") { routeErrors(r, node); }
 		return add(r, node);
 	});
@@ -1072,6 +1098,8 @@ function implementUi(): void {
 		const scope = faceScopeOf(r, key);
 		const node = runWithOwner(createOwner(), (): HostNode => {
 			setContext(fontFaceScope, scope as FontFaceScope);
+			const face = r.face;
+			if (face !== null) { setContext(getAreaFaceContext(), face); }
 			return r.host.createElement(tag);
 		});
 		if (r.scene === null) { routeErrors(r, node); }
@@ -1079,7 +1107,8 @@ function implementUi(): void {
 	});
 	implementUiRoutine("ui.createText", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		return add(r, r.host.createText(unboxString(call, a[1])));
+		const text = unboxString(call, a[1]);
+		return add(r, inSlotFace(r, (): HostNode => r.host.createText(text)));
 	});
 	implementUiRoutine("ui.setText", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
@@ -1254,7 +1283,7 @@ function implementUi(): void {
 		if (sub === undefined || sub.outer !== r || sub.scene === null) {
 			throw new Error(`ui.mountScene: guest root ${unboxInt(a[1])} is not a Scene3D opened in Void area ${r.key}`);
 		}
-		mountGuestScene(sub.scene as GuestScene3D, areaOf(r, "ui.mountScene"), nodeArg(r, a, 2), sceneViewOf(r));
+		mountGuestScene(sub.scene as GuestScene3D, areaOf(r, "ui.mountScene"), nodeArg(r, a, 2), sceneViewOf(r), r.face);
 		return done();
 	});
 	implementUiRoutine("ui.prop", (call: HostCall, a: RaiserValue[]): RaiserValue => {
@@ -1777,13 +1806,15 @@ function startSlot(
 	before: HostNode | null,
 	fallback: NeonNode | null,
 	sceneView: NeonNode | null,
+	font: string | null,
 ): SlotHandle {
 	refuseClosed(program, "openSlot");
+	const face = font === null ? null : slotFaceOf(program, font);
 	const start = host.createText("");
 	place(host, parent, start, before);
 	const end = host.createText("");
 	place(host, parent, end, before);
-	const slot = new SlotHandle(program, view, args, host, start, end, fallback, sceneView, boxOf(host, parent));
+	const slot = new SlotHandle(program, view, args, host, start, end, fallback, sceneView, face, boxOf(host, parent));
 	program.slots.push(slot);
 	openSlots.push(slot);
 	return slot;
@@ -1817,8 +1848,9 @@ export function openSlot(
 	before: HostNode | null,
 	fallback: NeonNode | null = null,
 	sceneView: NeonNode | null = null,
+	font: string | null = null,
 ): SlotHandle {
-	const slot = startSlot(program, view, args, host, parent, before, fallback, sceneView);
+	const slot = startSlot(program, view, args, host, parent, before, fallback, sceneView, font);
 	slot.owned = true;
 	try {
 		followBox(slot);
@@ -1844,11 +1876,12 @@ export interface GuestSlotProps {
 	args?: RaiserHostValue[] | null;
 	fallback?: NeonNode | null;
 	sceneView?: NeonNode | null;
+	font?: string | null;
 }
 
 export function GuestSlot(props: GuestSlotProps): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		const slot = startSlot(props.program, props.view, props.args ?? [], host, parent, before, props.fallback ?? null, props.sceneView ?? null);
+		const slot = startSlot(props.program, props.view, props.args ?? [], host, parent, before, props.fallback ?? null, props.sceneView ?? null, props.font ?? null);
 		onCleanup((): void => { if (!slot.closed) { release(slot); } });
 		// A region builds its rows in a detached holder, so the slot's own parent is known once the row is placed.
 		onSettled((): Cleanup | null => { followBox(slot); return null; });
