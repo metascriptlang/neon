@@ -54,7 +54,10 @@ export function Modal(props: ModalProps): NeonNode {
 	const sheet = portalNode(null, "modal", attrs, events, style as () => Style, props.children);
 	const presented: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
 		sheet(host, parent, before);
-		if (onShow !== null) { setTimeout((): void => { (onShow as () => void)(); }, 0); }
+		if (onShow !== null) {
+			const showing = setTimeout((): void => { (onShow as () => void)(); }, 0);
+			onCleanup((): void => { clearTimeout(showing); });
+		}
 		if (onDismiss !== null) {
 			onCleanup((): void => { setTimeout((): void => { (onDismiss as () => void)(); }, 0); });
 		}
