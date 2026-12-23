@@ -108,6 +108,8 @@ export class VoidNode {
 	yg: Ptr<YGNode> | null = null;
 	focusAttr: boolean = false;
 	imeBox: CaretRect | null = null;
+	// A bare string's own text; its label may draw its neighbours' too (gatherStrings), or nothing.
+	bareText: string | null = null;
 	// A Text draws its spans (src/render/spanHost.ms) as one paragraph label.
 	isText: boolean = false;
 	para: NodeRef | null = null;
@@ -385,10 +387,11 @@ function truncateOf(n: VoidNode): Truncate {
 }
 
 function measureParagraph(n: VoidNode, width: float32, widthMode: MeasureMode, height: float32, heightMode: MeasureMode): MeasureSize {
-	if (n.para === null || n.cell > 0.0 || n.cellWidths.length > 0) {
+	const held = n.bareText !== null ? n.ref : n.para;
+	if (held === null || n.cell > 0.0 || n.cellWidths.length > 0) {
 		return { width: widthMode === "exactly" ? width : 0.0, height: heightMode === "exactly" ? height : 0.0 };
 	}
-	const label = n.para as NodeRef;
+	const label = held as NodeRef;
 	const wrap: float32 = widthMode === "undefined" || n.singleLine ? 0.0 : width;
 	const laid = layoutRuns(label.text(), { ...label.textStyle(), maxWidth: wrap }, n.runs);
 	if (!laid.ok) { throw new Error(`void host: a Text could not lay out "${label.text()}": ${laid.error.toString()}`); }
@@ -397,8 +400,8 @@ function measureParagraph(n: VoidNode, width: float32, widthMode: MeasureMode, h
 }
 
 export function layoutGetMeasure(this l: VoidLayout): LayoutMeasure | null {
-	if (!l.node.isText) { return null; }
 	const n = l.node;
+	if (!n.isText && n.bareText === null) { return null; }
 	return (width: float32, widthMode: MeasureMode, height: float32, heightMode: MeasureMode): MeasureSize =>
 		measureParagraph(n, width, widthMode, height, heightMode);
 }
@@ -1548,6 +1551,44 @@ export function createVoidHostWith(
 			(n.clip as NodeRef).setMaskRadii(cornersOf(s) ?? SQUARE);
 		}
 	};
+	const showString = (n: VoidNode, text: string): void => {
+		if (n.ref.labelText() === text) { return; }
+		n.ref.setText(text);
+		remeasure(n);
+	};
+
+	// CSS's anonymous flex item (css-flexbox-1 §4): the strings next to each other are laid out and drawn as one, by the first
+	// that is not empty. An empty string is an anchor of Neon's own and takes no place.
+	const gatherStrings = (p: VoidNode): void => {
+		const kids = tree.childrenOf(p);
+		for (let i = 0; i < kids.length; i += 1) {
+			const lead = kids[i];
+			if (lead.bareText === null) { gatherStrings(lead); continue; }
+			if (lead.bareText === "" || p.raw) {
+				lead.flex = null;
+				continue;
+			}
+			let text = lead.bareText as string;
+			while (i + 1 < kids.length && kids[i + 1].bareText !== null) {
+				i += 1;
+				text += kids[i].bareText as string;
+				showString(kids[i], "");
+				kids[i].flex = null;
+			}
+			showString(lead, text);
+			const align = p.style === null ? TextAlign.Left : paragraphAlign(p.style as Style);
+			if (lead.ref.textStyle().align !== align) { lead.ref.setTextAlign(align); }
+			if (lead.flex === null) { lead.flex = {}; }
+		}
+	};
+
+	const holdsString = (n: VoidNode): boolean => {
+		for (const c of tree.childrenOf(n)) {
+			if (c.bareText !== null && c.bareText !== "") { return true; }
+		}
+		return false;
+	};
+
 	const applyTruncate = (n: VoidNode): void => {
 		if (n.para !== null) { (n.para as NodeRef).setTruncate(truncateOf(n)); }
 		remeasure(n);
@@ -1858,6 +1899,7 @@ export function createVoidHostWith(
 		createText: (s: string): HostNode => {
 			const was = wasDirty();
 			const n = new VoidNode(textLabel(s));
+			n.bareText = s;
 			woke(was);
 			return n;
 		},
@@ -1869,7 +1911,8 @@ export function createVoidHostWith(
 				throw new Error("Scene2D: raw text requires Label");
 			}
 			const was = wasDirty();
-			n.ref.setText(s);
+			n.bareText = s;
+			showString(n, s);
 			woke(was);
 		},
 		setAttr: (node: HostNode, name: string, value: string): void => {
@@ -2013,13 +2056,19 @@ export function createVoidHostWith(
 			const laidBefore = n.flex;
 			const prev = n.style;
 			const paintOnly = prev !== null && prev !== style && laidBefore !== null && !n.isText
-				&& fieldOf(n) === null && sameLayout(prev as Style, style);
+				&& fieldOf(n) === null && sameLayout(prev as Style, style)
+				&& ((prev as Style).fontSize === style.fontSize || !holdsString(n));
 			if (!paintOnly) { n.flex = asFlexStyle(style); }
 			n.style = style;
 			applyPaint(n, style);
 			applyClip(n, style);
 			if (n.isText) { refreshParagraph(n); }
-			else { for (const c of tree.childrenOf(n)) { inheritTextPaint(c, n); } }
+			else {
+				for (const c of tree.childrenOf(n)) {
+					inheritTextPaint(c, n);
+					if (!paintOnly && c.bareText !== null) { remeasure(c); }
+				}
+			}
 			const f = fieldOf(n);
 			if (f !== null) {
 				applyTextPaint((f as Field).label, style);
@@ -2708,14 +2757,11 @@ export function createVoidHostWith(
 			if (n.para !== null && w > 0.0 && n.cell <= 0.0) { (n.para as NodeRef).setMaxWidth(w); }
 			return;
 		}
-		let x: float32 = 0.0;
-		for (const c of tree.childrenOf(n)) {
-			if (!c.raw && c.ref.kind() === DrawKind.Label && c.flex === null) {
-				c.ref.setX(x);
-				x = x + c.ref.xForIndex(c.ref.labelText().length as int32);
-			}
-			flowText(c);
+		if (n.bareText !== null) {
+			if (n.flex !== null) { n.ref.setMaxWidth(n.ref.content().w); }
+			return;
 		}
+		for (const c of tree.childrenOf(n)) { flowText(c); }
 	};
 
 	const insetOf = (yg: Ptr<YGNode>, edge: YGEdge): float32 => YGNodeLayoutGetPadding(yg, edge) + YGNodeLayoutGetBorder(yg, edge);
@@ -2838,6 +2884,7 @@ export function createVoidHostWith(
 			layoutStale = false;
 			islands = [];
 			version += 1;
+			gatherStrings(root);
 			layoutPassAt(layoutOf(tree, root), w, h, rootDirection, laidScale);
 			layoutIslands(root);
 			flowText(root);
@@ -2941,6 +2988,7 @@ export function createVoidHostWith(
 			if (held !== null) { for (const span of held as TextSpan[]) { out += span.text; } }
 			return out;
 		}
+		if (n.bareText !== null) { return n.bareText as string; }
 		return n.ref.kind() === DrawKind.Label ? n.ref.labelText() : "";
 	};
 

@@ -84,7 +84,7 @@ test "unstyled ScrollView lays out its viewport mask and descendants" {
 	} finally { vh.scene.close(); }
 }
 
-test "createElement defaults leave manual nodes and inline text outside Yoga" {
+test "createElement defaults leave manual nodes outside Yoga and lay out the strings of a holder as one" {
 	const vh = host();
 	try {
 		const manual = new VoidNode(vh.scene.group());
@@ -97,18 +97,14 @@ test "createElement defaults leave manual nodes and inline text outside Yoga" {
 		const second = vh.host.createText("second") as VoidNode;
 		vh.host.append(ui, first);
 		vh.host.append(ui, second);
-		second.ref.setPosition(99.0, 5.0);
 		vh.layout(320.0, 200.0);
 		assert manual.flex === null && manual.yg === null;
 		assert manual.ref.local().x === 31.0 && manual.ref.local().y === 17.0;
 		assert manual.ref.content().w === 100.0;
 		assert manual.ref.content().h === 70.0;
 		assert ui.ref.local().y === 0.0 && ui.ref.content().w === 320.0;
-		assert first.flex === null && first.yg === null;
-		assert second.flex === null && second.yg === null;
-		assert first.ref.local().x === 0.0;
-		assert second.ref.local().x > 0.0 && second.ref.local().x < 99.0;
-		assert second.ref.local().y === 5.0;
+		assert first.yg !== null && first.ref.text() === "firstsecond" && first.ref.local().x === 0.0;
+		assert second.yg === null && second.ref.text() === "";
 	} finally { vh.scene.close(); }
 }
 

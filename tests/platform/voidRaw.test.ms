@@ -58,7 +58,7 @@ test "raw wrappers use actual host parent, insertion, move and subtree disposal"
 	} finally { vh.scene.close(); }
 }
 
-test "full layout preserves raw Label pose and size while UI text still flows" {
+test "full layout preserves raw Label pose and size while UI text is laid out" {
 	const vh = host();
 	try {
 		const raw = new VoidNode(vh.scene.label("raw", 16.0, rgba(1.0, 1.0, 1.0, 1.0)), true);
@@ -67,15 +67,14 @@ test "full layout preserves raw Label pose and size while UI text still flows" {
 		vh.host.setStyle(raw, { width: 90, height: 80 } as Style);
 		const first = vh.host.createText("first") as VoidNode;
 		const second = vh.host.createText("second") as VoidNode;
-		second.ref.setPosition(99.0, 5.0);
 		vh.host.append(vh.root, first);
 		vh.host.append(vh.root, second);
 		vh.layout(400.0, 300.0);
 		assert raw.ref.local().x === 42.0 && raw.ref.local().y === 17.0;
 		assert raw.ref.content().w === 30.0 && raw.ref.content().h === 20.0;
 		assert raw.yg === null;
-		assert second.ref.local().x > 0.0 && second.ref.local().x < 99.0,
-			"UI Label still takes inline flow position";
+		assert first.ref.text() === "firstsecond" && first.ref.content().w === 400.0 && first.ref.content().h > 0.0,
+			"the two UI strings are one item of the root";
 	} finally { vh.scene.close(); }
 }
 
