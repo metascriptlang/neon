@@ -214,6 +214,11 @@ function Cutout(): NeonNode {
 	return element(<Mesh name={"cutout"} geometry={floor()} material={paint()} />);
 }
 
+export function GlowingContent(): NeonNode {
+	const paint = createMaterial({ emissive: accessor(() => rgba(1.0, 1.0, 1.0, 1.0)) });
+	return element(<Mesh name={"glow"} geometry={floor()} material={paint()} />);
+}
+
 export function WarmedScene(warming: Accessor<boolean>, budget: float64, heard: (progress: float64) => void): NeonNode {
 	return element(<Show when={warming()}>
 		<Void>

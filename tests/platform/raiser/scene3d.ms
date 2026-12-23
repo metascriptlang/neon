@@ -2,7 +2,7 @@ import { accessor, createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, RibbonContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, WarmedScene, MorphFlagContent } from "./scene3dViews";
+import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, RibbonContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, GlowingContent, WarmedScene, MorphFlagContent } from "./scene3dViews";
 import { element } from "../../../src/macros/ui/element";
 import { View, Void } from "../../../src/components/primitives";
 import { useContext } from "../../../src/render/context";
@@ -44,6 +44,10 @@ export function setFlagWeights(list: string): void {
 
 export function scaledScene(root: int32): void {
 	mountGuest(root, (): NeonNode => ScaledScene(2.0));
+}
+
+export function glowing(root: int32): void {
+	mountGuest(root, (): NeonNode => InScene(GlowingContent()));
 }
 
 export function shadowCard(root: int32): void {

@@ -1,4 +1,6 @@
-import { Accessor, accessor } from "../../src/core/signal";
+import { Accessor, accessor, createSignal } from "../../src/core/signal";
+import { createAsyncMemo } from "../../src/core/memo";
+import { Gate, gated, release } from "../core/asyncClock";
 import { flush } from "../../src/core/runtime";
 import { sleepAsync } from "std/core/promise";
 import { Loading, Errored } from "../../src/macros/ui/flow";
@@ -8,9 +10,11 @@ import { element } from "../../src/macros/ui/element";
 import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { NeonNode, Host } from "../../src/render/hostTypes";
 import { Void } from "../../src/components/primitives";
-import { Scene3D, Scene3DHandle, Group, Gltf, GltfGraph, GltfMaterialEdit, GltfMaterialInfo, useTexture, useGltf, gltfMaterials, editGltf, assetUrlScope, AssetUrl } from "../../src/components/scene3d";
+import { Scene3D, Scene3DHandle, Group, Mesh, createMaterial, Gltf, GltfGraph, GltfMaterialEdit, GltfMaterialInfo, useTexture, useGltf, gltfMaterials, editGltf, assetUrlScope, AssetUrl } from "../../src/components/scene3d";
 import { findByName, nodeIdAt } from "../../../void/src/void3d/scene";
 import { isTexture } from "../../../void/src/void3d/texture";
+import { MeshData, addPlane } from "../../../void/src/void3d/meshData";
+import { vec3 } from "../../../void/src/math/math3d";
 
 when (voidDummy) {
 	import { doorSetup } from "../../../void/src/gpu/doorGpu.ms";
@@ -155,4 +159,64 @@ test "a model whose image is missing still mounts" {
 	const m = scene(Board);
 	assert await shows(m, "cube"), "the model mounted without its image";
 	m.cleanup();
+}
+
+function square(): MeshData {
+	let shape = MeshData.empty();
+	const made = addPlane(shape, 1.0, { red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0 });
+	if (!made.ok) { throw new Error("square: " + made.error.toString()); }
+	return shape;
+}
+
+test "an Errored above a Mesh gets the material's refusal, and its reset mounts the Mesh once the material is right" {
+	const refs: Scene3DHandle[] = [];
+	const caught: string[] = [];
+	const [lit, setLit] = createSignal<float32>(0.0);
+	let again: (() => void) | null = null;
+	const made: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const paint = createMaterial({ metalness: accessor((): float32 => 0.0), roughness: accessor((): float32 => lit()) });
+		element(<Mesh name={"painted"} position={vec3(1.0, 2.0, 3.0)} geometry={square()} material={paint()} />)(host, parent, before);
+	};
+	const dispose = render(element(<Void><Scene3D ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
+		{Errored({ children: made, fallback: (error: Accessor<Error>, reset: () => void): NeonNode => {
+			caught.push(error().message);
+			again = reset;
+			return element(<Group name={"fallback"} />);
+		} })}
+	</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
+	flush();
+	const scene = refs[0].scene;
+	const top = scene.nodeIdAt(scene.root);
+	assert caught.length === 1 && caught[0].includes("createMaterial: roughness 0"), caught.join(" | ");
+	assert findByName(scene, top, "fallback").ok && !findByName(scene, top, "painted").ok, "the fallback stands for the refused mesh";
+	setLit(0.5); flush();
+	(again as () => void)();
+	flush();
+	const painted = findByName(scene, top, "painted");
+	assert painted.ok && !findByName(scene, top, "fallback").ok, "reset mounts the mesh: " + caught.join(" | ");
+	if (painted.ok) { assert scene.locals[painted.value.index].position.y === 2.0, "the mesh came back without its place"; }
+	dispose();
+}
+
+test "a Mesh whose geometry is pending waits behind the Loading above, then mounts at its place" {
+	const refs: Scene3DHandle[] = [];
+	const gate = new Gate();
+	const app: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const shape = createAsyncMemo((prev: MeshData | null): Promise<MeshData> => gated(gate, square()));
+		element(<Void><Scene3D ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
+			{Loading({ fallback: element(<Group name={"fallback"} />), children: element(<Mesh name={"late"} position={vec3(1.0, 2.0, 3.0)} geometry={shape()} />) })}
+		</Scene3D></Void>)(host, parent, before);
+	};
+	const dispose = render(app, mockHost(), mockNode("root") as unknown as HostNode);
+	flush();
+	const scene = refs[0].scene;
+	const top = scene.nodeIdAt(scene.root);
+	assert findByName(scene, top, "fallback").ok && !findByName(scene, top, "late").ok, "the fallback shows while the geometry is pending";
+	await release(gate);
+	flush();
+	const late = findByName(scene, top, "late");
+	assert late.ok, "the mesh mounts once its geometry is in";
+	assert !findByName(scene, top, "fallback").ok, "the fallback leaves as the mesh mounts";
+	if (late.ok) { assert scene.locals[late.value.index].position.y === 2.0, "the late mesh lost its place"; }
+	dispose();
 }

@@ -1,8 +1,11 @@
 import { MeshMaterial } from "./material";
 import { Accessor, untrack } from "../../core/signal";
+import { runWithOwner } from "../../core/owner";
 import { createRenderEffect } from "../../core/effect";
-import { Cleanup } from "../../core/types";
+import { createMemo } from "../../core/memo";
+import { Cleanup, NotReadyError } from "../../core/types";
 import { onCleanup } from "../../core/cleanup";
+import { Show } from "../../macros/ui/flow";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { MeshData } from "../../../../void/src/void3d/meshData";
 import { MeshId, MaterialId, addMeshData, releaseMesh } from "../../../../void/src/void3d/draw";
@@ -11,7 +14,7 @@ import { Program } from "../../../../void/src/void3d/gpu3d";
 import { RenderState } from "../../../../void/src/gpu/state";
 import { NodeId3D, addMeshNode, setMeshOf, setMaterialOf, remove } from "../../../../void/src/void3d/scene";
 import { PointerProps, bindPointer } from "./pointer";
-import { NodeProps, SceneState, SharedGeometry, mountOwned, requireScene, localOf, bindNode, mountNodeChildren, defaultMaterialOf, whiteMaterialBlock, addUniformMaterial, valueOr } from "./core";
+import { NodeProps, NodeScope, SceneState, SharedGeometry, mountOwned, requireScene, localOf, bindNode, mountNodeChildren, defaultMaterialOf, whiteMaterialBlock, addUniformMaterial, valueOr } from "./core";
 
 export interface MeshProps extends PointerProps {
 	geometry?: Accessor<MeshData> | null;
@@ -66,87 +69,115 @@ export function releaseGeometry(state: SceneState, entry: SharedGeometry): void 
 	if (!released.ok) { throw new Error("Mesh: releaseMesh failed: " + released.error.toString()); }
 }
 
+interface Geometry {
+	data: Accessor<MeshData>;
+	reads: () => int32;
+}
+
+// The geometry prop, worked out once for each change of what it reads.
+function geometryOf(read: () => MeshData): Geometry {
+	let reads: int32 = 0;
+	const data = createMemo<MeshData>((prev: MeshData | null): MeshData => { reads += 1; return read(); }, { equals: false });
+	return { data, reads: (): int32 => reads };
+}
+
+// Asked with no owner: a read of a pending value under one makes the computation around it depend on that value.
+function readyNow(read: Accessor<boolean>): boolean {
+	try { return runWithOwner(null, (): boolean => read()); } catch (error) {
+		if (error instanceof NotReadyError) { return false; }
+		throw error;
+	}
+}
+
 export function Mesh(props: MeshProps): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const scope = requireScene("Mesh");
 		if ((props.geometry === null) === (props.mesh === null)) { throw new Error("Mesh: provide exactly one geometry (MeshData) or mesh (MeshId)"); }
-		const shadowFlags = props.castShadow !== null || props.receiveShadow !== null;
-		if (shadowFlags && props.material !== null) {
+		if ((props.castShadow !== null || props.receiveShadow !== null) && props.material !== null) {
 			throw new Error("Mesh: castShadow and receiveShadow need the default material; an app material sets its own with Material.withShadows until Void has per-node shadow flags");
 		}
 		mountOwned((): void => {
+			const geometry = props.geometry === null ? null : geometryOf(props.geometry as () => MeshData);
+			const node = meshNode(scope, props, geometry);
+			const arrived = createMemo<boolean>((prev: boolean | null): boolean => {
+				if (geometry !== null) { (geometry as Geometry).data(); } else { (props.mesh as () => MeshId)(); }
+				if (props.material !== null) { (props.material as () => MaterialId)(); }
+				return true;
+			});
+			// What is still loading is read again where a Loading above can wait for it, as Gltf waits for its data.
+			if (readyNow(arrived)) { node(host, parent, before); } else { Show({ when: arrived, children: node })(host, parent, before); }
+		});
+	};
+}
+
+function meshNode(scope: NodeScope, props: MeshProps, geometry: Geometry | null): NeonNode {
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const shadowFlags = props.castShadow !== null || props.receiveShadow !== null;
+		mountOwned((): void => {
 			const scene = scope.state.handle.scene;
 			const local = localOf(props);
-			let node: NodeId3D | null = null;
-			let material: MaterialId | null = null;
-			let shown: MeshId | null = null;
+			const state = scope.state;
+			let selected = props.material === null ? defaultMaterialOf(state) : untrack(props.material as () => MaterialId);
+			// The node is added here and not in an effect, whose write waits while a boundary above shows its fallback.
+			let placed: NodeId3D | null = null;
 			onCleanup((): void => {
-				const mounted = node;
-				if (mounted !== null && scene.isLive(mounted)) {
-					const removed = remove(scene, mounted);
-					scope.state.invalidate();
+				if (placed !== null && scene.isLive(placed)) {
+					const removed = remove(scene, placed);
+					state.invalidate();
 				}
-				node = null;
+				placed = null;
 			});
-			const bindMesh = (mesh: MeshId, snapshotMaterial: MaterialId | null): void => {
-				const mounted = node;
-				if (mounted === null) {
-					const selected = snapshotMaterial === null ? defaultMaterialOf(scope.state) : snapshotMaterial;
-					const added = addMeshNode(scene, null, local, mesh, selected);
-					if (!added.ok) { throw new Error("Mesh: addMeshNode failed: " + added.error.toString()); }
-					node = added.value;
-					material = selected;
-				} else if (shown === null || mesh !== shown) {
-					const changed = setMeshOf(scene, mounted, mesh);
-					if (!changed.ok) { throw new Error("Mesh: setMeshOf failed: " + changed.error.toString()); }
-				}
-				shown = mesh;
-				scope.state.invalidate();
+			const place = (mesh: MeshId): NodeId3D => {
+				const added = addMeshNode(scene, null, local, mesh, selected);
+				if (!added.ok) { throw new Error("Mesh: addMeshNode failed: " + added.error.toString()); }
+				placed = added.value;
+				state.invalidate();
+				return added.value;
 			};
-			if (props.geometry !== null) {
-				let held: SharedGeometry | null = null;
-				onCleanup((): void => {
-					const last = held;
-					held = null;
-					if (last !== null) { releaseGeometry(scope.state, last); }
-				});
-				createRenderEffect<[MeshData, MaterialId | null]>(
-					(prev: [MeshData, MaterialId | null] | null): [MeshData, MaterialId | null] => [
-						(props.geometry as () => MeshData)(),
-						props.material === null ? null : untrack(() => (props.material as () => MaterialId)()),
-					],
-					(value: [MeshData, MaterialId | null], prev: [MeshData, MaterialId | null] | null): Cleanup | null => {
-						const next = acquireGeometry(scope.state, value[0]);
+			const show = (node: NodeId3D, mesh: MeshId): void => {
+				const changed = setMeshOf(scene, node, mesh);
+				if (!changed.ok) { throw new Error("Mesh: setMeshOf failed: " + changed.error.toString()); }
+				state.invalidate();
+			};
+			let mounted: NodeId3D;
+			if (geometry !== null) {
+				const { data, reads } = geometry as Geometry;
+				let held = acquireGeometry(state, untrack(data));
+				let shown = reads();
+				onCleanup((): void => { releaseGeometry(state, held); });
+				mounted = place(held.mesh);
+				createRenderEffect<MeshData>(
+					(prev: MeshData | null): MeshData => data(),
+					(value: MeshData, prev: MeshData | null): Cleanup | null => {
+						if (reads() === shown) { return null; }
+						const next = acquireGeometry(state, value);
 						try {
-							bindMesh(next.mesh, value[1]);
+							if (next.mesh !== held.mesh) { show(mounted, next.mesh); }
 						} catch (error) {
-							releaseGeometry(scope.state, next);
+							releaseGeometry(state, next);
 							throw error;
 						}
 						const previous = held;
 						held = next;
-						if (previous !== null) { releaseGeometry(scope.state, previous); }
+						shown = reads();
+						releaseGeometry(state, previous);
 						return null;
 					},
 				);
 			} else {
-				createRenderEffect<[MeshId, MaterialId | null]>(
-					(prev: [MeshId, MaterialId | null] | null): [MeshId, MaterialId | null] => [
-						(props.mesh as () => MeshId)(),
-						props.material === null ? null : untrack(() => (props.material as () => MaterialId)()),
-					],
-					(value: [MeshId, MaterialId | null], prev: [MeshId, MaterialId | null] | null): Cleanup | null => {
-						bindMesh(value[0], value[1]);
+				let shown = untrack(props.mesh as () => MeshId);
+				mounted = place(shown);
+				createRenderEffect<MeshId>(
+					(prev: MeshId | null): MeshId => (props.mesh as () => MeshId)(),
+					(value: MeshId, prev: MeshId | null): Cleanup | null => {
+						if (value === shown) { return null; }
+						show(mounted, value);
+						shown = value;
 						return null;
 					},
 				);
 			}
-			const mounted = node;
-			if (mounted === null) { throw new Error("Mesh: addMeshNode did not mount a node"); }
 			if (props.material !== null) {
-				const initialMaterial = material;
-				if (initialMaterial === null) { throw new Error("Mesh: addMeshNode did not select a material"); }
-				let selected = initialMaterial;
 				createRenderEffect<MaterialId>(
 					(prev: MaterialId | null): MaterialId => (props.material as () => MaterialId)(),
 					(value: MaterialId, prev: MaterialId | null): Cleanup | null => {
@@ -156,7 +187,7 @@ export function Mesh(props: MeshProps): NeonNode {
 								throw new Error("Mesh: setMaterialOf failed: " + changed.error.toString());
 							}
 							selected = value;
-							scope.state.invalidate();
+							state.invalidate();
 						}
 						return null;
 					},

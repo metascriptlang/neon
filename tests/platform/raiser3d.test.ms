@@ -147,6 +147,20 @@ test "a guest Scene3D's renderScale reaches the host, which refuses one outside 
 	assert seen.includes("renderScale 2 is outside (0, 1]"), seen;
 }
 
+test "a guest Mesh whose material is refused reports the refusal, not a mesh that did not mount" {
+	const p = program();
+	const before = errors.length;
+	const dispose = render(element(<View>
+		<GuestSlot program={p} view="glowing" args={[]} />
+	</View>), mockHost(), mockNode("root") as unknown as HostNode);
+	flush();
+	const seen = errors.slice(before).join("\n");
+	errors.splice(before, errors.length - before);
+	dispose();
+	flush();
+	assert seen.includes("createMaterial: emissive and emissiveIntensity need an emissiveTexture"), seen;
+}
+
 test "closing the guest's slot closes its scene" {
 	const p = program();
 	setItems(p, "a");
