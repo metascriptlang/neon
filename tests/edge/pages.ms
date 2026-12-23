@@ -1,4 +1,4 @@
-import { createStyles, styleOf } from "../../src/macros/ui/style";
+import { createStyles } from "../../src/macros/ui/style";
 import { View, Text } from "../../src/components/primitives";
 import { Host, HostNode, NeonNode } from "../../src/render/hostTypes";
 import { renderToMarkup } from "../../src/render/ssr";

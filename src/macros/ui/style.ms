@@ -8,8 +8,7 @@
 // so every entry literal is checked against Style at the call arg (a typo like
 // `widht` is a checker error with the field name and location) and the sheet's
 // fields carry the named Style type — no hand-written sheet interface needed,
-// and entry-name typos report "Available: box, row". styleOf must be in scope
-// at the call site, same convention as the element macro's el/attr/text.
+// and entry-name typos report "Available: box, row".
 //
 // S1 sheets are static data: an entry that is not an object literal, or a field
 // whose value is a call (a signal read would freeze into a silent snapshot), is
@@ -34,8 +33,8 @@
 // cannot enumerate defines today. Opening it to arbitrary `-d:` flags needs the
 // define table exposed to macro expansion — a compiler feature, filed not built.
 
-import { Node, NodeKind, DeclKind, SourceLocation, isFloatLiteral, intValue, floatValue, stringValue, getImpl } from "std/meta";
-import { Style } from "../../render/style";
+import { Node, NodeKind, DeclKind, SourceLocation, isFloatLiteral, intValue, floatValue, stringValue, getImpl, bindSym } from "std/meta";
+import { Style, emptyStyle, mergeStyle } from "../../render/style";
 import { styleTable, cssProperty } from "../style/fields";
 
 export function styleOf(s: Style): Style {
@@ -102,6 +101,9 @@ function hashText(s: string): number {
 }
 
 export macro createStyles(node: Node): Node {
+	const boundStyleOf = bindSym("styleOf") as Node;
+	const boundEmptyStyle = bindSym("emptyStyle") as Node;
+	const boundMergeStyle = bindSym("mergeStyle") as Node;
 	const sheet = node;
 	if (sheet.kind !== NodeKind.ObjectLiteral) {
 		error("createStyles takes an object literal: createStyles({ name: { ... } })", node);
@@ -480,7 +482,7 @@ export macro createStyles(node: Node): Node {
 		};
 		let entry: Node = {
 			kind: NodeKind.CallExpr, line: v.line, column: v.column,
-			callee: { kind: NodeKind.Identifier, line: v.line, column: v.column, name: "styleOf" },
+			callee: boundStyleOf,
 			arguments: [merged],
 		};
 		if (vGroups.length > 0) {
@@ -492,7 +494,7 @@ export macro createStyles(node: Node): Node {
 				const gname = vGroups[g];
 				let chain: Node = {
 					kind: NodeKind.CallExpr, line: v.line, column: v.column,
-					callee: { kind: NodeKind.Identifier, line: v.line, column: v.column, name: "emptyStyle" },
+					callee: boundEmptyStyle,
 					arguments: [],
 				};
 				for (let m = vNames.length - 1; m >= 0; m -= 1) {
@@ -501,7 +503,7 @@ export macro createStyles(node: Node): Node {
 						kind: NodeKind.BinaryExpr, line: v.line, column: v.column, operator: "===",
 						left: {
 							kind: NodeKind.MemberExpr, line: v.line, column: v.column,
-							object: { kind: NodeKind.Identifier, line: v.line, column: v.column, name: "sel" },
+							object: { kind: NodeKind.Identifier, line: v.line, column: v.column, name: "_sel" },
 							property: gname, isOptional: false,
 						},
 						right: { kind: NodeKind.StringLiteral, line: v.line, column: v.column, value: vNames[m] },
@@ -511,7 +513,7 @@ export macro createStyles(node: Node): Node {
 						ternaryCondition: cond,
 						ternaryConsequent: {
 							kind: NodeKind.CallExpr, line: v.line, column: v.column,
-							callee: { kind: NodeKind.Identifier, line: v.line, column: v.column, name: "styleOf" },
+							callee: boundStyleOf,
 							arguments: [vBlocks[m]],
 						},
 						ternaryAlternate: chain,
@@ -519,7 +521,7 @@ export macro createStyles(node: Node): Node {
 				}
 				entry = {
 					kind: NodeKind.CallExpr, line: v.line, column: v.column,
-					callee: { kind: NodeKind.Identifier, line: v.line, column: v.column, name: "mergeStyle" },
+					callee: boundMergeStyle,
 					arguments: [entry, chain],
 				};
 			}
@@ -530,7 +532,7 @@ export macro createStyles(node: Node): Node {
 			selType = selType + " }";
 			entry = {
 				kind: NodeKind.ArrowFunction, line: v.line, column: v.column,
-				arrowParams: ["sel"], arrowParamTypes: [selType], arrowBody: entry,
+				arrowParams: ["_sel"], arrowParamTypes: [selType], arrowBody: entry,
 				arrowFlags: "", arrowReturnType: "",
 			};
 		}
