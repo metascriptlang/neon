@@ -1233,9 +1233,6 @@ function lineColor(s: Style, line: string, color: Color): Color {
 
 // A data span's run, read straight from its own style over the Text's, with no merged Style built.
 function spanRun(text: string, own: Style, base: Style, font: FontId, baseColor: Color): TextRun {
-	if (own.fontSize !== null && own.fontSize !== base.fontSize) {
-		throw new Error("void host: a span changes fontSize, and a Void paragraph has one size; set fontSize on the Text");
-	}
 	if ((own.textStrokeWidth !== null && own.textStrokeWidth !== base.textStrokeWidth) || (own.textStrokeColor !== null && own.textStrokeColor !== base.textStrokeColor)) {
 		throw new Error("void host: a span changes its text stroke, and a Void paragraph has one outline; set textStrokeWidth and textStrokeColor on the Text");
 	}
@@ -1246,7 +1243,7 @@ function spanRun(text: string, own: Style, base: Style, font: FontId, baseColor:
 	const decoCss = own.textDecorationColor !== null ? own.textDecorationColor : base.textDecorationColor;
 	const decoColor = decoCss !== null ? colorOf(decoCss as string, "textDecorationColor") : color;
 	return {
-		len: text.length as int32, font, color, background: colorOr(bg, CLEAR),
+		len: text.length as int32, font, size: own.fontSize !== null ? own.fontSize as float32 : 0.0, color, background: colorOr(bg, CLEAR),
 		underline: lineColor(deco, "underline", decoColor), underlineStyle: underlineStyleOf(line),
 		strikethrough: lineColor(deco, "line-through", decoColor), overline: lineColor(deco, "overline", decoColor),
 	};
