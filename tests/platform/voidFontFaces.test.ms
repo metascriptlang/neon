@@ -1,4 +1,5 @@
 import { element } from "../../src/macros/ui/element";
+import { imagesLoading } from "../../src/render/imageLoads";
 import { render } from "../../src/render/host";
 import { View, Text, TextInput } from "../../src/components/primitives";
 import { Errored, Loading } from "../../src/macros/ui/flow";
@@ -242,4 +243,44 @@ test "a face that fails to arrive is refused by family and URL, to the Errored a
 	await until((): boolean => refused !== "");
 	assert refused === `FontFaces: face "Lost" 400 normal: src "${url}" cannot be read: HTTP 404`, refused;
 	dispose();
+}
+
+test "a host that waits for what still loads waits for a late font too, until its text is laid out again, fails or goes" {
+	const vh = host();
+	const before = imagesLoading();
+	const mount = (family: string): (() => void) => {
+		const dispose = render(element(<FontFaces faces={[{ family, src: `https://fonts.test/${family}.ttf` }]}>
+			<Text style={{ fontFamily: family }}>a</Text>
+			<Text>plain</Text>
+		</FontFaces>), vh.host, vh.root);
+		vh.layout(400.0, 200.0, 1.0);
+		return dispose;
+	};
+	const arrives = mount("Counted");
+	assert imagesLoading() === before + 1, `${imagesLoading() - before} waiting beside a font on its way`;
+	heldFile("https://fonts.test/Counted.ttf").arrive(MONO);
+	await until((): boolean => fontFace(fontOfText(vh, [0])) !== hostFace());
+	assert imagesLoading() === before + 1, "it waits until the text is laid out in it";
+	vh.layout(400.0, 200.0, 1.0);
+	assert imagesLoading() === before, `${imagesLoading() - before} still waiting after that`;
+	arrives();
+
+	const goes = mount("Gone");
+	assert imagesLoading() === before + 1;
+	goes();
+	assert imagesLoading() === before, `${imagesLoading() - before} waiting for a text that is gone`;
+
+	const url = "https://fonts.test/Uncounted.ttf";
+	const fails = render(element(<Errored fallback={(err: Accessor<Error>, reset: () => void) => element(<Text>failed</Text>)}>
+		<FontFaces faces={[{ family: "Uncounted", src: url }]}><Text style={{ fontFamily: "Uncounted" }}>a</Text></FontFaces>
+	</Errored>), vh.host, vh.root);
+	vh.layout(400.0, 200.0, 1.0);
+	assert imagesLoading() === before + 1;
+	heldFile(url).fail("HTTP 404");
+	await until((): boolean => {
+		vh.layout(400.0, 200.0, 1.0);
+		return imagesLoading() === before;
+	});
+	assert imagesLoading() === before, `${imagesLoading() - before} waiting for a font that failed`;
+	fails();
 }

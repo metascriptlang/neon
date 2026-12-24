@@ -415,7 +415,9 @@ function imagePath(uri: string): string {
 // Images not yet reported: one counts from the moment its source is set until its onLoad or onError fires, at the layout
 // after its load settles.
 let unsettledImages: int32 = 0;
-countImageLoads((): int32 => unsettledImages);
+// Nodes that draw in the font behind their own: one counts until it is laid out again in the font that came.
+let unsettledFonts: int32 = 0;
+countImageLoads((): int32 => unsettledImages + unsettledFonts);
 
 function openImage(url: string, options: ImageLoadOptions): Result<ImageTexture, string> {
 	const entry = loadImage(url, options);
@@ -1860,8 +1862,21 @@ export function createVoidHostWith(
 		if (n.yg !== null) { markLayoutDirty(layoutOf(tree, n)); }
 	};
 
+	const fontWaits: VoidNode[] = [];
+	const endFontWaits = (over: (n: VoidNode) => boolean): void => {
+		for (let i = fontWaits.length - 1; i >= 0; i -= 1) {
+			if (!over(fontWaits[i])) { continue; }
+			fontWaits.splice(i, 1);
+			unsettledFonts -= 1;
+		}
+	};
+
 	const drawAgainWith = async (n: VoidNode, font: FontFileEntry, again: (n: VoidNode) => void): Promise<void> => {
 		n.awaitedFont = font;
+		if (!fontWaits.includes(n)) {
+			fontWaits.push(n);
+			unsettledFonts += 1;
+		}
 		try { await font.loaded; } catch (e) {}
 		n.awaitedFont = null;
 		if (n.disposed) { return; }
@@ -2207,6 +2222,7 @@ export function createVoidHostWith(
 			dropImage(images[i]);
 			images.splice(i, 1);
 		}
+		endFontWaits((waiting: VoidNode): boolean => waiting.disposed);
 		if (focusWaiting !== null && (focusWaiting as VoidNode).disposed) { focusWaiting = null; }
 		tree.drop(n);
 	};
@@ -3619,6 +3635,7 @@ export function createVoidHostWith(
 		laidScale = scale;
 		laying = true;
 		try { layoutPasses(w, h); } finally { laying = false; }
+		endFontWaits((n: VoidNode): boolean => n.awaitedFont === null);
 	};
 
 	// The host lays out as it starts the frame it was asked for, so the next change asks again. A picture that was ready
