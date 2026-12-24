@@ -12,7 +12,7 @@ import { applyProjectConfig, ProjectOverlay } from "msc/compiler/options";
 import { builtNeonRoot } from "./here";
 import { ErrorSeverity } from "msc/module/graph";
 import { Host, HostNode, NeonNode, TextSpan, TextMeasure, MeasureRect, MeasureError, VoidArea } from "../../render/hostTypes";
-import { Style, emptyStyle, setStyleField } from "../../render/style";
+import { Cursor, Style, emptyStyle, parseImageCursor, setStyleField } from "../../render/style";
 import { styleTable } from "../../macros/style/fields";
 import { NeonEvent, neonEvent } from "../../render/event";
 import { Row, place, makeRow, mountApart, removeRow } from "../../render/reconcile";
@@ -784,6 +784,18 @@ function assetUrls(p: GuestProgram): AssetUrl {
 	};
 }
 
+// A guest's image cursor names a file of its project, as its Images do.
+function cursorOfGuest(p: GuestProgram, cursor: Cursor): Cursor {
+	const spec = parseImageCursor(cursor);
+	if (spec === null) { return cursor; }
+	try {
+		return `url(${assetUrls(p)(spec.src)}) ${spec.hotX} ${spec.hotY}, ${spec.fallback}`;
+	} catch (error) {
+		p.onError(error.message);
+		return spec.fallback;
+	}
+}
+
 function sameBytes(a: Buffer, b: Buffer): boolean {
 	if (a.length !== b.length) { return false; }
 	for (let i = 0; i < a.length; i += 1) {
@@ -1140,7 +1152,9 @@ function implementUi(): void {
 	});
 	implementUiRoutine("ui.setStyle", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		r.host.setStyle(nodeArg(r, a, 1), styleOf(unboxValue(call, a[2])));
+		const style = styleOf(unboxValue(call, a[2]));
+		if (style.cursor !== null) { style.cursor = cursorOfGuest(r.program, style.cursor as Cursor); }
+		r.host.setStyle(nodeArg(r, a, 1), style);
 		return done();
 	});
 	implementUiRoutine("ui.addEvent", (call: HostCall, a: RaiserValue[]): RaiserValue => {

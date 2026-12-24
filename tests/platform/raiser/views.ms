@@ -6,6 +6,7 @@ import { NeonNode } from "../../../src/render/hostTypes";
 import { NeonEvent } from "../../../src/render/event";
 import { element } from "../../../src/macros/ui/element";
 import { useAnimatedValue } from "../../../src/motion/neon";
+import { imageCursor } from "../../../src/render/style";
 
 let cleanups: int32 = 0;
 let imageErrors: int32 = 0;
@@ -29,6 +30,10 @@ export function LoopingLayout(): NeonNode {
 
 export function GridView(): NeonNode {
 	return element(<View style={{ display: "grid", gridTemplateColumns: { tracks: [{ size: { kind: "fr", value: 1.0 }, max: null }], repeat: null, repeatStart: null, repeatCount: null } }} />);
+}
+
+export function PointedView(): NeonNode {
+	return element(<View style={{ width: 10, height: 10, cursor: imageCursor(MISSING, 2, 3, "pointer") }} />);
 }
 
 export function HeardImage(): NeonNode {

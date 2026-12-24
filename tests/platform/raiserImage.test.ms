@@ -9,6 +9,7 @@ import { readFileBytes } from "../../../void/src/assets/imageFile";
 import { loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
 import { LoadState } from "../../../void/src/loader/load";
 import { createVoidHost, VoidHost } from "../../src/platform/void/host";
+import { Cursor } from "../../src/render/style";
 import { sleepAsync } from "std/core/promise";
 
 const errors: string[] = [];
@@ -59,6 +60,18 @@ test "a guest Image with its own onError hears the failure, and the program repo
 	await laidOutUntil(vh, (): boolean => imageErrors(p) > heard);
 	assert imageErrors(p) === heard + 1, "the guest's onError ran";
 	assert errors.length === before, errors.slice(before).join(" | ");
+	unmount();
+}
+
+test "a guest's image cursor names a file of its project" {
+	const p = program();
+	const vh = createVoidHost();
+	const shown: string[] = [];
+	vh.onCursor((cursor: Cursor): void => { shown.push(cursor); });
+	const unmount = render(element(<GuestSlot program={p} view="pointedView" />), vh.host, vh.root as HostNode);
+	vh.layout(200.0, 200.0, 1.0);
+	vh.pointerMove(5.0, 5.0, 0, false);
+	assert shown.join(" | ") === `url(${p.root}/tests/platform/fixtures/missing.png) 2 3, pointer`, shown.join(" | ");
 	unmount();
 }
 
