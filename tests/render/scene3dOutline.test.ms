@@ -7,7 +7,7 @@ import { NeonNode } from "../../src/render/node";
 import { HostNode, mockHost, mockNode, render } from "../../src/render/host";
 import { Void, View, Text } from "../../src/components/primitives";
 import { Scene3D, Scene3DHandle } from "../../src/components/scene3d";
-import { ForwardOutlineSettings, defaults } from "../../../void/src/void3d/forwardOutline";
+import { FORWARD_OUTLINE_PASS_UNIFORM_LENGTH, ForwardOutlineSettings, defaults } from "../../../void/src/void3d/forwardOutline";
 import { reserveUniforms, releaseUniforms } from "../../../void/src/void3d/draw";
 import { UniformBlock } from "../../../void/src/void3d/material";
 import { MATERIAL_UNIFORM_SLOT } from "../../../void/src/void3d/gpu3d";
@@ -34,12 +34,13 @@ test "forward outline allocates its existing CPU blocks once and disabled scenes
 	try {
 		const pool = refs[0].context.uniforms;
 		const initial = pool.used;
+		const outlined = initial + FORWARD_OUTLINE_PASS_UNIFORM_LENGTH;
 		setBlend(0.5); flush();
-		assert pool.used === initial + 20;
+		assert pool.used === outlined, `${pool.used - initial} floats reserved`;
 		setBlend(0.0); flush();
-		assert pool.used === initial + 20;
+		assert pool.used === outlined, `${pool.used - initial} floats reserved`;
 		setBlend(1.0); flush();
-		assert pool.used === initial + 20 && refs.length === 1;
+		assert pool.used === outlined && refs.length === 1;
 	} finally { dispose(); }
 	assert refs[0].context.closed && refs[0].context.uniforms.closed && refs[0].scene.closed;
 }
