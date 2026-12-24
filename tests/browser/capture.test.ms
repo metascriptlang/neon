@@ -30,7 +30,8 @@ const CHOOSE_PNG = "(() => { const c = document.createElement('canvas'); c.width
 const SYNTHETIC_MICROPHONE = "(() => { const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);" +
 	" navigator.mediaDevices.getUserMedia = (c) => { if (c && c.audio && !c.video) { const ctx = new AudioContext();" +
 	" const o = ctx.createOscillator(); const d = ctx.createMediaStreamDestination(); o.connect(d); o.start();" +
-	" return Promise.resolve(d.stream); } return real(c); }; return 'stubbed'; })()";
+	" return new Promise((given) => { const sounding = () => { if (ctx.currentTime > 0) given(d.stream); else setTimeout(sounding, 5); }; sounding(); }); }" +
+	" return real(c); }; return 'stubbed'; })()";
 
 test "the library picker is a file input: a chosen png becomes an asset with its size, name and base64" {
 	domHost();
