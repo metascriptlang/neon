@@ -14,7 +14,8 @@
 # The macOS window and GPU programs run apart in tests/darwin.sh, so this gate takes any host
 # (run-remote.sh with no platform flag) and only that script takes a Mac (run-remote.sh --mac).
 # The native files are built as one index and --tests-isolated runs each file in a process of its own. The
-# tests/platform/raiser* files are an index apart: they link the compiler, 6 minutes of build.
+# tests/platform/raiser* files are an index apart: they link the compiler, 6 minutes of build. So is nativeLibraryLink:
+# it links the real desktop bridge, which the other files mock.
 # GATE_SHARD=raiser runs only that index. GATE_SHARD=k/n runs only the other test files whose 0-based index is k modulo
 # n, natively and in JS; GATE_SHARD=lanes runs only the lanes beside them. The shards 0/n to n-1/n, raiser and lanes
 # together are the whole gate, on as many hosts. GATE_FILES names the test files to run in place of all.
@@ -55,7 +56,9 @@ buildOnce() {
 }
 DUMMY='platform/(sokolCanvas|raiser[A-Za-z0-9]*)[.]|render/scene3d(Precompile|Line|Decal|Assets)[.]'
 if [ $guests = 1 ]; then buildOnce guests "$(ls tests/platform/raiser*.test.ms)" --release --lto=off -d:voidDummy; fi
-buildOnce host "$(echo "$files" | grep -vE "$DUMMY")"
+LINK='platform/nativeLibraryLink[.]'
+buildOnce host "$(echo "$files" | grep -vE "$DUMMY|$LINK")"
+buildOnce link "$(echo "$files" | grep -E "$LINK")"
 buildOnce dummy "$(echo "$files" | grep -E "$DUMMY")" -d:voidDummy
 for f in $files; do
 	case "$f" in
