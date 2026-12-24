@@ -86,4 +86,4 @@ function App(): NeonNode {
 	);
 }
 
-exit(runWindow({ ...desktopOptions("Neon Scene3D", 800, 500), font: "../void/assets/font.ttf" }, App));
+exit(runWindow(desktopOptions("Neon Scene3D", 800, 500), App));

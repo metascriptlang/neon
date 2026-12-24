@@ -37,5 +37,5 @@ function App(): NeonNode {
 	return element(<Void style={{ backgroundColor: "#1e1e2e" }}><View style={{ flexGrow: 1 }} /></Void>);
 }
 
-const opts: DesktopOptions = { ...desktopOptions("Neon audio", 320, 160), font: "../void/assets/font.ttf" };
+const opts: DesktopOptions = desktopOptions("Neon audio", 320, 160);
 exit(runWindow(opts, App));

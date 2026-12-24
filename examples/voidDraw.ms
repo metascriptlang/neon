@@ -54,5 +54,5 @@ function App(): NeonNode {
 	return element(<Void style={{ backgroundColor: "#1e1e2e" }} ref={drawing()} />);
 }
 
-const opts: DesktopOptions = { ...desktopOptions("Neon draws a Void", 640, 360), font: "../void/assets/font.ttf" };
+const opts: DesktopOptions = desktopOptions("Neon draws a Void", 640, 360);
 exit(runWindow(opts, App));

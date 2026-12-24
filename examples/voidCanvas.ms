@@ -2,9 +2,8 @@
 // canvas under --os=emcc), with the frame counts a timer's write asks for and the window draws,
 // every input event the focused row area receives, and a text field for an IME.
 //   msc build examples/voidCanvas.ms --output=out/voidCanvas.exe
-//   out/voidCanvas.exe            (run from the neon checkout: the font path is relative)
-//   web: void/scripts/build-web.sh with VOID_WEB_ENTRY=../neon/examples/voidCanvas.ms, which preloads
-//   void's assets/font.ttf at the package path canvasOptions names
+//   out/voidCanvas.exe
+//   web: void/scripts/build-web.sh with VOID_WEB_ENTRY=../neon/examples/voidCanvas.ms
 
 import { element } from "../src/macros/ui/element";
 import { NeonNode } from "../src/render/node";
@@ -15,7 +14,7 @@ import { ForList } from "../src/macros/ui/flow";
 import { PixelRatio } from "../src/api/pixelRatio";
 import { TextSpan } from "../src/render/hostTypes";
 import { Void, View, Text, TextInput } from "../src/components/primitives";
-import { runCanvas, CanvasOptions, canvasOptions, canvasFrameCounts } from "../src/platform/sokol/canvas";
+import { runCanvas, canvasOptions, canvasFrameCounts } from "../src/platform/sokol/canvas";
 import { exit } from "std/process";
 
 interface GridRow {
@@ -75,11 +74,4 @@ function App(): NeonNode {
 	);
 }
 
-when (emcc) {
-	function fontFile(): string { return canvasOptions(0, 0).font; }
-} else {
-	function fontFile(): string { return "../void/assets/font.ttf"; }
-}
-
-const opts: CanvasOptions = { ...canvasOptions(640, 240), font: fontFile() };
-exit(runCanvas(opts, App));
+exit(runCanvas(canvasOptions(640, 240), App));

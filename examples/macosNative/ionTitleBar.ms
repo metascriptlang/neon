@@ -38,5 +38,5 @@ function App(): NeonNode {
 	);
 }
 
-const opts: DesktopOptions = { ...desktopOptions("Neon overlay titlebar", 480, 240), font: "../void/assets/font.ttf", titleBar: "overlay" };
+const opts: DesktopOptions = { ...desktopOptions("Neon overlay titlebar", 480, 240), titleBar: "overlay" };
 exit(runWindow(opts, App));

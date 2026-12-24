@@ -66,5 +66,5 @@ function App(): NeonNode {
 	);
 }
 
-const opts: DesktopOptions = { ...desktopOptions("Neon frames", 320, 120), font: "../void/assets/font.ttf" };
+const opts: DesktopOptions = desktopOptions("Neon frames", 320, 120);
 exit(runWindow(opts, App));

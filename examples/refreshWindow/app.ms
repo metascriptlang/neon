@@ -9,5 +9,5 @@ function App(): NeonNode {
 	</Void>;
 }
 
-const opts: DesktopOptions = { ...desktopOptions("Neon refresh window", 480, 320), font: "../../../void/assets/font.ttf" };
+const opts: DesktopOptions = desktopOptions("Neon refresh window", 480, 320);
 exit(runWindow(opts, App));

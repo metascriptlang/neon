@@ -62,5 +62,5 @@ function App(): NeonNode {
 	);
 }
 
-const opts: DesktopOptions = { ...desktopOptions("Neon void inputs", 640, 360), font: "../void/assets/font.ttf" };
+const opts: DesktopOptions = desktopOptions("Neon void inputs", 640, 360);
 exit(runWindow(opts, App));
