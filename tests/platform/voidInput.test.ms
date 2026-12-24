@@ -461,6 +461,23 @@ test "a cellWidth Text narrower than its text stays one line" {
 	assert label.xForIndex(15) === 150.0, "grapheme 15 stays on the first line: x=" + label.xForIndex(15).toString();
 }
 
+test "a cellWidth that arrives after the first layout ends the wrap, and one that goes back to 0 wraps again" {
+	const vh = host();
+	const [cell, setCell] = createSignal(0);
+	render(element(<View style={{ width: 100 }}><Text cellWidth={cell()}>abcdefghij klmnopqrst</Text></View>), vh.host, vh.root);
+	vh.layout(100.0, 100.0);
+	const label = paragraph(vh.tree.childrenOf(top(vh))[0]);
+	const rowOf15 = (): float32 => label.lineBoxAt(15).top;
+	const first = label.lineBoxAt(0).top;
+	assert rowOf15() > first, `plain text wraps in 100 points: ${rowOf15()}`;
+	flush((): void => { setCell(10); });
+	vh.layout(100.0, 100.0);
+	assert rowOf15() === first && label.xForIndex(15) === 150.0, `one row of cells: ${rowOf15()} ${label.xForIndex(15)}`;
+	flush((): void => { setCell(0); });
+	vh.layout(100.0, 100.0);
+	assert rowOf15() > first, `plain again: ${rowOf15()}`;
+}
+
 test "cellWidths puts a wide grapheme on two cells of the grid, and follows a change" {
 	const vh = host();
 	const [widths, setWidths] = createSignal<uint8[]>([2, 0, 0, 2, 0, 0, 1]);

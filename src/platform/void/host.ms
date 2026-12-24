@@ -2449,7 +2449,10 @@ export function createVoidHostWith(
 				const cell = parseFloat(value) as float32;
 				if (!(cell >= 0.0)) { throw new Error(`void host: cellWidth "${value}" is not zero or more points`); }
 				n.cell = cell;
-				if (n.para !== null) { (n.para as NodeRef).setForceWidth(cell); }
+				if (n.para !== null) {
+					(n.para as NodeRef).setForceWidth(cell);
+					if (cell > 0.0) { (n.para as NodeRef).setMaxWidth(0.0); }
+				}
 				remeasure(n);
 			} else if (name === "cellWidths") {
 				if (!n.isText) { throw new Error("void host: cellWidths belongs on a Text"); }
