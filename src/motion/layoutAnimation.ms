@@ -123,10 +123,8 @@ export function takeLayoutAnimation(): LayoutAnimationPlan | null {
 	return layoutPlan(config as LayoutAnimationConfig);
 }
 
-// Every field spelled out: a nested literal's absent fields read `undefined` on JS
-// (compiler card 2026-10-06-js-optional-fields-through-nullable-constructor.md).
 function anim(type: LayoutAnimationType, property: LayoutAnimationProperty | null, springDamping: number | null): LayoutAnimationAnim {
-	return { type, property, duration: null, delay: null, springDamping, initialVelocity: null };
+	return { type, property, springDamping };
 }
 
 function createConfig(duration: number, type: LayoutAnimationType, property: LayoutAnimationProperty): LayoutAnimationConfig {
