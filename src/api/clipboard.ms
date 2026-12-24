@@ -1,4 +1,4 @@
-import { ClipboardServices, clipboardServices } from "./clipboardServices";
+import { clipboardServices } from "./clipboardServices";
 
 when (js && !server) {
 	import { browserClipboardServices as platform } from "../platform/browser/clipboard";
@@ -7,6 +7,7 @@ when (js && !server) {
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionClipboardServices as platform } from "../platform/ion/clipboard";
 } else {
+	import type { ClipboardServices } from "./clipboardServices";
 	const platform: ClipboardServices | null = null;
 }
 

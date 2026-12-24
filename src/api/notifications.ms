@@ -1,6 +1,6 @@
 import { EventSubscription, Listeners } from "./subscription";
 import {
-	NotificationServices, NotificationSpec, ScheduleReply, listenNotificationEvents, notificationServices,
+	NotificationSpec, ScheduleReply, listenNotificationEvents, notificationServices,
 } from "./notificationServices";
 import { finiteOrNull } from "./hostCodec";
 import { Permissions, PermissionResponse } from "./permissions";
@@ -12,6 +12,7 @@ when (js && !server) {
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionNotifications as platform } from "../platform/ion/notifications";
 } else {
+	import type { NotificationServices } from "./notificationServices";
 	const platform: NotificationServices | null = null;
 }
 

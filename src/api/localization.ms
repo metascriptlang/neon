@@ -1,10 +1,11 @@
-import { LocaleFields, LocaleSnapshot, LocalizationServices, localizationServices } from "./localizationServices";
+import { LocaleFields, LocaleSnapshot, localizationServices } from "./localizationServices";
 
 when (js && !server) {
 	import { browserLocalizationServices as platform } from "../platform/browser/localization";
 } else when (!raiser && (ios || android)) {
 	import { nativeLocalizationServices as platform } from "../platform/native/localization";
 } else {
+	import type { LocalizationServices } from "./localizationServices";
 	const platform: LocalizationServices | null = null;
 }
 

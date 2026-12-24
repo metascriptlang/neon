@@ -1,4 +1,4 @@
-import { LocationFix, LocationRequest, LocationServices, locationServices } from "./locationServices";
+import { LocationFix, LocationRequest, locationServices } from "./locationServices";
 import { INT32_MAX, checkedInt32, finiteOrNull } from "./hostCodec";
 import { Permissions, PermissionResponse } from "./permissions";
 
@@ -7,6 +7,7 @@ when (js && !server) {
 } else when (!raiser && (ios || android)) {
 	import { nativeLocationServices as platform } from "../platform/native/geolocation";
 } else {
+	import type { LocationServices } from "./locationServices";
 	const platform: LocationServices | null = null;
 }
 

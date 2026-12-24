@@ -1,5 +1,5 @@
 import { INT32_MAX, checkedInt32 } from "./hostCodec";
-import { VibrationServices, vibrationServices } from "./vibrationServices";
+import { vibrationServices } from "./vibrationServices";
 
 when (js && !server) {
 	import { browserVibrationServices as platform } from "../platform/browser/vibration";
@@ -8,6 +8,7 @@ when (js && !server) {
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionVibrationServices as platform } from "../platform/ion/vibration";
 } else {
+	import type { VibrationServices } from "./vibrationServices";
 	const platform: VibrationServices | null = null;
 }
 

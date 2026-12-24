@@ -1,11 +1,12 @@
 import {
-	CaptureServices, RecordingSetup, RecordingState, SoundSetup, SoundState, captureServices, unloadedSound,
+	RecordingSetup, RecordingState, SoundSetup, SoundState, captureServices, unloadedSound,
 } from "./captureServices";
 import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
 	import { browserCaptureServices as platform } from "../platform/browser/captureServices";
 } else {
+	import type { CaptureServices } from "./captureServices";
 	const platform: CaptureServices | null = null;
 }
 

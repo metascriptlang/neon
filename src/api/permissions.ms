@@ -1,4 +1,4 @@
-import { PermissionReply, PermissionServices, permissionServices } from "./permissionServices";
+import { PermissionReply, permissionServices } from "./permissionServices";
 import { Alert, AlertButton } from "./alert";
 
 when (js && !server) {
@@ -8,6 +8,7 @@ when (js && !server) {
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionPermissionServices as platform } from "../platform/ion/permissions";
 } else {
+	import type { PermissionServices } from "./permissionServices";
 	const platform: PermissionServices | null = null;
 }
 

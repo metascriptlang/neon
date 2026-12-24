@@ -6,7 +6,7 @@ import { Platform } from "./platform";
 import { INT32_MAX, checkedInt32 } from "./hostCodec";
 import { ElementHandle } from "../render/measure";
 import {
-	AccessibilityFlag, AccessibilityServices, accessibilityServices, listenAccessibilityFlags, reduceMotionState, screenReaderState,
+	AccessibilityFlag, accessibilityServices, listenAccessibilityFlags, reduceMotionState, screenReaderState,
 } from "./accessibilityServices";
 
 when (js && !server) {
@@ -14,6 +14,7 @@ when (js && !server) {
 } else when (!raiser && (ios || android)) {
 	import { nativeAccessibilityServices as platform } from "../platform/native/accessibilityInfo";
 } else {
+	import type { AccessibilityServices } from "./accessibilityServices";
 	const platform: AccessibilityServices | null = null;
 }
 

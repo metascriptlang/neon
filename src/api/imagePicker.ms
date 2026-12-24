@@ -1,10 +1,11 @@
-import { CaptureServices, PickReply, PickRequest, PickedAsset, captureServices } from "./captureServices";
+import { PickReply, PickRequest, PickedAsset, captureServices } from "./captureServices";
 import { INT32_MAX, checkedInt32 } from "./hostCodec";
 import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
 	import { browserCaptureServices as platform } from "../platform/browser/captureServices";
 } else {
+	import type { CaptureServices } from "./captureServices";
 	const platform: CaptureServices | null = null;
 }
 

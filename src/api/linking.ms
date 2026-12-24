@@ -1,5 +1,5 @@
 import { EventSubscription, Listeners } from "./subscription";
-import { LinkingServices, linkingServices, listenUrls } from "./linkingServices";
+import { linkingServices, listenUrls } from "./linkingServices";
 
 when (js && !server) {
 	import { browserLinkingServices as platform } from "../platform/browser/linking";
@@ -8,6 +8,7 @@ when (js && !server) {
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionLinkingServices as platform } from "../platform/ion/linking";
 } else {
+	import type { LinkingServices } from "./linkingServices";
 	const platform: LinkingServices | null = null;
 }
 

@@ -2,7 +2,7 @@ import { Accessor, createSignal, untrack } from "../core/signal";
 import { flush } from "../core/runtime";
 import { onChange } from "./subscription";
 import {
-	NetInfoServices, NetInfoState, listenNetInfo, netInfoServices, netInfoServicesGeneration,
+	NetInfoState, listenNetInfo, netInfoServices, netInfoServicesGeneration,
 } from "./netInfoServices";
 
 when (js && !server) {
@@ -10,6 +10,7 @@ when (js && !server) {
 } else when (!raiser && (ios || android)) {
 	import { nativeNetInfoServices as platform } from "../platform/native/netInfo";
 } else {
+	import type { NetInfoServices } from "./netInfoServices";
 	const platform: NetInfoServices | null = null;
 }
 
