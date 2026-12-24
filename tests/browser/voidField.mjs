@@ -1,13 +1,18 @@
 // Real Chrome, real keys: a TextInput Neon draws on a Void canvas, beside an input of the page.
 // Usage: node tests/browser/voidField.mjs <playwright index.mjs>, with emcc on PATH.
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { startServer } from "./server.mjs";
 
-mkdirSync("tests/browser/out/voidField", { recursive: true });
-execFileSync(process.env.MSC ?? "msc", ["build", "tests/browser/voidField.ms", "--os=emcc", "-d:webgl2",
-	"--passL=--preload-file ../void/assets/font.ttf@assets/font.ttf", "--output=tests/browser/out/voidField/voidField.js"], { stdio: ["ignore", "ignore", "inherit"] });
+const msc = process.env.MSC ?? "msc";
+const out = "tests/browser/out/voidField";
+const run = (command, ...args) => execFileSync(command, args, { stdio: ["ignore", "ignore", "inherit"] });
+mkdirSync(out, { recursive: true });
+run(msc, "build", "tests/browser/voidField.ms", "--os=emcc", "-d:webgl2", `--output=${out}/voidField.js`, `--depfile=${out}/inputs.d`);
+run(msc, "build", "../void/src/loader/shipAssets.ms", "--release", `--output=${out}/shipAssets`);
+run(`${out}/shipAssets`, `${out}/inputs.d`, `${out}/voidField.js`, `${out}/shipped`, `--msc=${msc}`);
+copyFileSync("tests/browser/voidField.html", `${out}/shipped/voidField.html`);
 const { server, port } = await startServer(process.cwd());
 const { chromium } = await import(pathToFileURL(process.argv[2]).href);
 const browser = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome", args: ["--enable-unsafe-swiftshader"] });
@@ -40,7 +45,7 @@ async function step(name, act, state, want) {
 const press = (...keys) => async () => { for (const key of keys) await page.keyboard.press(key); };
 const type = (what) => () => page.keyboard.type(what);
 
-await page.goto(`http://127.0.0.1:${port}/tests/browser/voidField.html`);
+await page.goto(`http://127.0.0.1:${port}/${out}/shipped/voidField.html`);
 await step("the canvas draws its field", async () => {}, () => said.includes("field ready"), true);
 if (failed > 0) { console.log(said.join("\n")); process.exit(1); }
 await step("typed", type("hello world"), text, "hello world");
