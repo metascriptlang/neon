@@ -26,12 +26,20 @@ export interface TextureOptions {
 
 export function useTexture(path: string, options: TextureOptions = {}): Accessor<TextureId> {
 	const state = requireScene("useTexture").state;
+	const context = state.handle.context;
 	const url = useContext(assetUrlScope)(path);
 	const filter = options.filter === null ? FilterMode.Linear : options.filter as FilterMode;
 	const wrap = options.wrap === null ? Wrap.Clamp : options.wrap as Wrap;
 	const entry = loadImage(url);
 	defer entry.releaseImage();
-	const texture = sceneTexture(state, entry, path, filter, wrap);
+	if (entry.loadState() === LoadState.Failed) { throw new Error(`useTexture: ${path}: ${entry.error}`); }
+	const added = addImageTexture(context, entry, filter, wrap);
+	if (!added.ok) { throw new Error(`useTexture: ${path} did not upload: ${added.error}`); }
+	const texture = added.value;
+	onCleanup((): void => {
+		const released = releaseTexture(context, texture);
+		if (!released.ok) { throw new Error(`useTexture: releasing ${path} failed: ${released.error}`); }
+	});
 	if (entry.loadState() === LoadState.Pending) { awaitImage(state, entry, path); }
 	return accessor((): TextureId => texture);
 }
@@ -56,25 +64,6 @@ async function imageArrived(entry: ImageEntry, path: string): Promise<boolean> {
 		throw new Error(`useTexture: ${path}: ${error.message}`);
 	}
 	return true;
-}
-
-function sceneTexture(state: SceneState, entry: ImageEntry, path: string, filter: FilterMode, wrap: Wrap): TextureId {
-	for (const shared of state.textures) {
-		if (shared.url === entry.url && shared.filter === filter && shared.wrap === wrap) { return shared.texture; }
-	}
-	if (entry.loadState() === LoadState.Failed) { throw new Error(`useTexture: ${path}: ${entry.error}`); }
-	const loaded = addImageTexture(state.handle.context, entry, filter, wrap);
-	if (!loaded.ok) { throw new Error(`useTexture: ${path} did not upload: ${loaded.error}`); }
-	state.textures.push({ url: entry.url, filter, wrap, texture: loaded.value });
-	return loaded.value;
-}
-
-export function releaseSceneTextures(state: SceneState): void {
-	for (const entry of state.textures) {
-		const released = releaseTexture(state.handle.context, entry.texture);
-		if (!released.ok) { throw new Error(`Scene3D: releasing the texture of ${entry.url} failed: ${released.error}`); }
-	}
-	state.textures.length = 0;
 }
 
 // The model once it and its images are in: pending until then, so read it where a wait is tracked, in a prop, a memo or

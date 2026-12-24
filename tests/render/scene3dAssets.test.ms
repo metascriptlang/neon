@@ -3,8 +3,8 @@ import { createAsyncMemo } from "../../src/core/memo";
 import { Gate, gated, release } from "../core/asyncClock";
 import { flush } from "../../src/core/runtime";
 import { sleepAsync } from "std/core/promise";
-import { Loading, Errored } from "../../src/macros/ui/flow";
-import { loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
+import { Loading, Errored, Show } from "../../src/macros/ui/flow";
+import { imageCache, loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
 import { Dispose } from "../../src/core/types";
 import { element } from "../../src/macros/ui/element";
 import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
@@ -12,9 +12,11 @@ import { NeonNode, Host } from "../../src/render/hostTypes";
 import { Void } from "../../src/components/primitives";
 import { Scene3D, Scene3DHandle, Group, Mesh, createMaterial, Gltf, GltfGraph, GltfMaterialEdit, GltfMaterialInfo, useTexture, useGltf, gltfMaterials, editGltf, assetUrlScope, AssetUrl } from "../../src/components/scene3d";
 import { findByName, nodeIdAt } from "../../../void/src/void3d/scene";
-import { isTexture } from "../../../void/src/void3d/texture";
+import { TextureId, isTexture } from "../../../void/src/void3d/texture";
 import { MeshData, addPlane } from "../../../void/src/void3d/meshData";
 import { vec3 } from "../../../void/src/math/math3d";
+import { buryDoomed, hasTexture } from "../../../void/src/void3d/draw";
+import { contextGeneration } from "../../../void/src/gpu/door";
 
 when (voidDummy) {
 	import { doorSetup } from "../../../void/src/gpu/doorGpu.ms";
@@ -69,6 +71,30 @@ test "useTexture reads its file by the URL its scope names, mounts at once, and 
 	assert !has(waiting, "fallback") && has(waiting, "tiled"), "the content shows once the image arrived";
 	waiting.cleanup();
 	bare.cleanup();
+}
+
+test "a texture goes with the last component that uses it, and its image stays for the next" {
+	const [first, setFirst] = createSignal(true);
+	const [second, setSecond] = createSignal(true);
+	const used: TextureId[] = [];
+	const Tiled: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => { used.push(useTexture(TILE)()); };
+	const m = scene(element(<>
+		{Show({ when: accessor((): boolean => first()), children: Tiled })}
+		{Show({ when: accessor((): boolean => second()), children: Tiled })}
+	</>));
+	const context = m.handle.context;
+	await settled(TILE);
+	assert used[0] == used[1], "one image with one sampling is one texture";
+	setFirst(false); flush();
+	assert context.hasTexture(used[1]), "the other component still draws it";
+	setSecond(false); flush();
+	assert !context.hasTexture(used[1]), "the scene kept a texture nothing draws";
+	const _buried = buryDoomed(context, contextGeneration());
+	const kept = imageCache().peek(TILE);
+	assert kept !== null && kept.holders === 0, "the next frame lets its image go, and it stays loaded";
+	setFirst(true); flush();
+	assert context.hasTexture(used[2]) && context.awaitedImages.length === 0, "the next user draws it at once";
+	m.cleanup();
 }
 
 test "useTexture of a file that does not decode reaches the Errored above it, naming the path" {

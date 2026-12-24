@@ -86,10 +86,10 @@ function frame(): void {
 		const held: TextureId = tile;
 		setShown(false);
 		flush();
-		if (!context.hasTexture(held)) { fail("hiding the tile released the scene's texture"); return; }
+		if (context.hasTexture(held)) { fail("the scene kept the texture of a hidden tile"); return; }
 		setShown(true);
 		flush();
-		if (tile != held) { fail("showing the tile again uploaded another texture"); return; }
+		if (context.awaitedImages.length > 0) { fail("showing the tile again loaded its image again"); return; }
 		baseTextures = context.liveTextures();
 		setMany(true);
 		flush();
@@ -103,14 +103,14 @@ function frame(): void {
 		flush();
 		setShown(false);
 		flush();
-		if (context.liveTextures() !== baseTextures + 1) { fail(`the scene keeps ${context.liveTextures() - baseTextures} textures past their users, want 1 beside the tile's`); return; }
+		if (context.liveTextures() !== baseTextures - 1) { fail(`the scene holds ${context.liveTextures() - baseTextures + 1} textures past their users`); return; }
 	}
 	clear();
 	frames += 1;
 	if (frames === 4) {
 		const dispose = cleanup;
 		if (dispose !== null) { dispose(); }
-		console.log("PASS scene3dAssets device: useTexture uploads the 8x8 tile; users of one path and options share one texture, kept until the scene unmounts and released then; useGltf mounts the board once it is in");
+		console.log("PASS scene3dAssets device: useTexture uploads the 8x8 tile; users of one path and options share one texture, released with the last of them; useGltf mounts the board once it is in");
 		process.exit(0);
 	}
 }

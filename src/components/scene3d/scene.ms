@@ -29,7 +29,6 @@ import { PixelFormat, contextGeneration, formatRenderable } from "../../../../vo
 import { Scene3D as VoidScene3D, NodeId3D, NO_NODE_ID, closeScene, setAmbient, refresh, collectLights } from "../../../../void/src/void3d/scene";
 import { resolve, writeCameraBlock } from "../../../../void/src/void3d/camera";
 import { Scene3DHandle, SceneState, LightShadow, LightSlot, SCENE_UNIFORM_INITIAL, mountOwned, mountSceneChildren, viewCamera, valueOr } from "./core";
-import { releaseSceneTextures } from "./assets";
 import { runBeforeRefresh } from "./core";
 import { useVoidClock } from "../../render/voidClock";
 import { NeonEvent } from "../../render/event";
@@ -184,7 +183,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 				invalidate();
 			};
 			const state: SceneState = {
-				handle: handle, defaultMaterial: null, cameras: [], geometries: [], textures: [], invalidate: invalidate, beforeRefresh: [], cameraFollowers: [],
+				handle: handle, defaultMaterial: null, cameras: [], geometries: [], invalidate: invalidate, beforeRefresh: [], cameraFollowers: [],
 				shadowMaterials: [null, null, null, null], shadowOf: shadowOf,
 			};
 			if (hdr) { setToneMode(renderer.core, ToneMode.Filmic); }
@@ -289,7 +288,6 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 					if (!released.ok) { throw new Error("Scene3D: releaseMaterial failed: " + released.error.toString()); }
 					state.shadowMaterials[i] = null;
 				}
-				releaseSceneTextures(state);
 				closeContext(context);
 			});
 			if (props.outlineBlend !== null || props.outlineSettings !== null) {
