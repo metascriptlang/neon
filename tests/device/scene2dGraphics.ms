@@ -78,10 +78,12 @@ function frame(): void {
 	scene.prepare((fbWidth() as float32) / dpi, (fbHeight() as float32) / dpi, dpi);
 	beginScreenPass({ x: 0.0, y: 0.0, z: 0.2, w: 1.0 });
 	scene.drawScreen(); endPass(); commit();
-	if (mesh.stale || mesh.vertexCount !== (expected.mesh.length as int32) / 8 ||
-		drawCallCount() !== 1 || vertexBufferBytes() <= 0) {
-		fail("prepared Graphics did not submit exactly one device draw"); return;
+	if (mesh.stale) { fail("prepared Graphics is still stale"); return; }
+	if (mesh.vertexCount !== (expected.indices.length as int32)) {
+		fail(`prepared Graphics draws ${mesh.vertexCount} vertices of ${expected.indices.length}`); return;
 	}
+	if (drawCallCount() !== 1) { fail(`prepared Graphics took ${drawCallCount()} device draws`); return; }
+	if (vertexBufferBytes() <= 0) { fail("prepared Graphics sent no vertices"); return; }
 	frames += 1;
 	if (frames === 12) {
 		const dispose = cleanup;
