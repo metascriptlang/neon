@@ -4,7 +4,7 @@ import { Cleanup } from "../../core/types";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { CameraView } from "../../../../void/src/void3d/camera";
 import { Bounds3D, empty, addBounds, isEmpty, size, center, transformed } from "../../../../void/src/void3d/bounds";
-import { NodeId3D, NO_NODE_ID, Transform3D, addGroup, setLocal, worldOf } from "../../../../void/src/void3d/scene";
+import { NodeId3D, NO_NODE_ID, Transform3D, addGroup, setLocal, syncSceneMorphGeometry, worldOf } from "../../../../void/src/void3d/scene";
 import { Vec3, vec3 } from "../../../../void/src/math/math3d";
 import { Group } from "./group";
 import { NodeProps, mountOwned, requireScene, localOf, bindNode, ownNode, mountNodeChildren, onBeforeRefresh, valueOr } from "./core";
@@ -95,11 +95,15 @@ export function Center(props: CenterProps): NeonNode {
 				const toInner = innerWorld.value.inverse();
 				const meshes = scene.getMeshes(inner);
 				if (!meshes.ok) { throw new Error("Center: getMeshes failed: " + meshes.error.toString()); }
+				const morphs = syncSceneMorphGeometry(scene);
+				if (!morphs.ok) { throw new Error("Center: a morphed mesh has no shape to measure: " + morphs.error.toString()); }
 				let box: Bounds3D = Bounds3D.empty();
 				for (const mesh of meshes.value) {
 					const world = worldOf(scene, mesh);
 					if (!world.ok) { throw new Error("Center: a mesh has no world pose: " + world.error.toString()); }
-					const mine = context.meshData[scene.meshes[scene.nodes[mesh.index].payload].mesh.index].bounds;
+					const instance = scene.meshes[scene.nodes[mesh.index].payload];
+					const morphed = instance.morphed;
+					const mine = morphed !== null ? morphed.bounds : context.meshData[instance.mesh.index].bounds;
 					addBounds(box, mine.transformed(world.value * toInner));
 				}
 				if (box.isEmpty()) {

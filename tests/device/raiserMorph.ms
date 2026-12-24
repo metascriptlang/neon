@@ -8,7 +8,7 @@ import { View } from "../../src/components/primitives";
 import { Scene3DHandle } from "../../src/components/scene3d";
 import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString } from "../../src/platform/raiser/native";
 import { guestScenes } from "../../src/platform/raiser/scene3dHost";
-import { DrawItem } from "../../../void/src/void3d/draw";
+import { DrawItem, localBounds } from "../../../void/src/void3d/draw";
 import { refreshChecked } from "../../../void/src/void3d/scene";
 import { settleLoads } from "../../../void/src/loader/load";
 import { gfxSetup } from "../../../void/src/host/gpu";
@@ -37,7 +37,7 @@ function bounds(): string {
 	const refreshed = refreshChecked(handle.scene, items);
 	if (!refreshed.ok) { return `refresh failed: ${refreshed.error}`; }
 	if (items.length !== 1) { return `${items.length} draw items`; }
-	const b = handle.context.meshData[items[0].mesh.index].bounds;
+	const b = items[0].localBounds(handle.context.meshData);
 	return `${b.min.x},${b.min.y}..${b.max.x},${b.max.y}`;
 }
 
