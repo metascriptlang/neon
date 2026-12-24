@@ -12,7 +12,7 @@ import { neonEvent } from "../../src/render/event";
 import { HostNode } from "../../src/render/hostTypes";
 import { element } from "../../src/macros/ui/element";
 import { Void } from "../../src/components/primitives";
-import { useManualFrames, setFrameDriver, frameNow } from "../../src/animation/frame";
+import { useManualFrames, setFrameDriver, frameNow, wallClockWake } from "../../src/animation/frame";
 import { motionSettle } from "../../src/motion/settle";
 import { NodeRef } from "../../../void/src/void2d/node";
 import { addFont } from "../../../void/src/void2d/font";
@@ -346,4 +346,100 @@ test "a fling on a held guest's ScrollView holds with the guest's clock, steps w
 	closeSlot(slot);
 	setFrameDriver(null);
 	assert errors.length === 0, errors.join("|");
+}
+
+class DisplayTicks {
+	fire: ((target: number) => void) | null = null;
+	asked: int32 = 0;
+
+	tick(target: number): void {
+		const fire = this.fire;
+		this.fire = null;
+		if (fire !== null) { (fire as (target: number) => void)(target); }
+	}
+}
+
+const TICK_AHEAD_MS = 200;
+
+function displayTicks(settled: GuestProgram[]): DisplayTicks {
+	turnFor(TICK_AHEAD_MS + 50);
+	for (const p of settled) { logOf(p); }
+	const ticks = new DisplayTicks();
+	setFrameDriver({
+		now: (): number => performance.now(),
+		schedule: (fire: (target: number) => void): void => {
+			ticks.asked += 1;
+			ticks.fire = fire;
+		},
+		wakeAt: wallClockWake,
+	});
+	return ticks;
+}
+
+test "a live program's frame comes with its host's, at the time that frame reaches the display, and none is asked for when none is wanted" {
+	const p = opened();
+	const q = shared(1);
+	const ticks = displayTicks([p, q]);
+	call(p, "startFrames", 2);
+	call(q, "startFrames", 1);
+	const early = logOf(p) + logOf(q);
+	assert early === "" && ticks.asked === 1, `${ticks.asked} ticks asked for, frames before the first: ${early}`;
+	const target = performance.now() + TICK_AHEAD_MS;
+	ticks.tick(target);
+	assert parseFloat(logOf(p)) === target - p.origin, "the first program's frame is at another time than the tick's target";
+	assert parseFloat(logOf(q)) === target - q.origin, "the second program's frame is at another time than the tick's target";
+	assert ticks.asked === 2, "the frame the first program asked for within its frame is not on the next tick";
+	ticks.tick(target + 8);
+	assert parseFloat(logOf(p)) === target + 8 - p.origin, "the next frame";
+	turnFor(20);
+	assert ticks.asked === 2 && ticks.fire === null, "a tick is asked for while no program wants a frame";
+	assert errors.length === 0, errors.join("\n");
+	setFrameDriver(null);
+}
+
+test "a live program's frame waits while no display ticks, as behind another window, and its timers go on" {
+	const p = opened();
+	const ticks = displayTicks([p]);
+	call(p, "startFrames", 1);
+	call(p, "startTimeout", 5);
+	turnFor(150);
+	const covered = logOf(p);
+	assert covered === "-1", `only the timer runs without a tick: ${covered}`;
+	const target = performance.now() + TICK_AHEAD_MS;
+	ticks.tick(target);
+	assert parseFloat(logOf(p)) === target - p.origin, "the first tick brings the frame that waited";
+	setFrameDriver(null);
+}
+
+test "a transition cut off while no display ticks stands still, and the first tick after its end shows its end value and asks for no more" {
+	const p = opened();
+	const ticks = displayTicks([p]);
+	call(p, "glide", 100);
+	ticks.tick(performance.now() + 8);
+	const cut = logOf(p);
+	turnFor(300);
+	const covered = logOf(p);
+	assert covered === "", `it moved without a tick, from ${cut} to ${covered}`;
+	ticks.tick(performance.now() + 8);
+	ticks.tick(performance.now() + 16);
+	const shown = logOf(p).split(",");
+	assert parseFloat(shown[shown.length - 1]) === 100, `it ended at ${shown.join(",")} after ${cut}`;
+	assert ticks.fire === null, "a tick is asked for after the transition ended";
+	setFrameDriver(null);
+}
+
+test "a program held between asking for a frame and the display's tick keeps that frame for its held clock" {
+	const p = opened();
+	const ticks = displayTicks([p]);
+	call(p, "startFrames", 1);
+	const at = held(p);
+	ticks.tick(performance.now() + 8);
+	assert logOf(p) === "", "the tick ran a held program's frame";
+	const advanced = advanceGuestClock(p, at + 20);
+	assert advanced.ok, advanced.ok ? "" : advanced.error;
+	assert advanced.value.frames === 1, `${advanced.value.frames} frames`;
+	const shown = logOf(p);
+	assert shown === `${at + 1000.0 / 60}`, `the held frame is off the grid from ${at}: ${shown}`;
+	releaseGuestClock(p);
+	setFrameDriver(null);
 }

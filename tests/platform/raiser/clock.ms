@@ -1,14 +1,17 @@
-import { requestFrame } from "../../../src/animation/frame";
+import { cancelFrame, requestFrame } from "../../../src/animation/frame";
 import { element } from "../../../src/macros/ui/element";
 import { View } from "../../../src/components/primitives";
 import { NeonEvent } from "../../../src/render/event";
 import { NeonNode } from "../../../src/render/hostTypes";
+import { createAnimatedValue } from "../../../src/motion/neonValues";
+import { timing } from "pulse/src/value";
 import { mountGuest } from "../../../src/platform/raiser/guest";
 
 export { raiserDispatch, raiserDispose, raiserFrame } from "../../../src/platform/raiser/guest";
 
 let log: number[] = [];
 let intervals: number[] = [];
+let frames: int32[] = [];
 
 export function startInterval(ms: number): void {
 	intervals.push(setInterval((): void => { log.push(performance.now()); }, ms));
@@ -16,7 +19,9 @@ export function startInterval(ms: number): void {
 
 export function reset(): void {
 	for (const id of intervals) { clearInterval(id); }
+	for (const id of frames) { cancelFrame(id); }
 	intervals = [];
+	frames = [];
 	log = [];
 }
 
@@ -29,9 +34,15 @@ export function startFrames(count: number): void {
 	const step = (time: number): void => {
 		log.push(time);
 		left = left - 1;
-		if (left > 0) { requestFrame(step); }
+		if (left > 0) { frames = [requestFrame(step)]; }
 	};
-	requestFrame(step);
+	frames = [requestFrame(step)];
+}
+
+export function glide(to: number): void {
+	const [shown, value] = createAnimatedValue(0.0);
+	value.subscribe((next: number): void => { log.push(next); });
+	value.animate(timing(to, { duration: 200 }));
 }
 
 export function startTimeout(ms: number): void {
