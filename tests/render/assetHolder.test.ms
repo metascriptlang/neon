@@ -5,6 +5,7 @@ import { flush } from "../../src/core/runtime";
 import { AssetHolder, createAssetHolder, preloadAssets } from "../../src/render/assetHolder";
 import { loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
 import { LoadState } from "../../../void/src/loader/load";
+import { loadFont, releaseFont } from "../../../void/src/void2d/fontLoad";
 import { loadGltfFile, releaseGltf } from "../../../void/src/void3d/gltfLoad";
 import { GltfMaterialImport } from "../../../void/src/void3d/gltf";
 import { sleepAsync } from "std/core/promise";
@@ -12,6 +13,7 @@ import { sleepAsync } from "std/core/promise";
 const MODEL = "tests/render/fixtures/emissive.glb";
 const GREEN = "tests/device/assets/green.png";
 const TILE = "examples/windowsNative/tile.png";
+const FONT = "../void/tests/fonts/cascadiaSubset.ttf";
 const MISSING = "tests/platform/fixtures/missing.png";
 
 async function untilReady(holder: AssetHolder): Promise<void> {
@@ -69,7 +71,18 @@ test "a file that fails to load ends the wait and is named, and a released holde
 	assert said === "AssetHolder.add: the holder was released", said;
 }
 
-test "a path that is no image or model is refused by name before anything loads" {
+test "a preloaded font is there for the FontFaces that names it" {
+	const holder = preloadAssets([FONT]);
+	assert !holder.ready(), "it loads";
+	await untilReady(holder);
+	assert holder.ready() && holder.failures().length === 0, holder.failures().join(" | ");
+	const entry = loadFont(FONT);
+	assert entry.loadState() === LoadState.Ready, "a face takes it at once";
+	releaseFont(entry);
+	holder.release();
+}
+
+test "a path that is no image, model or font is refused by name before anything loads" {
 	let said = "";
 	try { preloadAssets([GREEN, "theme.mp3"]); } catch (error) { said = error.message; }
 	assert said.includes(`"theme.mp3" is not a PNG`), said;
