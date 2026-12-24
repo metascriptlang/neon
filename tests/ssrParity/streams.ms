@@ -25,7 +25,7 @@ class Flag {
 	up: boolean = false;
 }
 
-// The outer boundary settles only after the quick sibling's fragment was written, so the chunk order holds under any load.
+// A boundary that settles only after the fragment before it was written, so the chunks hold the same under any load.
 async function afterFlag(flag: Flag, value: int32): Promise<int32> {
 	while (!flag.up) { await sleepAsync(1); }
 	return value;
@@ -38,13 +38,13 @@ function readingAfter(name: string, flag: Flag, value: int32): NeonNode {
 	};
 }
 
-function page(quickWritten: Flag): NeonNode {
+function page(quickWritten: Flag, outerWritten: Flag): NeonNode {
 	return <View style={looks.shell}>
 		<Text>top</Text>
 		<Loading fallback={<Text>wait outer</Text>}>
 			{readingAfter("outer", quickWritten, 1)}
 			<View style={looks.late}><Text>{"a < b & \"c\""}</Text></View>
-			<Loading fallback={<Text>wait inner</Text>}>{reading("inner", 30, 2)}</Loading>
+			<Loading fallback={<Text>wait inner</Text>}>{readingAfter("inner", outerWritten, 2)}</Loading>
 		</Loading>
 		<Loading fallback={<Text>wait quick</Text>}>{reading("quick", 5, 3)}</Loading>
 		<Text>bottom</Text>
@@ -55,8 +55,9 @@ async function main(): Promise<void> {
 	const chunks: string[] = [];
 	let ended = 0;
 	const quickWritten = new Flag();
-	const r = renderToStream(page(quickWritten));
-	r.pipe({ write: (chunk: string): void => { chunks.push(chunk); if (chunks.length >= 2) { quickWritten.up = true; } }, end: (): void => { ended += 1; } });
+	const outerWritten = new Flag();
+	const r = renderToStream(page(quickWritten, outerWritten));
+	r.pipe({ write: (chunk: string): void => { chunks.push(chunk); if (chunks.length >= 2) { quickWritten.up = true; } if (chunks.length >= 3) { outerWritten.up = true; } }, end: (): void => { ended += 1; } });
 	await r;
 	for (let i = 0; i < chunks.length; i += 1) { console.log("chunk " + i.toString() + ": " + chunks[i]); }
 	console.log("ended " + ended.toString());
