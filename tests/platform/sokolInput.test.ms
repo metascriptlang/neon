@@ -1,8 +1,8 @@
 import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../src/render/event";
-import { VoidAreaHandle, AreaKeyEvent, AreaKeyMod, AreaPointerDevice, AreaPointerEvent, AreaPointerKind } from "../../src/render/voidAreaHandle";
-import { Void, View, Text, ScrollView } from "../../src/components/primitives";
+import { AreaLayer, VoidAreaHandle, AreaKeyEvent, AreaKeyMod, AreaPointerDevice, AreaPointerEvent, AreaPointerKind } from "../../src/render/voidAreaHandle";
+import { Void, View, Text, ScrollView, Pressable } from "../../src/components/primitives";
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
 import { ListWheelScrollView, WheelRenderItemInfo } from "../../src/components/listWheel";
 import { flush } from "../../src/core/runtime";
@@ -21,7 +21,11 @@ import { motionSettle } from "../../src/motion/settle";
 import { openDevScope, scopeTree, scopeDown, scopeMove, scopeUp } from "../../src/devtools/scope";
 import { VoidNode } from "../../src/platform/void/host";
 import { TrackpadPhase } from "../../src/platform/sokol/touch";
-import { HostNode } from "../../src/render/hostTypes";
+import { Host, HostNode, VoidArea } from "../../src/render/hostTypes";
+import { getVoidAreaContext } from "../../src/render/voidScope";
+import { layerAnchor } from "../../src/render/voidLayer";
+import { useContext } from "../../src/render/context";
+import { onCleanup } from "../../src/core/cleanup";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { AppEvent, AppEventType, AppTouch } from "../../../void/src/host/window";
 
@@ -350,6 +354,149 @@ test "an area hears a quick pull raw: down when the finger lands, a frame's move
 	setFrameDriver(null);
 }
 
+function touches(log: string[], name: string): { onTouchStart: (e: NeonEvent) => void; onTouchMove: (e: NeonEvent) => void; onTouchEnd: (e: NeonEvent) => void; onTouchCancel: (e: NeonEvent) => void } {
+	const say = (what: string): ((e: NeonEvent) => void) => (e: NeonEvent): void => { log.push(`${name} ${what} ${e.locationX},${e.locationY}`); };
+	return { onTouchStart: say("start"), onTouchMove: say("move"), onTouchEnd: say("end"), onTouchCancel: say("cancel") };
+}
+
+test "a View hears a finger's touch as React Native sends it: the start at the down, a frame's moves as one, past the slop too, and the end" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const t = touches(log, "view");
+	const s = openCanvas(element(
+		<Void>
+			<View style={{ width: 100, height: 100, marginLeft: 10 }} onTouchStart={t.onTouchStart} onTouchMove={t.onTouchMove}
+				onTouchEnd={t.onTouchEnd} onTouchCancel={t.onTouchCancel} />
+		</Void>
+	));
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 60.0);
+	assert log.join("|") === "view start 10,30", "at the down: " + log.join("|");
+	touch(s, AppEventType.TouchesMoved, 1 as int32, 50.0, 60.0);
+	touch(s, AppEventType.TouchesMoved, 1 as int32, 60.0, 60.0);
+	clock.step(1 as int32);
+	touch(s, AppEventType.TouchesMoved, 1 as int32, 260.0, 60.0);
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 280.0, 60.0);
+	assert log.slice(1).join("|") === "view move 20,30|view move 120,30|view end 130,30", "its own touch, outside its box too: " + log.join("|");
+	touch(s, AppEventType.TouchesBegan, 2 as int32, 40.0, 60.0);
+	touch(s, AppEventType.TouchesCancelled, 2 as int32, 40.0, 60.0);
+	assert log.slice(4).join("|") === "view start 10,30|view cancel 10,30", log.join("|");
+	setFrameDriver(null);
+}
+
+test "a scroller that wins the touch cancels it for the content, and one a responder blocks never wins" {
+	const clock = useManualFrames();
+	for (const blocks of [false, true]) {
+		const log: string[] = [];
+		const s = openCanvas(element(
+			<Void>
+				<ScrollView style={{ width: 200, height: 100 }}>
+					<View style={{ width: 200, height: 400 }}
+						onStartShouldSetResponder={(e: NeonEvent): boolean => true}
+						onResponderGrant={(e: NeonEvent): boolean => { log.push("grant"); return blocks; }}
+						onResponderMove={(e: NeonEvent): void => { log.push(`move ${e.y}`); }}
+						onResponderRelease={(e: NeonEvent): void => { log.push("release"); }}
+						onResponderTerminate={(e: NeonEvent): void => { log.push("terminate"); }} />
+				</ScrollView>
+			</Void>
+		));
+		touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 180.0);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 160.0);
+		clock.step(1 as int32);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 120.0);
+		clock.step(1 as int32);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, 40.0, 80.0);
+		clock.step(1 as int32);
+		const scrolled = scrollOf(s) > 0.0;
+		touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 80.0);
+		clock.runAll();
+		assert log.join("|") === (blocks ? "grant|move 80|move 60|move 40|release" : "grant|move 80|terminate"), `blocks ${blocks}: ${log.join("|")}`;
+		assert scrolled === !blocks, `blocks ${blocks}: scrolled ${scrolled}`;
+	}
+	setFrameDriver(null);
+}
+
+test "a Pressable under a finger presses at the down, keeps the press inside its rect, and loses it to a scroller" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = openCanvas(element(
+		<Void>
+			<ScrollView style={{ width: 200, height: 100 }}>
+				<Pressable style={{ width: 200, height: 400 }} onPressIn={(): void => { log.push("in"); }}
+					onPressOut={(): void => { log.push("out"); }} onPress={(): void => { log.push("press"); }} />
+			</ScrollView>
+		</Void>
+	));
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 60.0);
+	assert log.join("|") === "in", "at the down: " + log.join("|");
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 42.0, 60.0);
+	assert log.join("|") === "in|press", "a tap presses once: " + log.join("|");
+	touch(s, AppEventType.TouchesBegan, 2 as int32, 40.0, 60.0);
+	touch(s, AppEventType.TouchesMoved, 2 as int32, 120.0, 60.0);
+	touch(s, AppEventType.TouchesEnded, 2 as int32, 120.0, 60.0);
+	assert log.join("|") === "in|press|in|press", "40 points along it, no scroller of that axis: " + log.join("|");
+	touch(s, AppEventType.TouchesBegan, 3 as int32, 40.0, 180.0);
+	touch(s, AppEventType.TouchesMoved, 3 as int32, 40.0, 120.0);
+	touch(s, AppEventType.TouchesEnded, 3 as int32, 40.0, 120.0);
+	clock.runAll();
+	await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 200); });
+	assert log.join("|") === "in|press|in|press|in|out", "the scroller took it, and the press ended with no click: " + log.join("|");
+	setFrameDriver(null);
+}
+
+test "a lift makes its press before it ends the touch, so what onPress opens or focuses keeps the focus" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = openCanvas(element(
+		<Void>
+			<View style={{ width: 200, height: 100 }} focusable onFocus={(): void => { log.push("focus"); }} onBlur={(): void => { log.push("blur"); }}
+				onPointerDown={(e: NeonEvent): void => { log.push("down"); }} onPointerUp={(e: NeonEvent): void => { log.push("up"); }}
+				onTouchStart={(e: NeonEvent): void => { log.push("start"); }} onTouchEnd={(e: NeonEvent): void => { log.push("end"); }}>
+				<Pressable style={{ width: 200, height: 100 }} onPress={(): void => { log.push("press"); }} />
+			</View>
+		</Void>
+	));
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 60.0);
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 60.0);
+	assert log.join("|") === "start|down|focus|up|press|end", "a quick tap: " + log.join("|");
+	log.length = 0;
+	touch(s, AppEventType.TouchesBegan, 2 as int32, 40.0, 60.0);
+	clock.step(12 as int32);
+	touch(s, AppEventType.TouchesEnded, 2 as int32, 40.0, 60.0);
+	assert log.join("|") === "start|down|up|press|end", "a held one: " + log.join("|");
+	setFrameDriver(null);
+}
+
+test "a finger on a layer that takes the press is cancelled for the content around it" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const taking: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const area = useContext(getVoidAreaContext()) as VoidArea;
+		onCleanup(area.hub.addLayer({
+			anchor: layerAnchor(area, host, parent, before),
+			layout: (width: int32, height: int32): void => {},
+			prepare: (width: int32, height: int32): void => {},
+			draw: (): void => {},
+			hit: (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent): boolean => {
+				if (kind === AreaPointerKind.Button) { log.push(e.pressed ? "layer down" : "layer up"); }
+				return true;
+			},
+		}));
+	};
+	const s = openCanvas(element(
+		<Void>
+			<Pressable style={{ width: 200, height: 100 }} onPressIn={(): void => { log.push("in"); }} onPress={(): void => { log.push("press"); }}>
+				{taking}
+			</Pressable>
+		</Void>
+	));
+	s.area.vh.setLayers((): AreaLayer[] => s.area.hub.layers());
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 60.0);
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 60.0);
+	clock.step(1 as int32);
+	assert log.join("|") === "in|layer down|layer up", log.join("|");
+	setFrameDriver(null);
+}
+
 test "a touch that moves without having begun is refused by name" {
 	const clock = useManualFrames();
 	const s = canvas([]);
@@ -434,7 +581,8 @@ test "a touch drag past the slop drags the ScrollView under it and presses nothi
 	clock.advance(60);
 	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 60.0);
 	clock.runAll();
-	assert scrollOf(s) === dragged && log.length === 0, `a finger that stopped before it lifted leaves no fling, and nothing was pressed: ${scrollOf(s)} ${log.join("|")}`;
+	assert scrollOf(s) === dragged, `a finger that stopped before it lifted leaves no fling: ${scrollOf(s)}`;
+	assert log.join("|") === "cancel", "the content lost the finger to the scroller, and nothing was pressed: " + log.join("|");
 	assert !framePending();
 	setFrameDriver(null);
 }
@@ -483,10 +631,10 @@ test "B4: a touch during the fling stops it and is no tap; a tap once it stopped
 	clock.step(5 as int32);
 	touch(s, AppEventType.TouchesEnded, 2 as int32, 40.0, 100.0);
 	clock.runAll();
-	assert scrollOf(s) === caught && log.length === 0, `the touch held the fling and pressed nothing: ${caught} ${scrollOf(s)} ${log.join("|")}`;
+	assert scrollOf(s) === caught && log.join("|") === "cancel", `the touch held the fling, and the content heard only the first one's cancel: ${caught} ${scrollOf(s)} ${log.join("|")}`;
 	touch(s, AppEventType.TouchesBegan, 3 as int32, 40.0, 100.0);
 	touch(s, AppEventType.TouchesEnded, 3 as int32, 40.0, 100.0);
-	assert log.length === 2 && log[0].startsWith("down "), `the next tap lands: ${log.join("|")}`;
+	assert log.length === 3 && log[1].startsWith("down "), `the next tap lands: ${log.join("|")}`;
 	assert !framePending();
 	setFrameDriver(null);
 }
