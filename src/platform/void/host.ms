@@ -22,6 +22,7 @@ import { ImageTexture, imageTexture, release as releaseTexture } from "../../../
 import { LoadState } from "../../../../void/src/loader/load";
 import { AssetUrl, assetUrlScope } from "../../render/assetScope";
 import { countImageLoads } from "../../render/imageLoads";
+import { memoryWarnings } from "../../api/memoryWarning";
 import { FontFaceScope, fontFaceScope } from "../../render/fontFaces";
 import { awaitedFont, familyFont, scopedFamilies } from "./fontFaces";
 import { FontFileEntry } from "../../../../void/src/void2d/fontLoad";
@@ -418,6 +419,7 @@ let unsettledImages: int32 = 0;
 // Nodes that draw in the font behind their own: one counts until it is laid out again in the font that came.
 let unsettledFonts: int32 = 0;
 countImageLoads((): int32 => unsettledImages + unsettledFonts);
+const _whenMemoryIsLow = memoryWarnings.add((state: string): void => { imageCache().clearIdle(); });
 
 function openImage(url: string, options: ImageLoadOptions): Result<ImageTexture, string> {
 	const entry = loadImage(url, options);

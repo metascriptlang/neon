@@ -1,6 +1,7 @@
 import { Accessor, accessor, createSignal } from "../core/signal";
 import { flush } from "../core/runtime";
-import { EventSubscription, onChange, Listeners } from "./subscription";
+import { EventSubscription, onChange } from "./subscription";
+import { memoryWarnings } from "./memoryWarning";
 
 when (!raiser && !js && (macos || windows || linux)) {
 	import "../platform/ion/appState";
@@ -12,7 +13,6 @@ export type AppStateEvent = "change" | "memoryWarning" | "focus" | "blur";
 // A string signal: createSignal of a literal union is refused (compiler card
 // 2026-10-04-string-literal-union-signal-rejects-its-function-layout.md).
 const [state, setState] = createSignal<string>("active");
-const memoryWarnings = new Listeners<AppStateStatus>();
 
 export class AppState {
 	static currentState: AppStateStatus = "active";
@@ -25,7 +25,7 @@ export class AppState {
 		const name: string = type;
 		return match (name) {
 			"change" => onChange(useAppState(), handler),
-			"memoryWarning" => memoryWarnings.add(handler),
+			"memoryWarning" => memoryWarnings.add((state: string): void => { handler(state as AppStateStatus); }),
 			"focus" => onChange(useAppState(), (next: AppStateStatus): void => {
 				if (next === "active") { handler(next); }
 			}),

@@ -8,6 +8,7 @@ import { createVoidHost, VoidHost, VoidNode } from "../../src/platform/void/host
 import { imageCache, loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
 import { ImageTexture } from "../../../void/src/assets/imageTexture";
 import { imagesLoading } from "../../src/render/imageLoads";
+import { memoryWarnings } from "../../src/api/memoryWarning";
 import { accessor, createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
 import { AssetUrl, assetUrlScope } from "../../src/render/assetScope";
@@ -126,6 +127,21 @@ test "a resizeMode outside React Native's set, a blur and a source on a View are
 	const view = vh.host.createElement("view");
 	assert refusal((): void => { vh.host.setAttr(view, "source", "a.png"); }) ===
 		"void host: source belongs on an Image, not a <view>";
+}
+
+test "a memory warning frees the images nothing shows, and leaves the shown ones" {
+	const vh = createVoidHost();
+	const dispose = render(element(<Image source={{ uri: GREEN }} style={{ width: 100, height: 100 }} />), vh.host, vh.root as HostNode);
+	await laidOutUntil(vh, (): boolean => imagesLoading() === 0);
+	const spare = loadImage(TILE);
+	await spare.loaded;
+	spare.releaseImage();
+	assert imageCache().peek(TILE) !== null, "an image let go stays for a later one";
+	memoryWarnings.emit("active");
+	assert imageCache().peek(TILE) === null, "the idle image outlived the warning";
+	const shown = vh.tree.childrenOf(vh.root as VoidNode)[0].image;
+	assert shown !== null && shown.entry.holders > 0 && imageCache().peek(shown.entry.url) !== null, "the shown image went";
+	dispose();
 }
 
 test "an Image names its file through the assetUrlScope it mounts under, as useTexture does" {
