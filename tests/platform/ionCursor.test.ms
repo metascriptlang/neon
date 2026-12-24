@@ -1,6 +1,6 @@
 import { ionCursor, imageCursorOf } from "../../src/platform/ion/cursor";
 import { Cursor, ImageCursorSpec, imageCursor, parseImageCursor } from "../../src/render/style";
-import { CursorArrow, CursorHand } from "../../../ion/src/index";
+import { CursorArrow, CursorGrab, CursorGrabbing, CursorHand, CursorNotAllowed } from "../../../ion/src/index";
 
 function specOf(cursor: Cursor): ImageCursorSpec {
 	const spec = parseImageCursor(cursor);
@@ -10,7 +10,8 @@ function specOf(cursor: Cursor): ImageCursorSpec {
 
 test "a cursor Ion has no shape for shows the arrow" {
 	assert ionCursor("pointer") === CursorHand;
-	assert ionCursor("grabbing") === CursorArrow && ionCursor("not-allowed") === CursorArrow && ionCursor("auto") === CursorArrow;
+	assert ionCursor("grab") === CursorGrab && ionCursor("grabbing") === CursorGrabbing && ionCursor("not-allowed") === CursorNotAllowed;
+	assert ionCursor("wait") === CursorArrow && ionCursor("auto") === CursorArrow;
 }
 
 test "an image cursor that cannot be read, or is no image, leaves the cursor named after it" {

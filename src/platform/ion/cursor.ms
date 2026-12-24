@@ -1,6 +1,6 @@
 import {
 	Window, setCursor, CursorArrow, CursorHand, CursorIbeam, CursorCross, CursorResizeH, CursorResizeV,
-	createCursor, setImageCursor, ImageCursor,
+	CursorGrab, CursorGrabbing, CursorNotAllowed, createCursor, setImageCursor, ImageCursor,
 } from "../../../../ion/src/index";
 import { Cursor, ImageCursorSpec, parseImageCursor } from "../../render/style";
 import { decodeImage } from "../../../../void/src/assets/image";
@@ -57,5 +57,8 @@ export function ionCursor(name: string): int32 {
 	if (name === "crosshair") { return CursorCross; }
 	if (name === "col-resize") { return CursorResizeH; }
 	if (name === "row-resize") { return CursorResizeV; }
+	if (name === "grab") { return CursorGrab; }
+	if (name === "grabbing") { return CursorGrabbing; }
+	if (name === "not-allowed") { return CursorNotAllowed; }
 	return CursorArrow;
 }
