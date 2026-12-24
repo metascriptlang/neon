@@ -371,8 +371,8 @@ and the invariants that outlived them were moved to the head of the test that pi
   `6b8655024` refuses `T | void` at the declaration, while `T | null` refuses a callback that only
   writes the draft (`lacks an ending return statement`). The callback stays `(draft) => void`, so
   `setStore(() => next)`, `createStore(() => next, seed)` and `createProjection(() => next, seed)`
-  compile and ignore `next`. `tests/core/storeDerivedReturn.parked.ms` fails `first` on C. Design card
-  `~/metascript/.inbox/compiler/2026-10-15-void-member-of-a-union-passes-the-checker-and-dies-at-clang.md`.
+  compile and ignore `next`. `tests/core/storeDerivedReturn.parked.ms` fails `first` on C. The compiler's
+  answer (2026-12-24) is that `void` is no member of a union.
 - **PARKED 2026-10-24 — a callback array method on a draft or store of records does not compile.** Not
   Neon's: std's trap steps type the element as the array's `E` (`ProxyGet<E, H>`,
   `std/core/proxy/index.ms:97`), so a handler whose `get` returns the wrapped `Draft<E>` is refused at
