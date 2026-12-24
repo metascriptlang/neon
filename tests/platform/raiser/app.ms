@@ -1,5 +1,5 @@
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { Card, Promised, Ticker, Lingering, MissingImage, HeardImage, PointedView, LoopingLayout, GridView, ScrollingStrip, jumpStrip, heardStripScroll, cleanupCount, imageErrorCount } from "./views";
+import { Card, Promised, Ticker, Lingering, MissingImage, HeardImage, PointedView, LoopingLayout, GridView, ScrollingStrip, Sheet, jumpStrip, heardStripScroll, cleanupCount, imageErrorCount } from "./views";
 import { WindowView } from "./windowView";
 import { Listener } from "./listener";
 import { NeonNode } from "../../../src/render/hostTypes";
@@ -41,6 +41,10 @@ export function windowView(root: int32): void {
 
 export function gridView(root: int32): void {
 	mountGuest(root, GridView);
+}
+
+export function sheet(root: int32): void {
+	mountGuest(root, Sheet);
 }
 
 export function pointedView(root: int32): void {

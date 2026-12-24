@@ -10,6 +10,7 @@ import { Vec3 } from "../../../../void/src/math/math3d";
 import { Ray } from "../../../../void/src/void3d/ray";
 import { Uv } from "../../../../void/src/void3d/meshData";
 import { spanParagraph } from "../../render/spanHost";
+import { overlayLayer } from "../../render/overlayLayer";
 import { hostElement } from "../../render/node";
 import { Style } from "../../render/style";
 import { NeonEvent } from "../../render/event";
@@ -213,7 +214,7 @@ function measured(m: number[]): Result<MeasureRect, MeasureError> {
 function bridgeHost(r: GuestRoot): Host {
 	const key = r.key;
 	const capabilities = uiCapabilities(key);
-	return {
+	const host: Host = {
 		createElement: (tag: string): HostNode => {
 			const scope = (tag === "text" || tag === "label3d") && getOwner() !== null ? useContext(guestFaceScope) : 0;
 			return remote(r, scope === 0 ? uiCreateElement(key, tag) : uiCreateScoped(key, tag, scope)) as HostNode;
@@ -259,6 +260,8 @@ function bridgeHost(r: GuestRoot): Host {
 			spanParagraph((target: HostNode, delivered: TextSpan[]): void => { deliver(r, target, delivered); }, node, kids, spans);
 		} : null,
 	};
+	host.overlayRoot = overlayLayer(host, remote(r, REGION) as HostNode);
+	return host;
 }
 
 function subRoot(key: int32): GuestRoot {

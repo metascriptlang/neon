@@ -3,6 +3,7 @@ import { Accessor } from "../../core/signal";
 import { flush, getOwner } from "../../core/runtime";
 import { TextSpan, TextMeasure, MeasureRect, MeasureError } from "../../render/hostTypes";
 import { spanParagraph, spanText } from "../../render/spanHost";
+import { overlayLayer, TOP_LAYER } from "../../render/overlayLayer";
 import { NeonEvent, neonEvent, DOM_DELTA_LINE } from "../../render/event";
 import { AreaKeyMod, AreaLayer, AreaPointerKind, LayerAnchor, setEventMods } from "../../render/voidAreaHandle";
 import { onCleanup } from "../../core/cleanup";
@@ -1348,6 +1349,7 @@ export function createVoidHostWith(
 	let fieldDrag: FieldDrag | null = null;
 	const scrollers: VoidNode[] = [];
 	let laidScale: float32 = 1.0;
+	const modals: VoidNode[] = [];
 	const images: VoidNode[] = [];
 	let loads: ImageLoad[] = [];
 	const tree = new VoidTree();
@@ -2193,6 +2195,9 @@ export function createVoidHostWith(
 		for (let i = scrollers.length - 1; i >= 0; i -= 1) {
 			if (scrollers[i].disposed) { scrollers.splice(i, 1); }
 		}
+		for (let i = modals.length - 1; i >= 0; i -= 1) {
+			if (modals[i].disposed) { modals.splice(i, 1); }
+		}
 		for (let i = images.length - 1; i >= 0; i -= 1) {
 			if (!images[i].disposed) { continue; }
 			dropAwaitedImage(images[i]);
@@ -2386,6 +2391,7 @@ export function createVoidHostWith(
 				images.push(n);
 			} else {
 				n = new VoidNode(scene.group());
+				if (tag === "modal") { modals.push(n); }
 				if (tag === "text") {
 					n.isText = true;
 					if (getOwner() !== null) {
@@ -2755,6 +2761,8 @@ export function createVoidHostWith(
 			};
 		},
 	};
+
+	host.overlayRoot = overlayLayer(host, root as unknown as HostNode);
 
 	// The span of a Text under a point: the grapheme the point falls in, none past a line's end.
 	const spanAt = (n: VoidNode, x: float32, y: float32): TextSpan | null => {
@@ -3328,8 +3336,27 @@ export function createVoidHostWith(
 	};
 
 
+	const modalHearingKeys = (): VoidNode | null => {
+		for (let i = modals.length - 1; i >= 0; i -= 1) {
+			const modal = modals[i];
+			if (!attached(modal) || !owned(modal)) { continue; }
+			if (focusedNode === null) { return modal; }
+			let region = tree.parentOf(modal) as VoidNode;
+			while (region.tag === "modal" || region.zIndex === TOP_LAYER) { region = tree.parentOf(region) as VoidNode; }
+			if (within(tree, focusedNode as VoidNode, region) || within(tree, region, focusedNode as VoidNode)) { return modal; }
+		}
+		return null;
+	};
+
 	const keyDown = (e: NeonEvent): void => {
 		bubble("onKeyDown", e);
+		if (e.key === "Escape" && !e.repeat && !e.propagationStopped && !e.isComposing && !e.imeHandled) {
+			const modal = modalHearingKeys();
+			if (modal !== null) {
+				fire(modal as VoidNode, "onRequestClose", neonEvent("requestclose"));
+				return;
+			}
+		}
 		if (focusedNode === null) { return; }
 		const f = fieldOf(focusedNode as VoidNode);
 		if (f === null) { return; }

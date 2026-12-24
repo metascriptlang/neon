@@ -2,7 +2,9 @@ import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonEvent, neonEvent, stopPropagation, DOM_DELTA_LINE } from "../../src/render/event";
 import { AreaLayer, AreaPointerKind } from "../../src/render/voidAreaHandle";
-import { View, Pressable } from "../../src/components/primitives";
+import { View, Pressable, TextInput } from "../../src/components/primitives";
+import { Modal } from "../../src/components/modal";
+import { Portal } from "../../src/render/portal";
 import { Show } from "../../src/macros/ui/flow";
 import { createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
@@ -305,6 +307,13 @@ test "a hit test skips a display none subtree and a clipping box the point is ou
 	assert log.join("|") === "overflowing", `the overflowing child hits, the clipped one does not: ${log.join("|")}`;
 }
 
+function escape(vh: VoidHost, repeat: boolean = false): void {
+	const e = neonEvent("keydown");
+	e.key = "Escape";
+	e.repeat = repeat;
+	flush((): void => { vh.keyDown(e); });
+}
+
 const FILL: Style = { position: "absolute", left: 0, top: 0, width: 100, height: 100 };
 
 test "a press reaches the sibling a zIndex draws on top, and the order goes back with the zIndex" {
@@ -350,4 +359,78 @@ test "a child inserted before a raised sibling draws where the tree has it" {
 	press(vh, 50.0, 50.0);
 	press(vh, 2.0, 2.0);
 	assert log.join("|") === "last|raised", log.join("|");
+}
+
+test "a Portal with no mount node draws above the tree, past a clipping parent, and above what the root gains later" {
+	const vh = host();
+	const log: string[] = [];
+	const [late, setLate] = createSignal(false);
+	const dispose = render(element(<>
+		<View style={{ width: 100, height: 100, overflow: "hidden" }}>
+			<Portal><Pressable style={{ position: "absolute", left: 150, top: 10, width: 20, height: 20 }} onPress={note(log, "over")} /></Portal>
+			<Pressable style={FILL} onPress={note(log, "app")} />
+		</View>
+		<Show when={late()}><Pressable style={{ position: "absolute", left: 0, top: 0, width: 300, height: 100 }} onPress={note(log, "late")} /></Show>
+	</>), vh.host, vh.root);
+	vh.layout(300.0, 100.0);
+	press(vh, 155.0, 15.0);
+	press(vh, 50.0, 50.0);
+	assert log.join("|") === "over|app", `the portal hits outside its parent and lets the rest through: ${log.join("|")}`;
+	log.length = 0;
+	flush((): void => { setLate(true); });
+	vh.layout(300.0, 100.0);
+	press(vh, 155.0, 15.0);
+	press(vh, 250.0, 50.0);
+	assert log.join("|") === "over|late", `still above a later child of the root: ${log.join("|")}`;
+	dispose();
+	log.length = 0;
+	press(vh, 155.0, 15.0);
+	assert log.length === 0, `gone with its owner: ${log.join("|")}`;
+}
+
+test "a Modal covers the window and takes its presses, and Escape asks the topmost one to close, once a press" {
+	const vh = host();
+	const log: string[] = [];
+	const [outer, setOuter] = createSignal(true);
+	const [inner, setInner] = createSignal(true);
+	render(element(<View style={{ width: 300, height: 100 }}>
+		<TextInput style={{ width: 300, height: 100 }} autoFocus={true} />
+		<Modal visible={outer()} animationType="fade" onRequestClose={(): void => { log.push("outer"); setOuter(false); }}>
+			<Pressable style={{ width: 50, height: 50 }} onPress={note(log, "sheet")} />
+			<Modal visible={inner()} transparent={true} onRequestClose={(): void => { log.push("inner"); setInner(false); }}>
+				<Pressable style={{ position: "absolute", left: 100, top: 0, width: 50, height: 50 }} onPress={note(log, "dialog")} />
+			</Modal>
+		</Modal>
+		<Pressable style={{ position: "absolute", left: 0, top: 0, width: 300, height: 100 }} onPress={note(log, "app")} />
+	</View>), vh.host, vh.root);
+	vh.layout(300.0, 100.0);
+	press(vh, 110.0, 10.0);
+	press(vh, 10.0, 10.0);
+	assert log.join("|") === "dialog", `the inner Modal takes every press: ${log.join("|")}`;
+	log.length = 0;
+	escape(vh);
+	escape(vh, true);
+	assert log.join("|") === "inner", `a held key closes one: ${log.join("|")}`;
+	vh.layout(300.0, 100.0);
+	press(vh, 10.0, 10.0);
+	press(vh, 250.0, 90.0);
+	assert log.join("|") === "inner|sheet", `the outer one is next: ${log.join("|")}`;
+	escape(vh);
+	escape(vh);
+	assert log.join("|") === "inner|sheet|outer", `and then none is open: ${log.join("|")}`;
+	vh.layout(300.0, 100.0);
+	press(vh, 10.0, 10.0);
+	assert log.join("|") === "inner|sheet|outer|app", `the app takes presses again: ${log.join("|")}`;
+}
+
+test "Escape that a handler inside the Modal stops does not close it" {
+	const vh = host();
+	const log: string[] = [];
+	render(element(<Modal onRequestClose={(): void => { log.push("close"); }}>
+		<View focusable={true} style={{ width: 100, height: 100 }} onKeyDown={(e: NeonEvent): void => { log.push("search"); e.stopPropagation(); }} />
+	</Modal>), vh.host, vh.root);
+	vh.layout(100.0, 100.0);
+	press(vh, 10.0, 10.0);
+	escape(vh);
+	assert log.join("|") === "search", log.join("|");
 }

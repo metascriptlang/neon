@@ -1,5 +1,6 @@
 import { View, Text, Pressable, ScrollView, ScrollViewHandle } from "../../../src/components/primitives";
 import { Image } from "../../../src/components/image";
+import { Modal } from "../../../src/components/modal";
 import { createSignal } from "../../../src/core/signal";
 import { onCleanup } from "../../../src/core/cleanup";
 import { NeonNode } from "../../../src/render/hostTypes";
@@ -30,6 +31,14 @@ export function LoopingLayout(): NeonNode {
 
 export function GridView(): NeonNode {
 	return element(<View style={{ display: "grid", gridTemplateColumns: { tracks: [{ size: { kind: "fr", value: 1.0 }, max: null }], repeat: null, repeatStart: null, repeatCount: null } }} />);
+}
+
+export function Sheet(): NeonNode {
+	const [open, setOpen] = createSignal(true);
+	return element(<View>
+		<Text>{open() ? "open" : "closed"}</Text>
+		<Modal visible={open()} onRequestClose={(): void => { setOpen(false); }}><Text>sheet</Text></Modal>
+	</View>);
 }
 
 export function PointedView(): NeonNode {

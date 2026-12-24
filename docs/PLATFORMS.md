@@ -41,6 +41,8 @@ Where each cell is proved:
 Two hosts render a narrower set:
 - **The full-window `<Void>` host** (`src/platform/void/host.ms`) draws View, Text, TextInput and ScrollView, and renders
   any other tag as an empty group, without an error.
+  A Portal with no mount node and a Modal open over the whole area, and inside its pane for a guest; Escape asks the
+  topmost Modal to close, and its `fade` and `slide` are accepted and not drawn.
   Its TextInput edits by itself, on the model of `src/render/textEditing.ms`, which the terminal shares: the editing is
   Flutter's (`packages/flutter/lib/src/widgets/{editable_text,default_text_editing_shortcuts,text_selection,undo_history}.dart`
   at f101991), the props are React Native's. Two things leave Flutter: Ctrl+Y also redoes on Windows and Linux, as their own

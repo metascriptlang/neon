@@ -12,6 +12,7 @@ import { createSignal } from "../../src/core/signal";
 import { Host, TextSpan } from "../../src/render/hostTypes";
 import { AreaKeyMod, AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { flush } from "../../src/core/runtime";
+import { neonEvent } from "../../src/render/event";
 import { Show } from "../../src/macros/ui/flow";
 import { addFont } from "../../../void/src/void2d/font";
 
@@ -104,6 +105,35 @@ test "a guest's window is the box its slot is mounted in, at mount and as it cha
 	unmount();
 	publishScale(1, 1);
 	assert errors.length === 0, `after the slot left: ${errors.join(" | ")}`;
+}
+
+test "a guest's Modal fills its pane, and Escape reaches it while the focus is there, not in another pane" {
+	errors.length = 0;
+	const p = program();
+	const vh = createVoidHost();
+	const unmount = render(element(<View style={{ flexDirection: "row", width: 300, height: 100 }}>
+		<View focusable={true} style={{ width: 100, height: 100 }} />
+		<View focusable={true} style={{ width: 200, height: 100 }}><GuestSlot program={p} view="sheet" /></View>
+	</View>), vh.host, vh.root as HostNode);
+	vh.layout(300.0, 100.0, 1.0);
+	const read = (): string => textsUnder(vh, vh.root as VoidNode, []).sort().join(" | ");
+	const tagAt = (x: float32): string => (vh.hitAt(x, 90.0) as VoidNode).tag;
+	const escape = (at: float32): void => {
+		vh.pointerDown(at, 90.0, 1);
+		vh.pointerUp(at, 90.0, 1);
+		const e = neonEvent("keydown");
+		e.key = "Escape";
+		flush((): void => { vh.keyDown(e); });
+	};
+	assert errors.length === 0 && read() === "open | sheet", `${read()} ${errors.join(" | ")}`;
+	assert tagAt(110.0) === "modal" && tagAt(290.0) === "modal" && tagAt(90.0) === "view", `${tagAt(110.0)} ${tagAt(290.0)} ${tagAt(90.0)}`;
+	escape(10.0);
+	assert read() === "open | sheet", `the focus is in the other pane: ${read()}`;
+	escape(150.0);
+	assert read() === "closed", read();
+	unmount();
+	vh.layout(300.0, 100.0, 1.0);
+	assert errors.length === 0, errors.join(" | ");
 }
 
 function rootOf(scope: DevScope): ScopeNode {
