@@ -1,0 +1,13 @@
+// The events that let a page start its sound (HTML "activation triggering input event", and iOS Safari's touchend).
+const TAPS = ["pointerdown", "pointerup", "touchend", "click", "keydown"];
+
+extern function onWindow(kind: string, heard: () => void): void from "window.addEventListener(#, #, true)";
+extern function onVisibility(heard: () => void): void from "document.addEventListener('visibilitychange', #)";
+extern function pageHidden(unused: int32): boolean from "(#, document.visibilityState === 'hidden')";
+extern function pageTapped(unused: int32): boolean from "(#, navigator.userActivation?.hasBeenActive ?? false)";
+
+export function watchPage(tapped: () => void, hidden: (hidden: boolean) => void): boolean {
+	for (const kind of TAPS) { onWindow(kind, tapped); }
+	onVisibility((): void => { hidden(pageHidden(0)); });
+	return pageTapped(0);
+}

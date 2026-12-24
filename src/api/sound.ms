@@ -1,0 +1,480 @@
+// A game's sounds, over Ion's Web Audio: short ones that play over themselves and music decoded while it plays, on buses
+// whose volume reaches what plays.
+//
+//     const effects = createAudioBus({ volume: 0.8 });
+//     const hit = createSound(asset("./hit.mp3"), { bus: effects, maxInstances: 4 });
+//     hit.play();
+//     effects.setVolume(0.3);
+//
+//     const battle = createStreamingSound(asset("./battle.mp3"), { loop: true });
+//     battle.play();
+//     battle.setVolume(0, { duration: 2 });
+//
+// One file with a position and a status, and recording, are audio.ms.
+
+import { onCleanup } from "../core/cleanup";
+import { getOwner } from "../core/runtime";
+
+export interface AudioBusOptions {
+	volume?: number | null;
+	bus?: AudioBus | null;
+}
+
+export interface SoundOptions {
+	volume?: number | null;
+	bus?: AudioBus | null;
+	loop?: boolean | null;
+	maxInstances?: int32 | null;
+}
+
+export interface StreamingSoundOptions {
+	volume?: number | null;
+	bus?: AudioBus | null;
+	loop?: boolean | null;
+}
+
+export interface SoundPlayOptions {
+	volume?: number | null;
+	playbackRate?: number | null;
+}
+
+export interface VolumeFade {
+	duration?: number | null;
+}
+
+when (raiser) {
+	extern function uiOpenBus(volume: number, bus: int32): int32 from "ui.openBus";
+	extern function uiOpenSound(path: string, volume: number, bus: int32, loop: boolean, most: int32): int32 from "ui.openSound";
+	extern function uiOpenStream(path: string, volume: number, bus: int32, loop: boolean): int32 from "ui.openStream";
+	extern function uiSoundLoaded(sound: int32): boolean from "ui.soundLoaded";
+	extern function uiSoundError(sound: int32): string from "ui.soundError";
+	extern function uiPlaySound(sound: int32, volume: number, rate: number): void from "ui.playSound";
+	extern function uiPauseSound(sound: int32): void from "ui.pauseSound";
+	extern function uiResumeSound(sound: int32): void from "ui.resumeSound";
+	extern function uiStopSound(sound: int32): void from "ui.stopSound";
+	extern function uiSetVolume(key: int32, volume: number, duration: number): void from "ui.setVolume";
+	extern function uiCloseSound(key: int32): void from "ui.closeSound";
+
+	const LOADED_EVERY_MS = 16;
+
+	// The host plays for a guest, and ends what a guest plays when it closes or starts over.
+	export class AudioBus {
+		readonly key: int32;
+		private set: number;
+		private disposed: boolean = false;
+
+		constructor(options: AudioBusOptions) {
+			this.set = options.volume ?? 1;
+			this.key = uiOpenBus(this.set, options.bus?.key ?? 0);
+		}
+
+		get volume(): number { return this.set; }
+
+		setVolume(volume: number, fade: VolumeFade = {}): void {
+			if (!this.disposed) { uiSetVolume(this.key, volume, fade.duration ?? 0); }
+			this.set = volume;
+		}
+
+		dispose(): void {
+			if (this.disposed) { return; }
+			this.disposed = true;
+			uiCloseSound(this.key);
+		}
+	}
+
+	class GuestSound {
+		protected key: int32;
+		protected disposed: boolean = false;
+		private set: number;
+
+		constructor(key: int32, volume: number) {
+			this.key = key;
+			this.set = volume;
+		}
+
+		pause(): void { if (!this.disposed) { uiPauseSound(this.key); } }
+
+		resume(): void { if (!this.disposed) { uiResumeSound(this.key); } }
+
+		stop(): void { if (!this.disposed) { uiStopSound(this.key); } }
+
+		get volume(): number { return this.set; }
+
+		setVolume(volume: number, fade: VolumeFade = {}): void {
+			if (!this.disposed) { uiSetVolume(this.key, volume, fade.duration ?? 0); }
+			this.set = volume;
+		}
+
+		dispose(): void {
+			if (this.disposed) { return; }
+			this.disposed = true;
+			uiCloseSound(this.key);
+		}
+	}
+
+	export class StaticSound extends GuestSound {
+		constructor(url: string, name: string, options: SoundOptions) {
+			super(uiOpenSound(url, options.volume ?? 1, options.bus?.key ?? 0, options.loop ?? false, options.maxInstances ?? -1), options.volume ?? 1);
+		}
+
+		get loaded(): Promise<void> { return this.settled(); }
+
+		private async settled(): Promise<void> {
+			while (!this.disposed && !uiSoundLoaded(this.key)) {
+				await new Promise<void>((resolve): void => { setTimeout((): void => { resolve(); }, LOADED_EVERY_MS); });
+			}
+			const error = this.disposed ? "" : uiSoundError(this.key);
+			if (error !== "") { throw new Error(error); }
+		}
+
+		play(options: SoundPlayOptions = {}): void {
+			if (!this.disposed) { uiPlaySound(this.key, options.volume ?? 1, options.playbackRate ?? 1); }
+		}
+	}
+
+	export class StreamingSound extends GuestSound {
+		constructor(url: string, name: string, options: StreamingSoundOptions) {
+			super(uiOpenStream(url, options.volume ?? 1, options.bus?.key ?? 0, options.loop ?? false), options.volume ?? 1);
+		}
+
+		play(): void { if (!this.disposed) { uiPlaySound(this.key, 1, 1); } }
+	}
+} else {
+	import { Buffer } from "std/core/buffer";
+	import { AudioBuffer, AudioBufferSourceNode, AudioElement, AudioNode, GainNode } from "../../../ion/src/webAudio";
+	import { loadFile, releaseFile } from "../../../void/src/loader/file";
+	when (js || emcc) {
+		import { resolvedUrl } from "../../../void/src/loader/file";
+	}
+	import { Mixer, Volume, checkedVolume, sharedMixer } from "./soundMixer";
+
+	function outputOf(mixer: Mixer, bus: AudioBus | null): AudioNode {
+		return bus?.input()?.node ?? mixer.context.destination;
+	}
+
+	export class AudioBus {
+		private gain: Volume | null = null;
+		private set: number;
+
+		constructor(options: AudioBusOptions) {
+			this.set = checkedVolume(options.volume ?? 1);
+			const mixer = sharedMixer();
+			if (mixer === null) { return; }
+			const gain = new Volume(mixer.context, this.set);
+			gain.node.connect(outputOf(mixer, options.bus));
+			this.gain = gain;
+		}
+
+		input(): Volume | null { return this.gain; }
+
+		get volume(): number { return this.set; }
+
+		setVolume(volume: number, fade: VolumeFade = {}): void {
+			this.set = checkedVolume(volume);
+			this.gain?.fade(volume, fade.duration ?? 0);
+		}
+
+		dispose(): void { this.gain?.node.disconnect(); }
+	}
+
+	function checkedMost(most: int32 | null): int32 | null {
+		if (most !== null && most < 1) { throw new Error(`maxInstances must be 1 or more, got ${most}`); }
+		return most;
+	}
+
+	class HostSound {
+		protected url: string;
+		// What an error calls the file: a guest's is played from an address of the host's own.
+		protected name: string;
+		protected mixer: Mixer | null;
+		protected gain: Volume | null = null;
+		protected loop: boolean;
+		protected error: string = "";
+		protected disposed: boolean = false;
+		private set: number;
+
+		constructor(url: string, name: string, volume: number, bus: AudioBus | null, loop: boolean) {
+			this.url = url;
+			this.name = name;
+			this.set = checkedVolume(volume);
+			this.loop = loop;
+			const mixer = sharedMixer();
+			this.mixer = mixer;
+			if (mixer === null) { return; }
+			const gain = new Volume(mixer.context, this.set);
+			gain.node.connect(outputOf(mixer, bus));
+			this.gain = gain;
+		}
+
+		protected fail(why: string): void {
+			this.error = `${this.name}: ${why.replace(`${this.url}: `, "")}`;
+			console.log(`a sound cannot be played: ${this.error}`);
+		}
+
+		protected lost(mixer: Mixer): boolean { return !this.loop && !mixer.heard(); }
+
+		get volume(): number { return this.set; }
+
+		setVolume(volume: number, fade: VolumeFade = {}): void {
+			this.set = checkedVolume(volume);
+			this.gain?.fade(volume, fade.duration ?? 0);
+		}
+	}
+
+	class Play {
+		readonly rate: number;
+		readonly into: AudioNode;
+		readonly own: GainNode | null;
+		source: AudioBufferSourceNode | null = null;
+		startedAt: number = 0;
+		offset: number = 0;
+		paused: boolean = false;
+
+		constructor(rate: number, into: AudioNode, own: GainNode | null) {
+			this.rate = rate;
+			this.into = into;
+			this.own = own;
+		}
+
+		silence(): void {
+			const source = this.source;
+			if (source === null) { return; }
+			this.source = null;
+			source.onended = null;
+			source.stop();
+		}
+	}
+
+	export class StaticSound extends HostSound {
+		private most: int32 | null;
+		private buffer: AudioBuffer | null = null;
+		private plays: Play[] = [];
+		private loading: Promise<void>;
+
+		constructor(url: string, name: string, options: SoundOptions) {
+			super(url, name, options.volume ?? 1, options.bus, options.loop ?? false);
+			this.most = checkedMost(options.maxInstances);
+			const mixer = this.mixer;
+			this.loading = mixer === null ? Promise.resolve() : this.load(mixer);
+		}
+
+		// Rejected with an error that names the file when it cannot be read or decoded.
+		get loaded(): Promise<void> { return this.settled(); }
+
+		private async settled(): Promise<void> {
+			await this.loading;
+			if (this.error !== "") { throw new Error(this.error); }
+		}
+
+		private async load(mixer: Mixer): Promise<void> {
+			const file = loadFile(this.url);
+			try {
+				await file.loaded;
+				this.buffer = await mixer.context.decodeAudioData(Buffer.from(file.bytes()).buffer);
+			} catch (e) { this.fail(e.message); }
+			releaseFile(file);
+			if (this.buffer === null || this.lost(mixer)) {
+				this.plays = [];
+				return;
+			}
+			for (const play of this.plays) {
+				if (!play.paused) { this.begin(mixer, play); }
+			}
+		}
+
+		play(options: SoundPlayOptions = {}): void {
+			const volume = checkedVolume(options.volume ?? 1);
+			const rate = options.playbackRate ?? 1;
+			if (!(rate > 0 && rate < Infinity)) { throw new Error(`play: playbackRate must be above 0, got ${rate}`); }
+			const mixer = this.mixer;
+			const gain = this.gain;
+			if (mixer === null || gain === null || this.disposed || this.error !== "") { return; }
+			if (this.buffer !== null && this.lost(mixer)) { return; }
+			let own: GainNode | null = null;
+			if (volume !== 1) {
+				own = mixer.context.createGain();
+				own.gain.value = volume;
+				own.connect(gain.node);
+			}
+			const play = new Play(rate, own ?? gain.node, own);
+			this.plays.push(play);
+			if (this.most !== null && this.plays.length > this.most) { this.end(this.plays[0]); }
+			if (this.buffer !== null) { this.begin(mixer, play); }
+		}
+
+		private begin(mixer: Mixer, play: Play): void {
+			const source = mixer.context.createBufferSource();
+			source.buffer = this.buffer;
+			source.loop = this.loop;
+			source.playbackRate.value = play.rate;
+			source.connect(play.into);
+			source.onended = (): void => { this.end(play); };
+			source.start(0, play.offset);
+			play.source = source;
+			play.startedAt = mixer.context.currentTime;
+		}
+
+		private end(play: Play): void {
+			play.silence();
+			play.own?.disconnect();
+			this.plays = this.plays.filter((other: Play): boolean => other !== play);
+		}
+
+		pause(): void {
+			const mixer = this.mixer;
+			const buffer = this.buffer;
+			if (mixer === null) { return; }
+			for (const play of this.plays) {
+				if (play.source !== null && buffer !== null) {
+					const place = play.offset + (mixer.context.currentTime - play.startedAt) * play.rate;
+					play.offset = this.loop ? place % buffer.duration : place;
+					play.silence();
+				}
+				play.paused = true;
+			}
+		}
+
+		resume(): void {
+			const mixer = this.mixer;
+			if (mixer === null) { return; }
+			for (const play of this.plays) {
+				if (!play.paused) { continue; }
+				play.paused = false;
+				if (this.buffer !== null) { this.begin(mixer, play); }
+			}
+		}
+
+		stop(): void {
+			for (const play of this.plays.slice()) { this.end(play); }
+		}
+
+		dispose(): void {
+			this.disposed = true;
+			this.stop();
+			this.gain?.node.disconnect();
+		}
+	}
+
+	export class StreamingSound extends HostSound {
+		private element: AudioElement | null = null;
+		private opening: Promise<void> | null = null;
+		private asked: Promise<void> = Promise.resolve();
+		private wanted: boolean = false;
+		private paused: boolean = false;
+		private unfollow: () => void = (): void => {};
+
+		constructor(url: string, name: string, options: StreamingSoundOptions) {
+			super(url, name, options.volume ?? 1, options.bus, options.loop ?? false);
+			const mixer = this.mixer;
+			if (mixer === null) { return; }
+			this.unfollow = mixer.follow((awake: boolean): void => {
+				if (awake) { this.go(mixer); } else { this.element?.pause(); }
+			});
+		}
+
+		play(): void {
+			const mixer = this.mixer;
+			if (mixer === null || this.disposed || (this.wanted && !this.paused) || (!this.wanted && this.lost(mixer))) { return; }
+			this.wanted = true;
+			this.paused = false;
+			this.go(mixer);
+		}
+
+		private go(mixer: Mixer): void {
+			if (this.wanted && !this.paused && this.error === "") { this.asked = this.start(mixer); }
+		}
+
+		// Up to `element.play` nothing waits in a browser, because a page lets sound start only inside the tap's event.
+		private async start(mixer: Mixer): Promise<void> {
+			if (this.element === null) {
+				when (js || emcc) {
+					this.take(mixer, resolvedUrl(this.url));
+				} else {
+					if (this.opening === null) { this.opening = this.read(mixer); }
+					await this.opening;
+				}
+			}
+			when (js || emcc) {
+				if (!mixer.heard()) { return; }
+			}
+			const element = this.element;
+			if (element === null || !this.wanted || this.paused || !element.paused) { return; }
+			try { await element.play(); } catch (e) {
+				if (this.disposed) { return; }
+				if (element.error !== null) { this.fail(e.message); } else if (this.lost(mixer)) { this.wanted = false; }
+			}
+		}
+
+		private take(mixer: Mixer, source: ArrayBuffer | string): void {
+			const gain = this.gain;
+			const output = mixer.output;
+			if (gain === null || output === null || this.disposed) { return; }
+			try {
+				const element = new AudioElement(source);
+				element.loop = this.loop;
+				element.onended = (): void => { this.wanted = false; };
+				output.createMediaElementSource(element).connect(gain.node);
+				this.element = element;
+			} catch (e) { this.fail(e.message); }
+		}
+
+		private async read(mixer: Mixer): Promise<void> {
+			const file = loadFile(this.url);
+			try {
+				await file.loaded;
+				this.take(mixer, Buffer.from(file.bytes()).buffer);
+			} catch (e) { this.fail(e.message); }
+			releaseFile(file);
+		}
+
+		// Why the last play did not start, or "".
+		async started(): Promise<string> {
+			await this.asked;
+			return this.error;
+		}
+
+		pause(): void {
+			if (!this.wanted) { return; }
+			this.paused = true;
+			this.element?.pause();
+		}
+
+		resume(): void { if (this.wanted && this.paused) { this.play(); } }
+
+		stop(): void {
+			this.wanted = false;
+			this.paused = false;
+			const element = this.element;
+			if (element === null) { return; }
+			element.pause();
+			element.currentTime = 0;
+		}
+
+		dispose(): void {
+			this.disposed = true;
+			this.wanted = false;
+			this.unfollow();
+			this.element?.close();
+			this.element = null;
+			this.gain?.node.disconnect();
+		}
+	}
+}
+
+export function createAudioBus(options: AudioBusOptions = {}): AudioBus {
+	const bus = new AudioBus(options);
+	if (getOwner() !== null) { onCleanup((): void => { bus.dispose(); }); }
+	return bus;
+}
+
+export function createSound(url: string, options: SoundOptions = {}): StaticSound {
+	const sound = new StaticSound(url, url, options);
+	if (getOwner() !== null) { onCleanup((): void => { sound.dispose(); }); }
+	return sound;
+}
+
+export function createStreamingSound(url: string, options: StreamingSoundOptions = {}): StreamingSound {
+	const sound = new StreamingSound(url, url, options);
+	if (getOwner() !== null) { onCleanup((): void => { sound.dispose(); }); }
+	return sound;
+}
