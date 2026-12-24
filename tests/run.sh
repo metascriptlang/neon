@@ -13,6 +13,7 @@
 # under node, so it runs only through tests/browser/run.sh.
 # The macOS window and GPU programs run apart in tests/darwin.sh, so this gate takes any host
 # (run-remote.sh with no platform flag) and only that script takes a Mac (run-remote.sh --mac).
+# The page on a Void canvas runs apart too, in tests/canvas.sh, because it needs emscripten.
 # The native files are built as one index and --tests-isolated runs each file in a process of its own. The
 # tests/platform/raiser* files are an index apart: they link the compiler, 6 minutes of build. So is nativeLibraryLink:
 # it links the real desktop bridge, which the other files mock.

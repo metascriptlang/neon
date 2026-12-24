@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A Neon text field on a canvas, beside the page's own input</title>
+<style> #canvas { width: 400px; height: 200px; display: block; } </style>
+<canvas id="canvas"></canvas>
+<input id="note">
+<script> window.Module = { canvas: document.getElementById("canvas"), locateFile: (file) => "out/voidField/" + file }; </script>
+<script src="out/voidField/voidField.js"></script>
