@@ -243,13 +243,13 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 					setElapsedTime(renderer.core, unspentSeconds);
 					unspentSeconds = 0.0;
 					if (props.precompile !== null && (props.precompile as () => boolean)()) {
-						const step = precompileFrame(renderer, items, cameraBlock, lightBlock, width, height, precompileBudget);
+						const step = precompileFrame(renderer, items, cameraBlock, lightBlock, width, height, precompileBudget, scene.itemCulls);
 						if (!step.ok) { throw new Error("Scene3D: precompileFrame failed: " + step.error.toString()); }
 						precompiled(step.value);
 						if (image !== null) { (image as AreaImage).hide(); }
 						return;
 					}
-					const frame = prepareFrame(renderer, items, cameraBlock, lightBlock, width, height);
+					const frame = prepareFrame(renderer, items, cameraBlock, lightBlock, width, height, scene.itemCulls);
 					if (!frame.ok) { throw new Error("Scene3D: prepareFrame failed: " + frame.error.toString()); }
 					prepared = true;
 					wakeTime();
