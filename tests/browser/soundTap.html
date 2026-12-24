@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Neon sound before and after the first tap</title>
+<body>
+<script>
+const connect = AudioNode.prototype.connect;
+AudioNode.prototype.connect = function (to, ...rest) {
+	if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...rest);
+	if (!window.meter) { window.meter = to.context.createAnalyser(); connect.call(window.meter, to); }
+	return connect.call(this, window.meter, ...rest);
+};
+window.heard = () => {
+	const samples = new Float32Array(meter.fftSize);
+	meter.getFloatTimeDomainData(samples);
+	return `${meter.context.state} ${samples.at(-1).toFixed(2)}`;
+};
+const script = document.createElement("script");
+if (!location.search.startsWith("?wasm")) script.type = "module";
+script.src = `../../out/sound-tap/${location.search.startsWith("?wasm") ? "wasm" : "app"}.js`;
+document.body.append(script);
+</script>
+</body>

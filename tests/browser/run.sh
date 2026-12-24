@@ -68,5 +68,7 @@ if [ $all = 1 ]; then
 	node tests/browser/documentLoad.mjs "$PW" || fail=1
 	echo "== browser tests/browser/flutterlists.mjs"
 	node tests/browser/flutterlists.mjs "$PW" || fail=1
+	echo "== browser tests/browser/soundTap.mjs"
+	node tests/browser/soundTap.mjs "$PW" || fail=1
 fi
 exit $fail

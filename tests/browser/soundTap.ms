@@ -1,0 +1,36 @@
+import { domHost, documentBody } from "../../src/platform/browser/dom";
+import { render } from "../../src/render/host";
+import { element } from "../../src/macros/ui/element";
+import { Pressable, Text, View } from "../../src/components/primitives";
+import { createAudioBus, createSound, createStreamingSound } from "../../src/api/sound";
+import { wav } from "../api/wavFile";
+
+extern function pageOf(unused: int32): string from "(#, location.search)";
+function page(): string { return pageOf(0); }
+
+const music = createAudioBus();
+const track = createSound(wav(4800, (frame: int32): int32 => 8192), { bus: music, loop: true });
+const hit = createSound(wav(96000, (frame: int32): int32 => 16384));
+await track.loaded;
+await hit.loaded;
+track.play();
+hit.play();
+createSound("missing.mp3").play();
+
+const tune = createStreamingSound(wav(48000, (frame: int32): int32 => 4096), { loop: true });
+const once = createStreamingSound(wav(48000, (frame: int32): int32 => 16384));
+if (page() === "?stream") {
+	track.stop();
+	tune.play();
+	once.play();
+}
+
+render(element(<View>
+	<Pressable accessibilityLabel="Hit" onPress={(): void => { hit.play(); }}><Text>Hit</Text></Pressable>
+	<Pressable accessibilityLabel="Quiet" onPress={(): void => { music.setVolume(0.5); }}><Text>Quiet</Text></Pressable>
+	<Pressable accessibilityLabel="Pause" onPress={(): void => { tune.pause(); }}><Text>Pause</Text></Pressable>
+	<Pressable accessibilityLabel="Resume" onPress={(): void => { tune.resume(); }}><Text>Resume</Text></Pressable>
+	<Pressable accessibilityLabel="Once" onPress={(): void => { once.play(); once.play(); }}><Text>Once</Text></Pressable>
+	<Pressable accessibilityLabel="Fade" onPress={(): void => { tune.setVolume(0, { duration: 0.2 }); }}><Text>Fade</Text></Pressable>
+	<Pressable accessibilityLabel="Missing" onPress={(): void => { createStreamingSound("nowhere.mp3").play(); }}><Text>Missing</Text></Pressable>
+</View>), domHost(), documentBody());
