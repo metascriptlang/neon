@@ -1,10 +1,12 @@
 import {
-	RecordingSetup, RecordingState, SoundSetup, SoundState, captureServices, unloadedSound,
+	RecordingSetup, RecordingState, SoundSetup, SoundState, captureServices, takeSoundId, unloadedSound,
 } from "./captureServices";
 import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
 	import { browserCaptureServices as platform } from "../platform/browser/captureServices";
+} else when (raiser) {
+	import { guestCaptureServices as platform } from "../platform/raiser/guestCapture";
 } else {
 	import type { CaptureServices } from "./captureServices";
 	const platform: CaptureServices | null = null;
@@ -85,7 +87,6 @@ const NO_STATUS: AVPlaybackStatusToSet = {};
 const PROGRESS_EVERY_MS: number = 500;
 const NOT_LOADED = "Cannot complete operation because sound is not loaded.";
 
-let nextSound: int32 = 1;
 let nextRecording: int32 = 1;
 
 function playbackStatus(state: SoundState, uri: string, shouldPlay: boolean, every: number): AVPlaybackStatus {
@@ -124,8 +125,7 @@ export class Sound {
 	private listener: ((status: AVPlaybackStatus) => void) | null = null;
 
 	constructor() {
-		this.id = nextSound;
-		nextSound += 1;
+		this.id = takeSoundId();
 	}
 
 	static async createAsync(

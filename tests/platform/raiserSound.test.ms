@@ -1,11 +1,14 @@
 import { remove, writeFileBytes } from "std/fs";
+import { IoError } from "std/io/errors";
+import { Buffer } from "std/core/buffer";
 import { tmpDir } from "std/os";
 import { OfflineAudioContext } from "../../../ion/src/webAudio";
 import { GuestProgram, openGuest, loadGuest, closeGuest, callGuest, hostString, hostValue, boxFloat } from "../../src/platform/raiser/native";
-import { RaiserHostValue } from "msc/embed/index";
+import { RaiserHostValue, System, machineSystem } from "msc/embed/index";
 import { Mixer, mixThrough } from "../../src/api/soundMixer";
 import { sleepAsync } from "std/core/promise";
-import { wavBytes } from "../api/wavFile";
+import { wav, wavBytes } from "../api/wavFile";
+import { CaptureServices, SoundSetup, SoundState, idleRecording, installCaptureServices, unloadedSound } from "../../src/api/captureServices";
 
 const FIXTURE = "tests/platform/raiser/sound.ms";
 const RATE: number = 48000;
@@ -31,7 +34,7 @@ function start(p: GuestProgram): void {
 function call(p: GuestProgram, name: string, args: RaiserHostValue[] = []): string {
 	const got = callGuest(p, name, args);
 	if (!got.ok) { throw new Error(got.error); }
-	return name === "heardOf" || name === "refused" ? got.value.text() : "";
+	return name === "heardOf" || name === "refused" || name === "clipStates" ? got.value.text() : "";
 }
 
 const FILE = `${tmpDir()}/neonGuestSound${performance.now()}.wav`;
@@ -104,4 +107,95 @@ test "a sound a guest cannot play is refused by its name, and what makes no sens
 	const refused = call(p, "refused");
 	assert refused.includes("volume") && refused.includes("-1"), refused;
 	const _gone = remove(FILE);
+}
+
+class HostPlayer {
+	asked: SoundSetup[] = [];
+	commands: string[] = [];
+	update: (state: SoundState) => void = (state: SoundState): void => {};
+
+	state(playing: boolean, positionMillis: number): SoundState {
+		return { ...unloadedSound(""), isLoaded: true, isPlaying: playing, positionMillis, durationMillis: 800, volume: 0.5 };
+	}
+
+	services(): CaptureServices {
+		return {
+			soundLoad: async (id: int32, setup: SoundSetup, update: (state: SoundState) => void): Promise<SoundState> => {
+				this.asked.push(setup);
+				this.update = update;
+				return setup.uri.includes("absent") ? unloadedSound(`no file at ${setup.uri}`) : this.state(setup.shouldPlay, 0);
+			},
+			soundCommand: (id: int32, command: string, value: number): SoundState => {
+				this.commands.push(command);
+				return this.state(command !== "pause", 300);
+			},
+			audioMode: async (allowsRecording: boolean, playsInSilentMode: boolean): Promise<string> => "",
+			pickMedia: async (request) => ({ canceled: true, assets: [], error: "" }),
+			recordingPrepare: async (id, setup, update) => idleRecording("asked the host to record"),
+			recordingCommand: async (id, command, value) => idleRecording("asked the host to record"),
+		};
+	}
+}
+
+async function statesUntil(p: GuestProgram, wanted: string): Promise<string> {
+	for (let turn = 0; turn < 400 && !call(p, "clipStates").includes(wanted); turn++) { await sleepAsync(5); }
+	return call(p, "clipStates");
+}
+
+test "a guest's Audio.Sound plays through the host's player, hears its states, and ends with its run" {
+	const player = new HostPlayer();
+	installCaptureServices(player.services());
+	const p = program();
+	start(p);
+	call(p, "loadClip", [hostString("tests/platform/fixtures/chime.wav")]);
+	const loaded = await statesUntil(p, "playing");
+	const setup = player.asked[0];
+	assert setup.uri.endsWith("/tests/platform/fixtures/chime.wav") && setup.shouldPlay && setup.volume === 0.5 && setup.progressUpdateIntervalMillis === 100, setup.uri;
+	player.update(player.state(true, 100));
+	assert (await statesUntil(p, "playing 100")).includes("playing 100"), loaded;
+	call(p, "pauseClip");
+	assert (await statesUntil(p, "still 300")).endsWith("still 300"), call(p, "clipStates");
+	player.update({ ...player.state(false, 800), didJustFinish: true });
+	start(p);
+	assert player.commands[player.commands.length - 1] === "unload", player.commands.join(",");
+
+	call(p, "loadClip", [hostString("tests/platform/fixtures/chime.wav")]);
+	await statesUntil(p, "playing");
+	player.update({ ...player.state(false, 800), didJustFinish: true });
+	assert (await statesUntil(p, "finished 800")).endsWith("finished 800"), call(p, "clipStates");
+	installCaptureServices(null);
+}
+
+test "a guest's Audio.Sound that does not load says why, and its microphone is refused before the host is asked" {
+	const player = new HostPlayer();
+	installCaptureServices(player.services());
+	const p = program();
+	start(p);
+	call(p, "loadClip", [hostString("absent.wav")]);
+	const said = await statesUntil(p, "no file at");
+	assert said.includes("no file at") && said.includes("absent.wav"), said;
+	call(p, "record");
+	const refused = await statesUntil(p, "microphone");
+	assert refused.includes("an app running as a guest has no microphone"), refused;
+	installCaptureServices(null);
+}
+
+test "a guest whose files only its System holds sends their bytes, and a kind no player opens is refused by name" {
+	const player = new HostPlayer();
+	installCaptureServices(player.services());
+	const machine = machineSystem();
+	const system: System = { ...machine, readFileBytes: (path: string): Result<Buffer, IoError> =>
+		path.includes("held/") ? Result.ok(wavBytes(1, (frame: int32): int32 => 0)) : machine.readFileBytes(path) };
+	const made = openGuest({ projectRoot: ".", system });
+	if (!made.ok) { throw new Error(made.error); }
+	const p = made.value;
+	start(p);
+	call(p, "loadClip", [hostString("held/Chime.WAV")]);
+	const loaded = await statesUntil(p, "playing");
+	assert player.asked.length === 1 && player.asked[0].uri === wav(1, (frame: int32): int32 => 0), loaded;
+	call(p, "loadClip", [hostString("held/chime.ogg")]);
+	const refused = await statesUntil(p, "ogg");
+	assert refused.includes("held/chime.ogg") && refused.includes("mp3") && player.asked.length === 1, refused;
+	closeGuest(p);
+	installCaptureServices(null);
 }

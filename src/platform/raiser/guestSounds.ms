@@ -1,9 +1,14 @@
 import { AudioBus, StaticSound, StreamingSound } from "../../api/sound";
 import { AssetUrl } from "../../render/assetScope";
+import { SoundState, captureServices, takeSoundId } from "../../api/captureServices";
+import { numbersOfState, setupOfNumbers } from "./soundWire";
 
 class HeldSound {
 	sound: StaticSound | null = null;
 	stream: StreamingSound | null = null;
+	audio: int32 = 0;
+	updates: number[] = [];
+	disposed: boolean = false;
 	settled: boolean = false;
 	error: string = "";
 	failed: (why: string) => void = (why: string): void => {};
@@ -16,9 +21,28 @@ class HeldSound {
 	}
 
 	dispose(): void {
+		this.disposed = true;
 		this.sound?.dispose();
 		this.stream?.dispose();
+		if (this.audio !== 0 && this.settled && this.error === "") { unload(this.audio); }
 	}
+}
+
+function unload(audio: int32): void {
+	const _unloaded = captureServices(null, "Sound").soundCommand(audio, "unload", 0);
+}
+
+async function loadAudio(held: HeldSound, url: string, setup: number[]): Promise<void> {
+	let error = "";
+	try {
+		const state = await captureServices(null, "Sound.loadAsync").soundLoad(held.audio, setupOfNumbers(url, setup), (now: SoundState): void => {
+			held.error = now.error;
+			for (const each of numbersOfState(now)) { held.updates.push(each); }
+		});
+		if (!state.isLoaded) { error = state.error === "" ? "the sound did not load" : state.error; }
+	} catch (e) { error = e.message; }
+	if (held.disposed && error === "") { unload(held.audio); }
+	held.end(error);
 }
 
 async function settle(held: HeldSound, sound: StaticSound): Promise<void> {
@@ -77,6 +101,30 @@ export class GuestSounds {
 		return this.open(path, urls, failed, (held: HeldSound, url: string): void => {
 			held.stream = new StreamingSound(url, path, { volume, bus: this.busOf(bus), loop });
 		});
+	}
+
+	// The Audio.Sound of expo-av, played by the service the host plays its own with.
+	openAudio(path: string, urls: AssetUrl, setup: number[]): int32 {
+		return this.open(path, urls, (why: string): void => {}, (held: HeldSound, url: string): void => {
+			held.audio = takeSoundId();
+			loadAudio(held, url, setup);
+		});
+	}
+
+	audioCommand(key: int32, command: string, value: number): number[] {
+		const held = this.sounds.get(key);
+		if (held === null) { throw new Error(`the program has no loaded sound ${key}`); }
+		const state = captureServices(null, "Sound").soundCommand(held.audio, command, value);
+		held.error = state.error;
+		return numbersOfState(state);
+	}
+
+	audioUpdates(key: int32): number[] {
+		const held = this.sounds.get(key);
+		if (held === null) { return []; }
+		const heard = held.updates;
+		held.updates = [];
+		return heard;
 	}
 
 	loaded(key: int32): boolean { return this.sounds.get(key)?.settled ?? true; }

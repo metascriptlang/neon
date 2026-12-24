@@ -85,6 +85,14 @@ export interface CaptureServices {
 	recordingCommand: (id: int32, command: string, value: number) => Promise<RecordingState>;
 }
 
+let lastSound: int32 = 0;
+
+// One count for the program's own sounds and those its guests play through the same service.
+export function takeSoundId(): int32 {
+	lastSound += 1;
+	return lastSound;
+}
+
 let installed: CaptureServices | null = null;
 let replaced = false;
 

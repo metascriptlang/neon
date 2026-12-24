@@ -1,3 +1,4 @@
+import { Audio, AVPlaybackStatus, Sound } from "../../../src/api/audio";
 import { AudioBus, StaticSound, createAudioBus, createSound, createStreamingSound } from "../../../src/api/sound";
 
 export { raiserDispatch, raiserDispose } from "../../../src/platform/raiser/guest";
@@ -33,3 +34,33 @@ export function refused(): string {
 	try { createAudioBus({ volume: -1 }); } catch (e) { return e.message; }
 	return "";
 }
+
+let clip: Sound | null = null;
+const states: string[] = [];
+
+async function load(path: string): Promise<void> {
+	try {
+		const made = await Audio.Sound.createAsync({ uri: path }, { shouldPlay: true, volume: 0.5, progressUpdateIntervalMillis: 100 },
+			(now: AVPlaybackStatus): void => {
+				states.push(now.didJustFinish ? `finished ${now.durationMillis}` : `${now.isPlaying ? "playing" : "still"} ${now.positionMillis}`);
+			});
+		clip = made.sound;
+	} catch (e) { states.push(e.message); }
+}
+
+async function pause(): Promise<void> {
+	const playing = clip;
+	if (playing !== null) { await playing.pauseAsync(); }
+}
+
+async function allowRecording(): Promise<void> {
+	try { await Audio.setAudioModeAsync({ allowsRecordingIOS: true }); } catch (e) { states.push(e.message); }
+}
+
+export function loadClip(path: string): void { load(path); }
+
+export function pauseClip(): void { pause(); }
+
+export function record(): void { allowRecording(); }
+
+export function clipStates(): string { return states.join(" | "); }

@@ -47,6 +47,7 @@ import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
 import { Loads } from "../../render/assetHolder";
 import { GuestSounds } from "./guestSounds";
+import { captureServices } from "../../api/captureServices";
 import { createObjectURL, revokeObjectURL } from "../../../../void/src/loader/file";
 import { setAreaClockSource, setNodeClock } from "../../render/voidClock";
 import { setContext } from "../../render/context";
@@ -786,6 +787,33 @@ function assetUrls(p: GuestProgram): AssetUrl {
 	};
 }
 
+function boxNumbers(call: HostCall, sent: number[]): RaiserValue {
+	return boxValue(call, hostArray(sent.map((n: number): RaiserHostValue => hostValue(boxFloat(n)))));
+}
+
+const REMOTE_OR_INLINE = ["https:", "http:", "data:"];
+
+const SOUND_TYPES: Map<string, string> = new Map<string, string>([
+	["wav", "audio/wav"], ["mp3", "audio/mpeg"], ["m4a", "audio/mp4"], ["aac", "audio/aac"], ["caf", "audio/x-caf"], ["aiff", "audio/aiff"],
+]);
+
+// What a native player opens a guest's sound by: a player takes files and data: uris, not the object URL of a System's bytes.
+function soundUris(p: GuestProgram): AssetUrl {
+	return (path: string): string => {
+		if (REMOTE_OR_INLINE.some((scheme: string): boolean => path.startsWith(scheme))) { return path; }
+		if (p.system === null) { return assetUrls(p)(path); }
+		const type = SOUND_TYPES.get(path.substring(path.lastIndexOf(".") + 1, path.length).toLowerCase());
+		if (type === null) { throw new Error(`no player opens a sound of this kind; ${[...SOUND_TYPES.keys()].join(", ")} are played`); }
+		return `data:${type};base64,${assetReader(p)(path).toBase64()}`;
+	};
+}
+
+async function setAudioMode(p: GuestProgram, playsInSilentMode: boolean): Promise<void> {
+	let error = "";
+	try { error = await captureServices(null, "Audio.setAudioModeAsync").audioMode(false, playsInSilentMode); } catch (e) { error = e.message; }
+	if (error !== "") { p.onError(error); }
+}
+
 // A guest's image cursor names a file of its project, as its Images do.
 function cursorOfGuest(p: GuestProgram, cursor: Cursor): Cursor {
 	const spec = parseImageCursor(cursor);
@@ -943,6 +971,10 @@ function uiDeclarations(): HostDeclaration[] {
 		{ name: "ui.stopSound", signature: "(int32) => void" },
 		{ name: "ui.setVolume", signature: "(int32, number, number) => void" },
 		{ name: "ui.closeSound", signature: "(int32) => void" },
+		{ name: "ui.loadAudio", signature: "(string, number[]) => int32" },
+		{ name: "ui.audioCommand", signature: "(int32, string, number) => number[]" },
+		{ name: "ui.audioUpdates", signature: "(int32) => number[]" },
+		{ name: "ui.audioMode", signature: "(boolean) => void" },
 		{ name: "ui.declareFaces", signature: "(int32, int32, string[], int32[], boolean[], string[]) => int32" },
 		{ name: "ui.createScoped", signature: "(int32, string, int32) => int32" },
 		{ name: "ui.createText", signature: "(int32, string) => int32" },
@@ -1130,10 +1162,20 @@ function implementUi(): void {
 		callingProgram().sounds.close(unboxInt(a[0]) as int32);
 		return done();
 	});
+	implementUiRoutine("ui.loadAudio", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		boxInt(callingProgram().sounds.openAudio(unboxString(call, a[0]), soundUris(callingProgram()), numbersOf(unboxValue(call, a[1])))));
+	implementUiRoutine("ui.audioCommand", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		boxNumbers(call, callingProgram().sounds.audioCommand(unboxInt(a[0]) as int32, unboxString(call, a[1]), unboxFloat(a[2]))));
+	implementUiRoutine("ui.audioUpdates", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		boxNumbers(call, callingProgram().sounds.audioUpdates(unboxInt(a[0]) as int32)));
+	implementUiRoutine("ui.audioMode", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		setAudioMode(callingProgram(), unboxBool(a[0]));
+		return boxVoid();
+	});
 	implementUiRoutine("ui.gltfMaterials", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const p = callingProgram();
 		const infos = gltfMaterialsOf(assetUrls(p), unboxString(call, a[0]), unboxBool(a[1]));
-		return boxValue(call, hostArray(infos.map((n: number): RaiserHostValue => hostValue(boxFloat(n)))));
+		return boxNumbers(call, infos);
 	});
 		implementUiRoutine("ui.capabilities", (call: HostCall, a: RaiserValue[]): RaiserValue => boxInt(capabilitiesOf(rootOf(a).host)));
 	implementUiRoutine("ui.createElement", (call: HostCall, a: RaiserValue[]): RaiserValue => {
