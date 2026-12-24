@@ -55,15 +55,19 @@ test "an Image whose file cannot be read reports it through onError at a later l
 	dispose();
 }
 
-test "an Image whose file cannot be read and that has no onError fails a layout by name" {
+test "an Image whose file cannot be read and that has no onError keeps its empty box, and the window goes on" {
 	const vh = createVoidHost();
-	const dispose = render(element(<Image source={{ uri: MISSING }} style={{ width: 100, height: 100 }} />), vh.host, vh.root as HostNode);
-	let message = "none";
-	for (let turn = 0; turn < 400 && message === "none"; turn += 1) {
-		await sleepAsync(5);
-		message = refusal((): void => { vh.layout(200.0, 200.0, 1.0); });
-	}
-	assert message.includes(`Image source "${MISSING}" did not load`), message;
+	const before = imagesLoading();
+	const [width, setWidth] = createSignal<number>(100);
+	const dispose = render(element(<View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+		<Image source={{ uri: MISSING }} style={{ width: width(), height: 100 }} />
+		<View style={{ width: 10, height: 10 }} />
+	</View>), vh.host, vh.root as HostNode);
+	await laidOutUntil(vh, (): boolean => imagesLoading() === before);
+	flush((): void => { setWidth(60); });
+	vh.layout(200.0, 200.0, 1.0);
+	const beside = vh.describe(vh.tree.childrenOf(vh.tree.childrenOf(vh.root as VoidNode)[0])[1]);
+	assert beside.x === 60, `the next layout still runs: ${beside.x}`;
 	dispose();
 }
 

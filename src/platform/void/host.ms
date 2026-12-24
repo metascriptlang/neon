@@ -3542,7 +3542,7 @@ export function createVoidHostWith(
 			const e = neonEvent(load.error === "" ? "load" : "error");
 			e.value = load.error;
 			const heard = fire(n, load.error === "" ? "onLoad" : "onError", e);
-			if (load.error !== "" && !heard) { throw new Error(load.error); }
+			if (load.error !== "" && !heard) { console.error(load.error); }
 		}
 	};
 
