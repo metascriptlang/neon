@@ -1,4 +1,4 @@
-import { LinkingServices, installLinkingServices, urlEvent } from "../../api/linkingServices";
+import { LinkingServices, urlEvent } from "../../api/linkingServices";
 import { openExternal } from "../../../../ion/src/shell";
 import { listen } from "../../../../ion/src/ipc";
 
@@ -24,5 +24,4 @@ export function ionLinkingMessage(name: string, payload: string): void {
 	urlEvent(payload);
 }
 
-installLinkingServices(ionLinkingServices);
 listen(ionLinkingMessage);

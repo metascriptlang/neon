@@ -1,4 +1,4 @@
-import { LinkingServices, installLinkingServices, urlEvent } from "../../api/linkingServices";
+import { LinkingServices, urlEvent } from "../../api/linkingServices";
 import { AppCommand, AppEvent, appCall, onNativeAppEvent } from "./appBridge";
 import { niLinkingCommand } from "./commands.h";
 import "../android/library";
@@ -25,5 +25,4 @@ export const nativeLinkingServices: LinkingServices = {
 	openSettings: async (): Promise<boolean> => { return command("linking.settings", "") === "1"; },
 };
 
-installLinkingServices(nativeLinkingServices);
 onNativeAppEvent(AppEvent.Url, urlEvent);

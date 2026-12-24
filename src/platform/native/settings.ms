@@ -1,4 +1,4 @@
-import { SettingsServices, installSettingsServices, settingsEvent } from "../../api/settingsServices";
+import { SettingsServices, settingsEvent } from "../../api/settingsServices";
 import { AppEvent, appCall, onNativeAppEvent, presentValue } from "./appBridge";
 
 function settingsGet(key: string): string | null {
@@ -15,5 +15,4 @@ function watchSettings(): void {
 
 export const nativeSettingsServices: SettingsServices = { settingsGet, settingsSet, watchSettings };
 
-installSettingsServices(nativeSettingsServices);
 onNativeAppEvent(AppEvent.Settings, (value: string): void => { settingsEvent(); });

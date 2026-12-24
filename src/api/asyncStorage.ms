@@ -1,18 +1,18 @@
-import { storageServices } from "./storageServices";
+import { StorageServices, storageServices } from "./storageServices";
 
 when (js && !server) {
-	import "../platform/browser/asyncStorage";
+	import { browserStorageServices as platform } from "../platform/browser/asyncStorage";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/asyncStorage";
-} else when (!raiser && !js && (macos || windows)) {
-	import "../platform/ion/storage";
+	import { nativeStorageServices as platform } from "../platform/native/asyncStorage";
+} else {
+	const platform: StorageServices | null = null;
 }
 
 export type KeyValuePair = [string, string | null];
 export type StringPair = [string, string];
 
 function readItem(api: string, key: string): string | null {
-	return storageServices(api).storageGet(key);
+	return storageServices(platform, api).storageGet(key);
 }
 
 function parsed(api: string, key: string, text: string): JsonValue {
@@ -41,7 +41,7 @@ function mergeOne(api: string, key: string, value: string): void {
 	const patch = parsed(api, key, value);
 	const existing = readItem(api, key);
 	const merged = existing === null ? patch : deepMerge(parsed(api, key, existing), patch);
-	storageServices(api).storageSet(key, stringify(merged));
+	storageServices(platform, api).storageSet(key, stringify(merged));
 }
 
 export class AsyncStorage {
@@ -53,7 +53,7 @@ export class AsyncStorage {
 	}
 
 	static async setItem(key: string, value: string): Promise<void> {
-		storageServices("AsyncStorage.setItem").storageSet(key, value);
+		storageServices(platform, "AsyncStorage.setItem").storageSet(key, value);
 	}
 
 	static async mergeItem(key: string, value: string): Promise<void> {
@@ -61,15 +61,15 @@ export class AsyncStorage {
 	}
 
 	static async removeItem(key: string): Promise<void> {
-		storageServices("AsyncStorage.removeItem").storageRemove(key);
+		storageServices(platform, "AsyncStorage.removeItem").storageRemove(key);
 	}
 
 	static async clear(): Promise<void> {
-		storageServices("AsyncStorage.clear").storageClear();
+		storageServices(platform, "AsyncStorage.clear").storageClear();
 	}
 
 	static async getAllKeys(): Promise<string[]> {
-		const keys = storageServices("AsyncStorage.getAllKeys").storageKeys();
+		const keys = storageServices(platform, "AsyncStorage.getAllKeys").storageKeys();
 		return keys;
 	}
 
@@ -80,7 +80,7 @@ export class AsyncStorage {
 	}
 
 	static async multiSet(keyValuePairs: StringPair[]): Promise<void> {
-		const services = storageServices("AsyncStorage.multiSet");
+		const services = storageServices(platform, "AsyncStorage.multiSet");
 		for (const pair of keyValuePairs) { services.storageSet(pair[0], pair[1]); }
 	}
 
@@ -89,7 +89,7 @@ export class AsyncStorage {
 	}
 
 	static async multiRemove(keys: string[]): Promise<void> {
-		const services = storageServices("AsyncStorage.multiRemove");
+		const services = storageServices(platform, "AsyncStorage.multiRemove");
 		for (const key of keys) { services.storageRemove(key); }
 	}
 

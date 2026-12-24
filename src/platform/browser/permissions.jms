@@ -1,4 +1,4 @@
-import { PermissionReply, PermissionServices, installPermissionServices } from "../../api/permissionServices";
+import { PermissionReply, PermissionServices } from "../../api/permissionServices";
 
 extern function permissionQuery(name: string): Promise<string> from "(navigator.permissions ? navigator.permissions.query({ name: # }).then((s) => s.state, () => 'prompt') : Promise.resolve('prompt'))";
 extern function askNotifications(unused: int32): Promise<string> from "(#, typeof Notification === 'undefined' ? Promise.resolve('denied') : Promise.resolve(Notification.requestPermission()))";
@@ -55,12 +55,10 @@ async function androidRequestPermissions(permissions: string[]): Promise<Permiss
 	return denied;
 }
 
-const browserPermissionServices: PermissionServices = {
+export const browserPermissionServices: PermissionServices = {
 	permissionStatus,
 	requestPermission,
 	androidPermissionGranted,
 	androidShouldShowRationale,
 	androidRequestPermissions,
 };
-
-installPermissionServices(browserPermissionServices);

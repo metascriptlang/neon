@@ -28,13 +28,15 @@ export interface LocationServices {
 }
 
 let installed: LocationServices | null = null;
+let replaced = false;
 
 export function installLocationServices(services: LocationServices | null): void {
 	installed = services;
+	replaced = true;
 }
 
-export function locationServices(api: string): LocationServices {
-	const services = installed;
+export function locationServices(platform: LocationServices | null, api: string): LocationServices {
+	const services = replaced ? installed : platform;
 	if (services === null) { throw new Error(`${api} is not available on this host`); }
 	return services;
 }

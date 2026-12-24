@@ -1,6 +1,6 @@
 import {
 	AccessibilityFlag, AccessibilityServices, accessibilityFlagEvent, announcementFinishedEvent,
-	installAccessibilityServices, reduceMotionEvent, screenReaderEvent,
+	reduceMotionEvent, screenReaderEvent,
 } from "../../api/accessibilityServices";
 import { AppCommand, AppEvent, FIELD, appCall, flagText, onNativeAppEvent, onNativeAppStart, wireFields, wireInt } from "./appBridge";
 import { niAccessibilityCommand } from "./commands.h";
@@ -51,7 +51,6 @@ function onAccessibilityEvent(value: string): void {
 	accessibilityFlagEvent(fields[0], fields[1] === "1");
 }
 
-installAccessibilityServices(nativeAccessibilityServices);
 onNativeAppEvent(AppEvent.ScreenReader, (value: string): void => { screenReaderEvent(value === "1"); });
 onNativeAppEvent(AppEvent.ReduceMotion, (value: string): void => { reduceMotionEvent(value === "1"); });
 onNativeAppEvent(AppEvent.Accessibility, onAccessibilityEvent);

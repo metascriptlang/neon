@@ -26,13 +26,15 @@ export interface LocalizationServices {
 }
 
 let installed: LocalizationServices | null = null;
+let replaced = false;
 
 export function installLocalizationServices(services: LocalizationServices | null): void {
 	installed = services;
+	replaced = true;
 }
 
-export function localizationServices(api: string): LocalizationServices {
-	const services = installed;
+export function localizationServices(platform: LocalizationServices | null, api: string): LocalizationServices {
+	const services = replaced ? installed : platform;
 	if (services === null) { throw new Error(`${api} is not available on this host`); }
 	return services;
 }

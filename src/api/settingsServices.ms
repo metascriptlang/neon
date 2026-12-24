@@ -5,14 +5,16 @@ export interface SettingsServices {
 }
 
 let installed: SettingsServices | null = null;
+let replaced = false;
 let listener: () => void = (): void => {};
 
 export function installSettingsServices(services: SettingsServices | null): void {
 	installed = services;
+	replaced = true;
 }
 
-export function installedSettingsServices(): SettingsServices | null {
-	return installed;
+export function installedSettingsServices(platform: SettingsServices | null): SettingsServices | null {
+	return replaced ? installed : platform;
 }
 
 export function listenSettings(next: () => void): void {

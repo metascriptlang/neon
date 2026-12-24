@@ -3,7 +3,9 @@ import { SettingsServices, installedSettingsServices, listenSettings } from "./s
 import { EventSubscription, Listeners } from "./subscription";
 
 when (!raiser && ios) {
-	import "../platform/native/settings";
+	import { nativeSettingsServices as platform } from "../platform/native/settings";
+} else {
+	const platform: SettingsServices | null = null;
 }
 
 // Source: react-native 693e9628e8c, Libraries/Settings/Settings.ios.js:21-80 and RCTSettingsManager.mm:64-110;
@@ -26,7 +28,7 @@ function read(services: SettingsServices, key: string): string | null {
 }
 
 function onSettingsChanged(): void {
-	const services = installedSettingsServices();
+	const services = installedSettingsServices(platform);
 	if (services === null) { return; }
 	watches.emit({ services, written: null });
 }
@@ -35,7 +37,7 @@ listenSettings(onSettingsChanged);
 
 export class Settings {
 	static get(key: string): JsonValue | null {
-		const services = installedSettingsServices();
+		const services = installedSettingsServices(platform);
 		if (services === null) {
 			unsupported();
 			return null;
@@ -49,7 +51,7 @@ export class Settings {
 
 	// A null value removes the key, as RCTSettingsManager.mm:86-91 does. Writes made here never fire watchKeys (mm:84-95).
 	static set<T>(settings: T): void {
-		const services = installedSettingsServices();
+		const services = installedSettingsServices(platform);
 		if (services === null) {
 			unsupported();
 			return;
@@ -64,7 +66,7 @@ export class Settings {
 	}
 
 	static watchKeys(keys: string | string[], callback: () => void): number {
-		const services = installedSettingsServices();
+		const services = installedSettingsServices(platform);
 		if (services === null) {
 			unsupported();
 			return -1;
@@ -93,7 +95,7 @@ export class Settings {
 	}
 
 	static clearWatch(watchId: number): void {
-		if (installedSettingsServices() === null) {
+		if (installedSettingsServices(platform) === null) {
 			unsupported();
 			return;
 		}

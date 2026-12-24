@@ -1,6 +1,6 @@
 import {
 	CaptureServices, PickReply, PickRequest, PickedAsset, RecordingSetup, RecordingState, SoundSetup, SoundState,
-	idleRecording, installCaptureServices, unloadedSound,
+	idleRecording, unloadedSound,
 } from "../../api/captureServices";
 import { Event, HTMLAudioElement, HTMLInputElement } from "../../render/htmlElements";
 
@@ -360,7 +360,7 @@ async function recordingCommand(id: int32, command: string, value: number): Prom
 	return recording.state();
 }
 
-const browserCaptureServices: CaptureServices = {
+export const browserCaptureServices: CaptureServices = {
 	pickMedia,
 	soundLoad,
 	soundCommand,
@@ -368,5 +368,3 @@ const browserCaptureServices: CaptureServices = {
 	recordingPrepare,
 	recordingCommand,
 };
-
-installCaptureServices(browserCaptureServices);

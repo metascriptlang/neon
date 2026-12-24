@@ -1,4 +1,4 @@
-import { StorageServices, installStorageServices } from "../../api/storageServices";
+import { StorageServices } from "../../api/storageServices";
 import { AppCommand, FIELD, appCall, presentValue } from "./appBridge";
 import { niStorageCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
@@ -42,5 +42,3 @@ function storageKeys(): string[] {
 }
 
 export const nativeStorageServices: StorageServices = { storageGet, storageSet, storageRemove, storageClear, storageKeys };
-
-installStorageServices(nativeStorageServices);

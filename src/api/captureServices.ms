@@ -86,13 +86,15 @@ export interface CaptureServices {
 }
 
 let installed: CaptureServices | null = null;
+let replaced = false;
 
 export function installCaptureServices(services: CaptureServices | null): void {
 	installed = services;
+	replaced = true;
 }
 
-export function captureServices(api: string): CaptureServices {
-	const services = installed;
+export function captureServices(platform: CaptureServices | null, api: string): CaptureServices {
+	const services = replaced ? installed : platform;
 	if (services === null) {
 		throw new Error(api + ": no host has installed capture services; start the app through runApp or domHost");
 	}

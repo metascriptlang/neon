@@ -1,12 +1,14 @@
-import { PermissionReply, permissionServices } from "./permissionServices";
+import { PermissionReply, PermissionServices, permissionServices } from "./permissionServices";
 import { Alert, AlertButton } from "./alert";
 
 when (js && !server) {
-	import "../platform/browser/permissions";
+	import { browserPermissionServices as platform } from "../platform/browser/permissions";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/permissions";
+	import { nativePermissionServices as platform } from "../platform/native/permissions";
 } else when (!raiser && !js && (macos || windows || linux)) {
-	import "../platform/ion/permissions";
+	import { ionPermissionServices as platform } from "../platform/ion/permissions";
+} else {
+	const platform: PermissionServices | null = null;
 }
 
 export type PermissionStatus = "granted" | "denied" | "undetermined";
@@ -31,12 +33,12 @@ function response(reply: PermissionReply): PermissionResponse {
 export class Permissions {
 	static async check(permission: PermissionName): Promise<PermissionResponse> {
 		const name: string = permission;
-		return response(await permissionServices("Permissions.check").permissionStatus(name));
+		return response(await permissionServices(platform, "Permissions.check").permissionStatus(name));
 	}
 
 	static async request(permission: PermissionName): Promise<PermissionResponse> {
 		const name: string = permission;
-		return response(await permissionServices("Permissions.request").requestPermission(name));
+		return response(await permissionServices(platform, "Permissions.request").requestPermission(name));
 	}
 }
 
@@ -164,11 +166,11 @@ export class PermissionsAndroid {
 	};
 
 	static async check(permission: string): Promise<boolean> {
-		return await permissionServices("PermissionsAndroid.check").androidPermissionGranted(permission);
+		return await permissionServices(platform, "PermissionsAndroid.check").androidPermissionGranted(permission);
 	}
 
 	static async request(permission: string, rationale: Rationale | null = null): Promise<PermissionsAndroidResult> {
-		const services = permissionServices("PermissionsAndroid.request");
+		const services = permissionServices(platform, "PermissionsAndroid.request");
 		if (rationale !== null && (await services.androidShouldShowRationale(permission))) {
 			await showRationale(rationale);
 		}
@@ -177,7 +179,7 @@ export class PermissionsAndroid {
 	}
 
 	static async requestMultiple(permissions: string[]): Promise<Map<string, PermissionsAndroidResult>> {
-		const results = await permissionServices("PermissionsAndroid.requestMultiple").androidRequestPermissions(permissions);
+		const results = await permissionServices(platform, "PermissionsAndroid.requestMultiple").androidRequestPermissions(permissions);
 		const byPermission = new Map<string, PermissionsAndroidResult>();
 		for (let i = 0; i < permissions.length; i += 1) {
 			byPermission.set(permissions[i], results[i].status as PermissionsAndroidResult);

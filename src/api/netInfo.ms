@@ -2,13 +2,15 @@ import { Accessor, createSignal, untrack } from "../core/signal";
 import { flush } from "../core/runtime";
 import { onChange } from "./subscription";
 import {
-	NetInfoState, listenNetInfo, netInfoServices, netInfoServicesGeneration,
+	NetInfoServices, NetInfoState, listenNetInfo, netInfoServices, netInfoServicesGeneration,
 } from "./netInfoServices";
 
 when (js && !server) {
-	import "../platform/browser/netInfo";
+	import { browserNetInfoServices as platform } from "../platform/browser/netInfo";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/netInfo";
+	import { nativeNetInfoServices as platform } from "../platform/native/netInfo";
+} else {
+	const platform: NetInfoServices | null = null;
 }
 
 export { NetInfoDetails, NetInfoState, NetInfoStateType } from "./netInfoServices";
@@ -21,7 +23,7 @@ const UNKNOWN: NetInfoState = { type: "unknown", isConnected: null, isInternetRe
 let watchedBy: int32 | null = null;
 
 function watch(api: string): void {
-	const services = netInfoServices(api);
+	const services = netInfoServices(platform, api);
 	if (watchedBy === netInfoServicesGeneration()) { return; }
 	watchedBy = netInfoServicesGeneration();
 	services.watchNetInfo();
@@ -50,7 +52,7 @@ const [current, setCurrent] = createSignal<NetInfoState>(UNKNOWN, { equals: same
 export class NetInfo {
 	static async fetch(): Promise<NetInfoState> {
 		watch("NetInfo.fetch");
-		netInfoServices("NetInfo.fetch").refreshNetInfo();
+		netInfoServices(platform, "NetInfo.fetch").refreshNetInfo();
 		return untrack(current);
 	}
 

@@ -1,4 +1,4 @@
-import { StorageServices, installStorageServices } from "../../api/storageServices";
+import { StorageServices } from "../../api/storageServices";
 
 extern class localStorage {
 	static length: number;
@@ -34,6 +34,4 @@ function storageKeys(): string[] {
 	return keys;
 }
 
-const browserStorageServices: StorageServices = { storageGet, storageSet, storageRemove, storageClear, storageKeys };
-
-installStorageServices(browserStorageServices);
+export const browserStorageServices: StorageServices = { storageGet, storageSet, storageRemove, storageClear, storageKeys };

@@ -1,10 +1,12 @@
 import {
-	RecordingSetup, RecordingState, SoundSetup, SoundState, captureServices, unloadedSound,
+	CaptureServices, RecordingSetup, RecordingState, SoundSetup, SoundState, captureServices, unloadedSound,
 } from "./captureServices";
 import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
-	import "../platform/browser/captureServices";
+	import { browserCaptureServices as platform } from "../platform/browser/captureServices";
+} else {
+	const platform: CaptureServices | null = null;
 }
 
 export interface AVPlaybackSource {
@@ -172,7 +174,7 @@ export class Sound {
 		this.uri = source.uri;
 		this.every = every;
 		this.shouldPlay = setup.shouldPlay;
-		const state = await captureServices("Sound.loadAsync").soundLoad(this.id, setup, (s: SoundState): void => { this.onState(s); });
+		const state = await captureServices(platform, "Sound.loadAsync").soundLoad(this.id, setup, (s: SoundState): void => { this.onState(s); });
 		if (!state.isLoaded) {
 			throw new Error(state.error === "" ? "Sound.loadAsync: the sound did not load" : state.error);
 		}
@@ -184,7 +186,7 @@ export class Sound {
 
 	private command(name: string, value: number): AVPlaybackStatus {
 		if (!this.loaded) { throw new Error(NOT_LOADED); }
-		const state = captureServices("Sound").soundCommand(this.id, name, value);
+		const state = captureServices(platform, "Sound").soundCommand(this.id, name, value);
 		if (state.error !== "" && state.isLoaded) { throw new Error(state.error); }
 		const status = playbackStatus(state, this.uri, this.shouldPlay, this.every);
 		this.notify(status);
@@ -278,7 +280,7 @@ export class Sound {
 
 	async getStatusAsync(): Promise<AVPlaybackStatus> {
 		if (!this.loaded) { return playbackStatus(unloadedSound(""), "", false, this.every); }
-		const state = captureServices("Sound").soundCommand(this.id, "status", 0);
+		const state = captureServices(platform, "Sound").soundCommand(this.id, "status", 0);
 		return playbackStatus(state, this.uri, this.shouldPlay, this.every);
 	}
 
@@ -286,7 +288,7 @@ export class Sound {
 		if (!this.loaded) { return playbackStatus(unloadedSound(""), "", false, this.every); }
 		this.loaded = false;
 		this.shouldPlay = false;
-		captureServices("Sound").soundCommand(this.id, "unload", 0);
+		captureServices(platform, "Sound").soundCommand(this.id, "unload", 0);
 		const status = playbackStatus(unloadedSound(""), "", false, this.every);
 		this.notify(status);
 		return status;
@@ -353,7 +355,7 @@ export class Recording {
 		}
 		this.every = progressUpdateIntervalMillis;
 		if (this.prepared && !this.done) {
-			captureServices("Recording").recordingCommand(this.id, "interval", progressUpdateIntervalMillis);
+			captureServices(platform, "Recording").recordingCommand(this.id, "interval", progressUpdateIntervalMillis);
 		}
 	}
 
@@ -370,7 +372,7 @@ export class Recording {
 			bitRate: options.bitRate ?? 128000,
 			progressUpdateIntervalMillis: this.every,
 		};
-		const state = await captureServices("Recording.prepareToRecordAsync").recordingPrepare(
+		const state = await captureServices(platform, "Recording.prepareToRecordAsync").recordingPrepare(
 			this.id, setup, (s: RecordingState): void => { this.onState(s); },
 		);
 		if (state.error !== "") { throw new Error(state.error); }
@@ -385,7 +387,7 @@ export class Recording {
 		if (!this.prepared) {
 			throw new Error(this.done ? "Cannot " + name + " a Recording that is done recording." : "Cannot " + name + " a Recording that is not prepared.");
 		}
-		const state = await captureServices("Recording").recordingCommand(this.id, name, 0);
+		const state = await captureServices(platform, "Recording").recordingCommand(this.id, name, 0);
 		if (state.error !== "") { throw new Error(state.error); }
 		if (state.uri !== "") { this.uri = state.uri; }
 		const status = recordingStatus(state);
@@ -421,7 +423,7 @@ export class Recording {
 				mediaServicesDidReset: false,
 			};
 		}
-		const state = await captureServices("Recording").recordingCommand(this.id, "status", 0);
+		const state = await captureServices(platform, "Recording").recordingCommand(this.id, "status", 0);
 		return recordingStatus(state);
 	}
 
@@ -479,7 +481,7 @@ export class Audio {
 	}
 
 	static async setAudioModeAsync(mode: AudioMode): Promise<void> {
-		const error = await captureServices("Audio.setAudioModeAsync").audioMode(
+		const error = await captureServices(platform, "Audio.setAudioModeAsync").audioMode(
 			mode.allowsRecordingIOS ?? false, mode.playsInSilentModeIOS ?? false,
 		);
 		if (error !== "") { throw new Error(error); }

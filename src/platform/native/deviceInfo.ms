@@ -1,4 +1,4 @@
-import { BatterySnapshot, DeviceInfoServices, DeviceSnapshot, installDeviceInfoServices } from "../../api/deviceInfoServices";
+import { BatterySnapshot, DeviceInfoServices, DeviceSnapshot } from "../../api/deviceInfoServices";
 import { AppCommand, FIELD, appCall, ask } from "./appBridge";
 import { niDeviceCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
@@ -49,5 +49,3 @@ async function battery(): Promise<BatterySnapshot> {
 }
 
 export const nativeDeviceInfoServices: DeviceInfoServices = { deviceInfo, battery };
-
-installDeviceInfoServices(nativeDeviceInfoServices);

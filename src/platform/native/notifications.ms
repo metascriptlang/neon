@@ -1,5 +1,5 @@
 import {
-	NotificationServices, NotificationSpec, ScheduleReply, installNotificationServices, notificationEvent,
+	NotificationServices, NotificationSpec, ScheduleReply, notificationEvent,
 } from "../../api/notificationServices";
 import {
 	AppCommand, AppEvent, FIELD, appCall, ask, flagText, onNativeAppEvent, onNativeAppStart, refusal,
@@ -46,6 +46,5 @@ export const nativeNotificationServices: NotificationServices = {
 	lastNotificationResponse: async (): Promise<string> => { return command("notification.last", ""); },
 };
 
-installNotificationServices(nativeNotificationServices);
 onNativeAppEvent(AppEvent.Notification, notificationEvent);
 onNativeAppStart((): void => { command("notification.install", ""); });

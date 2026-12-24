@@ -1,4 +1,4 @@
-import { LocaleSnapshot, LocalizationServices, installLocalizationServices } from "../../api/localizationServices";
+import { LocaleSnapshot, LocalizationServices } from "../../api/localizationServices";
 import { decodeLocalization } from "../../api/hostCodec";
 import { niLocaleCommand } from "./commands.h";
 import { AppCommand, appCall } from "./appBridge";
@@ -26,5 +26,3 @@ function localization(): LocaleSnapshot {
 }
 
 export const nativeLocalizationServices: LocalizationServices = { localization };
-
-installLocalizationServices(nativeLocalizationServices);

@@ -18,13 +18,15 @@ export interface ActionSheetServices {
 }
 
 let installed: ActionSheetServices | null = null;
+let replaced = false;
 
 export function installActionSheetServices(services: ActionSheetServices | null): void {
 	installed = services;
+	replaced = true;
 }
 
-export function actionSheetServices(api: string): ActionSheetServices {
-	const services = installed;
+export function actionSheetServices(platform: ActionSheetServices | null, api: string): ActionSheetServices {
+	const services = replaced ? installed : platform;
 	if (services === null) { throw new Error(`${api} is not available on this host`); }
 	return services;
 }

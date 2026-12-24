@@ -1,15 +1,17 @@
-import { BatterySnapshot, DeviceSnapshot, deviceInfoServices } from "./deviceInfoServices";
+import { BatterySnapshot, DeviceInfoServices, DeviceSnapshot, deviceInfoServices } from "./deviceInfoServices";
 
 when (js && !server) {
-	import "../platform/browser/deviceInfo";
+	import { browserDeviceInfoServices as platform } from "../platform/browser/deviceInfo";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/deviceInfo";
+	import { nativeDeviceInfoServices as platform } from "../platform/native/deviceInfo";
+} else {
+	const platform: DeviceInfoServices | null = null;
 }
 
 export type DeviceType = "Handset" | "Tablet" | "Tv" | "Desktop" | "GamingConsole" | "Headset" | "unknown";
 
 function snapshot(api: string): DeviceSnapshot {
-	return deviceInfoServices(api).deviceInfo();
+	return deviceInfoServices(platform, api).deviceInfo();
 }
 
 export class DeviceInfo {
@@ -83,12 +85,12 @@ export class DeviceInfo {
 	}
 
 	static async getBatteryLevel(): Promise<number> {
-		const battery: BatterySnapshot = await deviceInfoServices("DeviceInfo.getBatteryLevel").battery();
+		const battery: BatterySnapshot = await deviceInfoServices(platform, "DeviceInfo.getBatteryLevel").battery();
 		return battery.level;
 	}
 
 	static async isBatteryCharging(): Promise<boolean> {
-		const battery: BatterySnapshot = await deviceInfoServices("DeviceInfo.isBatteryCharging").battery();
+		const battery: BatterySnapshot = await deviceInfoServices(platform, "DeviceInfo.isBatteryCharging").battery();
 		return battery.charging;
 	}
 }

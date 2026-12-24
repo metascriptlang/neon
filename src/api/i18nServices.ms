@@ -27,12 +27,12 @@ const memoryServices: I18nServices = {
 	},
 };
 
-let installed: I18nServices = memoryServices;
+let installed: I18nServices | null = null;
 
 export function installI18nServices(services: I18nServices | null): void {
 	installed = services === null ? memoryServices : services;
 }
 
-export function i18nServices(): I18nServices {
-	return installed;
+export function i18nServices(platform: I18nServices | null): I18nServices {
+	return installed ?? platform ?? memoryServices;
 }

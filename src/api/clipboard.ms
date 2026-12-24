@@ -1,24 +1,26 @@
-import { clipboardServices } from "./clipboardServices";
+import { ClipboardServices, clipboardServices } from "./clipboardServices";
 
 when (js && !server) {
-	import "../platform/browser/clipboard";
+	import { browserClipboardServices as platform } from "../platform/browser/clipboard";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/clipboard";
+	import { nativeClipboardServices as platform } from "../platform/native/clipboard";
 } else when (!raiser && !js && (macos || windows || linux)) {
-	import "../platform/ion/clipboard";
+	import { ionClipboardServices as platform } from "../platform/ion/clipboard";
+} else {
+	const platform: ClipboardServices | null = null;
 }
 
 export class Clipboard {
 	static async getString(): Promise<string> {
-		return await clipboardServices("Clipboard.getString").getClipboard();
+		return await clipboardServices(platform, "Clipboard.getString").getClipboard();
 	}
 
 	static setString(content: string): void {
-		clipboardServices("Clipboard.setString").setClipboard(content);
+		clipboardServices(platform, "Clipboard.setString").setClipboard(content);
 	}
 
 	static async hasString(): Promise<boolean> {
-		const text = await clipboardServices("Clipboard.hasString").getClipboard();
+		const text = await clipboardServices(platform, "Clipboard.hasString").getClipboard();
 		return text !== "";
 	}
 }

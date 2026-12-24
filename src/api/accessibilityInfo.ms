@@ -6,13 +6,15 @@ import { Platform } from "./platform";
 import { INT32_MAX, checkedInt32 } from "./hostCodec";
 import { ElementHandle } from "../render/measure";
 import {
-	AccessibilityFlag, accessibilityServices, listenAccessibility, listenAccessibilityFlags,
+	AccessibilityFlag, AccessibilityServices, accessibilityServices, listenAccessibility, listenAccessibilityFlags,
 } from "./accessibilityServices";
 
 when (js && !server) {
-	import "../platform/browser/accessibilityInfo";
+	import { browserAccessibilityServices as platform } from "../platform/browser/accessibilityInfo";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/accessibilityInfo";
+	import { nativeAccessibilityServices as platform } from "../platform/native/accessibilityInfo";
+} else {
+	const platform: AccessibilityServices | null = null;
 }
 
 export type AccessibilityChangeEventName =
@@ -42,7 +44,7 @@ function onAndroid(): boolean {
 
 async function platformFlag(api: string, name: AccessibilityFlag, android: boolean, other: boolean): Promise<boolean> {
 	if (onAndroid() ? !android : !other) { return false; }
-	return await accessibilityServices(api).flag(name);
+	return await accessibilityServices(platform, api).flag(name);
 }
 
 function supported(eventName: string): boolean {
@@ -54,11 +56,11 @@ const [reduceMotion, setReduceMotion] = createSignal<boolean>(false);
 
 export class AccessibilityInfo {
 	static async isScreenReaderEnabled(): Promise<boolean> {
-		return await accessibilityServices("AccessibilityInfo.isScreenReaderEnabled").screenReaderEnabled();
+		return await accessibilityServices(platform, "AccessibilityInfo.isScreenReaderEnabled").screenReaderEnabled();
 	}
 
 	static async isReduceMotionEnabled(): Promise<boolean> {
-		return await accessibilityServices("AccessibilityInfo.isReduceMotionEnabled").reduceMotionEnabled();
+		return await accessibilityServices(platform, "AccessibilityInfo.isReduceMotionEnabled").reduceMotionEnabled();
 	}
 
 	static async isBoldTextEnabled(): Promise<boolean> {
@@ -91,12 +93,12 @@ export class AccessibilityInfo {
 
 	static async isAccessibilityServiceEnabled(): Promise<boolean> {
 		if (!onAndroid()) { throw new Error("isAccessibilityServiceEnabled is only available on Android"); }
-		return await accessibilityServices("AccessibilityInfo.isAccessibilityServiceEnabled").flag("accessibilityService");
+		return await accessibilityServices(platform, "AccessibilityInfo.isAccessibilityServiceEnabled").flag("accessibilityService");
 	}
 
 	static async getRecommendedTimeoutMillis(originalTimeout: number): Promise<number> {
 		if (!onAndroid()) { return originalTimeout; }
-		const services = accessibilityServices("AccessibilityInfo.getRecommendedTimeoutMillis");
+		const services = accessibilityServices(platform, "AccessibilityInfo.getRecommendedTimeoutMillis");
 		const millis = checkedInt32(
 			"AccessibilityInfo.getRecommendedTimeoutMillis", "originalTimeout", Math.round(originalTimeout), 0, INT32_MAX,
 		);
@@ -141,7 +143,7 @@ export class AccessibilityInfo {
 			appServices("AccessibilityInfo.announceForAccessibilityWithOptions").announce(announcement);
 			return;
 		}
-		accessibilityServices("AccessibilityInfo.announceForAccessibilityWithOptions").announceWithQueue(announcement, queue);
+		accessibilityServices(platform, "AccessibilityInfo.announceForAccessibilityWithOptions").announceWithQueue(announcement, queue);
 	}
 }
 

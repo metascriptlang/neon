@@ -10,14 +10,20 @@ import { Haptics, ImpactFeedbackStyle } from "../../src/api/haptics";
 import { DeviceInfo } from "../../src/api/deviceInfo";
 import { getCalendars, getLocales } from "../../src/api/localization";
 import { Notification, NotificationBehavior, NotificationResponse, Notifications } from "../../src/api/notifications";
-import "../../src/platform/native/notifications";
-import "../../src/platform/native/geolocation";
+import { nativeNotificationServices } from "../../src/platform/native/notifications";
+import { installNotificationServices } from "../../src/api/notificationServices";
+import { nativeLocationServices } from "../../src/platform/native/geolocation";
+import { installLocationServices } from "../../src/api/locationServices";
 import { nativeNetInfoServices } from "../../src/platform/native/netInfo";
 import { installNetInfoServices } from "../../src/api/netInfoServices";
-import "../../src/platform/native/asyncStorage";
-import "../../src/platform/native/haptics";
-import "../../src/platform/native/deviceInfo";
-import "../../src/platform/native/localization";
+import { nativeStorageServices } from "../../src/platform/native/asyncStorage";
+import { installStorageServices } from "../../src/api/storageServices";
+import { nativeHapticsServices } from "../../src/platform/native/haptics";
+import { installHapticsServices } from "../../src/api/hapticsServices";
+import { nativeDeviceInfoServices } from "../../src/platform/native/deviceInfo";
+import { installDeviceInfoServices } from "../../src/api/deviceInfoServices";
+import { nativeLocalizationServices } from "../../src/platform/native/localization";
+import { installLocalizationServices } from "../../src/api/localizationServices";
 import { installPermissionServices } from "../../src/api/permissionServices";
 import { nativePermissionServices } from "../../src/platform/native/permissions";
 import { nmAppReply, nmAppLog, nmAppLogClear, nmAppEvent, nmTeardown } from "./nativeBridgeMock.h";
@@ -37,6 +43,12 @@ function mountWith(app: () => NeonNode): void {
 	nmAppReply("appState", "active");
 	runApp(app);
 	installPermissionServices(nativePermissionServices);
+	installNotificationServices(nativeNotificationServices);
+	installLocationServices(nativeLocationServices);
+	installStorageServices(nativeStorageServices);
+	installHapticsServices(nativeHapticsServices);
+	installDeviceInfoServices(nativeDeviceInfoServices);
+	installLocalizationServices(nativeLocalizationServices);
 	nmAppLogClear();
 }
 
@@ -83,6 +95,7 @@ function network(state: NetInfoState): string {
 
 test "NetInfo decodes the host's state on watch, fetch and the netinfo event" {
 	mount();
+	installNetInfoServices(nativeNetInfoServices);
 	nmAppReply("netinfo.watch", "unknown" + FIELD + "" + FIELD + "" + FIELD + "0");
 	const state = useNetInfo();
 	assert network(state()) === "unknown/?/?/-", network(state());

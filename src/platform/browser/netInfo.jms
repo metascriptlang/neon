@@ -1,5 +1,5 @@
 import {
-	NetInfoServices, NetInfoState, NetInfoStateType, installNetInfoServices, netInfoEvent,
+	NetInfoServices, NetInfoState, NetInfoStateType, netInfoEvent,
 } from "../../api/netInfoServices";
 
 extern class NetInfoEvent {}
@@ -41,6 +41,4 @@ function refreshNetInfo(): void {
 	netInfoEvent(netInfoNow());
 }
 
-const browserNetInfoServices: NetInfoServices = { watchNetInfo, refreshNetInfo };
-
-installNetInfoServices(browserNetInfoServices);
+export const browserNetInfoServices: NetInfoServices = { watchNetInfo, refreshNetInfo };

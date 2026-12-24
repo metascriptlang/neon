@@ -1,4 +1,4 @@
-import { I18nState, I18nServices, installI18nServices } from "../../api/i18nServices";
+import { I18nState, I18nServices } from "../../api/i18nServices";
 
 const state: I18nState = {
 	allowRTL: true, forceRTL: false, swapLeftAndRightInRTL: true,
@@ -7,4 +7,4 @@ const state: I18nState = {
 
 function setPref(name: string, value: boolean): void {}
 
-installI18nServices({ state: (): I18nState => { return state; }, setPref });
+export const browserI18nServices: I18nServices = { state: (): I18nState => { return state; }, setPref };

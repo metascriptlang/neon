@@ -1,12 +1,14 @@
 import { INT32_MAX, checkedInt32 } from "./hostCodec";
-import { vibrationServices } from "./vibrationServices";
+import { VibrationServices, vibrationServices } from "./vibrationServices";
 
 when (js && !server) {
-	import "../platform/browser/vibration";
+	import { browserVibrationServices as platform } from "../platform/browser/vibration";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/vibration";
+	import { nativeVibrationServices as platform } from "../platform/native/vibration";
 } else when (!raiser && !js && (macos || windows || linux)) {
-	import "../platform/ion/vibration";
+	import { ionVibrationServices as platform } from "../platform/ion/vibration";
+} else {
+	const platform: VibrationServices | null = null;
 }
 
 function milliseconds(field: string, value: number): int32 {
@@ -24,10 +26,10 @@ export class Vibration {
 				steps.push(milliseconds(`pattern[${i}]`, pattern[i]));
 			}
 		}
-		vibrationServices("Vibration.vibrate").vibrate(steps, repeat);
+		vibrationServices(platform, "Vibration.vibrate").vibrate(steps, repeat);
 	}
 
 	static cancel(): void {
-		vibrationServices("Vibration.cancel").cancelVibration();
+		vibrationServices(platform, "Vibration.cancel").cancelVibration();
 	}
 }

@@ -1,4 +1,4 @@
-import { HapticsServices, installHapticsServices } from "../../api/hapticsServices";
+import { HapticsServices } from "../../api/hapticsServices";
 import { niHapticsCommand } from "./commands.h";
 import { AppCommand, appCall } from "./appBridge";
 import { androidLibrary } from "../../../../ion/src/android";
@@ -25,5 +25,3 @@ function haptic(kind: string, style: string): void {
 }
 
 export const nativeHapticsServices: HapticsServices = { haptic };
-
-installHapticsServices(nativeHapticsServices);

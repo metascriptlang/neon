@@ -1,5 +1,5 @@
 import {
-	AccessibilityFlag, AccessibilityServices, installAccessibilityServices, reduceMotionEvent,
+	AccessibilityFlag, AccessibilityServices, reduceMotionEvent,
 } from "../../api/accessibilityServices";
 import { appServices } from "../../api/services";
 
@@ -18,7 +18,7 @@ extern function hasWindow(unused: int32): boolean from "(#, typeof window !== 'u
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
-const browserAccessibilityServices: AccessibilityServices = {
+export const browserAccessibilityServices: AccessibilityServices = {
 	screenReaderEnabled: async (): Promise<boolean> => { return false; },
 	reduceMotionEnabled: async (): Promise<boolean> => { return window.matchMedia(REDUCED_MOTION).matches; },
 	flag: async (name: AccessibilityFlag): Promise<boolean> => { return false; },
@@ -27,8 +27,6 @@ const browserAccessibilityServices: AccessibilityServices = {
 		appServices("AccessibilityInfo.announceForAccessibilityWithOptions").announce(text);
 	},
 };
-
-installAccessibilityServices(browserAccessibilityServices);
 
 if (hasWindow(0)) {
 	const motion = window.matchMedia(REDUCED_MOTION);

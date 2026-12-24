@@ -1,11 +1,13 @@
-import { LocationFix, LocationRequest, locationServices } from "./locationServices";
+import { LocationFix, LocationRequest, LocationServices, locationServices } from "./locationServices";
 import { INT32_MAX, checkedInt32, finiteOrNull } from "./hostCodec";
 import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
-	import "../platform/browser/geolocation";
+	import { browserLocationServices as platform } from "../platform/browser/geolocation";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/geolocation";
+	import { nativeLocationServices as platform } from "../platform/native/geolocation";
+} else {
+	const platform: LocationServices | null = null;
 }
 
 export interface GeolocationCoordinates {
@@ -138,7 +140,7 @@ async function readCurrent(request: LocationRequest, success: GeolocationSuccess
 		report(deniedFix(), success, error);
 		return;
 	}
-	locationServices("Geolocation.getCurrentPosition").locationCurrent(request, (fix: LocationFix): void => {
+	locationServices(platform, "Geolocation.getCurrentPosition").locationCurrent(request, (fix: LocationFix): void => {
 		report(fix, success, error);
 	});
 }
@@ -151,7 +153,7 @@ async function startWatch(id: int32, request: LocationRequest, success: Geolocat
 		return;
 	}
 	started.add(id);
-	locationServices("Geolocation.watchPosition").locationWatch(id, request, (fix: LocationFix): void => {
+	locationServices(platform, "Geolocation.watchPosition").locationWatch(id, request, (fix: LocationFix): void => {
 		if (live.has(id)) { report(fix, success, error); }
 	});
 }
@@ -198,7 +200,7 @@ export class Geolocation {
 		const id = checkedInt32("Geolocation.clearWatch", "watchId", watchId, 0, INT32_MAX);
 		if (!live.delete(id)) { return; }
 		if (!started.delete(id)) { return; }
-		locationServices("Geolocation.clearWatch").locationClear(id);
+		locationServices(platform, "Geolocation.clearWatch").locationClear(id);
 	}
 
 	static stopObserving(): void {
@@ -285,7 +287,7 @@ export class Location {
 	static async getCurrentPositionAsync(options: LocationOptions = {}): Promise<LocationObject> {
 		if (!(await authorized())) { return objectOrThrow(deniedFix()); }
 		const fix = await new Promise<LocationFix>((resolve) => {
-			locationServices("Location.getCurrentPositionAsync").locationCurrent(expoRequest(options, false), (current: LocationFix): void => {
+			locationServices(platform, "Location.getCurrentPositionAsync").locationCurrent(expoRequest(options, false), (current: LocationFix): void => {
 				resolve(current);
 			});
 		});
@@ -304,7 +306,7 @@ export class Location {
 			throw new Error("Location permission was not granted.");
 		}
 		started.add(id);
-		locationServices("Location.watchPositionAsync").locationWatch(id, expoRequest(options, true), (fix: LocationFix): void => {
+		locationServices(platform, "Location.watchPositionAsync").locationWatch(id, expoRequest(options, true), (fix: LocationFix): void => {
 			if (fix.code === 0 && live.has(id)) { callback(locationObject(fix)); }
 		});
 		return { remove: (): void => { Geolocation.clearWatch(id as number); } };

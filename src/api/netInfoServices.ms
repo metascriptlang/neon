@@ -30,8 +30,8 @@ export function netInfoServicesGeneration(): int32 {
 	return generation;
 }
 
-export function netInfoServices(api: string): NetInfoServices {
-	const services = installed;
+export function netInfoServices(platform: NetInfoServices | null, api: string): NetInfoServices {
+	const services = generation > 0 ? installed : platform;
 	if (services === null) { throw new Error(`${api} is not available on this host`); }
 	return services;
 }

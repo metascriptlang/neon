@@ -1,5 +1,5 @@
 import {
-	NotificationServices, NotificationSpec, ScheduleReply, installNotificationServices, notificationEvent,
+	NotificationServices, NotificationSpec, ScheduleReply, notificationEvent,
 } from "../../api/notificationServices";
 
 extern function notificationPermission(unused: int32): string from "(#, typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)";
@@ -105,7 +105,7 @@ async function lastNotificationResponse(): Promise<string> {
 	return "";
 }
 
-const browserNotificationServices: NotificationServices = {
+export const browserNotificationServices: NotificationServices = {
 	scheduleNotification,
 	cancelNotification,
 	cancelAllNotifications,
@@ -114,5 +114,3 @@ const browserNotificationServices: NotificationServices = {
 	presentNotification,
 	lastNotificationResponse,
 };
-
-installNotificationServices(browserNotificationServices);

@@ -1,5 +1,5 @@
 import {
-	NotificationServices, NotificationSpec, ScheduleReply, installNotificationServices, notificationEvent,
+	NotificationServices, NotificationSpec, ScheduleReply, notificationEvent,
 } from "../../api/notificationServices";
 import { listen } from "../../../../ion/src/ipc";
 import { notify } from "../../../../ion/src/notify";
@@ -44,5 +44,5 @@ export function ionNotificationClick(name: string, payload: string): void {
 	notificationEvent(lastResponse);
 }
 
-installNotificationServices(ionNotificationServices(notify));
+export const ionNotifications: NotificationServices = ionNotificationServices(notify);
 listen(ionNotificationClick);

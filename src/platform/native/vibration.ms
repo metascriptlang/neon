@@ -1,4 +1,4 @@
-import { VibrationServices, installVibrationServices } from "../../api/vibrationServices";
+import { VibrationServices } from "../../api/vibrationServices";
 import { AppCommand, FIELD, appCall } from "./appBridge";
 import { niVibrationCommand } from "./commands.h";
 import "../android/library";
@@ -29,5 +29,3 @@ export const nativeVibrationServices: VibrationServices = {
 	vibrate,
 	cancelVibration: (): void => { command("vibrate.cancel", ""); },
 };
-
-installVibrationServices(nativeVibrationServices);

@@ -1,4 +1,4 @@
-import { LocationFix, LocationRequest, LocationServices, installLocationServices } from "../../api/locationServices";
+import { LocationFix, LocationRequest, LocationServices } from "../../api/locationServices";
 
 extern class BrowserCoordinates {
 	latitude: number;
@@ -121,6 +121,4 @@ function locationClear(id: int32): void {
 	browserWatchHandles.splice(at, 1);
 }
 
-const browserLocationServices: LocationServices = { locationCurrent, locationWatch, locationClear };
-
-installLocationServices(browserLocationServices);
+export const browserLocationServices: LocationServices = { locationCurrent, locationWatch, locationClear };

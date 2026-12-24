@@ -1,11 +1,13 @@
-import { hapticsServices } from "./hapticsServices";
+import { HapticsServices, hapticsServices } from "./hapticsServices";
 
 when (js && !server) {
-	import "../platform/browser/haptics";
+	import { browserHapticsServices as platform } from "../platform/browser/haptics";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/haptics";
+	import { nativeHapticsServices as platform } from "../platform/native/haptics";
 } else when (!raiser && !js && (macos || windows || linux)) {
-	import "../platform/ion/haptics";
+	import { ionHapticsServices as platform } from "../platform/ion/haptics";
+} else {
+	const platform: HapticsServices | null = null;
 }
 
 // Integer enums: MetaScript enums take integer initializers only, where expo's hold strings.
@@ -43,14 +45,14 @@ function notificationName(type: NotificationFeedbackType): string {
 
 export class Haptics {
 	static async impactAsync(style: ImpactFeedbackStyle = ImpactFeedbackStyle.Medium): Promise<void> {
-		hapticsServices("Haptics.impactAsync").haptic("impact", impactName(style));
+		hapticsServices(platform, "Haptics.impactAsync").haptic("impact", impactName(style));
 	}
 
 	static async notificationAsync(type: NotificationFeedbackType = NotificationFeedbackType.Success): Promise<void> {
-		hapticsServices("Haptics.notificationAsync").haptic("notification", notificationName(type));
+		hapticsServices(platform, "Haptics.notificationAsync").haptic("notification", notificationName(type));
 	}
 
 	static async selectionAsync(): Promise<void> {
-		hapticsServices("Haptics.selectionAsync").haptic("selection", "");
+		hapticsServices(platform, "Haptics.selectionAsync").haptic("selection", "");
 	}
 }

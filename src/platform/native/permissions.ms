@@ -1,4 +1,4 @@
-import { PermissionReply, PermissionServices, installPermissionServices } from "../../api/permissionServices";
+import { PermissionReply, PermissionServices } from "../../api/permissionServices";
 import { AppCommand, FIELD, appCall, ask, refusal, wireFields } from "./appBridge";
 import { niPermissionCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
@@ -66,5 +66,3 @@ export const nativePermissionServices: PermissionServices = {
 	androidShouldShowRationale,
 	androidRequestPermissions,
 };
-
-installPermissionServices(nativePermissionServices);

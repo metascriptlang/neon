@@ -1,9 +1,11 @@
-import { i18nServices } from "./i18nServices";
+import { I18nServices, i18nServices } from "./i18nServices";
 
 when (js && !server) {
-	import "../platform/browser/i18n";
+	import { browserI18nServices as platform } from "../platform/browser/i18n";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/i18n";
+	import { nativeI18nServices as platform } from "../platform/native/i18n";
+} else {
+	const platform: I18nServices | null = null;
 }
 
 export interface I18nManagerConstants {
@@ -14,28 +16,28 @@ export interface I18nManagerConstants {
 
 export class I18nManager {
 	static isRTL(): boolean {
-		const s = i18nServices().state();
+		const s = i18nServices(platform).state();
 		return s.supportsRtl && (s.forceRTL || (s.allowRTL && s.deviceRTL));
 	}
 
 	static doLeftAndRightSwapInRTL(): boolean {
-		return i18nServices().state().swapLeftAndRightInRTL;
+		return i18nServices(platform).state().swapLeftAndRightInRTL;
 	}
 
 	static getConstants(): I18nManagerConstants {
-		const id = i18nServices().state().localeIdentifier;
+		const id = i18nServices(platform).state().localeIdentifier;
 		return { isRTL: I18nManager.isRTL(), doLeftAndRightSwapInRTL: I18nManager.doLeftAndRightSwapInRTL(), localeIdentifier: id === "" ? null : id };
 	}
 
 	static allowRTL(shouldAllow: boolean): void {
-		i18nServices().setPref("allowRTL", shouldAllow);
+		i18nServices(platform).setPref("allowRTL", shouldAllow);
 	}
 
 	static forceRTL(shouldForce: boolean): void {
-		i18nServices().setPref("forceRTL", shouldForce);
+		i18nServices(platform).setPref("forceRTL", shouldForce);
 	}
 
 	static swapLeftAndRightInRTL(flipStyles: boolean): void {
-		i18nServices().setPref("swapLeftAndRightInRTL", flipStyles);
+		i18nServices(platform).setPref("swapLeftAndRightInRTL", flipStyles);
 	}
 }

@@ -11,6 +11,7 @@ export interface AccessibilityServices {
 }
 
 let installed: AccessibilityServices | null = null;
+let replaced = false;
 let screenReaderListener: (enabled: boolean) => void = (enabled: boolean): void => {};
 let reduceMotionListener: (enabled: boolean) => void = (enabled: boolean): void => {};
 
@@ -19,10 +20,11 @@ let announcementListener: (text: string, success: boolean) => void = (text: stri
 
 export function installAccessibilityServices(services: AccessibilityServices | null): void {
 	installed = services;
+	replaced = true;
 }
 
-export function accessibilityServices(api: string): AccessibilityServices {
-	const services = installed;
+export function accessibilityServices(platform: AccessibilityServices | null, api: string): AccessibilityServices {
+	const services = replaced ? installed : platform;
 	if (services === null) { throw new Error(`${api} is not available on this host`); }
 	return services;
 }

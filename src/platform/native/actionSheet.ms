@@ -1,4 +1,4 @@
-import { ActionSheetRequest, ActionSheetServices, installActionSheetServices } from "../../api/actionSheetServices";
+import { ActionSheetRequest, ActionSheetServices } from "../../api/actionSheetServices";
 import { AppEvent, FIELD, RECORD, appCall, onNativeAppEvent, wireFields, wireInt } from "./appBridge";
 
 interface PendingSheet {
@@ -50,5 +50,4 @@ function onActionSheetEvent(value: string): void {
 
 export const nativeActionSheetServices: ActionSheetServices = { showActionSheet, dismissActionSheet };
 
-installActionSheetServices(nativeActionSheetServices);
 onNativeAppEvent(AppEvent.ActionSheet, onActionSheetEvent);

@@ -1,12 +1,14 @@
 import { EventSubscription, Listeners } from "./subscription";
-import { linkingServices, listenUrls } from "./linkingServices";
+import { LinkingServices, linkingServices, listenUrls } from "./linkingServices";
 
 when (js && !server) {
-	import "../platform/browser/linking";
+	import { browserLinkingServices as platform } from "../platform/browser/linking";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/linking";
+	import { nativeLinkingServices as platform } from "../platform/native/linking";
 } else when (!raiser && !js && (macos || windows || linux)) {
-	import "../platform/ion/linking";
+	import { ionLinkingServices as platform } from "../platform/ion/linking";
+} else {
+	const platform: LinkingServices | null = null;
 }
 
 export interface LinkingUrlEvent {
@@ -17,21 +19,21 @@ const urls = new Listeners<LinkingUrlEvent>();
 
 export class Linking {
 	static async openURL(url: string): Promise<void> {
-		const opened = await linkingServices("Linking.openURL").openURL(url);
+		const opened = await linkingServices(platform, "Linking.openURL").openURL(url);
 		if (!opened) { throw new Error("Unable to open URL: " + url); }
 	}
 
 	static async canOpenURL(url: string): Promise<boolean> {
-		return await linkingServices("Linking.canOpenURL").canOpenURL(url);
+		return await linkingServices(platform, "Linking.canOpenURL").canOpenURL(url);
 	}
 
 	static async getInitialURL(): Promise<string | null> {
-		const url = await linkingServices("Linking.getInitialURL").initialURL();
+		const url = await linkingServices(platform, "Linking.getInitialURL").initialURL();
 		return url === "" ? null : url;
 	}
 
 	static async openSettings(): Promise<void> {
-		const opened = await linkingServices("Linking.openSettings").openSettings();
+		const opened = await linkingServices(platform, "Linking.openSettings").openSettings();
 		if (!opened) { throw new Error("Unable to open the app's settings"); }
 	}
 

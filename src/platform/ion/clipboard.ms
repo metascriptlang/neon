@@ -1,4 +1,4 @@
-import { ClipboardServices, installClipboardServices } from "../../api/clipboardServices";
+import { ClipboardServices } from "../../api/clipboardServices";
 import { readClipboardText, writeClipboardText } from "../../../../ion/src/clipboard";
 
 export const ionClipboardServices: ClipboardServices = {
@@ -7,5 +7,3 @@ export const ionClipboardServices: ClipboardServices = {
 		if (!writeClipboardText(text)) { throw new Error("Clipboard.setString: the OS refused the clipboard write"); }
 	},
 };
-
-installClipboardServices(ionClipboardServices);

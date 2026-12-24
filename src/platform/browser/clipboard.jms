@@ -1,4 +1,4 @@
-import { ClipboardServices, installClipboardServices } from "../../api/clipboardServices";
+import { ClipboardServices } from "../../api/clipboardServices";
 
 extern class BrowserClipboard {
 	extern readText(): Promise<string>;
@@ -27,12 +27,10 @@ async function writeClipboard(text: string): Promise<void> {
 	}
 }
 
-const browserClipboardServices: ClipboardServices = {
+export const browserClipboardServices: ClipboardServices = {
 	getClipboard: readClipboard,
 	setClipboard: (text: string): void => {
 		lastCopied = text;
 		writeClipboard(text);
 	},
 };
-
-installClipboardServices(browserClipboardServices);

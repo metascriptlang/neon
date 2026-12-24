@@ -1,4 +1,4 @@
-import { LocationFix, LocationRequest, LocationServices, installLocationServices } from "../../api/locationServices";
+import { LocationFix, LocationRequest, LocationServices } from "../../api/locationServices";
 import { AppCommand, AppEvent, FIELD, appCall, onNativeAppEvent, requestReply, wireId, wireInt, wirePayload } from "./appBridge";
 import { niLocationCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
@@ -98,5 +98,4 @@ function onLocationEvent(value: string): void {
 
 export const nativeLocationServices: LocationServices = { locationCurrent, locationWatch, locationClear };
 
-installLocationServices(nativeLocationServices);
 onNativeAppEvent(AppEvent.Location, onLocationEvent);

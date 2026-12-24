@@ -1,8 +1,10 @@
-import { ActionSheetRequest, actionSheetServices } from "./actionSheetServices";
+import { ActionSheetRequest, ActionSheetServices, actionSheetServices } from "./actionSheetServices";
 import { INT32_MAX, checkedInt32 } from "./hostCodec";
 
 when (!raiser && ios) {
-	import "../platform/native/actionSheet";
+	import { nativeActionSheetServices as platform } from "../platform/native/actionSheet";
+} else {
+	const platform: ActionSheetServices | null = null;
 }
 
 // `anchor` is accepted and the sheet is centered, as RN does without one.
@@ -62,10 +64,10 @@ export class ActionSheetIOS {
 			userInterfaceStyle: options.userInterfaceStyle ?? "",
 			done: (index: int32): void => { callback(index); },
 		};
-		actionSheetServices("ActionSheetIOS.showActionSheetWithOptions").showActionSheet(request);
+		actionSheetServices(platform, "ActionSheetIOS.showActionSheetWithOptions").showActionSheet(request);
 	}
 
 	static dismissActionSheet(): void {
-		actionSheetServices("ActionSheetIOS.dismissActionSheet").dismissActionSheet();
+		actionSheetServices(platform, "ActionSheetIOS.dismissActionSheet").dismissActionSheet();
 	}
 }

@@ -1,4 +1,4 @@
-import { I18nState, installI18nServices } from "../../api/i18nServices";
+import { I18nServices, I18nState } from "../../api/i18nServices";
 import { decodeI18n } from "../../api/hostCodec";
 import { niLocaleCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
@@ -21,4 +21,4 @@ function setPref(name: string, value: boolean): void {
 	niLocaleCommand("i18n." + name, value ? "1" : "0");
 }
 
-installI18nServices({ state, setPref });
+export const nativeI18nServices: I18nServices = { state, setPref };

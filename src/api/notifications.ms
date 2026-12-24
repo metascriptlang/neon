@@ -1,16 +1,18 @@
 import { EventSubscription, Listeners } from "./subscription";
 import {
-	NotificationSpec, ScheduleReply, listenNotificationEvents, notificationServices,
+	NotificationServices, NotificationSpec, ScheduleReply, listenNotificationEvents, notificationServices,
 } from "./notificationServices";
 import { finiteOrNull } from "./hostCodec";
 import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
-	import "../platform/browser/notifications";
+	import { browserNotificationServices as platform } from "../platform/browser/notifications";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/notifications";
+	import { nativeNotificationServices as platform } from "../platform/native/notifications";
 } else when (!raiser && !js && (macos || windows || linux)) {
-	import "../platform/ion/notifications";
+	import { ionNotifications as platform } from "../platform/ion/notifications";
+} else {
+	const platform: NotificationServices | null = null;
 }
 
 export const DEFAULT_ACTION_IDENTIFIER = "expo.modules.notifications.actions.DEFAULT";
@@ -136,7 +138,7 @@ async function present(notification: Notification): Promise<void> {
 	const decide = handler;
 	if (decide === null) { return; }
 	const behavior = await decide.handleNotification(notification);
-	notificationServices("Notifications.setNotificationHandler").presentNotification(
+	notificationServices(platform, "Notifications.setNotificationHandler").presentNotification(
 		notification.request.identifier,
 		behavior.shouldShowBanner || behavior.shouldShowList,
 		behavior.shouldPlaySound,
@@ -167,27 +169,27 @@ export class Notifications {
 	}
 
 	static async scheduleNotificationAsync(request: NotificationRequestInput): Promise<string> {
-		const services = notificationServices("Notifications.scheduleNotificationAsync");
+		const services = notificationServices(platform, "Notifications.scheduleNotificationAsync");
 		const reply: ScheduleReply = await services.scheduleNotification(spec(request));
 		if (reply.error !== "") { throw new Error(reply.error); }
 		return reply.identifier;
 	}
 
 	static async cancelScheduledNotificationAsync(identifier: string): Promise<void> {
-		notificationServices("Notifications.cancelScheduledNotificationAsync").cancelNotification(identifier);
+		notificationServices(platform, "Notifications.cancelScheduledNotificationAsync").cancelNotification(identifier);
 	}
 
 	static async cancelAllScheduledNotificationsAsync(): Promise<void> {
-		notificationServices("Notifications.cancelAllScheduledNotificationsAsync").cancelAllNotifications();
+		notificationServices(platform, "Notifications.cancelAllScheduledNotificationsAsync").cancelAllNotifications();
 	}
 
 	static async dismissAllNotificationsAsync(): Promise<void> {
-		notificationServices("Notifications.dismissAllNotificationsAsync").dismissAllNotifications();
+		notificationServices(platform, "Notifications.dismissAllNotificationsAsync").dismissAllNotifications();
 	}
 
 	static setNotificationHandler(next: NotificationHandler | null): void {
 		handler = next;
-		notificationServices("Notifications.setNotificationHandler").presentNotifications(next !== null);
+		notificationServices(platform, "Notifications.setNotificationHandler").presentNotifications(next !== null);
 	}
 
 	static addNotificationReceivedListener(listener: (notification: Notification) => void): EventSubscription {
@@ -199,7 +201,7 @@ export class Notifications {
 	}
 
 	static async getLastNotificationResponseAsync(): Promise<NotificationResponse | null> {
-		const last = await notificationServices("Notifications.getLastNotificationResponseAsync").lastNotificationResponse();
+		const last = await notificationServices(platform, "Notifications.getLastNotificationResponseAsync").lastNotificationResponse();
 		// A typed const: a bare `return null` is refused here (compiler card 2026-10-08-async-return-null-literal-refused.md).
 		const none: NotificationResponse | null = null;
 		if (last === "") { return none; }

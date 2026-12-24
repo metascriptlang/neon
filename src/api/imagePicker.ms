@@ -1,9 +1,11 @@
-import { PickReply, PickRequest, PickedAsset, captureServices } from "./captureServices";
+import { CaptureServices, PickReply, PickRequest, PickedAsset, captureServices } from "./captureServices";
 import { INT32_MAX, checkedInt32 } from "./hostCodec";
 import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
-	import "../platform/browser/captureServices";
+	import { browserCaptureServices as platform } from "../platform/browser/captureServices";
+} else {
+	const platform: CaptureServices | null = null;
 }
 
 export type MediaType = "images" | "videos";
@@ -111,7 +113,7 @@ function result(reply: PickReply): ImagePickerResult {
 export class ImagePicker {
 	static async launchImageLibraryAsync(options: ImagePickerOptions = NO_OPTIONS): Promise<ImagePickerResult> {
 		const request = pickRequest(options, false);
-		const picked = result(await captureServices("ImagePicker.launchImageLibraryAsync").pickMedia(request));
+		const picked = result(await captureServices(platform, "ImagePicker.launchImageLibraryAsync").pickMedia(request));
 		return picked;
 	}
 
@@ -119,7 +121,7 @@ export class ImagePicker {
 		const request = pickRequest(options, true);
 		const permission = await Permissions.check("camera");
 		if (!permission.granted) { throw new Error("ImagePicker.launchCameraAsync: Missing camera permission"); }
-		const picked = result(await captureServices("ImagePicker.launchCameraAsync").pickMedia(request));
+		const picked = result(await captureServices(platform, "ImagePicker.launchCameraAsync").pickMedia(request));
 		return picked;
 	}
 

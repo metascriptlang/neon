@@ -12,13 +12,15 @@ export interface PermissionServices {
 }
 
 let installed: PermissionServices | null = null;
+let replaced = false;
 
 export function installPermissionServices(services: PermissionServices | null): void {
 	installed = services;
+	replaced = true;
 }
 
-export function permissionServices(api: string): PermissionServices {
-	const services = installed;
+export function permissionServices(platform: PermissionServices | null, api: string): PermissionServices {
+	const services = replaced ? installed : platform;
 	if (services === null) { throw new Error(`${api} is not available on this host`); }
 	return services;
 }

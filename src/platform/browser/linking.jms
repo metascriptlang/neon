@@ -1,4 +1,4 @@
-import { LinkingServices, installLinkingServices } from "../../api/linkingServices";
+import { LinkingServices } from "../../api/linkingServices";
 
 extern class window {
 	static extern open(url: string, target: string, features: string): void;
@@ -8,7 +8,7 @@ extern class location {
 	static href: string;
 }
 
-const browserLinkingServices: LinkingServices = {
+export const browserLinkingServices: LinkingServices = {
 	openURL: async (url: string): Promise<boolean> => {
 		window.open(url, "_blank", "noopener");
 		return true;
@@ -17,5 +17,3 @@ const browserLinkingServices: LinkingServices = {
 	initialURL: async (): Promise<string> => { return location.href; },
 	openSettings: async (): Promise<boolean> => { return false; },
 };
-
-installLinkingServices(browserLinkingServices);

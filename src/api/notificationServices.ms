@@ -28,14 +28,16 @@ export interface NotificationServices {
 }
 
 let installed: NotificationServices | null = null;
+let replaced = false;
 let listener: (value: string) => void = (value: string): void => {};
 
 export function installNotificationServices(services: NotificationServices | null): void {
 	installed = services;
+	replaced = true;
 }
 
-export function notificationServices(api: string): NotificationServices {
-	const services = installed;
+export function notificationServices(platform: NotificationServices | null, api: string): NotificationServices {
+	const services = replaced ? installed : platform;
 	if (services === null) { throw new Error(`${api} is not available on this host`); }
 	return services;
 }

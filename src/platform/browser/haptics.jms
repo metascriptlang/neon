@@ -1,4 +1,4 @@
-import { HapticsServices, installHapticsServices } from "../../api/hapticsServices";
+import { HapticsServices } from "../../api/hapticsServices";
 
 extern function vibrateFor(pattern: string): boolean from "(typeof navigator.vibrate === 'function' ? navigator.vibrate(JSON.parse(#)) : false)";
 
@@ -17,6 +17,4 @@ function haptic(kind: string, style: string): void {
 	vibrateFor(pattern);
 }
 
-const browserHapticsServices: HapticsServices = { haptic };
-
-installHapticsServices(browserHapticsServices);
+export const browserHapticsServices: HapticsServices = { haptic };

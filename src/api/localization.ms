@@ -1,9 +1,11 @@
-import { LocaleFields, LocaleSnapshot, localizationServices } from "./localizationServices";
+import { LocaleFields, LocaleSnapshot, LocalizationServices, localizationServices } from "./localizationServices";
 
 when (js && !server) {
-	import "../platform/browser/localization";
+	import { browserLocalizationServices as platform } from "../platform/browser/localization";
 } else when (!raiser && (ios || android)) {
-	import "../platform/native/localization";
+	import { nativeLocalizationServices as platform } from "../platform/native/localization";
+} else {
+	const platform: LocalizationServices | null = null;
 }
 
 export interface Locale {
@@ -46,7 +48,7 @@ function given(text: string): string | null {
 }
 
 function snapshot(api: string): LocaleSnapshot {
-	return localizationServices(api).localization();
+	return localizationServices(platform, api).localization();
 }
 
 function locale(fields: LocaleFields): Locale {

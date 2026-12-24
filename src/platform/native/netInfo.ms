@@ -1,5 +1,5 @@
 import {
-	NetInfoDetails, NetInfoServices, NetInfoState, NetInfoStateType, installNetInfoServices, netInfoEvent,
+	NetInfoDetails, NetInfoServices, NetInfoState, NetInfoStateType, netInfoEvent,
 } from "../../api/netInfoServices";
 import { AppCommand, AppEvent, FIELD, appCall, onNativeAppEvent } from "./appBridge";
 import { niNetInfoCommand } from "./commands.h";
@@ -66,5 +66,4 @@ function onNetInfoEvent(value: string): void {
 
 export const nativeNetInfoServices: NetInfoServices = { watchNetInfo, refreshNetInfo };
 
-installNetInfoServices(nativeNetInfoServices);
 onNativeAppEvent(AppEvent.NetInfo, onNetInfoEvent);

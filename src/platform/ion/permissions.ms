@@ -1,4 +1,4 @@
-import { PermissionReply, PermissionServices, installPermissionServices } from "../../api/permissionServices";
+import { PermissionReply, PermissionServices } from "../../api/permissionServices";
 import {
 	MediaAccess, cameraAccess, microphoneAccess, requestCameraAccess, requestMicrophoneAccess,
 } from "../../../../ion/src/permission";
@@ -37,5 +37,3 @@ export const ionPermissionServices: PermissionServices = {
 	androidShouldShowRationale: async (p: string): Promise<boolean> => { throw unavailable("PermissionsAndroid"); },
 	androidRequestPermissions: async (p: string[]): Promise<PermissionReply[]> => { throw unavailable("PermissionsAndroid"); },
 };
-
-installPermissionServices(ionPermissionServices);

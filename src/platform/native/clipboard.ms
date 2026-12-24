@@ -1,4 +1,4 @@
-import { ClipboardServices, installClipboardServices } from "../../api/clipboardServices";
+import { ClipboardServices } from "../../api/clipboardServices";
 import { AppCommand, appCall } from "./appBridge";
 import { niClipboardCommand } from "./commands.h";
 
@@ -23,5 +23,3 @@ export const nativeClipboardServices: ClipboardServices = {
 	getClipboard: async (): Promise<string> => { return command("clipboard.get", ""); },
 	setClipboard: (text: string): void => { command("clipboard.set", text); },
 };
-
-installClipboardServices(nativeClipboardServices);

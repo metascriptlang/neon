@@ -24,13 +24,15 @@ export interface DeviceInfoServices {
 }
 
 let installed: DeviceInfoServices | null = null;
+let replaced = false;
 
 export function installDeviceInfoServices(services: DeviceInfoServices | null): void {
 	installed = services;
+	replaced = true;
 }
 
-export function deviceInfoServices(api: string): DeviceInfoServices {
-	const services = installed;
+export function deviceInfoServices(platform: DeviceInfoServices | null, api: string): DeviceInfoServices {
+	const services = replaced ? installed : platform;
 	if (services === null) { throw new Error(`${api} is not available on this host`); }
 	return services;
 }

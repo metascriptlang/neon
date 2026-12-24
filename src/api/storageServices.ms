@@ -7,13 +7,15 @@ export interface StorageServices {
 }
 
 let installed: StorageServices | null = null;
+let replaced = false;
 
 export function installStorageServices(services: StorageServices | null): void {
 	installed = services;
+	replaced = true;
 }
 
-export function storageServices(api: string): StorageServices {
-	const services = installed;
+export function storageServices(platform: StorageServices | null, api: string): StorageServices {
+	const services = replaced ? installed : platform;
 	if (services === null) { throw new Error(`${api} is not available on this host`); }
 	return services;
 }
