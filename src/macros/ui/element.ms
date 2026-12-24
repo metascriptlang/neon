@@ -118,6 +118,12 @@ export macro element(node: Node): Node {
 		const b = t.typExprBase;
 		return b.kind === NodeKind.Identifier && b.name === "Accessor";
 	}
+	function isMapType(t: Node): boolean {
+		const at = peelTypeRef(t);
+		if (at.kind !== NodeKind.TypeGeneric) { return false; }
+		const b = at.typExprBase;
+		return b.kind === NodeKind.Identifier && b.name === "Map";
+	}
 	function unionHasNull(t: Node): boolean {
 		if (t.kind !== NodeKind.TypeUnion) { return false; }
 		for (const m of t.typExprMembers) {
@@ -155,7 +161,7 @@ export macro element(node: Node): Node {
 				continue;
 			}
 			const t = objectType(argType);
-			if (t === null || t.typExprFieldNames.length === 0) {
+			if (t === null || t.typExprFieldNames.length === 0 || isMapType(argType)) {
 				error("a spread needs an object type with named fields — a map or an index signature has no names to read at compile time", a as Node);
 				continue;
 			}
