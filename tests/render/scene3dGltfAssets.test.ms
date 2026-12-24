@@ -1,4 +1,6 @@
-import { createSignal, accessor } from "../../src/core/signal";
+import { Accessor, createSignal, accessor } from "../../src/core/signal";
+import { createAsyncMemo } from "../../src/core/memo";
+import { Gate, gated, release } from "../core/asyncClock";
 import { whiteMaterialBlock } from "../../src/components/scene3d/core";
 import { createRoot } from "../../src/core/owner";
 import { createRenderEffect } from "../../src/core/effect";
@@ -236,4 +238,43 @@ test "Gltf nodes sets shadows, the draw order and the transform of imported node
 	assert message === "Gltf nodes: missing is not a node of the imported model", message;
 	const grouped = mountError(element(<Void><Scene3D><Gltf data={groupModel("box")} setup={setup()} nodes={[{ name: "box", renderOrder: 1 }]} /></Scene3D></Void>));
 	assert grouped === "Gltf nodes: box is not a mesh, so it has no draw to order; a renderOrder is not inherited", grouped;
+}
+
+// Caching stays in user land (Solid 2 RFC 05-async-data): one promise per key, made once and shared by every reader.
+const loads: Map<string, Promise<GltfData>> = new Map();
+let fetches: int32 = 0;
+
+function cachedGltf(gate: Gate, key: string): Promise<GltfData> {
+	if (!loads.has(key)) {
+		fetches += 1;
+		loads.set(key, gated(gate, groupModel(key)));
+	}
+	return loads.get(key) as Promise<GltfData>;
+}
+
+test "a user-land keyed promise cache feeds two Gltf mounts from one load" {
+	const gate = new Gate();
+	const graphs: GltfGraph[] = [];
+	const memos = createRoot((dispose: () => void): [Accessor<GltfData>, Accessor<GltfData>, () => void] => [
+		createAsyncMemo((prev: GltfData | null): Promise<GltfData> => cachedGltf(gate, "ship"), { equals: false }),
+		createAsyncMemo((prev: GltfData | null): Promise<GltfData> => cachedGltf(gate, "ship"), { equals: false }),
+		dispose,
+	]);
+	const first = memos[0];
+	const second = memos[1];
+	const stop = memos[2];
+	const cleanup = render(element(<Void><Scene3D>
+		<Gltf data={first()} setup={setup()} graph={(graph: GltfGraph): void => { graphs.push(graph); }} />
+		<Gltf data={second()} setup={setup()} graph={(graph: GltfGraph): void => { graphs.push(graph); }} />
+	</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
+	try {
+		assert graphs.length === 0, `no model mounts while its load is pending: ${graphs.length}`;
+		await release(gate);
+		flush();
+		assert graphs.length === 2, `both mount once it settles: ${graphs.length}`;
+		const a = graphs[0].find("ship");
+		const b = graphs[1].find("ship");
+		assert a !== null && b !== null && a !== b, "each mount has a node of its own";
+		assert fetches === 1, `one load for both: ${fetches}`;
+	} finally { cleanup(); stop(); }
 }
