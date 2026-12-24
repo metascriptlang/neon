@@ -330,6 +330,7 @@ where it is written down.
 | Application UI host: `View` and `Text` as platform views | Neon | `src/platform/native/host.ms`, `IOS.md`, `ANDROID.md`, `WINDOWS.md` |
 | pixels inside a `<Void>`, 2D and 3D | Void | `RENDER-LAYERS.md` Layers B and C, `void/docs/EMBED.md` |
 | audio on the desktop | Ion owns the device, Neon the API (decided 2026-10-15) | Ion opens and runs the device (`ion/src/audio.ms`); Neon keeps expo-av's `Audio` as the one API and decides what plays, mixes and stops (`src/platform/ion/audio.ms`); Void stays out |
+| a game's sounds, on every target | Ion gives the W3C Web Audio API, Neon the layer a game writes (2026-12-24) | `ion/src/webAudio.ms`; `src/api/sound.ms`, shaped as Babylon's AudioV2 (`audioEngineV2.ts` @dafb8b0): `createSound` for a short sound that plays over itself, `createAudioBus` for a volume that reaches what plays. expo-av's `Audio` stays for one file with a position and a status, and for recording |
 
 ## Window, frame and input: Ion and Neon
 
