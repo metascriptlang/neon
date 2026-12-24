@@ -71,7 +71,7 @@ function rowStart(): NeonEvent {
 
 function lit(vh: VoidHost, n: VoidNode): string {
 	const t = labelTexts[vh.scene.payloads[labelOf(n).id.index]];
-	return `${t.selectionStart}+${t.selectionLength} caret ${t.cursorIndex}`;
+	return `${t.selection.start}+${t.selection.length} caret ${t.cursorIndex}`;
 }
 
 test "a secure field draws a bullet for each character and reports the text itself" {
