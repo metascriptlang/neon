@@ -1,4 +1,4 @@
-import { Accessor, untrack } from "../../core/signal";
+import { Accessor, createSignal, untrack } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
 import { onCleanup } from "../../core/cleanup";
@@ -7,7 +7,8 @@ import { useContext } from "../../render/context";
 import { VOID_FACE, getAreaFaceContext } from "../../platform/void/areaFace";
 import { fontFaceScope, fontWeightNumber } from "../../render/fontFaces";
 import { FontWeight, FontStyle } from "../../render/style";
-import { familyFont, scopedFamilies } from "../../platform/void/fontFaces";
+import { awaitedFont, familyFont, scopedFamilies } from "../../platform/void/fontFaces";
+import { FontFileEntry } from "../../../../void/src/void2d/fontLoad";
 import { FontId } from "../../../../void/src/void2d/font";
 import { Mat4, vec3, identity, determinant3x3 } from "../../../../void/src/math/math3d";
 import { Color, rgba } from "../../../../void/src/void2d/types";
@@ -90,12 +91,26 @@ export function Label3D(props: Label3DProps): NeonNode {
 		}
 		const areaFont = (useContext(getAreaFaceContext()) ?? VOID_FACE).font;
 		const faces = useContext(fontFaceScope);
+		const [arrivals, setArrivals] = createSignal<int32>(0);
+		let awaits = false;
+		const refreshWhenArrived = async (font: FontFileEntry): Promise<void> => {
+			awaits = true;
+			try { await font.loaded; } catch (e) {}
+			awaits = false;
+			setArrivals((count: int32): int32 => count + 1);
+		};
 		const fontNow = (): FontId => {
 			if (props.fontFamily === null) { return areaFont; }
 			const family = (props.fontFamily as () => string)();
 			const weight = fontWeightNumber(props.fontWeight === null ? null : (props.fontWeight as () => FontWeight)());
 			const italic = props.fontStyle !== null && (props.fontStyle as () => FontStyle)() === "italic";
-			const got = familyFont(scopedFamilies(faces, family), weight, italic);
+			arrivals();
+			const awaited = awaitedFont(faces, family);
+			if (awaited !== null && !awaits) { const _refreshed = refreshWhenArrived(awaited); }
+			const scoped = scopedFamilies(faces, family);
+			if (scoped === null) { return areaFont; }
+			const got = familyFont(scoped, weight, italic);
+			if (!got.ok && awaited !== null) { return areaFont; }
 			if (!got.ok) { throw new Error(`Label3D: font family "${family}" has no registered face (${got.error.toString()}); declare it in FontFaces`); }
 			return got.value;
 		};

@@ -22,7 +22,8 @@ import { LoadState } from "../../../../void/src/loader/load";
 import { AssetUrl, assetUrlScope } from "../../render/assetScope";
 import { countImageLoads } from "../../render/imageLoads";
 import { FontFaceScope, fontFaceScope } from "../../render/fontFaces";
-import { familyFont, scopedFamilies, realizeFaces } from "./fontFaces";
+import { awaitedFont, familyFont, scopedFamilies } from "./fontFaces";
+import { FontFileEntry } from "../../../../void/src/void2d/fontLoad";
 import { AreaFace, getAreaFaceContext } from "./areaFace";
 import { useContext } from "../../render/context";
 import {
@@ -180,6 +181,7 @@ export class VoidNode {
 	assetUrl: AssetUrl | null = null;
 	faces: FontFaceScope | null = null;
 	face: AreaFace | null = null;
+	awaitedFont: FontFileEntry | null = null;
 
 	constructor(ref: NodeRef, raw: boolean = false) {
 		this.ref = ref;
@@ -1822,6 +1824,22 @@ export function createVoidHostWith(
 
 	const resolved: ResolvedFont[] = [];
 
+	const drawAgainWith = async (n: VoidNode, font: FontFileEntry, again: (n: VoidNode) => void): Promise<void> => {
+		n.awaitedFont = font;
+		try { await font.loaded; } catch (e) {}
+		n.awaitedFont = null;
+		if (n.disposed) { return; }
+		again(n);
+		askLayout();
+	};
+
+	// A family whose file is still on its way draws in the font behind it, and `n` again once the file is in.
+	const awaitFamily = (n: VoidNode, family: string | null, again: (n: VoidNode) => void): void => {
+		if (family === null || n.awaitedFont !== null) { return; }
+		const font = awaitedFont(n.faces, family);
+		if (font !== null) { const _drawn = drawAgainWith(n, font, again); }
+	};
+
 	const fontOf = (own: Style, base: Style, faces: FontFaceScope | null, plain: AreaFace): FontId => {
 		const named = own.fontFamily !== null ? own.fontFamily : base.fontFamily;
 		const weight = weightOf(own.fontWeight !== null ? own.fontWeight : base.fontWeight);
@@ -1836,16 +1854,28 @@ export function createVoidHostWith(
 			throw new Error(`void host: a Text asks for weight ${weight}${italic ? " italic" : ""}${adjusted} and names no fontFamily, and this host has no default family`);
 		}
 		const family = fam as string;
-		const scoped = scopedFamilies(faces, family);
+		const declared = scopedFamilies(faces, family);
+		if (declared === null && plain.family === null) { return plain.font; }
+		const scoped = (declared ?? plain.family) as string;
 		for (const r of resolved) {
 			if (r.weight === weight && r.italic === italic && r.sizeAdjust === sizeAdjust && r.family === scoped) { return r.id; }
 		}
 		const got = familyFont(scoped, weight, italic, sizeAdjust);
 		if (!got.ok) {
+			if (awaitedFont(faces, family) !== null) { return plain.font; }
 			throw new Error(`void host: font family "${family}" has no registered face (${got.error.toString()}); register its files with registerFace`);
 		}
 		resolved.push({ family: scoped, weight, italic, sizeAdjust, id: got.value });
 		return got.value;
+	};
+
+	const showFieldFont = (n: VoidNode): void => {
+		const label = (fieldOf(n) as Field).label;
+		const style: Style = n.style ?? {};
+		const plain = n.face ?? ownFace;
+		const font = fontOf({}, style, n.faces, plain);
+		if (label.textStyle().font !== font) { label.setFont(font); }
+		awaitFamily(n, style.fontFamily ?? plain.family, showFieldFont);
 	};
 
 	const waiting: VoidNode[] = [];
@@ -1951,6 +1981,7 @@ export function createVoidHostWith(
 		const none: Style = {};
 		const plain = root.face ?? ownFace;
 		const baseFont = fontOf(none, base, root.faces, plain);
+		awaitFamily(root, base.fontFamily ?? plain.family, refreshParagraph);
 		if (label.textStyle().font !== baseFont) { label.setFont(baseFont); }
 		label.setText(text);
 		if (styled || decorated(base)) {
@@ -1958,6 +1989,7 @@ export function createVoidHostWith(
 			for (const s of spans) {
 				const own: Style = s.style !== null ? s.style as Style : none;
 				runs.push(spanRun(s.text, own, base, s.style !== null ? fontOf(own, base, root.faces, plain) : baseFont, baseColor));
+				awaitFamily(root, own.fontFamily ?? null, refreshParagraph);
 			}
 			label.setColor(WHITE);
 			label.setTextRuns(runs);
@@ -2267,7 +2299,6 @@ export function createVoidHostWith(
 				if (getOwner() !== null) {
 					n.faces = useContext(fontFaceScope);
 					n.face = useContext(getAreaFaceContext());
-					realizeFaces(n.faces);
 				}
 			} else if (tag === "scrollview") {
 				n = new VoidNode(scene.group());
@@ -2312,7 +2343,6 @@ export function createVoidHostWith(
 					if (getOwner() !== null) {
 						n.faces = useContext(fontFaceScope);
 						n.face = useContext(getAreaFaceContext());
-						realizeFaces(n.faces);
 						const text = n;
 						onCleanup((): void => {
 							const spans = tree.spansOf(text);
@@ -2514,8 +2544,7 @@ export function createVoidHostWith(
 			if (f !== null) {
 				const label = (f as Field).label;
 				applyTextPaint(label, style);
-				const font = fontOf({}, style, n.faces, n.face ?? ownFace);
-				if (label.textStyle().font !== font) { label.setFont(font); }
+				showFieldFont(n);
 				(f as Field).color = colorOr(style.color, WHITE);
 				showField(f as Field, (clientOf(n) as ClientEntry).value);
 			}

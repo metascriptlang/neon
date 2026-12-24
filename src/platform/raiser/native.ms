@@ -49,7 +49,7 @@ import { Loads } from "../../render/assetHolder";
 import { createObjectURL, revokeObjectURL } from "../../../../void/src/loader/file";
 import { setAreaClockSource, setNodeClock } from "../../render/voidClock";
 import { setContext } from "../../render/context";
-import { FontFaceScope, fontFaceScope, declareFaces } from "../../render/fontFaceScope";
+import { DeclaredFace, FontFaceScope, fontFaceScope, declareFaces, faceArrived, pendingFaces } from "../../render/fontFaceScope";
 import { FaceRequest, checkedFace } from "../../render/fontFace";
 import { AreaFace, getAreaFaceContext } from "../void/areaFace";
 import { faceOfFamily } from "../void/fontFaces";
@@ -981,7 +981,11 @@ function implementUiRoutine(name: string, impl: (call: HostCall, a: RaiserValue[
 }
 
 function slotFaceOf(p: GuestProgram, font: string): AreaFace {
-	return faceOfFamily(declareFaces(assetReader(p), assetUrls(p), [{ family: font, weight: 400, italic: false, src: font }], null), font);
+	return faceOfFamily(declareFaces(assetUrls(p), [{ family: font, weight: 400, italic: false, src: font }], null), font);
+}
+
+async function reportLateFace(p: GuestProgram, face: DeclaredFace): Promise<void> {
+	try { await faceArrived(face); } catch (error) { p.onError(error.message); }
 }
 
 function inSlotFace<T>(r: BridgeRoot, make: () => T): T {
@@ -1093,7 +1097,8 @@ function implementUi(): void {
 				italic: unboxBool(italics.at(i).root), src: srcs.at(i).text(),
 			}));
 		}
-		const scope = declareFaces(assetReader(r.program), assetUrls(r.program), requests, parent);
+		const scope = declareFaces(assetUrls(r.program), requests, parent);
+		for (const face of pendingFaces(scope)) { const _reported = reportLateFace(r.program, face); }
 		const key = r.program.nextFaceScope;
 		r.program.nextFaceScope = key + 1;
 		r.faceScopes.set(key, scope);

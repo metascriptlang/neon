@@ -24,6 +24,10 @@ export function faceName(family: string, weight: int32, italic: boolean): string
 	return `face "${family}" ${weight} ${italic ? "italic" : "normal"}`;
 }
 
+export function unreadable(face: FaceRequest, why: string): string {
+	return `FontFaces: ${faceName(face.family, face.weight, face.italic)}: src "${face.src}" cannot be read: ${why}`;
+}
+
 export function checkedFace(seen: FaceRequest[], request: FaceRequest): FaceRequest {
 	const family = request.family;
 	if (family.trim().length === 0) { throw new Error("FontFaces: a face has an empty family"); }

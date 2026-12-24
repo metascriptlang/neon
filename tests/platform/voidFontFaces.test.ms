@@ -1,25 +1,35 @@
 import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
-import { View, Text } from "../../src/components/primitives";
+import { View, Text, TextInput } from "../../src/components/primitives";
+import { Errored, Loading } from "../../src/macros/ui/flow";
 import { FontFaces } from "../../src/render/fontFaces";
-import { AssetRead, assetScope } from "../../src/render/assetScope";
 import { FontWeight } from "../../src/render/style";
-import { accessor } from "../../src/core/signal";
+import { Accessor } from "../../src/core/signal";
+import { flush } from "../../src/core/runtime";
+import { NeonEvent } from "../../src/render/event";
 import { readFileBytes } from "../../../void/src/assets/imageFile";
 import { createVoidHostWith, VoidHost, VoidNode } from "../../src/platform/void/host";
-import { Scene2D, NodeRef } from "../../../void/src/void2d/node";
+import { Scene2D, NodeRef, text as labelText } from "../../../void/src/void2d/node";
 import { rgba } from "../../../void/src/void2d/types";
 import { create } from "../../../void/src/void2d/scene";
 import { FontId, addFont, fontFace } from "../../../void/src/void2d/font";
+import { LoadState } from "../../../void/src/loader/load";
+import { RemoteFile, createObjectURL, readRemoteFilesWith, revokeObjectURL } from "../../../void/src/loader/file";
+import { sleepAsync } from "std/core/promise";
 
 const LATIN = "../void/assets/font.ttf";
-const AGAIN = "../void/assets/../assets/font.ttf";
+const MONO = "../void/tests/fonts/cascadiaSubset.ttf";
 const CJK = "../void/tests/fonts/NotoSansSC-subset.ttf";
 
 function host(): VoidHost {
 	const r = addFont(LATIN);
 	if (!r.ok) { throw new Error(`the test font did not load from ${LATIN}; run from the Neon checkout root beside ../void`); }
 	return createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), r.value);
+}
+
+function hostFace(): int32 {
+	const r = addFont(LATIN);
+	return r.ok ? fontFace(r.value) : -1;
 }
 
 function fontOfText(vh: VoidHost, path: int32[]): FontId {
@@ -96,22 +106,135 @@ test "a family name a family list cannot carry, and one face declared twice, are
 }
 
 test "the same declaration mounted again reads its file once and draws with the same font, and another weight of the file does not" {
-	let reads = 0;
+	const url = createObjectURL(readFileBytes(MONO));
 	const drawn = (weight: FontWeight): FontId => {
 		const vh = host();
-		const dispose = render(assetScope.provider({
-			value: accessor((): AssetRead => (path: string): Buffer => { reads += 1; return readFileBytes(path); }),
-			children: element(<FontFaces faces={[{ family: "Again", src: AGAIN, weight }]}>
-				<Text style={{ fontFamily: "Again", fontWeight: weight }}>a</Text>
-			</FontFaces>),
-		}), vh.host, vh.root);
+		const dispose = render(element(<FontFaces faces={[{ family: "Again", src: url, weight }]}>
+			<Text style={{ fontFamily: "Again", fontWeight: weight }}>a</Text>
+		</FontFaces>), vh.host, vh.root);
 		vh.layout(400.0, 200.0, 1.0);
 		const font = fontOfText(vh, [0]);
 		dispose();
 		return font;
 	};
 	const first = drawn("400");
+	revokeObjectURL(url);
 	assert drawn("400") === first, "a second mount took another font";
-	assert reads === 1, `the file was read ${reads} times`;
 	assert drawn("700") !== first, "a 700 face resolved to the 400 one";
+}
+
+// A server's file that answers when the test says so.
+class HeldFile extends RemoteFile {
+	arrive(path: string): void {
+		this.read = readFileBytes(path);
+		this.state = LoadState.Ready;
+	}
+
+	fail(why: string): void {
+		this.error = why;
+		this.state = LoadState.Failed;
+	}
+}
+
+const asked: Map<string, HeldFile> = new Map<string, HeldFile>();
+readRemoteFilesWith((url, queued, revalidate, request): RemoteFile => {
+	const file = new HeldFile();
+	asked.set(url, file);
+	return file;
+});
+
+function heldFile(url: string): HeldFile {
+	const file = asked.get(url);
+	if (file === null) { throw new Error(`nothing asked for ${url}`); }
+	return file;
+}
+
+async function until(done: () => boolean): Promise<void> {
+	for (let turn = 0; turn < 200 && !done(); turn += 1) {
+		await sleepAsync(5);
+		flush();
+	}
+}
+
+test "a Text whose family is still on its way draws in the host's font, and is laid out again in its own once the file is in" {
+	const url = "https://fonts.test/late.ttf";
+	const vh = host();
+	let asks = 0;
+	vh.onDirty((): void => { asks += 1; });
+	const widths: number[] = [];
+	const dispose = render(element(<FontFaces faces={[{ family: "Late", src: url }]}>
+		<View style={{ alignItems: "flex-start" }}>
+			<View onLayout={(e: NeonEvent): void => { widths.push(e.width); }}><Text style={{ fontFamily: "Late" }}>mmmiii</Text></View>
+			<Text style={{ fontFamily: "Late, Nowhere" }}>a</Text>
+			<Text>plain <Text style={{ fontFamily: "Late" }}>span</Text></Text>
+		</View>
+	</FontFaces>), vh.host, vh.root);
+	vh.layout(400.0, 200.0, 1.0);
+	const own = hostFace();
+	const shown = (): int32 => fontFace(fontOfText(vh, [0, 0, 0]));
+	assert shown() === own, "a pending family draws in the host's font";
+	assert fontFace(fontOfText(vh, [0, 1])) === own, "so does a list with a family nobody registered behind it";
+	const before = asks;
+	heldFile(url).arrive(MONO);
+	await until((): boolean => shown() !== own);
+	assert shown() !== own && fontFace(fontOfText(vh, [0, 1])) === shown(), "both Texts take the file";
+	const span = (vh.tree.childrenOf(vh.tree.childrenOf(vh.root as VoidNode)[0])[2]).runs[1].font;
+	assert fontFace(span) === shown(), "so does a span";
+	assert asks > before, "the host asks for a frame";
+	vh.layout(400.0, 200.0, 1.0);
+	flush();
+	assert widths.length === 2 && widths[0] !== widths[1], `laid out at ${widths.join(", ")}`;
+	dispose();
+}
+
+test "a TextInput takes its family once the file is in" {
+	const url = "https://fonts.test/field.ttf";
+	const vh = host();
+	const dispose = render(element(<FontFaces faces={[{ family: "Field", src: url }]}>
+		<TextInput value="a" style={{ fontFamily: "Field" }} />
+	</FontFaces>), vh.host, vh.root);
+	vh.layout(400.0, 200.0, 1.0);
+	const own = hostFace();
+	const shown = (): int32 => fontFace((vh.tree.childrenOf(vh.root as VoidNode)[0].fieldLabel as NodeRef).textStyle().font);
+	assert shown() === own, "a pending family draws in the host's font";
+	heldFile(url).arrive(MONO);
+	await until((): boolean => shown() !== own);
+	assert shown() !== own, "the field kept the host's font";
+	dispose();
+}
+
+test "a Loading around a declaration shows its fallback until the face is in" {
+	const url = "https://fonts.test/awaited.ttf";
+	const vh = host();
+	const dispose = render(element(<Loading fallback={<Text>wait</Text>}>
+		<FontFaces faces={[{ family: "Awaited", src: url }]}><Text style={{ fontFamily: "Awaited" }}>in</Text></FontFaces>
+	</Loading>), vh.host, vh.root);
+	const shown = (): string => {
+		vh.layout(400.0, 200.0, 1.0);
+		return vh.tree.childrenOf(vh.root as VoidNode).map((n: VoidNode): string => n.para === null ? "" : (n.para as NodeRef).labelText()).join("|");
+	};
+	flush();
+	assert shown() === "wait", shown();
+	heldFile(url).arrive(MONO);
+	await until((): boolean => shown() === "in");
+	assert shown() === "in", shown();
+	dispose();
+}
+
+test "a face that fails to arrive is refused by family and URL, to the Errored around it" {
+	const url = "https://fonts.test/lost.ttf";
+	const vh = host();
+	let refused = "";
+	const dispose = render(element(<Errored fallback={(err: Accessor<Error>, reset: () => void) => {
+		refused = err().message;
+		return element(<Text>failed</Text>);
+	}}>
+		<FontFaces faces={[{ family: "Lost", src: url }]}><Text style={{ fontFamily: "Lost" }}>a</Text></FontFaces>
+	</Errored>), vh.host, vh.root);
+	vh.layout(400.0, 200.0, 1.0);
+	assert refused === "", refused;
+	heldFile(url).fail("HTTP 404");
+	await until((): boolean => refused !== "");
+	assert refused === `FontFaces: face "Lost" 400 normal: src "${url}" cannot be read: HTTP 404`, refused;
+	dispose();
 }

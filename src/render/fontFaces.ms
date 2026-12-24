@@ -2,6 +2,8 @@ export { FontFace, FaceRequest, fontWeightNumber, faceRequests } from "./fontFac
 
 when (raiser) {
 	export { FontFaces } from "../platform/raiser/fontFaces";
+} else when (js) {
+	export { FontFaces } from "../platform/browser/fontFaces";
 } else {
 	export { DeclaredFace, FontFaceScope, fontFaceScope, declaringScope, declareFaces, FontFaces } from "./fontFaceScope";
 }
