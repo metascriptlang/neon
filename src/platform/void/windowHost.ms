@@ -19,6 +19,8 @@ import { Style, Cursor } from "../../render/style";
 import { publishScale } from "../../api/dimensions";
 import { DESKTOP_BACK_BUTTON, dispatchHardwareBackPress } from "../../api/backHandler";
 import { publishWindow } from "../../render/environment";
+import { layOutLoadsWith } from "../../render/imageLoads";
+import { settleLoads } from "../../../../void/src/loader/load";
 import { FontId } from "../../../../void/src/void2d/font";
 import { Scene2D, NodeRef, localToGlobal, globalToLocal, scroll } from "../../../../void/src/void2d/node";
 import { hitTest } from "../../../../void/src/void2d/render";
@@ -217,6 +219,10 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 	};
 	vh.host.voidArea = (node: HostNode): VoidArea => openSubArea(area, node);
 	w.opened(area);
+	const leaveWaits = layOutLoadsWith((): void => {
+		const _awaited = settleLoads();
+		if (vh.layoutPending()) { vh.layout(area.logicalWidth(), area.logicalHeight(), area.scale); }
+	});
 	const unregister = registerDevArea({
 		vh,
 		pointer: (x: float32, y: float32, pressed: boolean): EdgeStop | null => {
@@ -311,6 +317,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		hub,
 		release: (): void => {
 			unregister();
+			leaveWaits();
 			dropCaptures(area, "the area was released before its next frame was drawn");
 			dropQueuedInput(area);
 			scriptedTouches = scriptedTouches.filter((entry: ScriptedTouch): boolean => entry.area !== area);

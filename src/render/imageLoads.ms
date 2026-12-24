@@ -14,3 +14,18 @@ export function imagesLoading(): int32 {
 	for (const count of counters) { total += count(); }
 	return total;
 }
+
+let layouts: (() => void)[] = [];
+
+export function layOutLoadsWith(layOut: () => void): () => void {
+	layouts.push(layOut);
+	return (): void => { layouts = layouts.filter((other: () => void): boolean => other !== layOut); };
+}
+
+// What has come counts until the layout that shows it, and a wait on a held clock has neither a frame to lay it out nor a
+// timer to hear of it: this does both with none, as Exact settles its lists in its wait (host/web-js/agent.js @13baecf13),
+// and answers what still loads.
+export function settleImageLoads(): int32 {
+	for (const layOut of layouts.slice(0)) { layOut(); }
+	return imagesLoading();
+}

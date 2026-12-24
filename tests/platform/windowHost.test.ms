@@ -16,6 +16,9 @@ import {
 	AreaResize,
 } from "../../src/render/voidAreaHandle";
 import { Void, View, Text, Pressable, TextInput, ScrollView } from "../../src/components/primitives";
+import { Image } from "../../src/components/image";
+import { imagesLoading, settleImageLoads } from "../../src/render/imageLoads";
+import { holdClock, releaseClock, settleClockUntil } from "std/clock";
 import { Scene2D, Label } from "../../src/components/scene2d";
 import { Scene3D, Scene3DHandle, Camera3D, OrbitControls, OrbitAction } from "../../src/components/scene3d";
 import { NodeRef, textStyle } from "../../../void/src/void2d/node";
@@ -135,6 +138,24 @@ test "a Scene2D in the window's Void draws its Label and Text in the window font
 	}
 	assert fonts.length === 1 && fonts[0] === (p.window.font as int32).toString(), "a Text in the Scene2D takes the window font: " + fonts.join(",");
 	dispose();
+}
+
+test "a wait on a held clock hears the picture that has come, with no frame drawn" {
+	const p = probe();
+	const heard: string[] = [];
+	const dispose = render(element(
+		<Void><Image source={{ uri: "tests/platform/fixtures/missing.png" }} style={{ width: 20, height: 20 }}
+			onError={(e: NeonEvent): void => { heard.push(e.value); }} /></Void>
+	), windowHost(p.window), windowNode("window"));
+	const vh = p.areas[0].vh;
+	assert settleImageLoads() > 0 && !vh.laidOut(), "a window that has drawn nothing yet has no size to lay out at";
+	vh.layout(640.0, 360.0, 1.0);
+	holdClock(0);
+	let landed = false;
+	try { landed = settleClockUntil(3000, (): boolean => settleImageLoads() === 0).settled; } finally { releaseClock(); }
+	assert landed && imagesLoading() === 0 && heard.length === 1, `${imagesLoading()} still loading, heard ${heard.length}`;
+	dispose();
+	assert settleImageLoads() === 0;
 }
 
 test "a tree change inside the area wakes the window, and disposing the owner releases the area once" {
