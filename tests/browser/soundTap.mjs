@@ -21,6 +21,15 @@ try {
 	page.on("pageerror", (e) => { failed++; console.log(`uncaught ${e}`); });
 	page.on("console", (m) => said.push(m.text()));
 	const heard = () => page.evaluate(() => window.heard());
+	// Playwright sends every evaluate and locator with `userGesture: true`, which lets a page sound: before the tap the page reports by itself.
+	let waited = 0;
+	const reported = async () => said.slice(waited).findLast((line) => line.startsWith("heard "))?.slice(6);
+	const untouched = async (name, url) => {
+		said.length = 0;
+		await page.goto(`http://127.0.0.1:${port}/tests/browser/soundTap.html${url}`);
+		await step("the page has asked for its sounds", async () => {}, true, async () => said.includes("sounds asked for"));
+		await step(name, async () => { await page.waitForTimeout(300); waited = said.length; }, "suspended 0.00", reported);
+	};
 	const step = async (name, act, want, read = heard) => {
 		await act();
 		let now;
@@ -37,14 +46,10 @@ try {
 		document.dispatchEvent(new Event("visibilitychange"));
 	}, state);
 	const state = async () => (await heard()).split(" ")[0];
-	await page.goto(`http://127.0.0.1:${port}/tests/browser/soundTap.html${wasm ? "?wasm" : ""}`);
+	await untouched("before a tap nothing is heard", wasm ? "?wasm" : "");
 	if (wasm) {
-		await step("the page has asked for its sounds", async () => {}, true, async () => said.includes("sounds asked for"));
-		await step("before a tap nothing is heard", () => page.waitForTimeout(300), "suspended 0.00");
 		await step("the first tap starts the loop and the music, not the sound asked for before", () => page.mouse.click(50, 50), "running 0.25");
 	} else {
-		await page.locator('[aria-label="Hit"]').waitFor();
-		await step("before a tap nothing is heard", () => page.waitForTimeout(300), "suspended 0.00");
 		await step("the first tap starts the loop and the sound it asks for, not the one asked for before",
 			() => page.click('[aria-label="Hit"]'), "running 0.75");
 		await step("the loop goes on alone", async () => {}, "running 0.25");
@@ -53,9 +58,7 @@ try {
 	}
 	if (!wasm) {
 		const press = (label) => () => page.click(`[aria-label="${label}"]`);
-		await page.goto(`http://127.0.0.1:${port}/tests/browser/soundTap.html?stream`);
-		await page.locator('[aria-label="Pause"]').waitFor();
-		await step("before a tap no music is heard", () => page.waitForTimeout(300), "suspended 0.00");
+		await untouched("before a tap no music is heard", "?stream");
 		await step("the first tap starts the looping music, not the tune asked for once", () => page.mouse.click(400, 500), "running 0.13");
 		await step("a paused tune is silent", press("Pause"), "running 0.00");
 		await step("and goes on", press("Resume"), "running 0.13");

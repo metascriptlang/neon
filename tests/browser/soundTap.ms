@@ -34,3 +34,4 @@ render(element(<View>
 	<Pressable accessibilityLabel="Fade" onPress={(): void => { tune.setVolume(0, { duration: 0.2 }); }}><Text>Fade</Text></Pressable>
 	<Pressable accessibilityLabel="Missing" onPress={(): void => { createStreamingSound("nowhere.mp3").play(); }}><Text>Missing</Text></Pressable>
 </View>), domHost(), documentBody());
+console.log("sounds asked for");

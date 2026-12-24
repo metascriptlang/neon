@@ -14,6 +14,7 @@ window.heard = () => {
 	meter.getFloatTimeDomainData(samples);
 	return `${meter.context.state} ${samples.at(-1).toFixed(2)}`;
 };
+setInterval(() => { if (window.meter) console.log(`heard ${heard()}`); }, 100);
 const script = document.createElement("script");
 if (!location.search.startsWith("?wasm")) script.type = "module";
 script.src = `../../out/sound-tap/${location.search.startsWith("?wasm") ? "wasm" : "app"}.js`;
