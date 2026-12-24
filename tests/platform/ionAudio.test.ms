@@ -1,5 +1,8 @@
 import { ionCaptureServices, pathOfUri } from "../../src/platform/ion/audio";
 import { RecordingState, SoundSetup, SoundState } from "../../src/api/captureServices";
+import { wav } from "../api/wavFile";
+import { tmpDir } from "std/os";
+import { readDir } from "std/fs";
 
 function mapped(uri: string): string {
 	const path = pathOfUri(uri);
@@ -25,6 +28,23 @@ test "a sound from another scheme does not load, and names why" {
 	assert !state.isLoaded, "loaded";
 	assert state.error === "Sound.loadAsync: the desktop plays files only, not https: uris", state.error;
 	assert ionCaptureServices.soundCommand(1, "status", 0).error === "Sound: no loaded sound 1", "unknown sound";
+}
+
+test "a data: uri loads from a file of its own, gone once the sound is unloaded" {
+	const uri = wav(9600, (frame: int32): int32 => 0);
+	const state = await ionCaptureServices.soundLoad(3, { ...setupOf(uri), volume: 0 }, (s: SoundState): void => {});
+	assert state.isLoaded && Math.round(state.durationMillis) === 200, `${state.error} ${state.durationMillis}`;
+	const mine = (): number => readDir(tmpDir()).filter((name: string): boolean => name.includes("neon-sound-3-")).length;
+	const before = mine();
+	const _gone = ionCaptureServices.soundCommand(3, "unload", 0);
+	assert before === 1 && mine() === 0, `${before} files, then ${mine()}`;
+}
+
+test "a data: uri that is no sound is refused by why" {
+	const plain = await ionCaptureServices.soundLoad(2, setupOf("data:audio/wav,AA"), (s: SoundState): void => {});
+	assert plain.error === "Sound.loadAsync: only base64 data: uris are supported", plain.error;
+	const broken = await ionCaptureServices.soundLoad(2, setupOf("data:audio/wav;base64,A"), (s: SoundState): void => {});
+	assert broken.error === "Sound.loadAsync: the data: uri is not valid base64", broken.error;
 }
 
 test "the desktop records .wav only, and an m4a preset is refused before the device opens" {

@@ -4,12 +4,15 @@ import {
 	startRecording, pauseRecording, resumeRecording, stopRecording, closeRecording, recordingStatus,
 } from "../../../../ion/src/audio";
 import { tmpDir } from "std/os";
+import { remove, writeFileBytes } from "std/fs";
+import { decodeBase64 } from "std/core/encoding";
 import {
 	CaptureServices, PickReply, PickRequest, RecordingSetup, RecordingState, SoundSetup, SoundState,
 	idleRecording, unloadedSound,
 } from "../../api/captureServices";
 
 const FILE_SCHEME = "file://";
+const DATA_SCHEME = "data:";
 
 export function pathOfUri(uri: string): Result<string, string> {
 	if (uri.startsWith(FILE_SCHEME)) {
@@ -27,6 +30,23 @@ export function pathOfUri(uri: string): Result<string, string> {
 	return Result.ok(uri);
 }
 
+// A player takes files, so a data: uri becomes one until its sound is unloaded.
+function fileOfData(id: int32, uri: string): Result<string, string> {
+	const comma = uri.indexOf(",");
+	const header = comma < 0 ? "" : uri.substring(DATA_SCHEME.length, comma);
+	if (!header.endsWith(";base64")) { return Result.err("only base64 data: uris are supported"); }
+	const bytes = uri.substring(comma + 1, uri.length).decodeBase64();
+	if (bytes.length === 0) { return Result.err("the data: uri is not valid base64"); }
+	const path = temporaryPath("neon-sound", id, "." + header.substring(header.indexOf("/") + 1, header.indexOf(";")));
+	const written = writeFileBytes(path, bytes);
+	return written.ok ? Result.ok(path) : Result.err("cannot write the decoded audio: " + written.error.message);
+}
+
+function temporaryPath(name: string, id: int32, extension: string): string {
+	const dir = tmpDir().split("\\").join("/");
+	return (dir.endsWith("/") ? dir : dir + "/") + name + "-" + id.toString() + "-" + Math.floor(Date.now()).toString() + extension;
+}
+
 function fileUri(path: string): string {
 	const slashed = path.split("\\").join("/");
 	return FILE_SCHEME + (slashed.startsWith("/") ? "" : "/") + slashed;
@@ -38,6 +58,8 @@ class DesktopSound {
 	update: (state: SoundState) => void;
 	every: number;
 	timer: number = -1;
+
+	written: string = "";
 
 	constructor(id: int32, ion: int32, update: (state: SoundState) => void, every: number) {
 		this.id = id;
@@ -117,19 +139,30 @@ function setUp(ion: int32, setup: SoundSetup): Result<void, string> {
 	return Result.ok(null);
 }
 
+function removeWritten(path: string): void {
+	if (path !== "") { const _removed = remove(path); }
+}
+
 async function soundLoad(id: int32, setup: SoundSetup, update: (state: SoundState) => void): Promise<SoundState> {
 	const previous = findSound(id);
 	if (previous !== null) { soundCommand(id, "unload", 0); }
-	const path = pathOfUri(setup.uri);
+	const inline = setup.uri.startsWith(DATA_SCHEME);
+	const path = inline ? fileOfData(id, setup.uri) : pathOfUri(setup.uri);
 	if (!path.ok) { return unloadedSound("Sound.loadAsync: " + path.error); }
+	const written = inline ? path.value : "";
 	const loaded = loadSound(path.value);
-	if (!loaded.ok) { return unloadedSound("Sound.loadAsync: " + loaded.error); }
+	if (!loaded.ok) {
+		removeWritten(written);
+		return unloadedSound("Sound.loadAsync: " + loaded.error);
+	}
 	const ready = setUp(loaded.value, setup);
 	if (!ready.ok) {
 		unloadSound(loaded.value);
+		removeWritten(written);
 		return unloadedSound("Sound.loadAsync: " + ready.error);
 	}
 	const sound = new DesktopSound(id, loaded.value, update, setup.progressUpdateIntervalMillis);
+	sound.written = written;
 	sounds.push(sound);
 	if (setup.shouldPlay) { sound.startTicking(); }
 	return sound.state("");
@@ -172,6 +205,7 @@ function soundCommand(id: int32, command: string, value: number): SoundState {
 		sound.stopTicking();
 		forget(sounds, sound);
 		const unloaded = unloadSound(sound.ion);
+		removeWritten(sound.written);
 		return unloadedSound(unloaded.ok ? "" : unloaded.error);
 	}
 	const done = act(sound, command, value);
@@ -251,8 +285,7 @@ async function recordingPrepare(id: int32, setup: RecordingSetup, update: (state
 		return idleRecording(`Recording: the desktop records ${RECORDED_EXTENSION} only, not ${setup.extension}; pass extension: "${RECORDED_EXTENSION}"`);
 	}
 	if (findRecording(id) !== null) { return idleRecording("Recording: recording " + id.toString() + " is already prepared"); }
-	const dir = tmpDir().split("\\").join("/");
-	const path = (dir.endsWith("/") ? dir : dir + "/") + "neon-recording-" + id.toString() + "-" + Math.floor(Date.now()).toString() + RECORDED_EXTENSION;
+	const path = temporaryPath("neon-recording", id, RECORDED_EXTENSION);
 	const recording = new DesktopRecording(id, path, setup, update);
 	recordings.push(recording);
 	return recording.state("");
