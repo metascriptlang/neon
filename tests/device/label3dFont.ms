@@ -1,7 +1,7 @@
 // Label3D in a window's Void takes the window's font, on the GPU.
 //   msc build tests/device/label3dFont.ms --output=out/label3dFont && out/label3dFont   (from the Neon checkout, beside ../void)
 // Exits 0 once a label without textStyle is shaped in the window font, one naming a FontFaces family in that declared file, and one
-// whose file comes late in the window font first and in its own once it is in.
+// whose file comes late in the window font first, counted as loading, and in its own once it is in.
 
 import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
@@ -10,6 +10,7 @@ import { Scene3D, Label3D } from "../../src/components/scene3d";
 import { AreaWindow, WindowArea, windowHost, windowNode } from "../../src/platform/void/windowHost";
 import { FontId, DEFAULT_FONT, addFont, fontFace } from "../../../void/src/void2d/font";
 import { FontFaces } from "../../src/render/fontFaces";
+import { imagesLoading } from "../../src/render/imageLoads";
 import { labelTexts } from "../../../void/src/void2d/labelText";
 import { setup2d, preparePipelines } from "../../../void/src/void2d/draw";
 import { BlendMode } from "../../../void/src/gpu/state";
@@ -79,6 +80,7 @@ function frame(): void {
 	const arrived = fontFace(fontOf("late font")) !== fontFace(font);
 	if (frames === 1) {
 		if (arrived) { fail("a Label3D whose file has not arrived did not shape in the window's face"); }
+		if (imagesLoading() !== 1) { fail(`${imagesLoading()} counted as loading beside a Label3D whose file is on its way`); }
 		late.read = readFileBytes(LATE_FILE);
 		late.state = LoadState.Ready;
 	}
@@ -88,6 +90,7 @@ function frame(): void {
 		flush();
 		return;
 	}
+	if (imagesLoading() !== 0) { fail(`${imagesLoading()} counted as loading after the file arrived`); }
 	console.log("PASS Label3D font device: the label takes the window font, a declared family its own file, and a late one once it is in");
 	process.exit(0);
 }

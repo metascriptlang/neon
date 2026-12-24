@@ -2,6 +2,8 @@ import { Accessor, createSignal, untrack } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
 import { onCleanup } from "../../core/cleanup";
+import { flush } from "../../core/runtime";
+import { countImageLoads } from "../../render/imageLoads";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { useContext } from "../../render/context";
 import { VOID_FACE, getAreaFaceContext } from "../../platform/void/areaFace";
@@ -93,11 +95,15 @@ export function Label3D(props: Label3DProps): NeonNode {
 		const faces = useContext(fontFaceScope);
 		const [arrivals, setArrivals] = createSignal<int32>(0);
 		let awaits = false;
+		let uncount: () => void = (): void => {};
 		const refreshWhenArrived = async (font: FontFileEntry): Promise<void> => {
 			awaits = true;
+			uncount = countImageLoads((): int32 => 1);
 			try { await font.loaded; } catch (e) {}
 			awaits = false;
+			uncount();
 			setArrivals((count: int32): int32 => count + 1);
+			flush();
 		};
 		const fontNow = (): FontId => {
 			if (props.fontFamily === null) { return areaFont; }
@@ -115,6 +121,7 @@ export function Label3D(props: Label3DProps): NeonNode {
 			return got.value;
 		};
 		mountOwned((): void => {
+			onCleanup((): void => { uncount(); });
 			const state = scope.state;
 			const scene = state.handle.scene;
 			const local = localOf(props);
