@@ -3,9 +3,13 @@ import { render } from "../../src/render/host";
 import { NeonEvent, neonEvent, stopPropagation, DOM_DELTA_LINE } from "../../src/render/event";
 import { AreaLayer, AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { View, Pressable } from "../../src/components/primitives";
+import { Show } from "../../src/macros/ui/flow";
+import { createSignal } from "../../src/core/signal";
+import { flush } from "../../src/core/runtime";
 import { createVoidHostWith, VoidHost, VoidNode, hitVisitCount } from "../../src/platform/void/host";
 import { NeonNode } from "../../src/render/hostTypes";
-import { Scene2D } from "../../../void/src/void2d/node";
+import { Style } from "../../src/render/style";
+import { Scene2D, getChildIndex } from "../../../void/src/void2d/node";
 import { create } from "../../../void/src/void2d/scene";
 import { rgba } from "../../../void/src/void2d/types";
 import { DEFAULT_FONT } from "../../../void/src/void2d/font";
@@ -299,4 +303,51 @@ test "a hit test skips a display none subtree and a clipping box the point is ou
 	press(vh, 120.0, 10.0);
 	press(vh, 270.0, 210.0);
 	assert log.join("|") === "overflowing", `the overflowing child hits, the clipped one does not: ${log.join("|")}`;
+}
+
+const FILL: Style = { position: "absolute", left: 0, top: 0, width: 100, height: 100 };
+
+test "a press reaches the sibling a zIndex draws on top, and the order goes back with the zIndex" {
+	const vh = host();
+	const log: string[] = [];
+	const [lift, setLift] = createSignal<number>(0);
+	render(element(<View style={{ width: 100, height: 100 }}>
+		<Pressable style={{ ...FILL, zIndex: lift() }} onPress={note(log, "a")} />
+		<Pressable style={FILL} onPress={note(log, "b")} />
+		<Pressable style={FILL} onPress={note(log, "c")} />
+	</View>), vh.host, vh.root);
+	vh.layout(100.0, 100.0);
+	const parent = vh.tree.childrenOf(vh.root as VoidNode)[0];
+	const drawn = (): string => vh.tree.childrenOf(parent).map((n: VoidNode): string => parent.ref.getChildIndex(n.ref).toString()).join(",");
+	press(vh, 10.0, 10.0);
+	assert drawn() === "0,1,2" && log.join("|") === "c", `at rest: ${drawn()} ${log.join("|")}`;
+	log.length = 0;
+	flush((): void => { setLift(5); });
+	press(vh, 10.0, 10.0);
+	assert drawn() === "2,0,1" && log.join("|") === "a", `raised: ${drawn()} ${log.join("|")}`;
+	log.length = 0;
+	flush((): void => { setLift(0); });
+	press(vh, 10.0, 10.0);
+	assert drawn() === "0,1,2" && log.join("|") === "c", `back under its later siblings: ${drawn()} ${log.join("|")}`;
+}
+
+test "a child inserted before a raised sibling draws where the tree has it" {
+	const vh = host();
+	const log: string[] = [];
+	const [shown, setShown] = createSignal(false);
+	render(element(<View style={{ width: 100, height: 100 }}>
+		<Show when={shown()}><Pressable style={FILL} onPress={note(log, "new")} /></Show>
+		<Pressable style={{ position: "absolute", left: 0, top: 0, width: 5, height: 5, zIndex: 1 }} onPress={note(log, "raised")} />
+		<Pressable style={FILL} onPress={note(log, "last")} />
+	</View>), vh.host, vh.root);
+	flush((): void => { setShown(true); });
+	vh.layout(100.0, 100.0);
+	const parent = vh.tree.childrenOf(vh.root as VoidNode)[0];
+	const kids = vh.tree.childrenOf(parent);
+	const fresh = parent.ref.getChildIndex(kids[0].ref);
+	const last = parent.ref.getChildIndex(kids[kids.length - 1].ref);
+	assert fresh < last, `the new child is drawn under the last one: ${fresh} ${last}`;
+	press(vh, 50.0, 50.0);
+	press(vh, 2.0, 2.0);
+	assert log.join("|") === "last|raised", log.join("|");
 }

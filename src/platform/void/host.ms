@@ -183,6 +183,8 @@ export class VoidNode {
 	face: AreaFace | null = null;
 	awaitedFont: FontFileEntry | null = null;
 	accessibilityLabel: string | null = null;
+	zIndex: int32 = 0;
+	zChildren: int32 = 0;
 
 	constructor(ref: NodeRef, raw: boolean = false) {
 		this.ref = ref;
@@ -244,6 +246,27 @@ export class VoidTree {
 		return at < 0 ? NO_CHILDREN : this.downs[at];
 	}
 
+	paintOrderOf(n: VoidNode): VoidNode[] {
+		const kids = this.childrenOf(n);
+		if (n.zChildren === 0) { return kids; }
+		const order: VoidNode[] = [];
+		for (const c of kids) {
+			let at = order.length;
+			while (at > 0 && order[at - 1].zIndex > c.zIndex) { at -= 1; }
+			order.splice(at, 0, c);
+		}
+		return order;
+	}
+
+	setZIndex(n: VoidNode, zIndex: int32): void {
+		const up = this.parentOf(n);
+		if (up !== null) {
+			if (n.zIndex !== 0) { (up as VoidNode).zChildren -= 1; }
+			if (zIndex !== 0) { (up as VoidNode).zChildren += 1; }
+		}
+		n.zIndex = zIndex;
+	}
+
 	spansOf(n: VoidNode): TextSpan[] | null {
 		const at = this.rowOf(n);
 		return at < 0 ? null : this.texts[at];
@@ -259,6 +282,7 @@ export class VoidTree {
 		const kids = this.downs[this.enter(p)];
 		if (at < 0) { kids.push(c); } else { kids.splice(at, 0, c); }
 		this.ups[row] = p;
+		if (c.zIndex !== 0) { p.zChildren += 1; }
 	}
 
 	detach(c: VoidNode): void {
@@ -271,6 +295,7 @@ export class VoidTree {
 		if (at < 0) { throw new Error("void host: a node is missing from its parent's children"); }
 		kids.splice(at, 1);
 		this.ups[row] = null;
+		if (c.zIndex !== 0) { (up as VoidNode).zChildren -= 1; }
 	}
 
 	drop(n: VoidNode): void {
@@ -879,8 +904,8 @@ function paintsAfterSlot(tree: VoidTree, node: VoidNode, slot: VoidNode): boolea
 		j -= 1;
 	}
 	if (i === 0 || j === 0) { return false; }
-	const kids = tree.childrenOf(upper[i]);
-	return kids.indexOf(upper[i - 1]) > kids.indexOf(lower[j - 1]);
+	const order = tree.paintOrderOf(upper[i]);
+	return order.indexOf(upper[i - 1]) > order.indexOf(lower[j - 1]);
 }
 
 // RN's pointerEvents: "none" hides the node and its subtree, "box-none" only the node, "box-only" only its children.
@@ -927,9 +952,9 @@ function deepestAt(tree: VoidTree, n: VoidNode, x: float32, y: float32, accepts:
 	if ((n.clip !== null || n.scroller !== null) && !n.ref.hitTest(vec2(x, y))) { return null; }
 	const scrolling = n.scroll;
 	if (mode !== "box-only" && (scrolling === null || !scrolling.ignoringPointer)) {
-		const kids = tree.childrenOf(n);
-		for (let i = kids.length - 1; i >= 0; i -= 1) {
-			const c = kids[i];
+		const order = tree.paintOrderOf(n);
+		for (let i = order.length - 1; i >= 0; i -= 1) {
+			const c = order[i];
 			if (c.disposed) { continue; }
 			const hit = deepestAt(tree, c, x, y, accepts);
 			if (hit !== null) { return hit; }
@@ -1101,13 +1126,17 @@ function applyFilter(n: VoidNode, s: Style): void {
 	n.filterCss = css;
 }
 
+function zIndexOf(s: Style): int32 {
+	return s.zIndex !== null ? (s.zIndex as number) as int32 : 0;
+}
+
 export function applyPaint(n: VoidNode, s: Style): void {
 	const ref = n.ref;
 	ref.setVisible(s.display !== "none");
 	applyTransform(n, s);
 	applyFilter(n, s);
 	ref.setAlpha(s.opacity !== null ? s.opacity as float32 : 1.0);
-	ref.setZIndex(s.zIndex !== null ? (s.zIndex as number) as int32 : 0);
+	ref.setZIndex(zIndexOf(s));
 	const k = ref.kind();
 	if (k === DrawKind.Label) {
 		applyTextPaint(ref, s);
@@ -2281,6 +2310,24 @@ export function createVoidHostWith(
 		askLayout();
 	};
 
+	const drawBefore = (p: VoidNode, n: VoidNode, next: VoidNode | null): void => {
+		const holder = childHolder(p);
+		if (next === null) {
+			holder.addChild(n.ref);
+			return;
+		}
+		let at = holder.getChildIndex((next as VoidNode).ref);
+		const from = holder.getChildIndex(n.ref);
+		if (from >= 0 && from < at) { at -= 1; }
+		holder.addChildAt(n.ref, at);
+	};
+
+	const drawnAfter = (p: VoidNode, n: VoidNode): VoidNode | null => {
+		const order = tree.paintOrderOf(p);
+		const at = order.indexOf(n) + 1;
+		return at < order.length ? order[at] : null;
+	};
+
 	const validatePlacement = (parent: VoidNode, child: VoidNode): void => {
 		if (scene2dScope && (parent === root || parent.raw) && !child.raw &&
 			child.ref.kind() === DrawKind.Label && child.ref.labelText() !== "") {
@@ -2536,6 +2583,12 @@ export function createVoidHostWith(
 			}
 			n.style = style;
 			applyPaint(n, style);
+			const zIndex = zIndexOf(style);
+			if (zIndex !== n.zIndex) {
+				tree.setZIndex(n, zIndex);
+				const p = tree.parentOf(n);
+				if (p !== null) { drawBefore(p as VoidNode, n, drawnAfter(p as VoidNode, n)); }
+			}
 			applyClip(n, style);
 			if (n.isText) { refreshParagraph(n); }
 			else {
@@ -2581,7 +2634,7 @@ export function createVoidHostWith(
 			validatePlacement(p, c);
 			unlink(c, p);
 			tree.attach(c, p, -1);
-			childHolder(p).addChild(c.ref);
+			drawBefore(p, c, p.zChildren === 0 ? null : drawnAfter(p, c));
 			inheritTextPaint(c, p);
 			if (waiting.length > 0) { refreshWaiting(); }
 			focusPlaced();
@@ -2596,8 +2649,8 @@ export function createVoidHostWith(
 			validatePlacement(p, n);
 			if (before === null) {
 				unlink(n, p);
-				childHolder(p).addChild(n.ref);
 				tree.attach(n, p, -1);
+				drawBefore(p, n, p.zChildren === 0 ? null : drawnAfter(p, n));
 				inheritTextPaint(n, p);
 				if (waiting.length > 0) { refreshWaiting(); }
 				focusPlaced();
@@ -2608,18 +2661,15 @@ export function createVoidHostWith(
 			const kids = tree.childrenOf(p);
 			let idx = kids.indexOf(r);
 			if (idx < 0) { throw new Error("insertBefore: the reference node is not a child of the parent"); }
-			let at = childHolder(p).getChildIndex(r.ref);
 			const cur = kids.indexOf(n);
-			const voidCur = childHolder(p).getChildIndex(n.ref);
 			if (cur >= 0) {
 				tree.detach(n);
 				if (cur < idx) { idx = idx - 1; }
-				if (voidCur >= 0 && voidCur < at) { at = at - 1; }
 			} else {
 				unlink(n, p);
 			}
-			childHolder(p).addChildAt(n.ref, at);
 			tree.attach(n, p, idx as int32);
+			drawBefore(p, n, p.zChildren === 0 ? r : drawnAfter(p, n));
 			inheritTextPaint(n, p);
 			if (waiting.length > 0) { refreshWaiting(); }
 			focusPlaced();
