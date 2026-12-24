@@ -100,8 +100,6 @@ export interface AndroidPermissionResults {
 	NEVER_ASK_AGAIN: PermissionsAndroidResult;
 }
 
-const NO_RATIONALE: Rationale = { title: "", message: "" };
-
 async function showRationale(rationale: Rationale): Promise<void> {
 	await new Promise<void>((resolve) => {
 		const buttons: AlertButton[] = [];
@@ -169,11 +167,9 @@ export class PermissionsAndroid {
 		return await permissionServices("PermissionsAndroid.check").androidPermissionGranted(permission);
 	}
 
-	// The rationale defaults to an empty one rather than null: on JS a literal passed as `Rationale | null` keeps its
-	// absent fields undefined (card 2026-10-06-js-optional-fields-through-nullable-constructor.md).
-	static async request(permission: string, rationale: Rationale = NO_RATIONALE): Promise<PermissionsAndroidResult> {
+	static async request(permission: string, rationale: Rationale | null = null): Promise<PermissionsAndroidResult> {
 		const services = permissionServices("PermissionsAndroid.request");
-		if (rationale.title !== "" && (await services.androidShouldShowRationale(permission))) {
+		if (rationale !== null && (await services.androidShouldShowRationale(permission))) {
 			await showRationale(rationale);
 		}
 		const results = await services.androidRequestPermissions([permission]);
