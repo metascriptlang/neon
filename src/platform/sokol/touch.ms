@@ -1,5 +1,6 @@
 import { AreaKeyMod, AreaPointerDevice, AreaPointerEvent, AreaPointerKind } from "../../render/voidAreaHandle";
-import { WindowArea, deliverGesturePointer, deliverPointer, deliverRawPointer, setScriptedTouch } from "../void/windowHost";
+import { WindowArea, deliverFingerTouch, deliverGesturePointer, deliverPointer, deliverRawPointer, setScriptedTouch } from "../void/windowHost";
+import { TouchPhase as FingerPhase } from "../../render/responder";
 import { DOM_DELTA_PIXEL } from "../../render/event";
 import { TouchStep } from "../../devtools/scope";
 import { AppEventType, AppTouch } from "../../../../void/src/host/window";
@@ -209,6 +210,7 @@ export class TouchGesture {
 	tapAlive: boolean = false;
 	pressedIn: boolean = false;
 	rawAlive: boolean = false;
+	treeAlive: boolean = false;
 	rawMove: AreaPointerEvent | null = null;
 	rawFrame: int32 = -1;
 	originX: float64 = 0.0;
@@ -323,7 +325,11 @@ export class TouchGesture {
 		this.movedY = 0.0;
 		if (this.tapAlive) { this.watchDeadline(); }
 		this.rawAlive = !ignored;
-		if (this.rawAlive) { deliverRawPointer(this.area, this.event(AreaPointerKind.Button, f.pixelX, f.pixelY, true, 0.0, 0.0)); }
+		this.treeAlive = !ignored;
+		if (this.rawAlive) {
+			deliverRawPointer(this.area, this.event(AreaPointerKind.Button, f.pixelX, f.pixelY, true, 0.0, 0.0));
+			this.tellTree(FingerPhase.Start, f.pixelX, f.pixelY);
+		}
 	}
 
 	moved(touches: AppTouch[], at: float64 | null = null): void {
@@ -384,12 +390,13 @@ export class TouchGesture {
 		if (!vertical && !horizontal) { return; }
 		let winner: Candidate | null = null;
 		for (const c of this.candidates) {
-			if ((c.horizontal && horizontal) || (!c.horizontal && vertical)) {
+			if (((c.horizontal && horizontal) || (!c.horizontal && vertical)) && !this.blocked(c)) {
 				winner = c;
 				break;
 			}
 		}
 		if (winner === null) { return; }
+		this.cancelTree();
 		this.dropTap();
 		this.cancelPressIn();
 		this.phase = TouchPhase.Panning;
@@ -398,6 +405,34 @@ export class TouchGesture {
 			if (c !== winner) { this.letGo(c); }
 		}
 		this.drag = (winner as Candidate).position.drag({ sourceTimeStamp: now, primaryDelta: 0.0, primaryVelocity: 0.0, kind: PointerDeviceKind.Touch }, null);
+	}
+
+	// RN's JSResponderHandler: while a responder granted with a block holds the touch, no scroller around it takes it.
+	blocked(c: Candidate): boolean {
+		const vh = this.area.vh;
+		let n = vh.scrollBlocker();
+		while (n !== null) {
+			if (n === c.node) { return true; }
+			n = vh.tree.parentOf(n as VoidNode);
+		}
+		return false;
+	}
+
+	tellTree(phase: FingerPhase, pixelX: float64, pixelY: float64): void {
+		if (this.treeAlive) { deliverFingerTouch(this.area, phase, pixelX, pixelY, this.mods); }
+	}
+
+	// A scroller that wins the touch takes it from the content, which hears a cancel (JSTouchDispatcher.kt
+	// onChildStartedNativeGesture @693e9628e8c).
+	cancelTree(): void {
+		if (!this.treeAlive) { return; }
+		const f = this.finger(this.primary, "was taken by a scroller");
+		this.endTree(FingerPhase.Cancel, f.pixelX, f.pixelY);
+	}
+
+	endTree(phase: FingerPhase, pixelX: float64, pixelY: float64): void {
+		this.tellTree(phase, pixelX, pixelY);
+		this.treeAlive = false;
 	}
 
 	letGo(c: Candidate): void {
@@ -441,6 +476,13 @@ export class TouchGesture {
 			deliverRawPointer(this.area, this.event(cancelled ? AreaPointerKind.Leave : AreaPointerKind.Button, x, y, false, 0.0, 0.0));
 			if (this.phase === TouchPhase.Idle) { return; }
 		}
+		if (cancelled && f.id === this.primary) { this.endTree(FingerPhase.Cancel, x, y); }
+		this.settle(f, last, cancelled, x, y, at);
+		if (f.id === this.primary) { this.endTree(FingerPhase.End, x, y); }
+	}
+
+	// The press a lift makes goes out before the lift itself: what onPress then puts under the finger gets no press.
+	settle(f: Finger, last: boolean, cancelled: boolean, x: float64, y: float64, at: float64 | null): void {
 		match (this.phase) {
 			TouchPhase.Pending => {
 				if (this.tapAlive && f.id === this.primary) {
@@ -473,7 +515,7 @@ export class TouchGesture {
 			TouchPhase.Spent => {
 				if (last) { this.phase = TouchPhase.Idle; }
 			},
-			TouchPhase.Idle => { throw new Error(`sokol touch: touch ${t.id} ended while no touch was down`); },
+			TouchPhase.Idle => { throw new Error(`sokol touch: touch ${f.id} ended while no touch was down`); },
 		}
 	}
 
@@ -490,6 +532,7 @@ export class TouchGesture {
 		if (e === null) { return; }
 		this.dropRawMove();
 		deliverRawPointer(this.area, e as AreaPointerEvent);
+		this.tellTree(FingerPhase.Move, e.pixelX, e.pixelY);
 	}
 
 	dropRawMove(): void {
@@ -549,6 +592,7 @@ export class TouchGesture {
 		this.dropTap();
 		this.dropRawMove();
 		this.rawAlive = false;
+		this.treeAlive = false;
 		this.cancelDrag();
 		this.letGoAll();
 		const pad = this.padDrag;

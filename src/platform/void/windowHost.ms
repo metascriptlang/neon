@@ -41,6 +41,7 @@ import { endPass, commit } from "../../../../void/src/gpu/door";
 import { doorReadScreen } from "../../../../void/src/gpu/doorGpu.ms";
 import { Color, rgba, vec2 } from "../../../../void/src/void2d/types";
 import { EditAction } from "../../render/editKeys";
+import { TouchPhase } from "../../render/responder";
 import { TextClipboard, VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
 import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput, takePointer, endHover, TouchStep } from "../../devtools/scope";
 when (hcr || testBuild) {
@@ -688,10 +689,16 @@ function holdButton(a: WindowArea, e: AreaPointerEvent): void {
 	if (e.pressed) { a.held = e.button; } else if (a.held === e.button) { a.held = 0 as int32; }
 }
 
-// A touch reaches the area's own listeners raw and its tree through the gestures touch.ms recognizes, as Flutter's
-// Listener hears each pointer event before the gesture arena does (gestures/binding.dart:477-546 @f101991).
+// A touch reaches the area's own listeners raw, as Flutter's Listener hears each pointer event before the gesture arena
+// does (gestures/binding.dart:477-546 @f101991), and the nodes under it as React Native's touch events; the presses,
+// focus and scrolls it makes come from the gestures touch.ms recognizes.
 export function deliverRawPointer(a: WindowArea, e: AreaPointerEvent): void {
 	flush((): void => { a.hub.pointer(e); });
+}
+
+export function deliverFingerTouch(a: WindowArea, phase: TouchPhase, pixelX: float64, pixelY: float64, mods: BitSet<AreaKeyMod>): void {
+	drainInput(a);
+	flush((): void => { a.vh.fingerTouch(phase, (pixelX as float32) / a.scale, (pixelY as float32) / a.scale, (mods as uint16) as number); });
 }
 
 export function deliverGesturePointer(a: WindowArea, e: AreaPointerEvent): void {

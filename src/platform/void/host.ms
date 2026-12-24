@@ -51,6 +51,7 @@ import { setPicture } from "../../../../void/src/void2d/picture";
 import { fillRing } from "../../../../void/src/void2d/graphics";
 import { bezier } from "pulse/src/easing";
 import { NodeClock, nodeClockOf } from "../../render/voidClock";
+import { TouchPhase } from "../../render/responder";
 import { requestFrame, cancelFrame } from "../../animation/frame";
 import { FilterStep, FilterStepKind, cssFilterSteps } from "../../render/cssFilter";
 import { Filter, colorMatrixFilter, blurFilter, dropShadowFilter } from "../../../../void/src/void2d/types";
@@ -573,6 +574,10 @@ export interface VoidHost {
 	pointerDown: (x: float32, y: float32, button: int32, mods?: number) => boolean;
 	pointerMove: (x: float32, y: float32, button: int32, pressed: boolean, mods?: number) => boolean;
 	pointerUp: (x: float32, y: float32, button: int32, mods?: number) => boolean;
+	// A finger's touch events, from its landing to its lift; the presses it makes come through pointerDown and pointerUp.
+	fingerTouch: (phase: TouchPhase, x: float32, y: float32, mods?: number) => void;
+	// The node of the responder that keeps every scroller around it from taking the touch.
+	scrollBlocker: () => VoidNode | null;
 	wheel: (x: float32, y: float32, dx: float32, dy: float32, deltaMode: number, mods?: number) => boolean;
 	takesPointer: (n: VoidNode) => boolean;
 	drop: (x: float32, y: float32, files: string[], text: string) => boolean;
@@ -1365,6 +1370,7 @@ export function createVoidHostWith(
 	let guardCleanup = false;
 	let guardBlock: string | null = null;
 	let touchSpanNode: VoidNode | null = null;
+	let blocker: VoidNode | null = null;
 
 	const owned = (n: VoidNode): boolean =>
 		guardTop === null || (!n.disposed && attached(n) && within(tree, n, guardTop as VoidNode));
@@ -2650,6 +2656,9 @@ export function createVoidHostWith(
 			else if (focusWaiting === n) { focusWaiting = null; }
 			else if (focusedNode === n) { focus(null); }
 		},
+		setResponder: (node: HostNode | null, blockNativeResponder: boolean): void => {
+			blocker = node !== null && blockNativeResponder ? node as unknown as VoidNode : null;
+		},
 		// RN's scrollTo: a jump, or Flutter's animateTo with the status-bar scroll's duration and curve of the platform's look,
 		// Cupertino's where the physics bounces (cupertino/page_scaffold.dart:131 @f101991, Curves.linearToEaseOut) and
 		// Material's where it clamps (material/scaffold.dart:2766, Curves.easeOutCirc).
@@ -2716,7 +2725,8 @@ export function createVoidHostWith(
 	let layerOrder: (() => AreaLayer[]) | null = null;
 	let hovered: VoidNode[] = [];
 	let shownCursor: Cursor = "default";
-	let touching = false;
+	let touchTarget: VoidNode | null = null;
+	let fingerDown = false;
 	let pressNode: VoidNode | null = null;
 	let pressSpan: TextSpan | null = null;
 	let touchSpan: TextSpan | null = null;
@@ -2768,6 +2778,58 @@ export function createVoidHostWith(
 		if (span === null) { return; }
 		const touch = (span as TextSpan).onTouch;
 		if (touch !== null && touchSpanNode !== null && admits(touchSpanNode as VoidNode, name)) { (touch as (name: string, e: NeonEvent) => void)(name, ev); }
+	};
+
+	const forgetTouch = (): void => {
+		touchTarget = null;
+		touchSpan = null;
+		touchSpanNode = null;
+	};
+
+	// RN sends each event of a touch to the node it began on, wherever it goes (JSTouchDispatcher.kt:156-170 @693e9628e8c).
+	const tellTouch = (type: string, name: string, from: NeonEvent): void => {
+		const target = touchTarget;
+		if (target === null) { return; }
+		const touch = touchEvent(type, from);
+		spanTouch(name, touch);
+		if (!(target as VoidNode).disposed && attached(target as VoidNode)) { pointerAt(name, target, touch.x as float32, touch.y as float32, touch); }
+	};
+
+	const beginTouch = (target: VoidNode | null, under: VoidNode | null, span: TextSpan | null, from: NeonEvent): void => {
+		touchTarget = target;
+		touchSpan = span !== null && (span as TextSpan).onTouch !== null ? span : null;
+		touchSpanNode = touchSpan !== null ? under : null;
+		tellTouch("touchstart", "onTouchStart", from);
+	};
+
+	const endTouch = (type: string, name: string, from: NeonEvent): void => {
+		tellTouch(type, name, from);
+		forgetTouch();
+	};
+
+	// Content that loses the press to a 3D object or a capture listener loses the finger with it.
+	const loseFinger = (from: NeonEvent): void => {
+		if (fingerDown) { endTouch("touchcancel", "onTouchCancel", from); }
+	};
+
+	const fingerTouch = (phase: TouchPhase, x: float32, y: float32, mods?: number): void => {
+		const ev = pointerEvent("touch", x, y, 1 as int32, phase === TouchPhase.Start || phase === TouchPhase.Move, mods);
+		match (phase) {
+			TouchPhase.Start => {
+				const under = deepestAt(tree, root, x, y, null);
+				fingerDown = true;
+				beginTouch(under, under, under === null ? null : spanAt(under as VoidNode, x, y), ev);
+			},
+			TouchPhase.Move => { tellTouch("touchmove", "onTouchMove", ev); },
+			TouchPhase.End => {
+				fingerDown = false;
+				endTouch("touchend", "onTouchEnd", ev);
+			},
+			TouchPhase.Cancel => {
+				fingerDown = false;
+				endTouch("touchcancel", "onTouchCancel", ev);
+			},
+		}
 	};
 
 	const handles = (n: VoidNode | null, names: string[]): boolean => {
@@ -2975,10 +3037,12 @@ export function createVoidHostWith(
 			if (at.type === "pointerdown" && captured === null && capturedLayer === null && !n.disposed) {
 				captured = n;
 				capturedButton = at.button;
+				loseFinger(ev);
 			} else if (at.type === "pointerup" && at.button === capturedButton) {
 				captured = null;
 				capturedLayer = null;
-				touching = false;
+				loseFinger(ev);
+				forgetTouch();
 				showCursor();
 			}
 			return true;
@@ -3004,6 +3068,7 @@ export function createVoidHostWith(
 				focus(focusTarget);
 				capturedLayer = layer;
 				capturedButton = button;
+				loseFinger(ev);
 				pointerAt("onPointerDown", slotNode(layer), x, y, ev);
 				return true;
 			}
@@ -3021,14 +3086,9 @@ export function createVoidHostWith(
 		const pressed = primary(button) && !spanPress && focusedNode !== null ? fieldOf(focusedNode as VoidNode) : null;
 		if (pressed !== null && focusedNode === focusTarget) { pressField(pressed as Field, x, y, ev.timeStamp, ev.shiftKey); }
 		if (begins && primary(button)) {
-			touching = true;
 			pressNode = spanPress ? under : pressableOn(under);
 			pressSpan = spanPress ? span : null;
-			touchSpan = span !== null && (span as TextSpan).onTouch !== null ? span : null;
-			touchSpanNode = touchSpan !== null ? under : null;
-			const touch = touchEvent("touchstart", ev);
-			spanTouch("onTouchStart", touch);
-			pointerAt("onTouchStart", target, x, y, touch);
+			if (!fingerDown) { beginTouch(target, under, span, ev); }
 		}
 		return takes;
 	};
@@ -3054,12 +3114,7 @@ export function createVoidHostWith(
 		const drag = fieldDrag;
 		if (drag !== null && !phone()) { dragField(drag as FieldDrag, takenAt((drag as FieldDrag).field, (drag as FieldDrag).grain, x, y)); }
 		pointerAt("onPointerMove", pointerTarget(x, y), x, y, ev);
-		const held = pointerTarget(x, y);
-		if (touching && held !== null && held === captured) {
-			const touch = touchEvent("touchmove", ev);
-			spanTouch("onTouchMove", touch);
-			pointerAt("onTouchMove", held, x, y, touch);
-		}
+		if (!fingerDown) { tellTouch("touchmove", "onTouchMove", ev); }
 		return takes;
 	};
 
@@ -3086,14 +3141,8 @@ export function createVoidHostWith(
 			showCursor();
 		}
 		pointerAt("onPointerUp", target, x, y, ev);
-		if (ends && touching) {
-			touching = false;
-			const h = holder as VoidNode;
-			const touch = touchEvent("touchend", ev);
-			spanTouch("onTouchEnd", touch);
-			touchSpan = null;
-			touchSpanNode = null;
-			if (!h.disposed && attached(h)) { pointerAt("onTouchEnd", h, x, y, touch); }
+		if (ends && primary(button)) {
+			endTouch("touchend", "onTouchEnd", ev);
 			pressAt(under, x, y, ev.timeStamp);
 		}
 		return holder !== null || handles(under, PRESS_HANDLERS);
@@ -3138,15 +3187,9 @@ export function createVoidHostWith(
 		if (holder !== null && !(holder as VoidNode).disposed && attached(holder as VoidNode)) {
 			const ev = pointerEvent("pointercancel", x, y, capturedButton, false);
 			pointerAt("onPointerCancel", holder, x, y, ev);
-			if (touching) {
-				const touch = touchEvent("touchcancel", ev);
-				spanTouch("onTouchCancel", touch);
-				pointerAt("onTouchCancel", holder, x, y, touch);
-			}
+			if (!fingerDown) { tellTouch("touchcancel", "onTouchCancel", ev); }
 		}
-		touching = false;
-		touchSpan = null;
-		touchSpanNode = null;
+		if (!fingerDown) { forgetTouch(); }
 		hoverTo(null, x, y);
 	};
 
@@ -3627,7 +3670,7 @@ export function createVoidHostWith(
 	};
 
 	return {
-		host, root, tree, scene, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, wheel, drop, pointerLeave, pointerCancel, textInput, keyDown, keyUp,
+		host, root, tree, scene, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, fingerTouch, scrollBlocker: (): VoidNode | null => blocker, wheel, drop, pointerLeave, pointerCancel, textInput, keyDown, keyUp,
 		takesPointer: (n: VoidNode): boolean => takesPointer(tree, n),
 		setLayers: (paintOrder: () => AreaLayer[]): void => { layerOrder = paintOrder; },
 		commitText: commit, composeText: compose, pasteText, setWindowFocus, layout,
@@ -3685,18 +3728,18 @@ export function createVoidHostWith(
 			return guardBlock;
 		},
 		lastBlocked: (): string | null => guardBlock,
-		inGesture: (): boolean => captured !== null || capturedLayer !== null || touching || pressNode !== null || pressSpan !== null,
+		inGesture: (): boolean => captured !== null || capturedLayer !== null || touchTarget !== null || pressNode !== null || pressSpan !== null,
 		abortGesture: (): void => {
 			try {
+				if (fingerDown) { fingerTouch(TouchPhase.Cancel, lastX, lastY); }
 				pointerCancel();
 			} finally {
 				captured = null;
 				capturedLayer = null;
 				pressNode = null;
 				pressSpan = null;
-				touching = false;
-				touchSpan = null;
-				touchSpanNode = null;
+				fingerDown = false;
+				forgetTouch();
 				hovered = hoveredOutside();
 				hoverLayer = null;
 			}
