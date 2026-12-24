@@ -1,7 +1,5 @@
 import { Context, createContext } from "../../render/context";
-import { FontId, DEFAULT_FONT } from "../../../../void/src/void2d/font";
-
-const DEFAULT_FAMILY = "Inter";
+import { FontId, DEFAULT_FONT, DEFAULT_FONT_FAMILY } from "../../../../void/src/void2d/font";
 
 // The font of the text that names no family, and the family it takes other weights and slants from.
 export interface AreaFace {
@@ -9,7 +7,7 @@ export interface AreaFace {
 	family: string | null;
 }
 
-export const VOID_FACE: AreaFace = { font: DEFAULT_FONT, family: DEFAULT_FAMILY };
+export const VOID_FACE: AreaFace = { font: DEFAULT_FONT, family: DEFAULT_FONT_FAMILY };
 
 let faceContext: Context<AreaFace | null> | null = null;
 
