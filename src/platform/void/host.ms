@@ -1328,14 +1328,10 @@ export function createVoidHostWith(
 	let dirtyListener: (() => void) | null = null;
 	let cursorListener: ((cursor: Cursor) => void) | null = null;
 
+	// A frame has been asked for and its layout has not come. The scene's own dirt cannot stand for it: a font another
+	// host resolves or a texture that is replaced marks this scene too, and asks for no frame.
 	let signaled = false;
 	let sceneChangePending = false;
-
-	const wasDirty = (): boolean => {
-		const dirty = scene.isDirty() || sceneChangePending;
-		if (!dirty) { signaled = false; }
-		return dirty;
-	};
 
 	let layoutStale = true;
 
@@ -1343,18 +1339,18 @@ export function createVoidHostWith(
 	// knows nothing under the host changed since it last read. A change may bump it without changing what a reader sees.
 	let version: int32 = 0;
 
-	const wokePaint = (was: boolean): void => {
+	const wokePaint = (): void => {
 		version += 1;
-		if (was || signaled || dirtyListener === null) { return; }
+		if (signaled || dirtyListener === null) { return; }
 		if (sceneChangePending || scene.isDirty()) {
 			signaled = true;
 			(dirtyListener as () => void)();
 		}
 	};
 
-	const woke = (was: boolean): void => {
+	const woke = (): void => {
 		layoutStale = true;
-		wokePaint(was);
+		wokePaint();
 	};
 
 	const attached = (n: VoidNode): boolean => within(tree, n, root);
@@ -1428,11 +1424,10 @@ export function createVoidHostWith(
 	const showScroll = (n: VoidNode): void => {
 		const p = n.position as ScrollPosition;
 		const m = n.scroller as NodeRef;
-		const was = wasDirty();
 		const from = m.scroll();
 		const px = p.pixels as float32;
 		if ((n.scroll as VoidScrollContext).horizontal) { m.scrollNodeTo(px, 0.0); } else { m.scrollNodeTo(0.0, px); }
-		wokePaint(was);
+		wokePaint();
 		const now = m.scroll();
 		if (now.x !== from.x || now.y !== from.y) { fire(n, "onScroll", scrollEvent(n)); }
 	};
@@ -1500,9 +1495,8 @@ export function createVoidHostWith(
 		spinner.frame = requestFrame((time: number): void => {
 			spinner.frame = 0;
 			if (n.disposed) { return; }
-			const was = wasDirty();
 			spinner.ring.setRotation((((time as float64) % SPINNER_TURN_MS) / SPINNER_TURN_MS * Math.PI * 2.0) as float32);
-			woke(was);
+			woke();
 			turnSpinner(n, spinner);
 		});
 	};
@@ -1631,10 +1625,9 @@ export function createVoidHostWith(
 			block(`<${c.node.tag}> text`);
 			return;
 		}
-		const was = wasDirty();
 		c.value = v;
 		c.client.updateEditingValue(v);
-		woke(was);
+		woke();
 	};
 
 	const focusableAlong = (path: VoidNode[]): VoidNode | null => {
@@ -1665,7 +1658,6 @@ export function createVoidHostWith(
 				return;
 			}
 		}
-		const was = wasDirty();
 		const old = focusedNode;
 		focusedNode = n;
 		if (old !== null) {
@@ -1683,7 +1675,7 @@ export function createVoidHostWith(
 			}
 		}
 		tellEditCommands();
-		woke(was);
+		woke();
 	};
 
 	// A focus asked for while the node is built off the tree waits until it is on it.
@@ -2250,10 +2242,9 @@ export function createVoidHostWith(
 	const deliverSpans = (node: HostNode, spans: TextSpan[]): void => {
 		const n = live(node, "setSpans");
 		if (!n.isText) { throw new Error("void host: spans belong on a Text"); }
-		const was = wasDirty();
 		tree.setSpans(n, spans);
 		refreshParagraph(n);
-		woke(was);
+		woke();
 		askLayout();
 	};
 
@@ -2270,7 +2261,6 @@ export function createVoidHostWith(
 				tag !== "pressable" && tag !== "scrollview") {
 				throw new Error("Scene2D: host element <" + tag + "> needs its UI host");
 			}
-			const was = wasDirty();
 			let n: VoidNode;
 			if (tag === "textinput" || tag === "multilinetextinput") {
 				n = makeField(tag === "multilinetextinput");
@@ -2338,14 +2328,13 @@ export function createVoidHostWith(
 			if (n.toggle !== null) { sizeToggle(flex); }
 			n.flex = flex;
 			n.tag = tag;
-			woke(was);
+			woke();
 			return n;
 		},
 		createText: (s: string): HostNode => {
-			const was = wasDirty();
 			const n = new VoidNode(textLabel(s));
 			n.bareText = s;
-			woke(was);
+			woke();
 			return n;
 		},
 		setText: (node: HostNode, s: string): void => {
@@ -2355,16 +2344,14 @@ export function createVoidHostWith(
 				(up === root || up.raw)) {
 				throw new Error("Scene2D: raw text requires Label");
 			}
-			const was = wasDirty();
 			n.bareText = s;
 			showString(n, s);
-			woke(was);
+			woke();
 		},
 		setAttr: (node: HostNode, name: string, value: string): void => {
 			const n = live(node, "setAttr");
-			const was = wasDirty();
 			if (setToggle(n, name, value) || setFieldProp(n, name, value)) {
-				woke(was);
+				woke();
 				return;
 			}
 			if (name === "style") {
@@ -2450,13 +2437,12 @@ export function createVoidHostWith(
 				f.placeholderColor = c as Color;
 				showField(f, (clientOf(n) as ClientEntry).value);
 			}
-			woke(was);
+			woke();
 		},
 		removeAttr: (node: HostNode, name: string): void => {
 			const n = live(node, "removeAttr");
-			const was = wasDirty();
 			if (setToggle(n, name, null) || setFieldProp(n, name, null)) {
-				woke(was);
+				woke();
 				return;
 			}
 			if (name === "style") { n.flex = parseFlexStyle(""); }
@@ -2500,11 +2486,10 @@ export function createVoidHostWith(
 				if (n.para !== null) { (n.para as NodeRef).setCellWidths(n.cellWidths); }
 				remeasure(n);
 			}
-			woke(was);
+			woke();
 		},
 		setStyle: (node: HostNode, style: Style): void => {
 			const n = live(node, "setStyle");
-			const was = wasDirty();
 			const laidBefore = n.flex;
 			const prev = n.style;
 			const paintOnly = prev !== null && prev !== style && laidBefore !== null && !n.isText
@@ -2534,7 +2519,7 @@ export function createVoidHostWith(
 				(f as Field).color = colorOr(style.color, WHITE);
 				showField(f as Field, (clientOf(n) as ClientEntry).value);
 			}
-			if (paintOnly) { wokePaint(was); } else { woke(was); }
+			if (paintOnly) { wokePaint(); } else { woke(); }
 			if (!paintOnly && (laidBefore !== null || n.flex !== null) && attached(n)) { askLayout(); }
 		},
 		setStyleProp: null,
@@ -2561,14 +2546,13 @@ export function createVoidHostWith(
 			refuseCycle(p, c, "append");
 			refuseIntoText(p, "append");
 			validatePlacement(p, c);
-			const was = wasDirty();
 			unlink(c, p);
 			tree.attach(c, p, -1);
 			childHolder(p).addChild(c.ref);
 			inheritTextPaint(c, p);
 			if (waiting.length > 0) { refreshWaiting(); }
 			focusPlaced();
-			woke(was);
+			woke();
 		},
 		insertBefore: (parent: HostNode, node: HostNode, before: HostNode | null): void => {
 			const p = live(parent, "insertBefore");
@@ -2577,7 +2561,6 @@ export function createVoidHostWith(
 			refuseIntoText(p, "insertBefore");
 			if (focusedNode !== null && within(tree, focusedNode as VoidNode, n) && !attached(p)) { focus(null); }
 			validatePlacement(p, n);
-			const was = wasDirty();
 			if (before === null) {
 				unlink(n, p);
 				childHolder(p).addChild(n.ref);
@@ -2585,7 +2568,7 @@ export function createVoidHostWith(
 				inheritTextPaint(n, p);
 				if (waiting.length > 0) { refreshWaiting(); }
 				focusPlaced();
-				woke(was);
+				woke();
 				return;
 			}
 			const r = live(before, "insertBefore");
@@ -2607,16 +2590,15 @@ export function createVoidHostWith(
 			inheritTextPaint(n, p);
 			if (waiting.length > 0) { refreshWaiting(); }
 			focusPlaced();
-			woke(was);
+			woke();
 		},
 		removeChild: (parent: HostNode, node: HostNode): void => {
 			const p = live(parent, "removeChild");
 			const n = live(node, "removeChild");
 			if (tree.parentOf(n) !== p) { throw new Error("removeChild: the node is not a child of the parent"); }
-			const was = wasDirty();
 			tree.detach(n);
 			free(n);
-			woke(was);
+			woke();
 		},
 		parentOf: (node: HostNode): HostNode | null => {
 			const p = tree.parentOf(live(node, "parentOf"));
@@ -2626,9 +2608,8 @@ export function createVoidHostWith(
 		release: (node: HostNode): void => {
 			const n = live(node, "release");
 			if (tree.parentOf(n) !== null) { throw new Error("release: the node still has a parent, and removeChild frees an attached node"); }
-			const was = wasDirty();
 			free(n);
-			woke(was);
+			woke();
 		},
 		nextSibling: (node: HostNode): HostNode | null => {
 			const n = live(node, "nextSibling");
@@ -3226,12 +3207,11 @@ export function createVoidHostWith(
 	// A field scrolls its own text, and at its limit leaves the wheel to what holds it.
 	const wheelField = (f: Field, dx: float32, dy: float32, deltaMode: number): boolean => {
 		const k: float32 = deltaMode === DOM_DELTA_LINE ? WHEEL_NOTCH_POINTS : 1.0;
-		const was = wasDirty();
 		const from = f.box.scroll();
 		scrollField(f, from.x + dx * k, from.y - dy * k);
 		const to = f.box.scroll();
 		if (to.x === from.x && to.y === from.y) { return false; }
-		woke(was);
+		woke();
 		return true;
 	};
 
@@ -3311,13 +3291,12 @@ export function createVoidHostWith(
 	const setWindowFocus = (focused: boolean): void => {
 		if (focused === windowFocused) { return; }
 		if (!focused) { pointerCancel(); }
-		const was = wasDirty();
 		windowFocused = focused;
 		if (focusedNode === null) { return; }
 		fire(focusedNode as VoidNode, focused ? "onFocus" : "onBlur", neonEvent(focused ? "focus" : "blur"));
 		const f = fieldOf(focusedNode as VoidNode);
 		if (f !== null) { showCaret(f as Field); }
-		woke(was);
+		woke();
 	};
 
 	const flowText = (n: VoidNode): void => {
@@ -3526,10 +3505,17 @@ export function createVoidHostWith(
 		try { layoutPasses(w, h); } finally { laying = false; }
 	};
 
+	// The host lays out as it starts the frame it was asked for, so the next change asks again. A picture that was ready
+	// at once has its onLoad still to come, on a frame of its own.
+	const layoutFrame = (w: float32, h: float32, pointScale?: float32): void => {
+		try { layout(w, h, pointScale); } finally { signaled = false; }
+		if (loads.length > 0) { askLayout(); }
+	};
+
 	const settled = (node: HostNode): VoidNode | null => {
 		const n = node as VoidNode;
 		if (n.disposed || !attached(n)) { return null; }
-		if (!laying && laidWidth >= 0.0 && wasDirty()) { layout(laidWidth, laidHeight, laidScale); }
+		if (!laying && laidWidth >= 0.0 && (sceneChangePending || scene.isDirty())) { layout(laidWidth, laidHeight, laidScale); }
 		return n.disposed || !attached(n) ? null : n;
 	};
 
@@ -3649,9 +3635,8 @@ export function createVoidHostWith(
 		if (!anchor.inText) {
 			const n = live(anchor.node, "layerSlot");
 			if (!n.ref.order().layerSlot) {
-				const was = wasDirty();
 				n.ref.setLayerSlot(true);
-				woke(was);
+				woke();
 			}
 			return n.ref;
 		}
@@ -3659,12 +3644,11 @@ export function createVoidHostWith(
 		if (text === null) { return null; }
 		const t = live(text as HostNode, "layerSlot");
 		if (t.slot === null) {
-			const was = wasDirty();
 			const made = scene.group();
 			made.setLayerSlot(true);
 			t.ref.addChild(made);
 			t.slot = made;
-			woke(was);
+			woke();
 		}
 		return t.slot as NodeRef;
 	};
@@ -3673,7 +3657,7 @@ export function createVoidHostWith(
 		host, root, tree, scene, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, fingerTouch, scrollBlocker: (): VoidNode | null => blocker, wheel, drop, pointerLeave, pointerCancel, textInput, keyDown, keyUp,
 		takesPointer: (n: VoidNode): boolean => takesPointer(tree, n),
 		setLayers: (paintOrder: () => AreaLayer[]): void => { layerOrder = paintOrder; },
-		commitText: commit, composeText: compose, pasteText, setWindowFocus, layout,
+		commitText: commit, composeText: compose, pasteText, setWindowFocus, layout: layoutFrame,
 		useClipboard: (c: TextClipboard): void => { clipboard = c; },
 		onEditCommands: (listener: (commands: EditAction[]) => void): void => { editListener = listener; },
 		editCommand: (action: EditAction): void => {
@@ -3691,7 +3675,6 @@ export function createVoidHostWith(
 		onDirty: (fn: () => void): void => { dirtyListener = fn; },
 		onCursor: (fn: (cursor: Cursor) => void): void => { cursorListener = fn; },
 		mutate: (body: () => void): void => {
-			const was = wasDirty();
 			const clear = scene.clear;
 			const camera = scene.cam;
 			const smooth = scene.defaultSmooth;
@@ -3703,7 +3686,7 @@ export function createVoidHostWith(
 					scale !== scene.scaleMode || width !== scene.designW || height !== scene.designH) {
 					sceneChangePending = true;
 				}
-				woke(was);
+				woke();
 			}
 		},
 		snapshot: (): DevNode => snapshot(root),
