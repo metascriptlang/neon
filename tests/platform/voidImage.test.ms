@@ -129,6 +129,22 @@ test "a resizeMode outside React Native's set, a blur and a source on a View are
 		"void host: source belongs on an Image, not a <view>";
 }
 
+test "a picture already loaded that takes a failed one's place says its onLoad too" {
+	const ready = loadImage(GREEN);
+	await ready.loaded;
+	const vh = createVoidHost();
+	const before = imagesLoading();
+	const [source, setSource] = createSignal(MISSING);
+	const loaded: string[] = [];
+	const dispose = render(element(<Image source={{ uri: source() }} style={{ width: 100, height: 100 }}
+		onError={(e: NeonEvent): void => { setSource(GREEN); }} onLoad={(e: NeonEvent): void => { loaded.push(source()); }} />), vh.host, vh.root as HostNode);
+	await laidOutUntil(vh, (): boolean => loaded.length > 0);
+	assert loaded.join(",") === GREEN && imagesLoading() === before, `heard ${loaded.length}, ${imagesLoading() - before} still loading`;
+	dispose();
+	ready.releaseImage();
+	imageCache().clearIdle();
+}
+
 test "a memory warning frees the images nothing shows, and leaves the shown ones" {
 	const vh = createVoidHost();
 	const dispose = render(element(<Image source={{ uri: GREEN }} style={{ width: 100, height: 100 }} />), vh.host, vh.root as HostNode);

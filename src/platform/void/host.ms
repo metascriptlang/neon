@@ -3625,10 +3625,11 @@ export function createVoidHostWith(
 	let laidWidth: float32 = -1.0;
 	let laidHeight: float32 = -1.0;
 	let laying = false;
+	const owesLayout = (): boolean => layoutStale || loads.length > 0;
 	const layout = (w: float32, h: float32, pointScale?: float32): void => {
 		const scale = pointScale ?? 1.0;
 		flush();
-		if (!layoutStale && w === laidWidth && h === laidHeight && scale === laidScale && !islandResized()) {
+		if (!owesLayout() && w === laidWidth && h === laidHeight && scale === laidScale && !islandResized()) {
 			fitScrollers();
 			return;
 		}
@@ -3828,7 +3829,7 @@ export function createVoidHostWith(
 		describe,
 		settle: (n: VoidNode): VoidNode | null => settled(n as HostNode),
 		laidOut: (): boolean => laidWidth >= 0.0,
-		layoutPending: (): boolean => laidWidth >= 0.0 && layoutStale,
+		layoutPending: (): boolean => laidWidth >= 0.0 && owesLayout(),
 		version: (): int32 => version,
 		hitAt: (x: float32, y: float32): VoidNode | null => deepestAt(tree, root, x, y, null),
 		hitFrom: (top: VoidNode, x: float32, y: float32): VoidNode | null => deepestAt(tree, top, x, y, null),
