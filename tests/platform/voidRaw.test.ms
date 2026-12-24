@@ -125,6 +125,7 @@ test "raw mutation effects wake existing listener once per clean scene, includin
 	});
 	try {
 		settle(vh);
+		wakes = 0;
 		assert !vh.scene.isDirty();
 		setX(2.0);
 		flush();

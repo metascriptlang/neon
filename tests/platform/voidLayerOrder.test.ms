@@ -44,6 +44,7 @@ function testWindow(log: string[], areas: WindowArea[]): AreaWindow {
 }
 
 function drawn(area: WindowArea): void {
+	area.vh.layout(640.0, 360.0);
 	area.vh.scene.paintScene(640.0, 360.0, 1.0);
 	frameEnd();
 	area.vh.scene.clearChanges();

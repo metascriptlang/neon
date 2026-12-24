@@ -144,6 +144,7 @@ test "a tree change inside the area wakes the window, and disposing the owner re
 		<Void><Text>{n().toString()}</Text></Void>
 	), windowHost(p.window), windowNode("window"));
 	const area = p.areas[0];
+	area.vh.layout(400.0, 300.0);
 	area.vh.scene.paintScene(400.0, 300.0, 1.0);
 	frameEnd();
 	area.vh.scene.clearChanges();

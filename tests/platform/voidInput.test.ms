@@ -34,6 +34,7 @@ function host(): VoidHost {
 }
 
 function settle(vh: VoidHost): void {
+	vh.layout(400.0, 300.0);
 	vh.scene.paintScene(400.0, 300.0, 1.0);
 	frameEnd();
 	vh.scene.clearChanges();
