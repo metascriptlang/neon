@@ -18,6 +18,7 @@ import { NeonEvent, neonEvent } from "../../render/event";
 import { Row, place, makeRow, mountApart, removeRow } from "../../render/reconcile";
 import { Accessor, createSignal, Setter, untrack } from "../../core/signal";
 import { createRoot, runWithOwner } from "../../core/owner";
+import { requestFrame, cancelFrame } from "../../animation/frame";
 import { onCleanup } from "../../core/cleanup";
 import { flush, createOwner } from "../../core/runtime";
 import { Cleanup, Dispose } from "../../core/types";
@@ -94,6 +95,8 @@ export class GuestProgram {
 	heldAt: number = 0;
 	epoch: number = 0;
 	frameWanted: boolean = false;
+	hostFrame: int32 | null = null;
+	framed: boolean = false;
 	lastFrame: number = 0;
 	closed: boolean = false;
 	hostMotions: (() => float64 | null)[] = [];
@@ -1025,8 +1028,11 @@ function implementUi(): void {
 	});
 	implementUiRoutine("clock.frameHeld", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const p = calling;
-		if (p === null || !(p as GuestProgram).held) { return boxBool(false); }
-		(p as GuestProgram).frameWanted = true;
+		if (p === null) { return boxBool(false); }
+		const program = p as GuestProgram;
+		if (!program.held && !program.framed) { return boxBool(false); }
+		program.frameWanted = true;
+		if (!program.held) { frameWithHost(program); }
 		return boxBool(true);
 	});
 	implementUiRoutine("ui.holdAssets", (call: HostCall, a: RaiserValue[]): RaiserValue => {
@@ -1374,6 +1380,23 @@ function ownsNode(p: GuestProgram, node: HostNode): boolean {
 	return false;
 }
 
+// A live guest's frame comes with its host's: one display tick moves both before the draw that shows them, and a window
+// that gets no tick holds the guest's frame as it holds its own.
+function frameWithHost(p: GuestProgram): void {
+	if (p.hostFrame !== null) { return; }
+	p.hostFrame = requestFrame((target: number): void => {
+		p.hostFrame = null;
+		if (p.closed || p.held || !p.frameWanted) { return; }
+		if (p.running) {
+			frameWithHost(p);
+			return;
+		}
+		p.frameWanted = false;
+		const presented = callGuest(p, "raiserFrame", [hostValue(boxFloat(Math.max(nowOf(p), target - p.origin)))]);
+		if (!presented.ok) { p.onError(presented.error); }
+	});
+}
+
 // When the motion the host runs on the program's nodes ends, in the program's time: -1 when none runs.
 function hostMotionEnd(p: GuestProgram): number {
 	let end = -1.0;
@@ -1686,6 +1709,7 @@ function adopt(p: GuestProgram, path: string, ran: Result<int32, Diagnostic[]>):
 	p.generation += 1;
 	p.dispatch = select(p, "raiserDispatch");
 	p.dispose = select(p, "raiserDispose");
+	p.framed = select(p, "raiserFrame") !== null;
 	if (p.dispatch === null || p.dispose === null) {
 		for (const slot of p.slots.slice(0)) { failSlot(slot, SlotOutcome.MissingExports); }
 		return Result.err([guestError(path, MISSING_EXPORTS)]);
@@ -1922,6 +1946,7 @@ export function closeGuest(p: GuestProgram): void {
 	for (const held of p.assetUrls.values()) { revokeObjectURL(held.url); }
 	p.assetUrls.clear();
 	p.unclock();
+	if (p.hostFrame !== null) { cancelFrame(p.hostFrame as int32); }
 	dropPendingWork(p.interp);
 	disarm(p);
 }
