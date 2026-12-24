@@ -12,12 +12,12 @@ import { embedRegister, viewCreate, viewResize, viewFrame, viewDestroy, currentV
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
 import { commit } from "../../../../void/src/gpu/door";
-import { FontId } from "../../../../void/src/void2d/font";
 import { isDirty } from "../../../../void/src/void2d/scene";
 import { AppEventType, AppTouch } from "../../../../void/src/host/window";
 import { WindowArea, openWindowArea, drawArea, deliverAreaResize } from "../void/windowHost";
 import { TouchGesture } from "../sokol/touch";
 import { canvasFont } from "../sokol/canvasFont";
+import { AreaFace } from "../void/areaFace";
 
 when (ios) {
 	@compile("../ios/voidArea.m", "-fobjc-arc");
@@ -26,15 +26,11 @@ when (ios) {
 extern function niSetVoidAreaHandler(handler: () => void): void;
 
 export interface VoidAreaFont {
-	font: string;
+	// A font file. null draws in Void's own font, which needs no file beside the app.
+	font: string | null;
 	fontFamily: string | null;
 	fontBytes: uint8[] | null;
 	defaultFontBytes: uint8[] | null;
-}
-
-interface LoadedFont {
-	font: FontId;
-	family: string;
 }
 
 interface NativeArea {
@@ -47,22 +43,20 @@ interface NativeArea {
 
 const areas: NativeArea[] = [];
 let retired: ViewId[] = [];
-let fontOptions: VoidAreaFont = { font: "assets/font.ttf", fontFamily: null, fontBytes: null, defaultFontBytes: null };
-let loaded: LoadedFont | null = null;
+let fontOptions: VoidAreaFont = { font: null, fontFamily: null, fontBytes: null, defaultFontBytes: null };
+let loaded: AreaFace | null = null;
 
 export function setVoidAreaFont(options: VoidAreaFont): void {
-	if (loaded !== null) { throw new Error(`setVoidAreaFont(${options.font}) after the first <Void> opened with ${fontOptions.font}`); }
+	if (loaded !== null) { throw new Error(`setVoidAreaFont(${options.font ?? "null"}) after the first <Void> opened with ${fontOptions.font ?? "Void's own font"}`); }
 	fontOptions = options;
 }
 
-function areaFont(): LoadedFont {
-	if (loaded !== null) { return loaded as LoadedFont; }
+function areaFont(): AreaFace {
+	if (loaded !== null) { return loaded as AreaFace; }
 	const font = canvasFont(fontOptions.font, fontOptions.fontFamily, fontOptions.fontBytes, fontOptions.defaultFontBytes);
 	if (!font.ok) { throw new Error(`native Void area: ${font.error}`); }
-	const family = fontOptions.fontFamily !== null ? fontOptions.fontFamily as string : fontOptions.font;
-	const face: LoadedFont = { font: font.value, family };
-	loaded = face;
-	return face;
+	loaded = font.value;
+	return font.value;
 }
 
 function areaOfView(view: Ptr<void>): NativeArea | null {

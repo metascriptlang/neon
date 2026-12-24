@@ -1,12 +1,12 @@
 import { gfxSetup, fbWidth, fbHeight, dpiScale } from "../../../../void/src/host/gpu";
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
-import { FontId } from "../../../../void/src/void2d/font";
 import {
 	AppEvent, onAppEvent, setTextInput, setImeRect, safeArea, keyboardHeight, setClipboard, clipboard,
 } from "../../../../void/src/host/window";
 import { publishKeyboard, publishSafeArea } from "../../render/environment";
 import { canvasFont } from "./canvasFont";
+import { AreaFace } from "../void/areaFace";
 import { Host, HostNode, NeonNode, render } from "../../render/host";
 import { flush } from "../../core/runtime";
 import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
@@ -96,7 +96,8 @@ when (ios || android) {
 export interface CanvasOptions {
 	width: number;
 	height: number;
-	font: string;
+	// A font file. null draws in Void's own font, which needs no file beside the app.
+	font: string | null;
 	fontFamily: string | null;
 	fontBytes: uint8[] | null;
 	defaultFontBytes: uint8[] | null;
@@ -105,13 +106,12 @@ export interface CanvasOptions {
 }
 
 export function canvasOptions(width: number, height: number): CanvasOptions {
-	return { width, height, font: "assets/font.ttf", fontFamily: null, fontBytes: null, defaultFontBytes: null, samples: null };
+	return { width, height, font: null, fontFamily: null, fontBytes: null, defaultFontBytes: null, samples: null };
 }
 
 interface Canvas {
 	app: () => NeonNode;
-	font: FontId;
-	family: string;
+	face: AreaFace;
 	area: WindowArea | null;
 	input: SokolInput | null;
 	owed: boolean;
@@ -134,8 +134,8 @@ function running(): Canvas {
 function canvasHost(c: Canvas): Host {
 	return windowHost({
 		name: "sokol canvas",
-		font: c.font,
-		family: c.family,
+		font: c.face.font,
+		family: c.face.family,
 		pixelWidth: (): int32 => fbWidth(),
 		pixelHeight: (): int32 => fbHeight(),
 		requestFrame: (): void => { c.owed = true; },
@@ -227,8 +227,7 @@ export function runCanvas(opts: CanvasOptions, app: () => NeonNode): int32 {
 		console.log(`neon: ${font.error}`);
 		return 3;
 	}
-	const family = opts.fontFamily !== null ? opts.fontFamily as string : opts.font;
-	_canvas = { app, font: font.value, family, area: null, input: null, owed: true, dispose: null, frameFires: [] };
+	_canvas = { app, face: font.value, area: null, input: null, owed: true, dispose: null, frameFires: [] };
 	watchUrls();
 	if (opts.samples === null) {
 		voidRun(opts.width as int32, opts.height as int32, initCanvas, frameCanvas);

@@ -13,8 +13,6 @@ import { embedRegister, viewsDeviceEnsure, viewCreate, viewResize, viewReady, vi
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
 import { commit as commitFrame } from "../../../../void/src/gpu/door";
-import { addFont, registerFace, setFaceResolver, FontId, FontStyle as FaceStyle, DEFAULT_FONT } from "../../../../void/src/void2d/font";
-import { systemFace } from "./systemFace";
 import { Scene2D } from "../../../../void/src/void2d/node";
 import { isDirty } from "../../../../void/src/void2d/scene";
 import { exit } from "std/process";
@@ -36,7 +34,9 @@ import { ionAppServices } from "./appServices";
 when (hcr) {
 	import { pollReload, RELOAD_POLL_MS } from "../reloadPoll";
 }
-import { VoidHost, familyFont } from "../void/host";
+import { VoidHost } from "../void/host";
+import { AreaFace, VOID_FACE } from "../void/areaFace";
+import { canvasFont } from "../sokol/canvasFont";
 import { TouchGesture, TrackpadPhase } from "../sokol/touch";
 import {
 	WindowArea,
@@ -81,7 +81,8 @@ export interface DesktopOptions {
 	title: string;
 	width: number;
 	height: number;
-	font: string;
+	// A font file. null draws in Void's own font, which needs no file beside the app.
+	font: string | null;
 	fontFamily: string | null;
 	x: number | null;
 	y: number | null;
@@ -93,7 +94,7 @@ export interface DesktopOptions {
 export type TitleBar = "standard" | "overlay";
 
 export function desktopOptions(title: string, width: number, height: number): DesktopOptions {
-	return { title, width, height, font: "assets/font.ttf", fontFamily: null, x: null, y: null, titleBar: "standard" };
+	return { title, width, height, font: null, fontFamily: null, x: null, y: null, titleBar: "standard" };
 }
 
 interface Area {
@@ -191,8 +192,7 @@ export function ionCursor(cursor: Cursor): int32 {
 
 const areas: Area[] = [];
 let retiredViews: ViewId[] = [];
-let hostFont: FontId = DEFAULT_FONT;
-let hostFamily: string | null = null;
+let hostFace: AreaFace = VOID_FACE;
 let wired = false;
 let frameFires: ((target: number) => void)[] = [];
 let firing = false;
@@ -443,8 +443,8 @@ function owe(win: Window): void {
 function ionWindowHost(win: Window): Host {
 	return windowHost({
 		name: "Ion window",
-		font: hostFont,
-		family: hostFamily,
+		font: hostFace.font,
+		family: hostFace.family,
 		pixelWidth: (): int32 => pixelWidth(win),
 		pixelHeight: (): int32 => pixelHeight(win),
 		requestFrame: (): void => {
@@ -524,16 +524,12 @@ export function runWindow(opts: DesktopOptions, app: () => NeonNode): int32 {
 	const frameWin: Window = win;
 	mainWindow = frameWin;
 	applyOptionAsAlt(frameWin);
-	setFaceResolver(systemFace);
-	registerFace(opts.font, opts.font, 400, FaceStyle.Normal);
-	const family = opts.fontFamily !== null ? opts.fontFamily : opts.font;
-	const font = opts.fontFamily !== null ? familyFont(family, 400, false) : addFont(opts.font);
+	const font = canvasFont(opts.font, opts.fontFamily, null, null);
 	if (!font.ok) {
-		console.log(`neon: cannot load the font ${family}: ${font.error.toString()}`);
+		console.log(`neon: ${font.error}`);
 		return EXIT_FONT_FAILED;
 	}
-	hostFont = font.value;
-	hostFamily = family;
+	hostFace = font.value;
 	wireInput();
 	installCaptureServices(ionCaptureServices);
 	installAppServices(ionAppServices);
