@@ -62,7 +62,7 @@ export interface ImageCursorSpec {
 export function parseImageCursor(cursor: Cursor): ImageCursorSpec | null {
 	const text = cursor;
 	if (!text.startsWith("url(")) { return null; }
-	const close = text.indexOf(")");
+	const close = text.lastIndexOf(")");
 	const comma = text.lastIndexOf(",");
 	if (close < 0 || comma < close) { throw new Error(`cursor "${text}" is not url(src) x y, fallback`); }
 	const hot = text.substring(close + 1, comma).trim().split(" ");
