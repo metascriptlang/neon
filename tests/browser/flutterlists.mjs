@@ -88,6 +88,8 @@ check(true, "masonry places P1 in the first column");
 
 await page.getByText("header", { exact: true }).click();
 await expectStatus("status header 200", "the header starts expanded");
+// A new list holds ten rows, less than one wheel step of room, and fills the rest a moment later.
+await page.getByText("Row 20", { exact: true }).waitFor();
 const r = await box("Row 3");
 await page.mouse.move(r.x + 40, r.y + r.height / 2);
 await page.mouse.wheel(0, 400);
