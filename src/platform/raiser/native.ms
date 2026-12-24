@@ -46,6 +46,7 @@ import { homeDir } from "std/os";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
 import { Loads } from "../../render/assetHolder";
+import { GuestSounds } from "./guestSounds";
 import { createObjectURL, revokeObjectURL } from "../../../../void/src/loader/file";
 import { setAreaClockSource, setNodeClock } from "../../render/voidClock";
 import { setContext } from "../../render/context";
@@ -85,6 +86,7 @@ export class GuestProgram {
 	assetUrls: Map<string, HeldAsset> = new Map<string, HeldAsset>();
 	assetHolds: Map<int32, Loads> = new Map<int32, Loads>();
 	nextAssetHold: int32 = 1;
+	sounds: GuestSounds = new GuestSounds();
 	running: boolean = false;
 	waitingEvents: WaitingEvent[] = [];
 	delivering: boolean = false;
@@ -930,6 +932,17 @@ function uiDeclarations(): HostDeclaration[] {
 		{ name: "ui.assetProgress", signature: "(int32) => number[]" },
 		{ name: "ui.assetFailures", signature: "(int32) => string" },
 		{ name: "ui.releaseAssets", signature: "(int32) => void" },
+		{ name: "ui.openBus", signature: "(number, int32) => int32" },
+		{ name: "ui.openSound", signature: "(string, number, int32, boolean, int32) => int32" },
+		{ name: "ui.openStream", signature: "(string, number, int32, boolean) => int32" },
+		{ name: "ui.soundLoaded", signature: "(int32) => boolean" },
+		{ name: "ui.soundError", signature: "(int32) => string" },
+		{ name: "ui.playSound", signature: "(int32, number, number) => void" },
+		{ name: "ui.pauseSound", signature: "(int32) => void" },
+		{ name: "ui.resumeSound", signature: "(int32) => void" },
+		{ name: "ui.stopSound", signature: "(int32) => void" },
+		{ name: "ui.setVolume", signature: "(int32, number, number) => void" },
+		{ name: "ui.closeSound", signature: "(int32) => void" },
 		{ name: "ui.declareFaces", signature: "(int32, int32, string[], int32[], boolean[], string[]) => int32" },
 		{ name: "ui.createScoped", signature: "(int32, string, int32) => int32" },
 		{ name: "ui.createText", signature: "(int32, string) => int32" },
@@ -1076,6 +1089,46 @@ function implementUi(): void {
 		assetHoldOf(a).release();
 		callingProgram().assetHolds.delete(unboxInt(a[0]) as int32);
 		return boxVoid();
+	});
+	implementUiRoutine("ui.openBus", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		boxInt(callingProgram().sounds.openBus(unboxFloat(a[0]), unboxInt(a[1]) as int32)));
+	implementUiRoutine("ui.openSound", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const p = callingProgram();
+		return boxInt(p.sounds.openSound(unboxString(call, a[0]), assetUrls(p), unboxFloat(a[1]), unboxInt(a[2]) as int32,
+			unboxBool(a[3]), unboxInt(a[4]) as int32, (why: string): void => { p.onError(`a sound cannot be played: ${why}`); }));
+	});
+	implementUiRoutine("ui.openStream", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const p = callingProgram();
+		return boxInt(p.sounds.openStream(unboxString(call, a[0]), assetUrls(p), unboxFloat(a[1]), unboxInt(a[2]) as int32,
+			unboxBool(a[3]), (why: string): void => { p.onError(`a sound cannot be played: ${why}`); }));
+	});
+	implementUiRoutine("ui.soundLoaded", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		boxBool(callingProgram().sounds.loaded(unboxInt(a[0]) as int32)));
+	implementUiRoutine("ui.soundError", (call: HostCall, a: RaiserValue[]): RaiserValue =>
+		boxValue(call, hostString(callingProgram().sounds.error(unboxInt(a[0]) as int32))));
+	implementUiRoutine("ui.playSound", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		callingProgram().sounds.play(unboxInt(a[0]) as int32, unboxFloat(a[1]), unboxFloat(a[2]));
+		return done();
+	});
+	implementUiRoutine("ui.pauseSound", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		callingProgram().sounds.pause(unboxInt(a[0]) as int32);
+		return done();
+	});
+	implementUiRoutine("ui.resumeSound", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		callingProgram().sounds.resume(unboxInt(a[0]) as int32);
+		return done();
+	});
+	implementUiRoutine("ui.stopSound", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		callingProgram().sounds.stop(unboxInt(a[0]) as int32);
+		return done();
+	});
+	implementUiRoutine("ui.setVolume", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		callingProgram().sounds.setVolume(unboxInt(a[0]) as int32, unboxFloat(a[1]), unboxFloat(a[2]));
+		return done();
+	});
+	implementUiRoutine("ui.closeSound", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		callingProgram().sounds.close(unboxInt(a[0]) as int32);
+		return done();
 	});
 	implementUiRoutine("ui.gltfMaterials", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const p = callingProgram();
@@ -1657,12 +1710,26 @@ export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 	return Result.ok(p);
 }
 
+// A run that starts the program over has sounds of its own: those before it end once it stands, and go on when it is refused.
+function startOver<T, E>(p: GuestProgram, run: () => Result<T, E>): Result<T, E> {
+	const before = p.sounds;
+	p.sounds = new GuestSounds();
+	const ran = guestCall(p, run);
+	if (ran.ok) {
+		before.closeAll();
+	} else {
+		p.sounds.closeAll();
+		p.sounds = before;
+	}
+	return ran;
+}
+
 export function loadGuest(p: GuestProgram, path: string): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "loadGuest");
 	if (p.held) { return Result.err([guestError(path, "the program's clock is held; releaseGuestClock before reloading it")]); }
 	const ready = configured(p, path);
 	if (!ready.ok) { return ready; }
-	const ran = guestCall(p, (): Result<int32, Diagnostic[]> => {
+	const ran = startOver(p, (): Result<int32, Diagnostic[]> => {
 		const evaluated = evalModule(p.interp, path);
 		return evaluated.ok ? Result.ok(0) : Result.err(evaluated.error);
 	});
@@ -1687,7 +1754,7 @@ const SAVED_PROGRAM = "saved program";
 export function loadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "loadSavedGuest");
 	if (p.held) { return Result.err([guestError(SAVED_PROGRAM, "the program's clock is held; releaseGuestClock before reloading it")]); }
-	const ran = guestCall(p, (): Result<int32, Diagnostic[]> => {
+	const ran = startOver(p, (): Result<int32, Diagnostic[]> => {
 		const loaded = loadProgram(bytes, p.system, null, guestRoutines(p), p.natives);
 		if (!loaded.ok) { return Result.err([guestError(SAVED_PROGRAM, loaded.error.message)]); }
 		p.interp = loaded.value;
@@ -1701,7 +1768,7 @@ export function loadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32
 export function reloadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "reloadSavedGuest");
 	if (p.held) { return Result.err([guestError(SAVED_PROGRAM, "the program's clock is held; releaseGuestClock before reloading it")]); }
-	const ran = guestCall(p, () => reloadProgram(p.interp, bytes));
+	const ran = startOver(p, () => reloadProgram(p.interp, bytes));
 	if (!ran.ok) { return Result.err([guestError(SAVED_PROGRAM, ran.error.message)]); }
 	return adopt(p, SAVED_PROGRAM, Result.ok(0));
 }
@@ -1962,6 +2029,7 @@ export function closeGuest(p: GuestProgram): void {
 	p.closed = true;
 	for (const loads of p.assetHolds.values()) { loads.release(); }
 	p.assetHolds.clear();
+	p.sounds.closeAll();
 	for (const held of p.assetUrls.values()) { revokeObjectURL(held.url); }
 	p.assetUrls.clear();
 	p.unclock();
