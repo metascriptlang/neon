@@ -41,6 +41,7 @@ export class Linking {
 		type: "url",
 		handler: (event: LinkingUrlEvent) => void,
 	): EventSubscription {
+		listenUrls(publishUrl);
 		return urls.add(handler);
 	}
 }
@@ -48,5 +49,3 @@ export class Linking {
 export function publishUrl(url: string): void {
 	urls.emit({ url });
 }
-
-listenUrls(publishUrl);

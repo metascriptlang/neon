@@ -28,7 +28,11 @@ export const browserAccessibilityServices: AccessibilityServices = {
 	},
 };
 
-if (hasWindow(0)) {
+let watching = false;
+
+export function watchReduceMotion(): void {
+	if (watching || !hasWindow(0)) { return; }
+	watching = true;
 	const motion = window.matchMedia(REDUCED_MOTION);
 	reduceMotionEvent(motion.matches);
 	motion.addEventListener("change", (e: MotionEvent): void => { reduceMotionEvent(motion.matches); });

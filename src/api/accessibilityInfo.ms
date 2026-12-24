@@ -1,4 +1,4 @@
-import { Accessor, createSignal } from "../core/signal";
+import { Accessor } from "../core/signal";
 import { flush } from "../core/runtime";
 import { EventSubscription, Listeners, onChange } from "./subscription";
 import { appServices } from "./services";
@@ -6,11 +6,11 @@ import { Platform } from "./platform";
 import { INT32_MAX, checkedInt32 } from "./hostCodec";
 import { ElementHandle } from "../render/measure";
 import {
-	AccessibilityFlag, AccessibilityServices, accessibilityServices, listenAccessibility, listenAccessibilityFlags,
+	AccessibilityFlag, AccessibilityServices, accessibilityServices, listenAccessibilityFlags, reduceMotionState, screenReaderState,
 } from "./accessibilityServices";
 
 when (js && !server) {
-	import { browserAccessibilityServices as platform } from "../platform/browser/accessibilityInfo";
+	import { browserAccessibilityServices as platform, watchReduceMotion } from "../platform/browser/accessibilityInfo";
 } else when (!raiser && (ios || android)) {
 	import { nativeAccessibilityServices as platform } from "../platform/native/accessibilityInfo";
 } else {
@@ -50,9 +50,6 @@ async function platformFlag(api: string, name: AccessibilityFlag, android: boole
 function supported(eventName: string): boolean {
 	return !(onAndroid() ? IOS_ONLY_EVENTS : ANDROID_ONLY_EVENTS).includes(eventName);
 }
-
-const [screenReader, setScreenReader] = createSignal<boolean>(false);
-const [reduceMotion, setReduceMotion] = createSignal<boolean>(false);
 
 export class AccessibilityInfo {
 	static async isScreenReaderEnabled(): Promise<boolean> {
@@ -109,7 +106,9 @@ export class AccessibilityInfo {
 	static addAnnouncementFinishedListener(
 		handler: (event: AccessibilityAnnouncementFinishedEvent) => void,
 	): EventSubscription {
-		return onAndroid() ? { remove: (): void => {} } : announcements.add(handler);
+		if (onAndroid()) { return { remove: (): void => {} }; }
+		listenAccessibilityFlags(publishAccessibilityFlag, publishAnnouncementFinished);
+		return announcements.add(handler);
 	}
 
 	static addEventListener(
@@ -118,14 +117,18 @@ export class AccessibilityInfo {
 	): EventSubscription {
 		if (!supported(eventName)) { return { remove: (): void => {} }; }
 		if (eventName !== "screenReaderChanged" && eventName !== "reduceMotionChanged") {
+			listenAccessibilityFlags(publishAccessibilityFlag, publishAnnouncementFinished);
 			return flagEvents.add((event: FlagEvent): void => {
 				if (event.name === eventName) { handler(event.enabled); }
 			});
 		}
 		const name: string = eventName;
+		when (js && !server) {
+			if (name === "reduceMotionChanged") { watchReduceMotion(); }
+		}
 		const source: Accessor<boolean> = name === "reduceMotionChanged" ?
-			reduceMotion :
-			screenReader;
+			reduceMotionState() :
+			screenReaderState();
 		return onChange(source, handler);
 	}
 
@@ -148,19 +151,7 @@ export class AccessibilityInfo {
 }
 
 export function useScreenReaderEnabled(): Accessor<boolean> {
-	return screenReader;
-}
-
-export function publishScreenReader(enabled: boolean): void {
-	flush((): void => {
-		if (screenReader() !== enabled) { setScreenReader(enabled); }
-	});
-}
-
-export function publishReduceMotion(enabled: boolean): void {
-	flush((): void => {
-		if (reduceMotion() !== enabled) { setReduceMotion(enabled); }
-	});
+	return screenReaderState();
 }
 
 export function publishAccessibilityFlag(name: string, enabled: boolean): void {
@@ -170,6 +161,3 @@ export function publishAccessibilityFlag(name: string, enabled: boolean): void {
 export function publishAnnouncementFinished(announcement: string, success: boolean): void {
 	flush((): void => { announcements.emit({ announcement, success }); });
 }
-
-listenAccessibility(publishScreenReader, publishReduceMotion);
-listenAccessibilityFlags(publishAccessibilityFlag, publishAnnouncementFinished);

@@ -157,8 +157,6 @@ export function publishNotificationEvent(value: string): void {
 	responses.emit({ notification, actionIdentifier: fields.length > 7 ? fields[7] : DEFAULT_ACTION_IDENTIFIER });
 }
 
-listenNotificationEvents(publishNotificationEvent);
-
 export class Notifications {
 	static async getPermissionsAsync(): Promise<PermissionResponse> {
 		return await Permissions.check("notifications");
@@ -188,15 +186,18 @@ export class Notifications {
 	}
 
 	static setNotificationHandler(next: NotificationHandler | null): void {
+		listenNotificationEvents(publishNotificationEvent);
 		handler = next;
 		notificationServices(platform, "Notifications.setNotificationHandler").presentNotifications(next !== null);
 	}
 
 	static addNotificationReceivedListener(listener: (notification: Notification) => void): EventSubscription {
+		listenNotificationEvents(publishNotificationEvent);
 		return received.add(listener);
 	}
 
 	static addNotificationResponseReceivedListener(listener: (response: NotificationResponse) => void): EventSubscription {
+		listenNotificationEvents(publishNotificationEvent);
 		return responses.add(listener);
 	}
 

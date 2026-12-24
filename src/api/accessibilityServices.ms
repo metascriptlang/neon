@@ -1,3 +1,6 @@
+import { Accessor, createSignal } from "../core/signal";
+import { flush } from "../core/runtime";
+
 export type AccessibilityFlag =
 	"boldText" | "grayscale" | "invertColors" | "reduceTransparency" | "highTextContrast" |
 	"darkerSystemColors" | "crossFade" | "accessibilityService";
@@ -12,8 +15,6 @@ export interface AccessibilityServices {
 
 let installed: AccessibilityServices | null = null;
 let replaced = false;
-let screenReaderListener: (enabled: boolean) => void = (enabled: boolean): void => {};
-let reduceMotionListener: (enabled: boolean) => void = (enabled: boolean): void => {};
 
 let flagListener: (name: string, enabled: boolean) => void = (name: string, enabled: boolean): void => {};
 let announcementListener: (text: string, success: boolean) => void = (text: string, success: boolean): void => {};
@@ -29,17 +30,27 @@ export function accessibilityServices(platform: AccessibilityServices | null, ap
 	return services;
 }
 
-export function listenAccessibility(screenReader: (enabled: boolean) => void, reduceMotion: (enabled: boolean) => void): void {
-	screenReaderListener = screenReader;
-	reduceMotionListener = reduceMotion;
+const [screenReader, setScreenReader] = createSignal<boolean>(false);
+const [reduceMotion, setReduceMotion] = createSignal<boolean>(false, { ownedWrite: true });
+
+export function screenReaderState(): Accessor<boolean> {
+	return screenReader;
+}
+
+export function reduceMotionState(): Accessor<boolean> {
+	return reduceMotion;
 }
 
 export function screenReaderEvent(enabled: boolean): void {
-	screenReaderListener(enabled);
+	flush((): void => {
+		if (screenReader() !== enabled) { setScreenReader(enabled); }
+	});
 }
 
 export function reduceMotionEvent(enabled: boolean): void {
-	reduceMotionListener(enabled);
+	flush((): void => {
+		if (reduceMotion() !== enabled) { setReduceMotion(enabled); }
+	});
 }
 
 export function listenAccessibilityFlags(flag: (name: string, enabled: boolean) => void, announcement: (text: string, success: boolean) => void): void {

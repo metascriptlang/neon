@@ -18,8 +18,9 @@ import { Vibration } from "../../src/api/vibration";
 import { Platform, Clipboard } from "../../src/index";
 import {
 	AccessibilityInfo, AccessibilityAnnouncementFinishedEvent, publishAccessibilityFlag, publishAnnouncementFinished,
-	publishScreenReader,
+	useScreenReaderEnabled,
 } from "../../src/api/accessibilityInfo";
+import { screenReaderEvent } from "../../src/api/accessibilityServices";
 import { Platform } from "../../src/api/platform";
 import { FakeServices } from "./fakeServices";
 
@@ -250,6 +251,13 @@ test "Alert hands the host its buttons and runs the chosen one's onPress, or onD
 	plain.done(0);
 }
 
+test "a screen reader reported on before anyone listens is on for the first reader" {
+	screenReaderEvent(true);
+	assert useScreenReaderEnabled()();
+	screenReaderEvent(false);
+	assert !useScreenReaderEnabled()();
+}
+
 test "an API without installed services throws, naming the API" {
 	installVibrationServices(null);
 	let message = "";
@@ -365,23 +373,23 @@ test "AccessibilityInfo asks the host, follows the published screen reader and a
 	fake.screenReader = true;
 	assert await AccessibilityInfo.isScreenReaderEnabled();
 	assert !(await AccessibilityInfo.isReduceMotionEnabled());
-	publishScreenReader(false);
+	screenReaderEvent(false);
 	flush();
 	const seen: string[] = [];
 	const subscription = AccessibilityInfo.addEventListener("screenReaderChanged", (on: boolean): void => {
 		seen.push(on ? "on" : "off");
 	});
-	publishScreenReader(true);
+	screenReaderEvent(true);
 	flush();
-	publishScreenReader(false);
+	screenReaderEvent(false);
 	flush();
 	subscription.remove();
-	publishScreenReader(true);
+	screenReaderEvent(true);
 	flush();
 	assert seen.join(",") === "on,off", seen.join(",");
 	AccessibilityInfo.announceForAccessibility("Saved");
 	assert fake.joined() === "announce Saved", fake.joined();
-	publishScreenReader(false);
+	screenReaderEvent(false);
 	flush();
 }
 

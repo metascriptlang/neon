@@ -26,6 +26,7 @@ function watch(api: string): void {
 	const services = netInfoServices(platform, api);
 	if (watchedBy === netInfoServicesGeneration()) { return; }
 	watchedBy = netInfoServicesGeneration();
+	listenNetInfo(publishNetInfo);
 	services.watchNetInfo();
 }
 
@@ -78,5 +79,3 @@ export function publishNetInfo(next: NetInfoState): void {
 		setCurrent(next);
 	});
 }
-
-listenNetInfo(publishNetInfo);

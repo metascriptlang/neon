@@ -152,3 +152,19 @@ test "a queued announcement lands in the live region" {
 	AccessibilityInfo.announceForAccessibilityWithOptions("Queued note", { queue: true });
 	assert js("document.querySelector('[aria-live]').textContent") === "Queued note";
 }
+
+test "the page's reduced-motion query is listened to once, from the first subscriber on" {
+	js("(() => { window.__motionReal = window.matchMedia; window.__motion = { matches: false, handlers: [], addEventListener(n, h) { this.handlers.push(h); } }; window.matchMedia = () => window.__motion; })()");
+	const seen: string[] = [];
+	const first = AccessibilityInfo.addEventListener("reduceMotionChanged", (on: boolean): void => { seen.push("first " + on.toString()); });
+	assert js("window.__motion.handlers.length") === "1";
+	const second = AccessibilityInfo.addEventListener("reduceMotionChanged", (on: boolean): void => { seen.push("second " + on.toString()); });
+	assert js("window.__motion.handlers.length") === "1";
+	js("(() => { window.__motion.matches = true; window.__motion.handlers.forEach((h) => h({})); })()");
+	assert seen.join(";") === "first true;second true", seen.join(";");
+	first.remove();
+	js("(() => { window.__motion.matches = false; window.__motion.handlers.forEach((h) => h({})); })()");
+	second.remove();
+	js("window.matchMedia = window.__motionReal");
+	assert seen.join(";") === "first true;second true;second false", seen.join(";");
+}

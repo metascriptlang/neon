@@ -33,8 +33,6 @@ function onSettingsChanged(): void {
 	watches.emit({ services, written: null });
 }
 
-listenSettings(onSettingsChanged);
-
 export class Settings {
 	static get(key: string): JsonValue | null {
 		const services = installedSettingsServices(platform);
@@ -74,6 +72,7 @@ export class Settings {
 		const list: string[] = typeof keys === "string" ? [keys] : keys;
 		const seen: (string | null)[] = [];
 		for (const key of list) { seen.push(read(services, key)); }
+		listenSettings(onSettingsChanged);
 		services.watchSettings();
 		const id = nextWatch;
 		nextWatch += 1;
