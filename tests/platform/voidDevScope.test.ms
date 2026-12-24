@@ -95,7 +95,7 @@ let counts = new Counts();
 
 function editorPane(): NeonNode {
 	return <View style={{ width: 200 }}>
-		<Pressable style={{ width: 100, height: 40 }} onPress={(): void => { counts.editor += 1; }}
+		<Pressable accessibilityLabel="Edit the page" style={{ width: 100, height: 40 }} onPress={(): void => { counts.editor += 1; }}
 			onHoverOut={(): void => { counts.editorLeave += 1; }}><Text>edit</Text></Pressable>
 		<TextInput style={{ width: 100, height: 30 }} onChangeText={(t: string): void => { counts.editorTyped = t; }} />
 	</View>;
@@ -274,6 +274,14 @@ test "a scope's tree walks only its own subtree and stops at the limit while wal
 	assert find(whole.root, (n: ScopeNode): boolean => n.text === "edit") === null, "the editor's nodes are not in the app scope";
 	const cut = scopeTree(f.app, { maxNodes: 2 as int32, maxDepth: 10 as int32 });
 	assert cut.ok && cut.value.truncated && f.app.issued.length === 2, `stopped at two: ${f.app.issued.length}`;
+	f.dispose();
+}
+
+test "a node carries the accessibility label its app gave it, and null for one without" {
+	const f = mount(false);
+	laid(f);
+	assert find(treeOf(f.editor).root, (n: ScopeNode): boolean => n.label === "Edit the page" && n.pressable) !== null, "the labelled pressable";
+	assert find(treeOf(f.app).root, (n: ScopeNode): boolean => n.label !== null) === null, "the app named nothing";
 	f.dispose();
 }
 

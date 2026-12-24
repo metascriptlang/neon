@@ -75,6 +75,8 @@ export class DevRef {
 export interface ScopeNode {
 	ref: DevRef;
 	tag: string;
+	// What the app names the node for a screen reader, null when it does not.
+	label: string | null;
 	text: string;
 	value: string | null;
 	focused: boolean;
@@ -238,7 +240,7 @@ export function scopeTree(scope: DevScope, limits: ScopeLimits): Result<ScopeTre
 		}
 		return {
 			ref: new DevRef(scope, n),
-			tag: d.tag, text: d.text, value: d.value, focused: d.focused, pressable: d.pressable,
+			tag: d.tag, label: n.accessibilityLabel, text: d.text, value: d.value, focused: d.focused, pressable: d.pressable,
 			x: d.x, y: d.y, w: d.w, h: d.h,
 			children,
 		};

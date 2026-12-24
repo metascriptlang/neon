@@ -182,6 +182,7 @@ export class VoidNode {
 	faces: FontFaceScope | null = null;
 	face: AreaFace | null = null;
 	awaitedFont: FontFileEntry | null = null;
+	accessibilityLabel: string | null = null;
 
 	constructor(ref: NodeRef, raw: boolean = false) {
 		this.ref = ref;
@@ -2388,6 +2389,8 @@ export function createVoidHostWith(
 				n.flex = parseFlexStyle(value);
 			} else if (name === "focusable") {
 				n.focusAttr = value === "true";
+			} else if (name === "accessibilityLabel") {
+				n.accessibilityLabel = value;
 			} else if (name === "cellWidth") {
 				if (!n.isText) { throw new Error("void host: cellWidth belongs on a Text"); }
 				const cell = parseFloat(value) as float32;
@@ -2477,6 +2480,7 @@ export function createVoidHostWith(
 			}
 			if (name === "style") { n.flex = parseFlexStyle(""); }
 			else if (name === "focusable") { n.focusAttr = false; }
+			else if (name === "accessibilityLabel") { n.accessibilityLabel = null; }
 			else if (name === "imeRect") { n.imeBox = null; }
 			else if (name === "placeholder" || name === "placeholderTextColor") {
 				const f = placeholderField(n, name);
