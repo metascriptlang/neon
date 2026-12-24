@@ -1,4 +1,5 @@
-// Real Chrome, real keys: a TextInput Neon draws on a Void canvas, beside an input of the page.
+// Real Chrome, real keys: a TextInput Neon draws on a Void canvas, beside an input of the page, and a Text in a font the
+// page fetches.
 // Usage: node tests/browser/voidField.mjs <playwright index.mjs>, with emcc on PATH.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
@@ -48,6 +49,7 @@ const type = (what) => () => page.keyboard.type(what);
 await page.goto(`http://127.0.0.1:${port}/${out}/shipped/voidField.html`);
 await step("the canvas draws its field", async () => {}, () => said.includes("field ready"), true);
 if (failed > 0) { console.log(said.join("\n")); process.exit(1); }
+await step("a Text in a fetched font is laid out again once it is in", async () => {}, () => Number(last("fetched")) > 0 && last("fetched") !== last("plain"), true);
 await step("typed", type("hello world"), text, "hello world");
 await step("a word selected back", press(`Shift+${word}+ArrowLeft`), selection, "6-11");
 await step("copied, and pasted after it", press(`${command}+c`, "ArrowRight", `${command}+v`), text, "hello worldworld");
