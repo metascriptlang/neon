@@ -195,11 +195,15 @@ test "a TextInput takes its family once the file is in" {
 	</FontFaces>), vh.host, vh.root);
 	vh.layout(400.0, 200.0, 1.0);
 	const own = hostFace();
-	const shown = (): int32 => fontFace((vh.tree.childrenOf(vh.root as VoidNode)[0].fieldLabel as NodeRef).textStyle().font);
+	const field = vh.tree.childrenOf(vh.root as VoidNode)[0];
+	const shown = (): int32 => fontFace((field.fieldLabel as NodeRef).textStyle().font);
+	const high = vh.describe(field).h;
 	assert shown() === own, "a pending family draws in the host's font";
-	heldFile(url).arrive(MONO);
+	heldFile(url).arrive(CJK);
 	await until((): boolean => shown() !== own);
 	assert shown() !== own, "the field kept the host's font";
+	vh.layout(400.0, 200.0, 1.0);
+	assert vh.describe(field).h !== high, `the field is as high as its own font's row: ${high}`;
 	dispose();
 }
 
@@ -211,7 +215,8 @@ test "a Loading around a declaration shows its fallback until the face is in" {
 	</Loading>), vh.host, vh.root);
 	const shown = (): string => {
 		vh.layout(400.0, 200.0, 1.0);
-		return vh.tree.childrenOf(vh.root as VoidNode).map((n: VoidNode): string => n.para === null ? "" : (n.para as NodeRef).labelText()).join("|");
+		const texts = vh.tree.childrenOf(vh.root as VoidNode).filter((n: VoidNode): boolean => n.para !== null);
+		return texts.map((n: VoidNode): string => (n.para as NodeRef).labelText()).join("|");
 	};
 	flush();
 	assert shown() === "wait", shown();

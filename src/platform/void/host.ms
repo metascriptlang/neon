@@ -1856,12 +1856,18 @@ export function createVoidHostWith(
 
 	const resolved: ResolvedFont[] = [];
 
+	const remeasure = (n: VoidNode): void => {
+		if (n.yg !== null) { markLayoutDirty(layoutOf(tree, n)); }
+	};
+
 	const drawAgainWith = async (n: VoidNode, font: FontFileEntry, again: (n: VoidNode) => void): Promise<void> => {
 		n.awaitedFont = font;
 		try { await font.loaded; } catch (e) {}
 		n.awaitedFont = null;
 		if (n.disposed) { return; }
 		again(n);
+		remeasure(n);
+		layoutStale = true;
 		askLayout();
 	};
 
@@ -1912,9 +1918,6 @@ export function createVoidHostWith(
 
 	const waiting: VoidNode[] = [];
 
-	const remeasure = (n: VoidNode): void => {
-		if (n.yg !== null) { markLayoutDirty(layoutOf(tree, n)); }
-	};
 	const applyClip = (n: VoidNode, s: Style): void => {
 		const wanted = (s.overflow === "hidden" || s.overflow === "clip") && n.scroller === null && !n.isText && fieldOf(n) === null;
 		if (wanted && n.clip === null) {
