@@ -8,6 +8,7 @@ import { Void } from "../../src/components/primitives";
 import { Scene3DHandle } from "../../src/components/scene3d/core";
 import { Scene3D } from "../../src/components/scene3d/scene";
 import { Particles, sheetOf } from "../../src/components/scene3d/particles";
+import { NO_BUFFER } from "../../../void/src/gpu/handles";
 import { EffectInstance, create } from "../../../void/src/particles/effect";
 import { AtlasTile } from "../../../void/src/void3d/billboard";
 import { DrawContext, MaterialId, NO_MATERIAL, addMaterial, releaseMaterial } from "../../../void/src/void3d/draw";
@@ -56,7 +57,7 @@ test "Particles stream each system of the effect, with no GPU buffer before a fr
 	};
 	assert handle.scene.nodes[nodes[0].index].children.length === 2, "one stream node per system";
 	assert handle.context.meshes[streamOf(0)].layout === VertexLayout.Particle, "without frames a system streams Particle points";
-	assert handle.context.meshes[streamOf(0)].instanceCapacity === 64 && handle.context.meshes[streamOf(0)].instanceBuffer === 0, "capacity is maxParticles, no buffer yet";
+	assert handle.context.meshes[streamOf(0)].instanceCapacity === 64 && handle.context.meshes[streamOf(0)].instanceBuffer === NO_BUFFER, "capacity is maxParticles, no buffer yet";
 	assert handle.context.meshes[streamOf(1)].instanceCapacity === 32, "each system has its own capacity";
 	setCapacity(128);
 	flush();
