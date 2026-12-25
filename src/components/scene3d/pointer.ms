@@ -155,7 +155,7 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 		const synced = syncWorld(scene);
 		const view = resolvedView(width, height);
 		const dpi = area.scale();
-		ray = view.rayFromScreen(x * dpi, y * dpi, screen, true);
+		ray = view.rayFromScreen(x * dpi, y * dpi, screen);
 		const eye = scene.activeCamera;
 		const layers = eye === null ? DEFAULT_LAYERS : cameraLayersOf(scene, eye as NodeId3D);
 		const picked = pickNearestOn(scene, ray, layers);
