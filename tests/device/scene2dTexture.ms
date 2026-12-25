@@ -5,6 +5,7 @@ import { Show } from "../../src/macros/ui/flow";
 import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { Void } from "../../src/components/primitives";
 import { Scene2D, Sprite } from "../../src/components/scene2d";
+import { NO_IMAGE, NO_VIEW } from "../../../void/src/gpu/handles";
 import { Scene2D as VoidScene2D, NodeRef, content, isLive } from "../../../void/src/void2d/node";
 import { prepare, drawScreen } from "../../../void/src/void2d/scene";
 import { Tile, tile } from "../../../void/src/void2d/types";
@@ -105,8 +106,8 @@ function frame(): void {
 			fail("terminal cleanup stole a texture owner or left a node live"); return;
 		}
 		a.close(); b.close();
-		if (!a.closed || !b.closed || a.image !== 0 || b.image !== 0 ||
-			a.view !== 0 || b.view !== 0 || imageAlive(firstImage) || imageAlive(secondImage) ||
+		if (!a.closed || !b.closed || a.image !== NO_IMAGE || b.image !== NO_IMAGE ||
+			a.view !== NO_VIEW || b.view !== NO_VIEW || imageAlive(firstImage) || imageAlive(secondImage) ||
 			viewAlive(firstView) || viewAlive(secondView)) {
 			fail("caller close left an image or view alive"); return;
 		}

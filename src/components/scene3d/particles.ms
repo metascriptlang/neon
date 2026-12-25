@@ -4,6 +4,7 @@ import { Cleanup } from "../../core/types";
 import { onCleanup } from "../../core/cleanup";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { useVoidClock } from "../../render/voidClock";
+import { NO_BUFFER } from "../../../../void/src/gpu/handles";
 import { vec3 } from "../../../../void/src/math/math3d";
 import { VertexLayout } from "../../../../void/src/void3d/gpu3d";
 import { DrawContext, GpuMesh, MeshId, MaterialId, addMesh, streamMesh, releaseMesh } from "../../../../void/src/void3d/draw";
@@ -55,7 +56,7 @@ function streamOf(context: DrawContext, sys: ParticleSystem, layout: VertexLayou
 		if (!made.ok) { throw new Error("Particles: addParticleStream failed: " + made.error.toString()); }
 		return made.value;
 	}
-	const added = addMesh(context, GpuMesh.streamMesh(sys.capacity, 0, 0, layout));
+	const added = addMesh(context, GpuMesh.streamMesh(sys.capacity, NO_BUFFER, 0, layout));
 	if (!added.ok) { throw new Error("Particles: addMesh failed: " + added.error.toString()); }
 	return added.value;
 }

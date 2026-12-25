@@ -4,6 +4,7 @@ import { element } from "../../src/macros/ui/element";
 import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { Void } from "../../src/components/primitives";
 import { Scene2D, Sprite, Group, Rect } from "../../src/components/scene2d";
+import { NO_VIEW } from "../../../void/src/gpu/handles";
 import { NodeRef, isLive, content } from "../../../void/src/void2d/node";
 import { getBounds } from "../../../void/src/void2d/render";
 import {
@@ -71,7 +72,7 @@ test "Sprite keeps atlas UVs, flipped offsets and alpha through borrowed Tile re
 		assert node.content().tile === initial && !node.content().tile.alphaPremultiplied;
 		assert node.content().w === 16.0 && node.content().h === 8.0;
 		assert node.id === id && nodes.length === 1;
-		assert !first.closed && !second.closed && first.view === 0 && second.view === 0;
+		assert !first.closed && !second.closed && first.view === NO_VIEW && second.view === NO_VIEW;
 	} finally {
 		dispose();
 		first.close(); second.close();
@@ -114,7 +115,7 @@ test "Sprite borrows deferred Texture owners across siblings, disposal and remou
 			assert !first.closed && !second.closed;
 			assert first.realloc !== null && second.realloc !== null;
 		}
-		assert nodes.length === 4 && first.view === 0 && second.view === 0;
+		assert nodes.length === 4 && first.view === NO_VIEW && second.view === NO_VIEW;
 	} finally { first.close(); second.close(); }
 	assert first.closed && second.closed && first.realloc === null && second.realloc === null;
 }

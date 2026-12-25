@@ -1,5 +1,6 @@
 import { Accessor, accessor, createSignal } from "../../src/core/signal";
 import { onCleanup } from "../../src/core/cleanup";
+import { ImageViewId, NO_IMAGE } from "../../../void/src/gpu/handles";
 import { contextGeneration } from "../../../void/src/gpu/door";
 import { flush, resetErrorHalt } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
@@ -290,7 +291,7 @@ test "createMaterial refuses to run outside a Scene3D" {
 }
 
 function fixed(context: DrawContext, view: uint32): Accessor<TextureId> {
-	const id = addedOwner(context, Texture.adopt(0, view, 1, 1));
+	const id = addedOwner(context, Texture.adopt(NO_IMAGE, view as ImageViewId, 1, 1));
 	onCleanup((): void => {
 		if (!releaseTexture(context, id).ok) { throw new Error("fixture: a held texture did not release"); }
 		buryDoomed(context, contextGeneration() + 1);

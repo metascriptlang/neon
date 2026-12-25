@@ -5,6 +5,7 @@ import { Host, NeonNode } from "../../src/render/hostTypes";
 import { Void } from "../../src/components/primitives";
 import { Scene3D, Scene3DHandle, Clip, GltfMount, GltfScope, gltfScope } from "../../src/components/scene3d";
 import { useManualFrames, setFrameDriver, framePending } from "../../src/animation/frame";
+import { BufferId, NO_BUFFER } from "../../../void/src/gpu/handles";
 import { GltfData, loadGltf } from "../../../void/src/void3d/gltf";
 import { addGltfBoundNodes } from "../../../void/src/void3d/gltfScene";
 import { deformIfStale } from "../../../void/src/void3d/skinGeometry";
@@ -101,7 +102,7 @@ function skinnedActor(data: GltfData, handle: Scene3DHandle, held: Skinned[]): N
 		const source = data.skinMeshes[0];
 		if (source === null) { throw new Error("fixture: no skin mesh"); }
 		const context = handle.context;
-		const mesh = added(context, source.mesh.meshFor(0, 1, EXTERNAL_GENERATION));
+		const mesh = added(context, source.mesh.meshFor(NO_BUFFER, 1 as BufferId, EXTERNAL_GENERATION));
 		context.meshData[mesh.index] = source.mesh;
 		const made = addMaterial(context, Material.plain(Program.Lit, RenderState.defaults(), Phase.Opaque));
 		if (!made.ok) { throw new Error("fixture: addMaterial"); }

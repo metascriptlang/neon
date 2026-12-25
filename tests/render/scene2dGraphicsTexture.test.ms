@@ -5,6 +5,7 @@ import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
 import { Void } from "../../src/components/primitives";
 import { Scene2D, Graphics } from "../../src/components/scene2d";
 import { GraphicsOp } from "../../src/render/graphics";
+import { NO_VIEW } from "../../../void/src/gpu/handles";
 import { NodeRef, GraphicsMesh, graphics, dispose, isLive } from "../../../void/src/void2d/node";
 import { tile, sub, flipX, flipY, premultiplied, vec2, rgba } from "../../../void/src/void2d/types";
 import { fillTexRect, fillTexPolygon, fillCheckerRect } from "../../../void/src/void2d/graphics";
@@ -77,7 +78,7 @@ test "Graphics snapshots borrowed Tile UVs and replaces source without closing s
 			setReplacement(false); setEmpty(false);
 			flush();
 			assert !node.isLive() && !nodes[mount * 2 + 1].isLive();
-			assert !first.closed && !second.closed && first.view === 0 && second.view === 0;
+			assert !first.closed && !second.closed && first.view === NO_VIEW && second.view === NO_VIEW;
 		}
 	} finally { first.close(); second.close(); }
 	assert first.closed && second.closed;
