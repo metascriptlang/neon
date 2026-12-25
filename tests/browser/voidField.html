@@ -5,4 +5,5 @@
 <canvas id="canvas"></canvas>
 <input id="note">
 <script> window.Module = { canvas: document.getElementById("canvas") }; </script>
+<script> addEventListener("keydown", (e) => console.log(`field browser ${e.key.toLowerCase()} ${e.defaultPrevented ? "kept" : "heard"}`)); </script>
 <script src="voidField.js"></script>

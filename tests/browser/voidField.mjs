@@ -51,6 +51,8 @@ await step("the canvas draws its field", async () => {}, () => said.includes("fi
 if (failed > 0) { console.log(said.join("\n")); process.exit(1); }
 await step("a Text in a fetched font is laid out again once it is in", async () => {}, () => Number(last("fetched")) > 0 && last("fetched") !== last("plain"), true);
 await step("typed", type("hello world"), text, "hello world");
+await step("a chord the field's handler stops is kept from the browser", press(`${command}+s`), () => last("browser"), "s kept");
+await step("a chord nobody stops is not", press(`${command}+k`), () => last("browser"), "k heard");
 await step("a word selected back", press(`Shift+${word}+ArrowLeft`), selection, "6-11");
 await step("copied, and pasted after it", press(`${command}+c`, "ArrowRight", `${command}+v`), text, "hello worldworld");
 await step("undone", press(`${command}+z`), text, "hello world");
@@ -65,7 +67,15 @@ await step("two presses select a word", () => page.mouse.dblclick(24, 30), selec
 await step("a letter takes its place", type("X"), text, "X worldworld!");
 await step("all cut", press(`${command}+a`, `${command}+x`), text, "");
 await step("and pasted", press(`${command}+v`), text, "X worldworld!");
+await step("a letter Option or AltGr chooses is typed", () => page.evaluate((ctrlKey) => {
+	const key = { code: "KeyQ", key: "\u0153", altKey: true, ctrlKey, bubbles: true, cancelable: true };
+	const at = document.activeElement;
+	at.dispatchEvent(new KeyboardEvent("keydown", key));
+	at.dispatchEvent(new KeyboardEvent("keypress", { ...key, charCode: 339 }));
+	at.dispatchEvent(new KeyboardEvent("keyup", key));
+}, !mac), text, "X worldworld!\u0153");
 await step("Enter submits and leaves the field", press("Enter"), () => `${said.includes("field submitted")} ${said.includes("field blurred")}`, "true true");
+await step("in a field of many lines Enter is one line break", async () => { await page.mouse.click(30, 85); await press("a", "Enter", "b")(); }, () => last("lines"), JSON.stringify("a\nb"));
 
 for (const line of said.filter((l) => l.startsWith("uncaught"))) { failed++; console.log(line); }
 if (failed > 0) console.log(said.slice(-30).join("\n"));

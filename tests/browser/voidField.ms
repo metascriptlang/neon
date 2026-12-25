@@ -15,10 +15,13 @@ function App(): NeonNode {
 	const mono: FontFace[] = [{ family: "Fetched", src: asset("../../../void/tests/fonts/cascadiaSubset.ttf") }];
 	return element(<Void style={{ backgroundColor: "#ffffff", padding: 10, alignItems: "flex-start" }}>
 		<TextInput autoFocus={true} style={{ height: 40, width: 360, color: "#000000" }}
+			onKeyDown={(e: NeonEvent): void => { if (e.key !== "k") { e.stopPropagation(); } }}
 			onChangeText={(t: string): void => { console.log(`field text ${t}`); }}
 			onSelectionChange={(s: TextSelection): void => { console.log(`field selection ${s.start}-${s.end as number}`); }}
 			onSubmitEditing={(): void => { console.log("field submitted"); }}
 			onBlur={(): void => { console.log("field blurred"); }} />
+		<TextInput multiline={true} style={{ height: 50, width: 360, color: "#000000" }}
+			onChangeText={(t: string): void => { console.log(`field lines ${JSON.stringify(t)}`); }} />
 		<View onLayout={(e: NeonEvent): void => { console.log(`field plain ${e.width}`); }}><Text style={{ color: "#000000" }}>mmmiii</Text></View>
 		<FontFaces faces={mono}>
 			<View onLayout={(e: NeonEvent): void => { console.log(`field fetched ${e.width}`); }}><Text style={{ color: "#000000", fontFamily: "Fetched" }}>mmmiii</Text></View>

@@ -268,7 +268,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		key: (e: AreaKeyEvent, code: string): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input waits for its frame; it is left queued" }; }
 			if (area.hub.textListeners() > 0) { return { busy: false, detail: "the area has text or key listeners of its own, outside any scope" }; }
-			flush((): void => { dispatchKey(area, e, code, false); });
+			flush((): void => { dispatchKey(area, e, areaKeyEvent(e, code, area.composing), false); });
 			w.requestFrame();
 			return null;
 		},
@@ -591,10 +591,12 @@ function chordBack(e: AreaKeyEvent, code: string): boolean {
 	return code === "ArrowLeft" && mods.has(AreaKeyMod.Alt) && !mods.has(AreaKeyMod.Super);
 }
 
-export function deliverKey(a: WindowArea, e: AreaKeyEvent, code: string): void {
+export function deliverKey(a: WindowArea, e: AreaKeyEvent, code: string): NeonEvent {
 	a.hub.key(e);
 	drainInput(a);
-	flush((): void => { dispatchKey(a, e, code, true); });
+	const ev = areaKeyEvent(e, code, a.composing);
+	flush((): void => { dispatchKey(a, e, ev, true); });
+	return ev;
 }
 
 // Option and AltGr that choose the letter are not chords: the window says they went into the text.
@@ -603,14 +605,13 @@ function typesText(e: AreaKeyEvent): boolean {
 	return !held.has(AreaKeyMod.Ctrl) && !held.has(AreaKeyMod.Alt) && !held.has(AreaKeyMod.Super);
 }
 
-function dispatchKey(a: WindowArea, e: AreaKeyEvent, code: string, goesBack: boolean): void {
-	const ev = areaKeyEvent(e, code, a.composing);
+function dispatchKey(a: WindowArea, e: AreaKeyEvent, ev: NeonEvent, goesBack: boolean): void {
 	if (e.action === AreaKeyAction.Release) {
 		a.vh.keyUp(ev);
 		return;
 	}
 	a.vh.keyDown(ev);
-	if (goesBack && e.action === AreaKeyAction.Press && !ev.propagationStopped && chordBack(e, code)) {
+	if (goesBack && e.action === AreaKeyAction.Press && !ev.propagationStopped && chordBack(e, ev.code)) {
 		dispatchHardwareBackPress();
 		return;
 	}

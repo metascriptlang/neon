@@ -4,7 +4,8 @@ import {
 	AreaKeyMod,
 	AreaPointerKind,
 } from "../../render/voidAreaHandle";
-import { DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../render/event";
+import { DOM_DELTA_PIXEL, DOM_DELTA_LINE, NeonEvent } from "../../render/event";
+import { EditAction, editCommand } from "../../render/editKeys";
 import { TargetPlatform, targetPlatform } from "../../scroll/platform";
 import {
 	WindowArea,
@@ -19,6 +20,7 @@ import {
 } from "../void/windowHost";
 import { AppEvent, AppEventType, clipboard, droppedFiles } from "../../../../void/src/host/window";
 import { TouchGesture } from "./touch";
+when (emcc) { import { consumeEvent } from "../../../../void/src/host/window"; }
 
 export struct KeyName {
 	key: int32;
@@ -190,7 +192,7 @@ function choseText(mods: BitSet<AreaKeyMod>): BitSet<AreaKeyMod> {
 	return mods.intersection(alt ? shift.union(altGr) : shift);
 }
 
-function sendKey(s: SokolInput, e: AppEvent, action: AreaKeyAction, text: string): void {
+function sendKey(s: SokolInput, e: AppEvent, action: AreaKeyAction, text: string): NeonEvent {
 	const mods = modsOf(e);
 	const consumed = printable(text) ? choseText(mods) : 0 as BitSet<AreaKeyMod>;
 	const name = sokolKeyName(e.keyCode);
@@ -204,7 +206,7 @@ function sendKey(s: SokolInput, e: AppEvent, action: AreaKeyAction, text: string
 		text,
 		imeHandled: false,
 	};
-	deliverKey(s.area, key, name.code);
+	return deliverKey(s.area, key, name.code);
 }
 
 function press(e: AppEvent): AreaKeyAction {
@@ -215,7 +217,25 @@ export function flushKey(s: SokolInput): void {
 	if (s.pending === null) { return; }
 	const e = s.pending as AppEvent;
 	s.pending = null;
-	sendKey(s, e, press(e), "");
+	const _sent = sendKey(s, e, press(e), "");
+}
+
+// A browser acts on a key as soon as its event ends, so a chord, which no text follows, is sent inside it, and one a
+// handler stopped is kept from the browser. A paste is not: the page hands over its clipboard only once the browser acts.
+when (emcc) {
+	function isChord(e: AppEvent): boolean {
+		const mods = modsOf(e);
+		return mods.has(AreaKeyMod.Super) || (mods.has(AreaKeyMod.Ctrl) && !mods.has(AreaKeyMod.Alt));
+	}
+
+	function keepFromBrowser(ev: NeonEvent): void {
+		if (!ev.propagationStopped || ev.isComposing) { return; }
+		const command = editCommand(targetPlatform(), ev);
+		if (command === null || command.action !== EditAction.Paste) { consumeEvent(); }
+	}
+} else {
+	function isChord(e: AppEvent): boolean { return false; }
+	function keepFromBrowser(ev: NeonEvent): void {}
 }
 
 function pointer(s: SokolInput, e: AppEvent, kind: AreaPointerKind, button: int32, pressed: boolean): void {
@@ -246,19 +266,19 @@ export function deliverAppEvent(s: SokolInput, e: AppEvent): void {
 	if (e.type !== AppEventType.Char) { flushKey(s); }
 	match (e.type) {
 		AppEventType.KeyDown => {
-			if (mayType(e.keyCode)) { s.pending = e; }
-			else { sendKey(s, e, press(e), ""); }
+			if (mayType(e.keyCode) && !isChord(e)) { s.pending = e; }
+			else { keepFromBrowser(sendKey(s, e, press(e), "")); }
 		},
-		AppEventType.KeyUp => { sendKey(s, e, AreaKeyAction.Release, ""); },
+		AppEventType.KeyUp => { const _sent = sendKey(s, e, AreaKeyAction.Release, ""); },
 		AppEventType.Char => {
 			const text = fromCodePoint(e.charCode as number);
 			if (s.pending === null) {
-				if (printable(text)) { deliverText(s.area, text); }
+				if (printable(text) && !isChord(e)) { deliverText(s.area, text); }
 				return;
 			}
 			const typed = s.pending as AppEvent;
 			s.pending = null;
-			sendKey(s, typed, press(typed), text);
+			const _sent = sendKey(s, typed, press(typed), text);
 		},
 		AppEventType.MouseDown => { pointer(s, e, AreaPointerKind.Button, buttonOf(e.mouseButton), true); },
 		AppEventType.MouseUp => { pointer(s, e, AreaPointerKind.Button, buttonOf(e.mouseButton), false); },
