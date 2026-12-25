@@ -23,6 +23,7 @@ import {
 	bindMeshFrames,
 	syncMeshFrame,
 	isClosed,
+	clipSeconds,
 } from "../../../../void/src/void3d/animation";
 import { GltfData, GltfAnimation } from "../../../../void/src/void3d/gltf";
 import { GltfPose, bind, samplePose, stageTrsChild } from "../../../../void/src/void3d/gltfPose";
@@ -476,15 +477,6 @@ function commitMixer(mixer: ClipMixer, scene: VoidScene3D): boolean {
 	return true;
 }
 
-function durationOf(clip: GltfAnimation): float64 {
-	let longest: float64 = 0.0;
-	for (const track of clip.tracks) {
-		const times = track.curve.times;
-		if (times.length > 0) { longest = Math.max(longest, times[times.length - 1] as float64); }
-	}
-	return longest;
-}
-
 function checkedWeight(weight: float64): float64 {
 	if (!Number.isFinite(weight) || weight < 0.0) { throw new Error("Clip: weight must be finite and nonnegative"); }
 	return weight;
@@ -633,7 +625,7 @@ export function Clip(props: ClipProps): NeonNode {
 					const bound = GltfPose.bind(scene, (mount as GltfMount).nodes, clip.tracks);
 					if (!bound.ok) { throw new Error("Clip: GltfPose.bind failed: " + bound.error.toString()); }
 					run.pose = bound.value;
-					run.duration = durationOf(clip);
+					run.duration = clip.clipSeconds();
 					run.seconds = props.time === null ? 0.0 : placed(run, (props.time as () => float64)());
 					retarget(mixer, scene, data, (mount as GltfMount).nodes);
 					touched(mixer, run);
