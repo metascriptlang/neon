@@ -14,6 +14,7 @@ import {
 	deliverFocus,
 	deliverPaste,
 	deliverPreedit,
+	printable,
 } from "../void/windowHost";
 import { AppEvent, AppEventType, clipboard, droppedFiles } from "../../../../void/src/host/window";
 import { TouchGesture } from "./touch";
@@ -243,7 +244,7 @@ export function deliverAppEvent(s: SokolInput, e: AppEvent): void {
 		AppEventType.Char => {
 			const text = fromCodePoint(e.charCode as number);
 			if (s.pending === null) {
-				deliverText(s.area, text);
+				if (printable(text)) { deliverText(s.area, text); }
 				return;
 			}
 			const typed = s.pending as AppEvent;

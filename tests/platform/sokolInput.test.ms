@@ -2,7 +2,7 @@ import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../src/render/event";
 import { AreaLayer, VoidAreaHandle, AreaKeyEvent, AreaKeyMod, AreaPointerDevice, AreaPointerEvent, AreaPointerKind } from "../../src/render/voidAreaHandle";
-import { Void, View, Text, ScrollView, Pressable } from "../../src/components/primitives";
+import { Void, View, Text, TextInput, ScrollView, Pressable } from "../../src/components/primitives";
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
 import { ListWheelScrollView, WheelRenderItemInfo } from "../../src/components/listWheel";
 import { flush } from "../../src/core/runtime";
@@ -159,6 +159,34 @@ test "a key that types nothing goes at once, a held key goes at the frame, and a
 		"hub text é",
 		"textinput é",
 	].join("|"), log.slice(mark).join("|");
+}
+
+test "Enter, and Ctrl+Enter's line feed, are keys and no text: a multiline field gets one line break" {
+	const log: string[] = [];
+	const s = canvas(log);
+	deliverAppEvent(s, mouse(AppEventType.MouseDown, 20.0, 20.0));
+	const mark = log.length;
+	deliverAppEvent(s, keyDown(257 as int32, 0 as uint32));
+	deliverAppEvent(s, typed(13 as uint32, 0 as uint32));
+	deliverAppEvent(s, keyDown(257 as int32, 2 as uint32));
+	deliverAppEvent(s, typed(10 as uint32, 2 as uint32));
+	assert log.slice(mark).join("|") === [
+		"hub key 58 \"\"",
+		"keydown Enter Enter \"\" mods=0 consumed=0 unshifted=0 repeat=false",
+		"hub key 58 \"\"",
+		"keydown Enter Enter \"\" mods=2 consumed=0 unshifted=0 repeat=false",
+	].join("|"), log.slice(mark).join("|");
+
+	let text = "";
+	const field = openCanvas(element(
+		<Void>
+			<TextInput multiline autoFocus style={{ width: 200, height: 100 }} onChangeText={(t: string): void => { text = t; }} />
+		</Void>
+	));
+	flush();
+	deliverAppEvent(field, keyDown(257 as int32, 0 as uint32));
+	deliverAppEvent(field, typed(13 as uint32, 0 as uint32));
+	assert text === "\n", JSON.stringify(text);
 }
 
 test "mouse, wheel and focus events reach the area in logical units with Ion's signs" {

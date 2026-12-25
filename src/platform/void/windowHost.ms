@@ -559,7 +559,7 @@ export function windowHost(w: AreaWindow): Host {
 	};
 }
 
-function printable(text: string): boolean {
+export function printable(text: string): boolean {
 	if (text.length === 0) { return false; }
 	const c = text.charCodeAt(0);
 	return c >= 32 && c !== 127;
