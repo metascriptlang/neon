@@ -5,6 +5,7 @@ import {
 	AreaPointerKind,
 } from "../../render/voidAreaHandle";
 import { DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../render/event";
+import { TargetPlatform, targetPlatform } from "../../scroll/platform";
 import {
 	WindowArea,
 	deliverKey,
@@ -179,11 +180,19 @@ export function sokolInput(area: WindowArea): SokolInput {
 	return { area, pending: null, touch: new TouchGesture(area) };
 }
 
+// The modifiers that chose the text: Shift, Option on a Mac, and AltGr, which a window reports as Ctrl+Alt.
+function choseText(mods: BitSet<AreaKeyMod>): BitSet<AreaKeyMod> {
+	const shift = (0 as BitSet<AreaKeyMod>).incl(AreaKeyMod.Shift);
+	const altGr = (0 as BitSet<AreaKeyMod>).incl(AreaKeyMod.Ctrl).incl(AreaKeyMod.Alt);
+	const os = targetPlatform();
+	const option = os === TargetPlatform.MacOS || os === TargetPlatform.IOS;
+	const alt = mods.has(AreaKeyMod.Alt) && (option || mods.has(AreaKeyMod.Ctrl));
+	return mods.intersection(alt ? shift.union(altGr) : shift);
+}
+
 function sendKey(s: SokolInput, e: AppEvent, action: AreaKeyAction, text: string): void {
 	const mods = modsOf(e);
-	const consumed = text.length > 0 && mods.has(AreaKeyMod.Shift)
-		? (0 as BitSet<AreaKeyMod>).incl(AreaKeyMod.Shift)
-		: 0 as BitSet<AreaKeyMod>;
+	const consumed = printable(text) ? choseText(mods) : 0 as BitSet<AreaKeyMod>;
 	const name = sokolKeyName(e.keyCode);
 	const key: AreaKeyEvent = {
 		action,

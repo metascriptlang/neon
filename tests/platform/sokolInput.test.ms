@@ -189,6 +189,20 @@ test "Enter, and Ctrl+Enter's line feed, are keys and no text: a multiline field
 	assert text === "\n", JSON.stringify(text);
 }
 
+test "AltGr, which a window reports as Ctrl+Alt, chooses a letter that is typed, and Ctrl alone types none" {
+	let text = "";
+	const field = openCanvas(element(
+		<Void><TextInput autoFocus style={{ width: 200, height: 40 }} onChangeText={(t: string): void => { text = t; }} /></Void>
+	));
+	flush();
+	deliverAppEvent(field, keyDown(81 as int32, 6 as uint32));
+	deliverAppEvent(field, typed(64 as uint32, 6 as uint32));
+	assert text === "@", JSON.stringify(text);
+	deliverAppEvent(field, keyDown(81 as int32, 2 as uint32));
+	deliverAppEvent(field, typed(113 as uint32, 2 as uint32));
+	assert text === "@", JSON.stringify(text);
+}
+
 test "mouse, wheel and focus events reach the area in logical units with Ion's signs" {
 	const log: string[] = [];
 	const s = canvas(log);
