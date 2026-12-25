@@ -24,9 +24,10 @@ import {
 import { BloomSettings } from "../../../../void/src/void3d/bloom";
 import { DirShadowMap, ShadowSamplingKind, closeDirShadow } from "../../../../void/src/void3d/dirShadowMap";
 import { ForwardOutlineSettings, defaults, valid, FORWARD_OUTLINE_BLOCKS } from "../../../../void/src/void3d/forwardOutline";
+import { SHADOW_CASTERS_MAX } from "../../../../void/src/void3d/gpu3d";
 import { fits, GROWING_POOL_LIMIT } from "../../../../void/src/void3d/uniformPool";
 import { PixelFormat, contextGeneration, formatRenderable } from "../../../../void/src/gpu/door";
-import { Scene3D as VoidScene3D, NodeId3D, NO_NODE_ID, closeScene, setAmbient, refresh, collectLights } from "../../../../void/src/void3d/scene";
+import { Scene3D as VoidScene3D, NodeId3D, LightError, closeScene, setAmbient, refresh, collectLights } from "../../../../void/src/void3d/scene";
 import { resolve, writeCameraBlock } from "../../../../void/src/void3d/camera";
 import { Scene3DHandle, SceneState, LightShadow, LightSlot, SCENE_UNIFORM_INITIAL, mountOwned, mountSceneChildren, viewCamera, valueOr } from "./core";
 import { runBeforeRefresh } from "./core";
@@ -79,12 +80,60 @@ function slotIndex(slot: LightSlot): int32 {
 	};
 }
 
-function slotRefusal(slot: LightSlot): string {
+interface ShadowCaster {
+	light: NodeId3D;
+	slot: LightSlot;
+	shadow: LightShadow;
+}
+
+function slotLights(slot: LightSlot): string {
 	return match (slot) {
-		LightSlot.Sun => "Light: only one directional Light casts shadows in a Scene3D",
-		LightSlot.Spot => "Light: only one spot Light casts shadows in a Scene3D; Void has one spot shadow map (LightError.TooManyShadowedSpots)",
-		LightSlot.Cube => "Light: only one point, rectangle or capsule Light casts shadows in a Scene3D; Void has one cube shadow map (LightError.TooManyCubeCasters)",
+		LightSlot.Sun => "directional",
+		LightSlot.Spot => "spot",
+		LightSlot.Cube => "point, rectangle and capsule",
 	};
+}
+
+function unlikeProp(a: LightShadow, b: LightShadow): string | null {
+	if (a.mapSize !== b.mapSize) { return "shadowMapSize"; }
+	if (a.bias !== b.bias) { return "shadowBias"; }
+	if (a.normalBias !== b.normalBias) { return "shadowNormalBias"; }
+	if (a.radius !== b.radius) { return "shadowRadius"; }
+	if (a.opacity !== b.opacity) { return "shadowOpacity"; }
+	return a.filter !== b.filter ? "shadowFilter" : null;
+}
+
+// Void draws the casters of one slot into one map with one set of settings. Checked when a frame is prepared, because one
+// update reaches the lights one after the other: a shadow handed to another light has two casters in between.
+function checkCasters(casters: readonly ShadowCaster[]): void {
+	for (const caster of casters) {
+		const first = casters.find((c: ShadowCaster): boolean => c.slot === caster.slot) as ShadowCaster;
+		if (caster.slot === LightSlot.Sun && first.light !== caster.light) {
+			throw new Error("Light: only one directional Light casts shadows in a Scene3D");
+		}
+		const prop = unlikeProp(first.shadow, caster.shadow);
+		if (prop !== null) {
+			throw new Error(`Light: the ${slotLights(caster.slot)} Lights that cast shadows in a Scene3D share one shadow map, so ${prop} must be the same on each`);
+		}
+	}
+}
+
+function lightsRefusal(error: LightError): string {
+	const most = (slot: LightSlot): string => `Light: at most ${SHADOW_CASTERS_MAX} of a Scene3D's ${slotLights(slot)} Lights cast shadows at once`;
+	return match (error) {
+		LightError.TooManyShadowedSpots => most(LightSlot.Spot),
+		LightError.TooManyCubeCasters => most(LightSlot.Cube),
+		_ => "Scene3D: collectLights failed: " + error.toString(),
+	};
+}
+
+function writeShadow(map: DirShadowMap, settings: LightShadow): void {
+	map.size = settings.mapSize;
+	map.bias = settings.bias;
+	map.normalBias = settings.normalBias;
+	map.opacity = settings.opacity;
+	map.samplingKind = settings.filter;
+	map.pcfScale = settings.filter === ShadowSamplingKind.Pcf5 ? 1.0 : settings.radius;
 }
 
 function validBloom(settings: BloomSettings): boolean {
@@ -132,13 +181,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 			const invalidate = (): void => { area.handle.requestFrame(); };
 			const handle: Scene3DHandle = { context: context, scene: scene, camera: null, renderer: renderer, invalidate: invalidate };
 			const maps: (DirShadowMap | null)[] = [null, null, null];
-			const claims: NodeId3D[] = [NO_NODE_ID, NO_NODE_ID, NO_NODE_ID];
-			const claimed = (slot: LightSlot, light: NodeId3D): boolean => claims[slotIndex(slot)] === light;
-			const claimLight = (slot: LightSlot, light: NodeId3D): void => {
-				const at = slotIndex(slot);
-				if (claims[at] !== NO_NODE_ID && claims[at] !== light) { throw new Error(slotRefusal(slot)); }
-				claims[at] = light;
-			};
+			const casters: ShadowCaster[] = [];
 			const dropShadow = (slot: LightSlot): void => {
 				const at = slotIndex(slot);
 				const held = maps[at];
@@ -148,37 +191,37 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 				else { attachCubeShadow(renderer.core, null); }
 				closeDirShadow(held);
 				maps[at] = null;
-				claims[at] = NO_NODE_ID;
 			};
 			const shadowOf = (light: NodeId3D, slot: LightSlot, settings: LightShadow | null): void => {
 				if (renderer.closed) { return; }
+				const known = casters.findIndex((c: ShadowCaster): boolean => c.light === light);
 				if (settings === null) {
-					if (claimed(slot, light)) { dropShadow(slot); invalidate(); }
+					if (known < 0) { return; }
+					casters.splice(known, 1);
+					const left = casters.find((c: ShadowCaster): boolean => c.slot === slot);
+					const map = maps[slotIndex(slot)];
+					if (left === null) { dropShadow(slot); }
+					else if (map !== null) { writeShadow(map, left.shadow); }
+					markChanged(renderer.core);
+					invalidate();
 					return;
 				}
-				claimLight(slot, light);
 				const at = slotIndex(slot);
 				let held = maps[at];
 				if (held === null) {
 					const created = slot === LightSlot.Sun ? DirShadowMap.create(context, settings.mapSize) :
 						slot === LightSlot.Spot ? DirShadowMap.createSpot(context, settings.mapSize) :
 						DirShadowMap.createCube(context, settings.mapSize);
-					if (!created.ok) {
-						claims[at] = NO_NODE_ID;
-						throw new Error("Light: castShadow failed: " + created.error.toString());
-					}
+					if (!created.ok) { throw new Error("Light: castShadow failed: " + created.error.toString()); }
 					if (slot === LightSlot.Sun) { attachShadow(renderer.core, created.value); }
 					else if (slot === LightSlot.Spot) { attachSpotShadow(renderer.core, created.value); }
 					else { attachCubeShadow(renderer.core, created.value); }
 					held = created.value;
 					maps[at] = held;
 				}
-				held.size = settings.mapSize;
-				held.bias = settings.bias;
-				held.normalBias = settings.normalBias;
-				held.opacity = settings.opacity;
-				held.samplingKind = settings.filter;
-				held.pcfScale = settings.filter === ShadowSamplingKind.Pcf5 ? 1.0 : settings.radius;
+				if (known < 0) { casters.push({ light, slot, shadow: settings }); }
+				else { casters[known].shadow = settings; }
+				writeShadow(held, settings);
 				markChanged(renderer.core);
 				invalidate();
 			};
@@ -229,8 +272,9 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 					}
 					runBeforeRefresh(state, pixelWidth, pixelHeight);
 					refresh(scene, items);
+					checkCasters(casters);
 					const lights = collectLights(scene, lightBlock);
-					if (!lights.ok) { throw new Error("Scene3D: collectLights failed: " + lights.error.toString()); }
+					if (!lights.ok) { throw new Error(lightsRefusal(lights.error)); }
 					const world = viewCamera(handle);
 					if (!world.ok) { throw new Error("Scene3D: the active camera has no world pose: " + world.error.toString()); }
 					const view = world.value.resolve(width, height);

@@ -6,7 +6,7 @@ import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { Vec3, vec3 } from "../../../../void/src/math/math3d";
 import {
 	LightKind, LightInstance, LightShape, addLightNode, setLightPower, setLightColor, setLightRadius,
-	setLightCookie,
+	setLightShadows, setLightCookie,
 } from "../../../../void/src/void3d/scene";
 import { TextureId, NO_TEXTURE } from "../../../../void/src/void3d/texture";
 import {
@@ -184,9 +184,6 @@ export function Light(props: LightProps): NeonNode {
 						filter: valueOr<ShadowSamplingKind>(props.shadowFilter, defaultShadowFilter(kind, props.shadowRadius !== null)),
 					} : null,
 					(value: LightShadow | null, prev: LightShadow | null | null): Cleanup | null => {
-						if (kind !== LightKind.Directional && (value !== null) !== light.shadows) {
-							throw new Error("Light: castShadow is fixed at mount on a " + name + " light; Void has no light-shadows binder");
-						}
 						if (value !== null && !validShadow(value as LightShadow)) { throw new Error("Light: invalid shadow settings"); }
 						if (value !== null && (value as LightShadow).filter === ShadowSamplingKind.Pcf5) {
 							if (kind !== LightKind.Directional) {
@@ -197,6 +194,7 @@ export function Light(props: LightProps): NeonNode {
 							}
 						}
 						state.shadowOf(node, slot, value);
+						if (kind !== LightKind.Directional) { setLightShadows(scene, node, value !== null); }
 						return null;
 					},
 				);

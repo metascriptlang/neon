@@ -9,7 +9,7 @@ import { useManualFrames } from "../../src/animation/frame";
 import { element } from "../../src/macros/ui/element";
 import { HostNode, MockNode, mockNode, mockHost, render, mockAreaHub } from "../../src/render/host";
 import { Void } from "../../src/components/primitives";
-import { Scene3D, Scene3DHandle, Light, Mesh, Camera3D } from "../../src/components/scene3d";
+import { Scene3D, Scene3DHandle, Light, SpotLight, Mesh, Camera3D } from "../../src/components/scene3d";
 import { LightKind } from "../../../void/src/void3d/scene";
 import { MeshData, Rgba, empty, withUvs, addQuad, addTexturedQuad } from "../../../void/src/void3d/meshData";
 import { Material, Phase, movingDefaults } from "../../../void/src/void3d/material";
@@ -99,6 +99,10 @@ function init(): void {
 		<Camera3D active={true} position={vec3(0.0, 4.0, 6.0)} />
 		<Light kind={LightKind.Directional} castShadow={cast()} shadowMapSize={1024}
 			rotation={quatBetween(vec3(0.0, 0.0, 1.0), vec3(0.0, -1.0, 0.0))} />
+		<SpotLight angle={0.8} penumbra={0.5} distance={8.0} castShadow={cast()} position={vec3(-1.0, 4.0, 0.0)}
+			rotation={quatBetween(vec3(0.0, 0.0, 1.0), vec3(0.0, -1.0, 0.0))} />
+		<SpotLight angle={0.8} penumbra={0.5} distance={8.0} castShadow={cast()} position={vec3(1.0, 4.0, 0.0)}
+			rotation={quatBetween(vec3(0.0, 0.0, 1.0), vec3(0.0, -1.0, 0.0))} />
 		<Mesh geometry={floor} receiveShadow={true} />
 		<Mesh geometry={caster} castShadow={true} />
 		<Mesh mesh={scrollMesh} material={scrollMaterial} />
@@ -119,12 +123,14 @@ function frame(): void {
 	if (frames < 4) {
 		const shadow = renderer.core.shadow;
 		if (shadow === null || shadow.casterCount !== 1) { fail("one shadow caster"); return; }
+		const spots = renderer.core.spotShadow;
+		if (spots === null || spots.depthTarget.layers < 2) { fail("two spots each have a layer of the spot map"); return; }
 	}
 	if (frames > 0 && frameRequests() <= requests) { fail("a scrolling material keeps the area awake"); return; }
 	requests = frameRequests();
 	if (frames > 1 && !(renderer.core.readsTime && renderer.core.time > 0.0)) { fail("Scene3D feeds frame time to a scrolling material"); return; }
 	if (frames === 4) { setCast(false); flush(); }
-	if (frames > 4 && renderer.core.shadow !== null) { fail("castShadow off keeps the map"); return; }
+	if (frames > 4 && (renderer.core.shadow !== null || renderer.core.spotShadow !== null)) { fail("castShadow off keeps the map"); return; }
 	frames += 1;
 	if (frames === 8) {
 		const context = handle.context;
@@ -135,7 +141,7 @@ function frame(): void {
 		if (!renderer.closed || !handle.context.closed || liveImages() !== baseImages || liveViews() !== baseViews) {
 			fail("GPU objects outlive the Scene3D"); return;
 		}
-		console.log("PASS Scene3D look device: 8 frames, hdr + bloom, 1 shadow caster, uv scroll time, shadow off, closed GPU resources");
+		console.log("PASS Scene3D look device: 8 frames, hdr + bloom, 1 sun and 2 spot shadows, uv scroll time, shadow off, closed GPU resources");
 		process.exit(0);
 	}
 }

@@ -3,7 +3,7 @@ import { createRoot } from "../../src/core/owner";
 import { flush, resetErrorHalt } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
 import { NeonNode } from "../../src/render/node";
-import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
+import { HostNode, MockNode, mockNode, mockHost, mockAreaHub, render } from "../../src/render/host";
 import { Void } from "../../src/components/primitives";
 import { Scene3D, Scene3DHandle, Light, SpotLight, DirectionalLight, PointLight } from "../../src/components/scene3d";
 import { LightKind, collectLights } from "../../../void/src/void3d/scene";
@@ -84,37 +84,107 @@ test "an unset spot shadow takes Void's defaults of bias, normal bias and pcfSca
 	} finally { dispose(); resetErrorHalt(); }
 }
 
-test "a second caster of one kind is refused by name, and another kind is not" {
-	assert refused((): NeonNode => element(<Scene3D>
-		<SpotLight angle={QUARTER} penumbra={0.5} distance={8.0} castShadow={true} />
-		<SpotLight angle={QUARTER} penumbra={0.5} distance={8.0} castShadow={true} />
-	</Scene3D>)).includes("Light: only one spot Light casts shadows in a Scene3D");
-	assert refused((): NeonNode => element(<Scene3D>
-		<PointLight castShadow={true} />
-		<PointLight castShadow={true} />
-	</Scene3D>)).includes("Light: only one point, rectangle or capsule Light casts shadows in a Scene3D");
-	assert refused((): NeonNode => element(<Scene3D>
-		<DirectionalLight castShadow={true} />
-		<Light kind={LightKind.Directional} castShadow={true} />
-	</Scene3D>)).includes("Light: only one directional Light casts shadows in a Scene3D");
+function refusedFrame(root: MockNode): string {
+	try { mockAreaHub(root.children[0]).layers()[0].prepare(64 as int32, 64 as int32); }
+	catch (error) { return error.toString(); }
+	return "";
 }
 
-test "a point light's castShadow is fixed at mount, as Void has no light-shadows binder" {
+function spot(size: () => int32): NeonNode {
+	return element(<SpotLight angle={QUARTER} penumbra={0.5} distance={8.0} castShadow={true} shadowMapSize={size()} />);
+}
+
+test "four spots and four point lights cast shadows, each kind over one map" {
+	const refs: Scene3DHandle[] = [];
+	const size = (): int32 => 256;
+	const dispose = render(element(<Void><Scene3D ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
+		{spot(size)}{spot(size)}{spot(size)}{spot(size)}
+		<PointLight castShadow={true} /><PointLight castShadow={true} /><PointLight castShadow={true} /><PointLight castShadow={true} />
+	</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
+	try {
+		assert held(refs[0].renderer.core.spotShadow).size === 256;
+		let block: Vec<float32> = new Array(LIGHT_UNIFORM_LENGTH);
+		assert collectLights(refs[0].scene, block).ok, "four casters of each map are what Void accepts";
+	} finally { dispose(); resetErrorHalt(); }
+}
+
+test "a frame refuses a fifth caster of one map and a second sun by name, and lights that share a map with unlike shadows" {
+	const size = (): int32 => 256;
+	const said = (scene: NeonNode): string => {
+		const root = mockNode("root");
+		const dispose = render(element(<Void>{scene}</Void>), mockHost(), root as unknown as HostNode);
+		try { return refusedFrame(root); } finally { dispose(); resetErrorHalt(); }
+	};
+	const spots = said(element(<Scene3D>{spot(size)}{spot(size)}{spot(size)}{spot(size)}{spot(size)}</Scene3D>));
+	assert spots.includes("Light: at most 4 of a Scene3D's spot Lights cast shadows at once"), spots;
+	const cubes = said(element(<Scene3D>
+		<PointLight castShadow={true} /><PointLight castShadow={true} /><PointLight castShadow={true} /><PointLight castShadow={true} /><PointLight castShadow={true} />
+	</Scene3D>));
+	assert cubes.includes("Light: at most 4 of a Scene3D's point, rectangle and capsule Lights cast shadows at once"), cubes;
+	const suns = said(element(<Scene3D>
+		<DirectionalLight castShadow={true} />
+		<Light kind={LightKind.Directional} castShadow={true} />
+	</Scene3D>));
+	assert suns.includes("Light: only one directional Light casts shadows in a Scene3D"), suns;
+	const unlike = said(element(<Scene3D>{spot(size)}{spot((): int32 => 512)}</Scene3D>));
+	assert unlike.includes("Light: the spot Lights that cast shadows in a Scene3D share one shadow map, so shadowMapSize must be the same on each"), unlike;
+}
+
+test "one update hands a shadow to another light while every place is taken, for spots and for suns" {
+	const refs: Scene3DHandle[] = [];
+	const [night, setNight] = createSignal(false);
+	const lamp = (on: () => boolean): NeonNode =>
+		element(<SpotLight angle={QUARTER} penumbra={0.5} distance={8.0} castShadow={on()} />);
+	const always = (): boolean => true;
+	const dispose = render(element(<Void><Scene3D ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
+		{lamp((): boolean => night())}{lamp(always)}{lamp(always)}{lamp(always)}{lamp((): boolean => !night())}
+		<DirectionalLight castShadow={night()} />
+		<DirectionalLight castShadow={!night()} />
+	</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
+	try {
+		const sun = held(refs[0].renderer.core.shadow);
+		setNight(true); flush();
+		const lights = refs[0].scene.lights;
+		assert lights[0].shadows && !lights[4].shadows;
+		let block: Vec<float32> = new Array(LIGHT_UNIFORM_LENGTH);
+		assert collectLights(refs[0].scene, block).ok, "four spots cast after the hand-over";
+		assert held(refs[0].renderer.core.shadow) === sun, "the sun's map stays through the hand-over";
+	} finally { dispose(); resetErrorHalt(); }
+}
+
+test "a light that stops casting leaves the map to the settings of the lights that still cast" {
+	const refs: Scene3DHandle[] = [];
+	const [second, setSecond] = createSignal(false);
+	const dispose = render(element(<Void><Scene3D ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
+		<PointLight castShadow={true} shadowMapSize={128} shadowOpacity={0.25} />
+		<PointLight castShadow={second()} shadowMapSize={512} />
+	</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
+	try {
+		setSecond(true); flush();
+		setSecond(false); flush();
+		const cube = held(refs[0].renderer.core.cubeShadow);
+		assert cube.size === 128 && approx(cube.opacity, 0.25), `${cube.size} ${cube.opacity}`;
+	} finally { dispose(); resetErrorHalt(); }
+}
+
+test "castShadow follows its prop on a point light, and the map goes with the last light that casts" {
 	const refs: Scene3DHandle[] = [];
 	const [first, setFirst] = createSignal(true);
-	const root = mockNode("root");
+	const [second, setSecond] = createSignal(false);
 	const dispose = render(element(<Void><Scene3D ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
 		<PointLight castShadow={first()} />
-		<PointLight castShadow={!first()} />
-	</Scene3D></Void>), mockHost(), root as unknown as HostNode);
+		<PointLight castShadow={second()} />
+	</Scene3D></Void>), mockHost(), mockNode("root") as unknown as HostNode);
 	try {
-		const core = refs[0].renderer.core;
-		assert held(core.cubeShadow).kind === ShadowKind.Cube;
-		let message = "";
-		try { setFirst(false); flush(); }
-		catch (error) { message = error.toString(); }
-		finally { resetErrorHalt(); }
-		assert message.includes("Light: castShadow is fixed at mount on a Point light");
+		const seen = (): string => {
+			const lights = refs[0].scene.lights;
+			return `${lights[0].shadows} ${lights[1].shadows} ${refs[0].renderer.core.cubeShadow !== null}`;
+		};
+		assert seen() === "true false true", seen();
+		setSecond(true); setFirst(false); flush();
+		assert seen() === "false true true", seen();
+		setSecond(false); flush();
+		assert seen() === "false false false", seen();
 	} finally { dispose(); resetErrorHalt(); }
 }
 
