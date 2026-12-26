@@ -77,6 +77,17 @@ test "a guest plays its project's sound through its own bus" {
 	assert near(heard[2500], 0.125) && near(heard[4000], 0.25), `${heard[2500]} ${heard[4000]}`;
 }
 
+test "a guest plays a sound whose bytes are in its address, which names no file of its project" {
+	const context = stage();
+	const p = program();
+	start(p);
+	const said = await opened(p, `data:audio/wav;base64,${wavBytes(9600, (frame: int32): int32 => 16384).toBase64()}`);
+	assert said === "loaded", said;
+	call(p, "play", [hostValue(boxFloat(0.5))]);
+	const heard = (await context.startRendering()).getChannelData(0);
+	assert near(heard[2500], 0.125), `${heard[2500]}`;
+}
+
 test "a guest that starts over, and one that closes, ends its loops" {
 	const context = stage();
 	const p = program();

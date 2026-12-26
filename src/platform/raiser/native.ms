@@ -773,12 +773,17 @@ function closeSub(sub: BridgeRoot): void {
 	}
 }
 
-// The URL Void's loader reads a guest's asset by: its project file, or, when the embedder gives the guest a System, the
+const REMOTE_OR_INLINE = ["https:", "http:", "data:"];
+
+function isAddress(path: string): boolean { return REMOTE_OR_INLINE.some((scheme: string): boolean => path.startsWith(scheme)); }
+
+// The URL Void's loader reads a guest's asset by: an address as it is, its project file, or, when the embedder gives the guest a System, the
 // bytes that System holds, under one object URL for as long as they stay the same.
 function projectPath(p: GuestProgram, path: string): string { return isAbsolute(path) ? path : `${p.root}/${path}`; }
 
 function assetUrls(p: GuestProgram): AssetUrl {
 	return (path: string): string => {
+		if (isAddress(path)) { return path; }
 		if (p.system === null) { return projectPath(p, path); }
 		const bytes = assetReader(p)(path);
 		const known = p.assetUrls.get(path);
@@ -796,8 +801,6 @@ function boxNumbers(call: HostCall, sent: number[]): RaiserValue {
 	return boxValue(call, hostArray(sent.map((n: number): RaiserHostValue => hostValue(boxFloat(n)))));
 }
 
-const REMOTE_OR_INLINE = ["https:", "http:", "data:"];
-
 const SOUND_TYPES: Map<string, string> = new Map<string, string>([
 	["wav", "audio/wav"], ["mp3", "audio/mpeg"], ["m4a", "audio/mp4"], ["aac", "audio/aac"], ["caf", "audio/x-caf"], ["aiff", "audio/aiff"],
 ]);
@@ -805,8 +808,7 @@ const SOUND_TYPES: Map<string, string> = new Map<string, string>([
 // What a native player opens a guest's sound by: a player takes files and data: uris, not the object URL of a System's bytes.
 function soundUris(p: GuestProgram): AssetUrl {
 	return (path: string): string => {
-		if (REMOTE_OR_INLINE.some((scheme: string): boolean => path.startsWith(scheme))) { return path; }
-		if (p.system === null) { return assetUrls(p)(path); }
+		if (isAddress(path) || p.system === null) { return assetUrls(p)(path); }
 		const type = SOUND_TYPES.get(path.substring(path.lastIndexOf(".") + 1, path.length).toLowerCase());
 		if (type === null) { throw new Error(`no player opens a sound of this kind; ${[...SOUND_TYPES.keys()].join(", ")} are played`); }
 		return `data:${type};base64,${assetReader(p)(path).toBase64()}`;
