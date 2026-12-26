@@ -46,7 +46,7 @@ import { homeDir } from "std/os";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
 import { Loads } from "../../render/assetHolder";
-import { GuestSounds } from "./guestSounds";
+import { GuestSounds, GuestVoice } from "./guestSounds";
 import { captureServices } from "../../api/captureServices";
 import { createObjectURL, revokeObjectURL } from "../../../../void/src/loader/file";
 import { setAreaClockSource, setNodeClock } from "../../render/voidClock";
@@ -87,7 +87,7 @@ export class GuestProgram {
 	assetUrls: Map<string, HeldAsset> = new Map<string, HeldAsset>();
 	assetHolds: Map<int32, Loads> = new Map<int32, Loads>();
 	nextAssetHold: int32 = 1;
-	sounds: GuestSounds = new GuestSounds();
+	sounds: GuestSounds = new GuestSounds((): number => nowOf(this));
 	running: boolean = false;
 	waitingEvents: WaitingEvent[] = [];
 	delivering: boolean = false;
@@ -966,6 +966,7 @@ function uiDeclarations(): HostDeclaration[] {
 		{ name: "ui.openSound", signature: "(string, number, int32, boolean, int32) => int32" },
 		{ name: "ui.openStream", signature: "(string, number, int32, boolean) => int32" },
 		{ name: "ui.soundLoaded", signature: "(int32) => boolean" },
+		{ name: "ui.soundsLoading", signature: "() => int32" },
 		{ name: "ui.soundError", signature: "(int32) => string" },
 		{ name: "ui.playSound", signature: "(int32, number, number) => void" },
 		{ name: "ui.pauseSound", signature: "(int32) => void" },
@@ -1138,6 +1139,7 @@ function implementUi(): void {
 	});
 	implementUiRoutine("ui.soundLoaded", (call: HostCall, a: RaiserValue[]): RaiserValue =>
 		boxBool(callingProgram().sounds.loaded(unboxInt(a[0]) as int32)));
+	implementUiRoutine("ui.soundsLoading", (call: HostCall, a: RaiserValue[]): RaiserValue => boxInt(callingProgram().sounds.loadingCount()));
 	implementUiRoutine("ui.soundError", (call: HostCall, a: RaiserValue[]): RaiserValue =>
 		boxValue(call, hostString(callingProgram().sounds.error(unboxInt(a[0]) as int32))));
 	implementUiRoutine("ui.playSound", (call: HostCall, a: RaiserValue[]): RaiserValue => {
@@ -1571,6 +1573,7 @@ export function holdGuestClock(p: GuestProgram, epochMs: number): Result<void, s
 	p.heldAt = now;
 	p.lastFrame = now;
 	p.epoch = epochMs;
+	p.sounds.hold();
 	disarm(p);
 	return Result.ok(null);
 }
@@ -1608,6 +1611,14 @@ export function landGuest(p: GuestProgram): Result<int32, string> {
 	return Result.ok(failures.length as int32);
 }
 
+function moveClock(p: GuestProgram, toMs: number): void {
+	p.sounds.advance(toMs - p.heldNow);
+	p.heldNow = toMs;
+}
+
+// The last sounds the program played, for a host that shows them beside its clock.
+export function guestSoundsOf(p: GuestProgram): GuestVoice[] { return p.sounds.list(); }
+
 export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAdvance, string> {
 	refuseClosed(p, "advanceGuestClock");
 	if (!p.held) { return Result.err("advanceGuestClock: the program's clock is not held; holdGuestClock first"); }
@@ -1630,7 +1641,7 @@ export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAd
 			refused = `advanceGuestClock: ${FIRE_LIMIT} firings in one advance; the clock stays at ${p.heldNow}, its last firing`;
 			break;
 		}
-		p.heldNow = at;
+		moveClock(p, at);
 		const before = pendingHostPromises(p.interp);
 		if (timerAt <= frameAt) {
 			guestCall(p, (): int32 => { runDue(p, failures); return 0; });
@@ -1649,7 +1660,7 @@ export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAd
 		}
 	}
 	land(p, failures);
-	if (refused === null && stoppedFor === null) { p.heldNow = toMs; }
+	if (refused === null && stoppedFor === null) { moveClock(p, toMs); }
 	announce(p);
 	for (const failure of failures) { p.onError(failure); }
 	if (refused !== null) { return Result.err(refused as string); }
@@ -1661,6 +1672,7 @@ export function releaseGuestClock(p: GuestProgram): void {
 	p.held = false;
 	p.origin = performance.now() - p.heldNow;
 	p.lastNow = p.heldNow;
+	p.sounds.release();
 	if (p.frameWanted && !p.closed) {
 		p.frameWanted = false;
 		const presented = callGuest(p, "raiserFrame", [hostValue(boxFloat(nowOf(p)))]);
@@ -1757,7 +1769,7 @@ export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 // A run that starts the program over has sounds of its own: those before it end once it stands, and go on when it is refused.
 function startOver<T, E>(p: GuestProgram, run: () => Result<T, E>): Result<T, E> {
 	const before = p.sounds;
-	p.sounds = new GuestSounds();
+	p.sounds = new GuestSounds((): number => nowOf(p));
 	const ran = guestCall(p, run);
 	if (ran.ok) {
 		before.closeAll();

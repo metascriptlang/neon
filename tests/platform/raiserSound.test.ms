@@ -3,7 +3,11 @@ import { IoError } from "std/io/errors";
 import { Buffer } from "std/core/buffer";
 import { tmpDir } from "std/os";
 import { OfflineAudioContext } from "../../../ion/src/webAudio";
-import { GuestProgram, openGuest, loadGuest, closeGuest, callGuest, hostString, hostValue, boxFloat } from "../../src/platform/raiser/native";
+import {
+	GuestProgram, openGuest, loadGuest, closeGuest, callGuest, hostString, hostValue, boxFloat, holdGuestClock, advanceGuestClock, releaseGuestClock,
+	guestClockOf, guestSoundsOf,
+} from "../../src/platform/raiser/native";
+import { GuestVoice } from "../../src/platform/raiser/guestSounds";
 import { RaiserHostValue, System, machineSystem } from "msc/embed/index";
 import { Mixer, mixThrough } from "../../src/api/soundMixer";
 import { sleepAsync } from "std/core/promise";
@@ -34,7 +38,7 @@ function start(p: GuestProgram): void {
 function call(p: GuestProgram, name: string, args: RaiserHostValue[] = []): string {
 	const got = callGuest(p, name, args);
 	if (!got.ok) { throw new Error(got.error); }
-	return name === "heardOf" || name === "refused" || name === "clipStates" ? got.value.text() : "";
+	return ["heardOf", "refused", "clipStates", "loadingNow"].includes(name) ? got.value.text() : "";
 }
 
 const FILE = `${tmpDir()}/neonGuestSound${performance.now()}.wav`;
@@ -106,12 +110,102 @@ test "a sound a guest cannot play is refused by its name, and what makes no sens
 	assert errors.length === before + 2 && errors[before + 1].includes("no/such/battle.mp3"), errors.slice(before).join(" | ");
 	const refused = call(p, "refused");
 	assert refused.includes("volume") && refused.includes("-1"), refused;
+}
+
+function hold(p: GuestProgram): number {
+	const held = holdGuestClock(p, 0);
+	if (!held.ok) { throw new Error(held.error); }
+	return guestClockOf(p).nowMs;
+}
+
+function advance(p: GuestProgram, toMs: number): void {
+	const moved = advanceGuestClock(p, toMs);
+	if (!moved.ok) { throw new Error(moved.error); }
+}
+
+// A voice with its times counted from `from`: "sounding 0-200 x0.5".
+function voiceText(v: GuestVoice, from: number): string {
+	const end = v.endMs;
+	return `${v.id} ${v.state}${v.endedBy === null ? "" : ` by ${v.endedBy}`} ${Math.round(v.startMs - from)}-${end === null ? "" : Math.round(end - from)} x${v.volume}`;
+}
+
+function voices(p: GuestProgram, from: number): string { return guestSoundsOf(p).map((v: GuestVoice): string => voiceText(v, from)).join(", "); }
+
+test "a held clock silences what a guest plays, an advance moves it unheard, and a release goes on from there" {
+	const context = stage();
+	const p = program();
+	start(p);
+	assert await opened(p, FILE) === "loaded";
+	call(p, "play", [hostValue(boxFloat(1.0))]);
+	const said: string[] = [];
+	at(context, 2560, (): void => {
+		const from = hold(p);
+		call(p, "openShot", [hostString(FILE)]);
+		said.push(call(p, "loadingNow"));
+	});
+	at(context, 5120, (): void => {
+		const from = guestClockOf(p).nowMs;
+		advance(p, from + 500);
+		releaseGuestClock(p);
+	});
+	const heard = (await context.startRendering()).getChannelData(0);
+	assert near(heard[2500], 0.25) && heard[2560 + 200] === 0 && heard[5000] === 0 && near(heard[5120 + 640], 0.25), `${heard[2500]} ${heard[2760]} ${heard[5000]} ${heard[5760]}`;
+	assert said.join(",") === "1", `a sound that loads is counted: ${said.join(",")}`;
+}
+
+test "a one-shot started under a hold ends at its length on the held clock, and the list says when and why" {
+	const _context = stage();
+	const p = program();
+	start(p);
+	call(p, "openShot", [hostString(FILE)]);
+	for (let turn = 0; turn < 400 && call(p, "loadingNow") !== "0"; turn++) { await sleepAsync(5); }
+	const from = hold(p);
+	call(p, "shoot", [hostValue(boxFloat(0.5))]);
+	assert voices(p, from) === "1 sounding 0-200 x0.25", voices(p, from);
+	advance(p, from + 199);
+	assert voices(p, from) === "1 sounding 0-200 x0.25", voices(p, from);
+	advance(p, from + 200);
+	assert voices(p, from) === "1 ended by end 0-200 x0.25", voices(p, from);
+	advance(p, from + 300);
+	for (const volume of [1.0, 1.0, 1.0]) { call(p, "shoot", [hostValue(boxFloat(volume))]); }
+	advance(p, from + 350);
+	call(p, "pauseShot");
+	advance(p, from + 900);
+	assert voices(p, from) === "1 ended by end 0-200 x0.25, 2 ended by cut 300-300 x0.5, 3 paused 300- x0.5, 4 paused 300- x0.5", voices(p, from);
+	releaseGuestClock(p);
+	assert guestSoundsOf(p)[2].state === "paused", "a release does not start what the app paused";
+	call(p, "resumeShot");
+	assert guestSoundsOf(p).every((v: GuestVoice): boolean => !v.loop && v.error === null), "no loop and no error among them";
+	const left = (guestSoundsOf(p)[2].endMs as number) - guestClockOf(p).nowMs;
+	assert guestSoundsOf(p)[2].state === "sounding" && Math.round(left) === 150, `${left}`;
+}
+
+test "a full list lets ended sounds go and keeps a loop that began first" {
+	const _context = stage();
+	const p = program();
+	start(p);
+	assert await opened(p, FILE) === "loaded";
+	const from = hold(p);
+	call(p, "play", [hostValue(boxFloat(1.0))]);
+	call(p, "openShot", [hostString(FILE)]);
+	for (let turn = 0; turn < 400 && call(p, "loadingNow") !== "0"; turn++) { await sleepAsync(5); }
+	for (let i = 1; i <= 70; i++) {
+		call(p, "shoot", [hostValue(boxFloat(1.0))]);
+		advance(p, from + i * 200);
+	}
+	const listed = guestSoundsOf(p);
+	assert listed.length === 64 && listed[0].id === 1 && listed[0].loop && listed[0].state === "sounding" && listed[0].endMs === null, `${listed.length} ${voiceText(listed[0], from)}`;
+	assert listed[1].id === 9 && listed[63].id === 71, `${listed[1].id} ${listed[63].id}`;
+	releaseGuestClock(p);
 	const _gone = remove(FILE);
 }
 
 class HostPlayer {
 	asked: SoundSetup[] = [];
 	commands: string[] = [];
+	sought: number = -1;
+	playing: boolean = false;
+	position: number = 300;
 	update: (state: SoundState) => void = (state: SoundState): void => {};
 
 	state(playing: boolean, positionMillis: number): SoundState {
@@ -123,11 +217,14 @@ class HostPlayer {
 			soundLoad: async (id: int32, setup: SoundSetup, update: (state: SoundState) => void): Promise<SoundState> => {
 				this.asked.push(setup);
 				this.update = update;
+				this.playing = setup.shouldPlay;
 				return setup.uri.includes("absent") ? unloadedSound(`no file at ${setup.uri}`) : this.state(setup.shouldPlay, 0);
 			},
 			soundCommand: (id: int32, command: string, value: number): SoundState => {
 				this.commands.push(command);
-				return this.state(command !== "pause", 300);
+				if (command === "seek") { this.sought = value; }
+				if (command === "play" || command === "pause") { this.playing = command === "play"; }
+				return this.state(this.playing, this.position);
 			},
 			audioMode: async (allowsRecording: boolean, playsInSilentMode: boolean): Promise<string> => "",
 			pickMedia: async (request) => ({ canceled: true, assets: [], error: "" }),
@@ -166,6 +263,54 @@ test "a guest's Audio.Sound plays through the host's player, hears its states, a
 	installCaptureServices(null);
 }
 
+test "a guest's Audio.Sound follows the held clock: its updates and its end come between the timers around them" {
+	const player = new HostPlayer();
+	player.position = 0;
+	installCaptureServices(player.services());
+	const p = program();
+	start(p);
+	const from = hold(p);
+	call(p, "loadClip", [hostString("tests/platform/fixtures/chime.wav")]);
+	for (let turn = 0; turn < 400 && call(p, "loadingNow") !== "0"; turn++) { await sleepAsync(5); }
+	assert !player.asked[0].shouldPlay, "the player loads and does not start";
+	assert voices(p, from) === "1 sounding 0-800 x0.5", voices(p, from);
+	call(p, "markAt", [hostValue(boxFloat(400))]);
+	call(p, "markAt", [hostValue(boxFloat(900))]);
+	advance(p, from + 799);
+	assert voices(p, from) === "1 sounding 0-800 x0.5" && !player.commands.includes("play"), `${voices(p, from)} ${player.commands.join(",")}`;
+	advance(p, from + 1000);
+	const states = call(p, "clipStates").split(" | ");
+	const order = [states.indexOf("playing 300"), states.indexOf("timer 400"), states.indexOf("playing 700"), states.indexOf("finished 800"), states.indexOf("timer 900")];
+	assert order.every((at: number, i: number): boolean => at >= 0 && (i === 0 || at > order[i - 1])), `${order.join(",")} in ${states.join(" | ")}`;
+	assert voices(p, from) === "1 ended by end 0-800 x0.5", voices(p, from);
+	releaseGuestClock(p);
+	assert !player.commands.includes("play"), player.commands.join(",");
+	installCaptureServices(null);
+}
+
+test "a guest's Audio.Sound held while it plays goes on from where the clock left it, and one the app paused does not" {
+	const player = new HostPlayer();
+	installCaptureServices(player.services());
+	const p = program();
+	start(p);
+	call(p, "loadClip", [hostString("tests/platform/fixtures/chime.wav")]);
+	await statesUntil(p, "playing");
+	const from = hold(p);
+	assert player.commands[player.commands.length - 1] === "pause", player.commands.join(",");
+	advance(p, from + 200);
+	releaseGuestClock(p);
+	assert player.commands.slice(-2).join(",") === "seek,play" && player.sought === 500, `${player.commands.join(",")} at ${player.sought}`;
+
+	call(p, "pauseClip");
+	await statesUntil(p, "still 300");
+	const again = hold(p);
+	advance(p, again + 200);
+	assert guestSoundsOf(p)[0].state === "paused", guestSoundsOf(p)[0].state;
+	releaseGuestClock(p);
+	assert player.commands[player.commands.length - 1] === "seek" && player.sought === 300, `what the app paused stays so: ${player.commands.join(",")} at ${player.sought}`;
+	installCaptureServices(null);
+}
+
 test "a guest's Audio.Sound that does not load says why, and its microphone is refused before the host is asked" {
 	const player = new HostPlayer();
 	installCaptureServices(player.services());
@@ -173,6 +318,8 @@ test "a guest's Audio.Sound that does not load says why, and its microphone is r
 	start(p);
 	call(p, "loadClip", [hostString("absent.wav")]);
 	const said = await statesUntil(p, "no file at");
+	const failed = guestSoundsOf(p)[0];
+	assert failed.endedBy === "error" && (failed.error as string).includes("absent.wav") && failed.path === "absent.wav", `${failed.endedBy} ${failed.error}`;
 	assert said.includes("no file at") && said.includes("absent.wav"), said;
 	call(p, "record");
 	const refused = await statesUntil(p, "microphone");
@@ -192,6 +339,7 @@ test "a guest whose files only its System holds sends their bytes, and a kind no
 	start(p);
 	call(p, "loadClip", [hostString("held/Chime.WAV")]);
 	const loaded = await statesUntil(p, "playing");
+	assert guestSoundsOf(p)[0].path === "held/Chime.WAV", guestSoundsOf(p)[0].path;
 	assert player.asked.length === 1 && player.asked[0].uri === wav(1, (frame: int32): int32 => 0), loaded;
 	call(p, "loadClip", [hostString("held/chime.ogg")]);
 	const refused = await statesUntil(p, "ogg");

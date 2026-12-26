@@ -1,7 +1,8 @@
 import { Audio, AVPlaybackStatus, Sound } from "../../../src/api/audio";
 import { AudioBus, StaticSound, createAudioBus, createSound, createStreamingSound } from "../../../src/api/sound";
+import { soundsLoading } from "../../../src/platform/raiser/soundLoads";
 
-export { raiserDispatch, raiserDispose } from "../../../src/platform/raiser/guest";
+export { raiserDispatch, raiserDispose, raiserFrame } from "../../../src/platform/raiser/guest";
 
 const music: AudioBus = createAudioBus({ volume: 0.5 });
 let track: StaticSound | null = null;
@@ -27,6 +28,24 @@ export function heardOf(): string { return said; }
 export function play(volume: number): void { track?.play({ volume }); }
 
 export function stream(path: string): void { createStreamingSound(path, { bus: music, loop: true }).play(); }
+
+let shot: StaticSound | null = null;
+
+export function openShot(path: string): void {
+	const sound = createSound(path, { volume: 0.5, maxInstances: 2 });
+	shot = sound;
+	tell(sound);
+}
+
+export function shoot(volume: number): void { shot?.play({ volume }); }
+
+export function pauseShot(): void { shot?.pause(); }
+
+export function resumeShot(): void { shot?.resume(); }
+
+export function loadingNow(): string { return soundsLoading().toString(); }
+
+export function markAt(ms: number): void { setTimeout((): void => { states.push(`timer ${ms}`); }, ms); }
 
 export function fade(volume: number): void { music.setVolume(volume); }
 
