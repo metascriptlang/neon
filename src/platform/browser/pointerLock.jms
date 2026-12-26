@@ -1,0 +1,103 @@
+import { PointerLockHost, PointerLockOptions } from "../../render/pointerLock";
+
+extern class Element {}
+
+extern class Document {
+	pointerLockElement: Element | null;
+	extern exitPointerLock(): void;
+	extern addEventListener(name: string, handler: () => void): void;
+}
+extern const document: Document;
+
+// Safari before 18.4 answers with the document's events alone, without a promise.
+extern function askBrowser(el: Element, raw: boolean, refused: (why: string) => void): boolean from
+	"((el, raw, refused) => { if (typeof el.requestPointerLock !== 'function') { return false; } const asked = el.requestPointerLock(raw ? { unadjustedMovement: true } : {}); if (asked) { asked.then(() => {}, (e) => { refused(e.message); }); } return true; })(#, #, #)";
+
+interface LockRequest {
+	el: Element;
+	// The page let go of the pointer before the browser gave it.
+	dropped: boolean;
+	resolve: () => void;
+	reject: (reason: Error | string) => void;
+}
+
+interface LockRoute {
+	el: Element;
+	hear: () => void;
+}
+
+let asked: LockRequest | null = null;
+let holder: Element | null = null;
+let routes: LockRoute[] = [];
+let watching = false;
+
+function refuse(why: string): void {
+	const request = asked;
+	asked = null;
+	if (request !== null && !request.dropped) { request.reject(new Error(`requestPointerLock: ${why}`)); }
+}
+
+function tell(el: Element | null): void {
+	for (const route of routes.slice(0)) {
+		if (route.el === el) { route.hear(); }
+	}
+}
+
+function follow(): void {
+	const was = holder;
+	const now = document.pointerLockElement;
+	const request = asked;
+	if (request !== null && request.el === now) {
+		asked = null;
+		if (request.dropped) {
+			document.exitPointerLock();
+			return;
+		}
+	}
+	holder = now;
+	if (was !== now) {
+		tell(was);
+		tell(now);
+	}
+	if (request !== null && request.el === now) { request.resolve(); }
+	if (was === null && now === null) { refuse("the lock ended before the page heard it begin"); }
+}
+
+function watch(): void {
+	if (watching) { return; }
+	watching = true;
+	document.addEventListener("pointerlockchange", follow);
+	document.addEventListener("pointerlockerror", (): void => { refuse("the browser refused; it gives the pointer only during a press or a key"); });
+}
+
+export function hearPointerLock(node: unknown, hear: () => void): () => void {
+	watch();
+	const route: LockRoute = { el: node as Element, hear };
+	routes.push(route);
+	return (): void => { routes = routes.filter((r: LockRoute): boolean => r !== route); };
+}
+
+export function domPointerLock(): PointerLockHost {
+	return {
+		request: (node: unknown, options: PointerLockOptions): Promise<void> => new Promise<void>((resolve, reject): void => {
+			watch();
+			refuse("another element asked for the pointer");
+			const request: LockRequest = { el: node as Element, dropped: false, resolve, reject };
+			asked = request;
+			const answered = askBrowser(request.el, options.unadjustedMovement ?? false, (why: string): void => {
+				if (asked === request) { refuse(why); }
+			});
+			if (!answered) { refuse("this browser has no pointer lock"); }
+		}),
+		exit: (node: unknown): void => {
+			const el = node as Element;
+			const request = asked;
+			if (request !== null && request.el === el && !request.dropped) {
+				request.dropped = true;
+				request.reject(new Error("requestPointerLock: exitPointerLock was called before the browser gave the pointer"));
+			}
+			if (document.pointerLockElement === el) { document.exitPointerLock(); }
+		},
+		holds: (node: unknown): boolean => document.pointerLockElement === (node as Element),
+	};
+}
