@@ -3,7 +3,7 @@ import { Style } from "../render/style";
 import { Accessor, accessor, createSignal, untrack } from "../core/signal";
 import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/node";
 import { AccessibilityProps, ViewHandle, accessibilityAttrs, viewGrab, viewMount, viewRef } from "./primitives";
-import { appServices } from "../api/services";
+import { appServices } from "../api/appServices";
 
 export interface ImageSource {
 	uri: string;

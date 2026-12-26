@@ -37,16 +37,6 @@ export function installAppServices(services: AppServices | null): void {
 	installed = services;
 }
 
-export function appServices(api: string): AppServices {
-	const services = installed;
-	if (services === null) {
-		throw new Error(
-			api + ": no host has installed app services; start the app through runApp or domHost",
-		);
-	}
-	return services;
-}
-
-export function hasAppServices(): boolean {
-	return installed !== null;
+export function installedAppServices(): AppServices | null {
+	return installed;
 }

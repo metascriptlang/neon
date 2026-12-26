@@ -47,7 +47,6 @@ import {
 import { CssStyle, applyCss, applyCssProp } from "./domCss";
 import { CanvasRenderingContext2D, HTMLCanvasElement } from "../../render/htmlElements";
 import { VisibleContentPosition, parseVisibleContent } from "../../render/visibleContent";
-import { installBrowserAppServices } from "./appServices";
 import { isMediaTag, createMediaNode, adoptMedia, writeMediaAttr, addMediaEvent, releaseMedia, writeSvgList } from "./domCapabilities";
 
 extern class CssRule { cssText: string; }
@@ -994,7 +993,6 @@ export function domHost(): Host {
 	// swap that touches no node.
 	onCssChange(flushSheet);
 	flushSheet(-1);
-	installBrowserAppServices();
 	const registeredRules = new Map<string, boolean>();
 	let modalRule = false;
 	const scrolls = new Map<Node, DomScrollState>();

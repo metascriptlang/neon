@@ -4,7 +4,7 @@ import { Accessor } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
 import { Host, HostNode } from "../render/hostTypes";
 import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/node";
-import { hasAppServices } from "../api/services";
+import { hasAppServices } from "../api/appServices";
 import { Linking } from "../api/linking";
 
 when (js && !server) {

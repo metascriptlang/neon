@@ -1,5 +1,5 @@
 import { EventSubscription } from "./subscription";
-import { appServices } from "./services";
+import { appServices } from "./appServices";
 
 interface BackEntry {
 	id: int32;

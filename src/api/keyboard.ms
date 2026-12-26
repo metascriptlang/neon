@@ -1,6 +1,6 @@
 import { KeyboardMetrics, useKeyboard, useWindowDimensions } from "../render/environment";
 import { EventSubscription, onChange } from "./subscription";
-import { appServices } from "./services";
+import { appServices } from "./appServices";
 
 export type KeyboardEventName =
 	"keyboardWillShow" | "keyboardDidShow" | "keyboardWillHide" | "keyboardDidHide" |

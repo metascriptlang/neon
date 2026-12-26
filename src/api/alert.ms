@@ -1,4 +1,5 @@
-import { AlertButtonSpec, appServices } from "./services";
+import { appServices } from "./appServices";
+import { AlertButtonSpec } from "./services";
 
 export type AlertButtonStyle = "default" | "cancel" | "destructive";
 

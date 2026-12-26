@@ -1,7 +1,7 @@
 import { Accessor } from "../core/signal";
 import { flush } from "../core/runtime";
 import { EventSubscription, Listeners, onChange } from "./subscription";
-import { appServices } from "./services";
+import { appServices } from "./appServices";
 import { Platform } from "./platform";
 import { INT32_MAX, checkedInt32 } from "./hostCodec";
 import { ElementHandle } from "../render/measure";

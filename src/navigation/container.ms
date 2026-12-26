@@ -5,7 +5,7 @@ import { Cleanup, Dispose } from "../core/types";
 import { Host, HostNode, NeonNode } from "../render/hostTypes";
 import { BackHandler } from "../api/backHandler";
 import { Linking, LinkingUrlEvent } from "../api/linking";
-import { hasAppServices } from "../api/services";
+import { hasAppServices } from "../api/appServices";
 import {
 	ContainerState,
 	DefaultTheme,

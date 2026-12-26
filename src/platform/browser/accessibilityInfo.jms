@@ -1,7 +1,7 @@
 import {
 	AccessibilityFlag, AccessibilityServices, reduceMotionEvent,
 } from "../../api/accessibilityServices";
-import { appServices } from "../../api/services";
+import { announce } from "./appServices";
 
 extern class MotionEvent {}
 
@@ -18,14 +18,18 @@ extern function hasWindow(unused: int32): boolean from "(#, typeof window !== 'u
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
+async function screenReaderEnabled(): Promise<boolean> { return false; }
+
+async function reduceMotionEnabled(): Promise<boolean> { return window.matchMedia(REDUCED_MOTION).matches; }
+
+async function flag(name: AccessibilityFlag): Promise<boolean> { return false; }
+
+async function recommendedTimeoutMillis(original: int32): Promise<int32> { return original; }
+
+function announceWithQueue(text: string, queue: boolean): void { announce(text); }
+
 export const browserAccessibilityServices: AccessibilityServices = {
-	screenReaderEnabled: async (): Promise<boolean> => { return false; },
-	reduceMotionEnabled: async (): Promise<boolean> => { return window.matchMedia(REDUCED_MOTION).matches; },
-	flag: async (name: AccessibilityFlag): Promise<boolean> => { return false; },
-	recommendedTimeoutMillis: async (original: int32): Promise<int32> => { return original; },
-	announceWithQueue: (text: string, queue: boolean): void => {
-		appServices("AccessibilityInfo.announceForAccessibilityWithOptions").announce(text);
-	},
+	screenReaderEnabled, reduceMotionEnabled, flag, recommendedTimeoutMillis, announceWithQueue,
 };
 
 let watching = false;

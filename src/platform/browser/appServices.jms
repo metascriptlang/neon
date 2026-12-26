@@ -1,4 +1,4 @@
-import { AlertRequest, AppServices, ShareRequest, installAppServices, ALERT_DISMISSED } from "../../api/services";
+import { AlertRequest, AppServices, ShareRequest, ALERT_DISMISSED } from "../../api/services";
 
 interface BrowserShareData {
 	title: string;
@@ -72,7 +72,7 @@ async function shareThroughNavigator(request: ShareRequest): Promise<void> {
 	}
 }
 
-function announce(text: string): void {
+export function announce(text: string): void {
 	if (announcer === null) {
 		const region = document.createElement("div");
 		region.setAttribute("aria-live", "polite");
@@ -83,30 +83,23 @@ function announce(text: string): void {
 	(announcer as BrowserElement).textContent = text;
 }
 
-const services: AppServices = {
-	dismissKeyboard: (): void => {
-		const focused = document.activeElement;
-		if (focused !== null) { focused.blur(); }
-	},
-	alert,
-	share: (request: ShareRequest): void => {
-		if (!canShare(0)) { throw new Error("Share is not supported in this browser"); }
-		shareThroughNavigator(request);
-	},
-	announce,
-	exitApp: (): void => {},
-	imageSize: (uri: string, done: (width: number, height: number, error: string) => void): void => {
-		const image = document.createElement("img");
-		image.addEventListener("load", (e: BrowserEvent): void => { done(image.naturalWidth, image.naturalHeight, ""); });
-		image.addEventListener("error", (e: BrowserEvent): void => { done(0, 0, "cannot load the image " + uri); });
-		image.src = uri;
-	},
-};
-
-let installed = false;
-
-export function installBrowserAppServices(): void {
-	if (installed) { return; }
-	installed = true;
-	installAppServices(services);
+function dismissKeyboard(): void {
+	const focused = document.activeElement;
+	if (focused !== null) { focused.blur(); }
 }
+
+function share(request: ShareRequest): void {
+	if (!canShare(0)) { throw new Error("Share is not supported in this browser"); }
+	shareThroughNavigator(request);
+}
+
+function exitApp(): void {}
+
+function imageSize(uri: string, done: (width: number, height: number, error: string) => void): void {
+	const image = document.createElement("img");
+	image.addEventListener("load", (e: BrowserEvent): void => { done(image.naturalWidth, image.naturalHeight, ""); });
+	image.addEventListener("error", (e: BrowserEvent): void => { done(0, 0, "cannot load the image " + uri); });
+	image.src = uri;
+}
+
+export const browserAppServices: AppServices = { dismissKeyboard, alert, share, announce, exitApp, imageSize };

@@ -1,4 +1,4 @@
-import { appServices } from "./services";
+import { appServices } from "./appServices";
 
 export interface ShareContent {
 	title?: string | null;
