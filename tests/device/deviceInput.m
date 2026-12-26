@@ -33,10 +33,33 @@ void diKey(int32_t keyCode, int32_t mods) {
 	}
 }
 
-void diPress(double x, double y, int32_t mods) {
+static NSPoint inWindow(double x, double y) {
 	NSView *content = window().contentView;
-	NSPoint p = NSMakePoint(x, content.isFlipped ? y : content.bounds.size.height - y);
-	p = [content convertPoint:p toView:nil];
+	return [content convertPoint:NSMakePoint(x, content.isFlipped ? y : content.bounds.size.height - y) toView:nil];
+}
+
+static NSPoint s_at;
+
+static void postMouse(NSEventType type, CGEventType cg, int32_t dx, int32_t dy) {
+	NSEvent *e = [NSEvent mouseEventWithType:type location:s_at modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+		windowNumber:window().windowNumber context:nil eventNumber:0 clickCount:1 pressure:0];
+	CGEventRef c = CGEventCreateCopy(e.CGEvent);
+	CGEventSetType(c, cg);
+	CGEventSetIntegerValueField(c, kCGMouseEventDeltaX, dx);
+	CGEventSetIntegerValueField(c, kCGMouseEventDeltaY, dy);
+	[NSApp postEvent:[NSEvent eventWithCGEvent:c] atStart:NO];
+	CFRelease(c);
+}
+
+void diButton(double x, double y, int32_t down) {
+	s_at = inWindow(x, y);
+	postMouse(down ? NSEventTypeLeftMouseDown : NSEventTypeLeftMouseUp, down ? kCGEventLeftMouseDown : kCGEventLeftMouseUp, 0, 0);
+}
+
+void diMoveBy(int32_t dx, int32_t dy) { postMouse(NSEventTypeMouseMoved, kCGEventMouseMoved, dx, dy); }
+
+void diPress(double x, double y, int32_t mods) {
+	NSPoint p = inWindow(x, y);
 	for (int i = 0; i < 2; i++) {
 		[NSApp postEvent:[NSEvent mouseEventWithType:(i == 0 ? NSEventTypeLeftMouseDown : NSEventTypeLeftMouseUp) location:p
 			modifierFlags:(mods & 1 ? NSEventModifierFlagShift : 0) timestamp:NSProcessInfo.processInfo.systemUptime

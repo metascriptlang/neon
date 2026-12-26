@@ -5,6 +5,7 @@ import {
 	PointerEvent, DropEvent, PointerKind, DeltaMode, ScrollPhase, KeyEvent, KeyAction, Window, WindowOptions, keyName, setTitle,
 	setOptionAsAlt as ionSetOptionAsAlt, OptionAsAltNeither, OptionAsAltLeft, OptionAsAltRight, OptionAsAltBoth,
 	titleBarInset, TitleBarInset, startWindowDrag as ionStartWindowDrag, TitleBarStandard, TitleBarOverlay,
+	lockPointer, unlockPointer, isPointerLocked, setFullscreen, isFullscreen,
 } from "../../../../ion/src/index";
 import { readClipboardText, writeClipboardText } from "../../../../ion/src/clipboard";
 import { embedRegister, viewsDeviceEnsure, viewCreate, viewResize, viewReady, viewFrame, viewDestroy, viewSwapChain, currentView, gfxSetup, ViewId, ViewInvalid } from "../../../../void/src/host/gpu";
@@ -22,6 +23,7 @@ import {
 	VoidAreaHandle, AreaKeyEvent, AreaKeyAction, AreaKeyMod, AreaPointerEvent, AreaPointerKind,
 } from "../../render/voidAreaHandle";
 import { DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../render/event";
+import { PointerLockOptions } from "../../render/pointerLock";
 import { EditAction } from "../../render/editKeys";
 import { installCaptureServices } from "../../api/captureServices";
 import { installAppServices } from "../../api/services";
@@ -131,6 +133,18 @@ export function windowTitleBarInset(): TitleBarInset {
 export function startWindowDrag(): void {
 	if (mainWindow === null) { throw new Error("startWindowDrag() ran before runWindow opened its window"); }
 	ionStartWindowDrag(mainWindow);
+}
+
+// Full screen without a mode change: on macOS a Space of its own, elsewhere a window without a frame over its monitor. The
+// person can change it too, from the menu for example, so read it again on each resize.
+export function setWindowFullscreen(on: boolean): void {
+	if (mainWindow === null) { throw new Error("setWindowFullscreen() ran before runWindow opened its window"); }
+	setFullscreen(mainWindow, on);
+}
+
+export function isWindowFullscreen(): boolean {
+	if (mainWindow === null) { throw new Error("isWindowFullscreen() ran before runWindow opened its window"); }
+	return isFullscreen(mainWindow);
 }
 
 // macOS only, kept until runWindow opens its window: which Option keys type as Alt instead of composing.
@@ -419,6 +433,11 @@ function ionWindowHost(win: Window): Host {
 			setImeRect(win, pixelX, pixelY, pixelW, pixelH);
 		},
 		setCursor: (cursor: Cursor): void => { showCursorOn(win, cursor); },
+		pointerLock: {
+			request: (options: PointerLockOptions): Result<void, string> => lockPointer(win, { unadjustedMovement: options.unadjustedMovement ?? false }),
+			release: (): void => { unlockPointer(win); },
+			held: (): boolean => isPointerLocked(win),
+		},
 		clipboard: { read: readClipboardText, write: writeClipboardText },
 		setEditCommands: (commands: EditAction[]): void => {
 			setEditCommands(win, EDIT_ITEMS.filter((i: EditItem): boolean => commands.includes(i.action)).map((i: EditItem): MenuRole => i.role));
