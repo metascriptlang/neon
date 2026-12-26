@@ -115,6 +115,16 @@ mangled() {
 
 voidModules="platform/void/host platform/void/windowHost render/voidScope components/areaPrimitives void2d/node void2d/types host/gpu assets/image assets/imageFile"
 
+expect_guest_free_of() {
+	chunks="$bundles/$1.chunks"
+	mkdir -p "$chunks"
+	MSC_RAISER_CHUNKS_DUMP="$chunks" "$MSC" run --target=raiser --via-chunks "tests/apps/$1.ms" >/dev/null 2>&1
+	carried=$(ls "$chunks" | grep -E "_($2)_src_" | head -5)
+	if ! ls "$chunks" | grep -q platform_raiser_guest; then echo "FAIL guest $1: did not build"; fail=1
+	elif [ -n "$carried" ]; then echo "FAIL guest $1: carries" $carried; fail=1
+	else echo "ok   guest $1: $(cat "$chunks"/* | wc -c | tr -d ' ') bytes of bytecode"; fi
+}
+
 expect_native_modules() {
 	NO_COLOR=1 "$MSC" build --release --output="$bundles/$1.syms" "tests/apps/$1.ms" >/dev/null 2>&1
 	syms=$(nm --defined-only "$bundles/$1.syms" 2>/dev/null)
@@ -154,6 +164,7 @@ expect_bundle bundlePlainApp "platform/browser/dom" "void2d/types gpu/door rende
 expect_bundle bundleSvgApp "platform/browser/svg components/svg/markup" "platform/browser/media platform/browser/camera platform/browser/captureServices"
 uncalledApis="platform/browser/pointerLock platform/browser/vibration platform/browser/clipboard platform/browser/asyncStorage platform/browser/netInfo platform/browser/permissions platform/browser/geolocation platform/browser/haptics platform/browser/deviceInfo platform/browser/localization platform/browser/notifications platform/browser/captureServices platform/browser/appServices platform/browser/accessibilityInfo api/pageScroll"
 expect_bundle bundleIndexApp "platform/browser/dom" "components/svg/markup platform/browser/media $uncalledApis"
+expect_guest_free_of guestPlainApp "void|pulse"
 expect_no_void bundlePlainApp
 expect_no_void bundleSvgApp
 expect_no_void bundleIndexApp
