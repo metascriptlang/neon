@@ -35,6 +35,7 @@ when (raiser) {
 	export { useFrame } from "../render/voidClock";
 	export { Pointer3DEvent, PointerProps } from "./scene3d/pointer";
 	export { OrbitControls, OrbitControlsProps, OrbitAction, OrbitMouseButtons } from "./scene3d/orbitControls";
+	export { PointerLockControls, PointerLockControlsProps, PointerLockControlsHandle } from "./scene3d/pointerLockControls";
 	export { Decal, DecalProps, DecalNormalFade } from "./scene3d/decal";
 	export { Line, LineProps } from "./scene3d/line";
 	export { useTexture, useGltf, gltfMaterials, editGltf, assetScope, assetUrlScope, AssetRead, AssetUrl, TextureOptions } from "./scene3d/assets";

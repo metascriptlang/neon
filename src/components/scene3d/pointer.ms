@@ -51,8 +51,17 @@ export interface PointerDrag {
 	wheel: (x: float32, y: float32, e: NeonEvent) => boolean;
 }
 
+// A control that turns the camera while the area holds the pointer. While it is enabled the scene is hit from the middle of
+// the view, where a first person view aims.
+export interface PointerLook {
+	enabled: () => boolean;
+	click: () => void;
+	look: (movementX: float32, movementY: float32) => void;
+}
+
 export interface Pointer3D {
 	area: VoidAreaHandle;
+	addLook: (look: PointerLook) => () => void;
 	addDrag: (drag: PointerDrag, inView: boolean) => () => void;
 	hit: (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean;
 	add: (entry: PointerEntry) => void;
@@ -117,6 +126,10 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 	const viewDrags: PointerDrag[] = [];
 	let dragging: PointerDrag | null = null;
 	let dragButton: number = 0;
+	let look: PointerLook | null = null;
+	let clicking = false;
+
+	const looks = (): boolean => look !== null && (look as PointerLook).enabled();
 
 	// The entries on the path from a node to the root, nearest first.
 	const pathOf = (row: int32, into: PointerEntry[]): void => {
@@ -353,8 +366,37 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 			pointerEventOf("pointercancel", e, ray, aimed));
 	};
 
+	const route = (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent): boolean => match (kind) {
+		AreaPointerKind.Button => e.pressed ? pointerDown(x, y, e) : pointerUp(x, y, e),
+		AreaPointerKind.Motion => pointerMove(x, y, e),
+		AreaPointerKind.Wheel => pointerWheel(x, y, e),
+		AreaPointerKind.Leave => {
+			if (e.type === "pointercancel") { pointerCancel(x, y, e); } else { pointerLeave(e); }
+			return false;
+		},
+	};
+
+	const routeLook = (kind: AreaPointerKind, e: NeonEvent): boolean => {
+		const at = look as PointerLook;
+		if (kind === AreaPointerKind.Motion && area.hasPointerLock()) { at.look(e.movementX as float32, e.movementY as float32); }
+		const middleX = (area.pixelWidth() as float32) / area.scale() * 0.5;
+		const middleY = (area.pixelHeight() as float32) / area.scale() * 0.5;
+		const taken = route(middleX, middleY, kind, e);
+		if (kind === AreaPointerKind.Leave) { clicking = false; }
+		if (kind !== AreaPointerKind.Button || !primary(e.button)) { return taken; }
+		const clicked = clicking && !e.pressed;
+		clicking = e.pressed;
+		if (clicked) { at.click(); }
+		return true;
+	};
+
 	return {
 		area,
+		addLook: (added: PointerLook): () => void => {
+			if (look !== null) { throw new Error("Scene3D: one PointerLockControls turns a scene's camera"); }
+			look = added;
+			return (): void => { look = null; };
+		},
 		addDrag: (drag: PointerDrag, inView: boolean): () => void => {
 			const among = inView ? viewDrags : drags;
 			among.push(drag);
@@ -366,15 +408,7 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 		},
 		hit: (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent): boolean => {
 			if (scene.closed) { return false; }
-			return match (kind) {
-				AreaPointerKind.Button => e.pressed ? pointerDown(x, y, e) : pointerUp(x, y, e),
-				AreaPointerKind.Motion => pointerMove(x, y, e),
-				AreaPointerKind.Wheel => pointerWheel(x, y, e),
-				AreaPointerKind.Leave => {
-					if (e.type === "pointercancel") { pointerCancel(x, y, e); } else { pointerLeave(e); }
-					return false;
-				},
-			};
+			return looks() ? routeLook(kind, e) : route(x, y, kind, e);
 		},
 		add: (entry: PointerEntry): void => {
 			const row = entry.node.index;

@@ -219,9 +219,9 @@ Which component each host renders, and the props a host accepts and ignores:
   Switch, WebView, Video, CameraView, …), SVG, and opt-in device APIs in `src/api/` (Linking,
   Clipboard, AsyncStorage, Notifications, Geolocation, …).
 - **Graphics in `<Void>`:** `Scene2D` (sprites, tile groups, vector `Graphics` with gradients and
-  patterns, masks, animated frames) and `Scene3D` (meshes, lights with shadows, cameras and
-  `OrbitControls`, glTF with skinned clips and morphs, particles, decals, lines, 3D labels, LOD,
-  render textures, HDR, bloom and tone mapping, `useFrame` on a per-area clock). Shader effects
+  patterns, masks, animated frames) and `Scene3D` (meshes, lights with shadows, cameras with
+  `OrbitControls` or `PointerLockControls`, glTF with skinned clips and morphs, particles, decals,
+  lines, 3D labels, LOD, render textures, HDR, bloom and tone mapping, `useFrame` on a per-area clock). Shader effects
   are material and renderer props; writing a shader is
   [Void](https://github.com/metascriptlang/void)'s shader DSL, below the JSX binding. Coverage of
   Void's modules, row by row: [docs/voidComponents.md](docs/voidComponents.md).
