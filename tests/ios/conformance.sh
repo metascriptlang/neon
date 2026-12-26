@@ -44,7 +44,7 @@ step boot xcrun simctl bootstatus "$device" -b
 step install xcrun simctl install "$device" "$app"
 
 xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" > "$results/console.log" 2>&1 || true
-grep -E "conformance:|FAIL|mid-clip" "$results/console.log" || true
+grep -E "conformance:|FAIL|mid-clip|hairline" "$results/console.log" || true
 if ! grep -q "neon core animation conformance:" "$results/console.log"; then
 	echo "FAIL: ios conformance printed no table; log $results/console.log" >&2
 	exit 1

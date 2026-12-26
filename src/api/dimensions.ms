@@ -6,6 +6,10 @@ import { EventSubscription, onChange } from "./subscription";
 
 when (js && !server) {
 	import { onPageResize, pageRatio, screenHeight, screenWidth } from "../platform/browser/environment";
+} else when ((ios || macos) && !raiser && !server && !testBuild) {
+	@compile("../platform/apple/screen.m", "-fobjc-arc");
+	when (macos) { @passL("-framework AppKit"); }
+	import { neonScreenScale, neonScreenWidth, neonScreenHeight } from "../platform/apple/screen.h";
 }
 
 export interface ScaledSize {
@@ -34,6 +38,8 @@ function displayNow(): Signal<number>[] {
 			publishScale(pageRatio(), 1);
 			publishScreen(screenWidth(), screenHeight());
 		});
+	} else when ((ios || macos) && !raiser && !server && !testBuild) {
+		const made = numberSignals([neonScreenScale(), neonScreenWidth(), neonScreenHeight()]);
 	} else {
 		const made = numberSignals([1, 0, 0]);
 	}
