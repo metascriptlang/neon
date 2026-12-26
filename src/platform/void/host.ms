@@ -2833,6 +2833,8 @@ export function createVoidHostWith(
 	let capturedLayer: AreaLayer | null = null;
 	let hoverLayer: AreaLayer | null = null;
 	let layerOrder: (() => AreaLayer[]) | null = null;
+	// A capture handler prevented the press the content is about to hear.
+	let preventedFirst = false;
 	let hovered: VoidNode[] = [];
 	let shownCursor: Cursor = "default";
 	let touchTarget: VoidNode | null = null;
@@ -3161,6 +3163,7 @@ export function createVoidHostWith(
 	// React's capture phase: the nodes from the root in to the target hear the event before the content does. The node
 	// that stops a press holds the pointer until that button is up, as the target of a press does.
 	const pointerFirst = (name: string, at: FirstPointer): boolean => {
+		preventedFirst = false;
 		const target = pointerTarget(at.x, at.y);
 		if (target === null) { return false; }
 		const ev = pointerEvent(at.type, at.x, at.y, at.button, at.pressed, at.mods);
@@ -3178,7 +3181,9 @@ export function createVoidHostWith(
 		for (const n of inputPath(target).reverse()) {
 			if (n.disposed) { continue; }
 			fire(n, name, ev);
+			preventedFirst = ev.defaultPrevented && at.type === "pointerdown";
 			if (!ev.propagationStopped) { continue; }
+			preventedFirst = false;
 			if (at.type === "pointerdown" && captured === null && capturedLayer === null && !n.disposed) {
 				captured = n;
 				capturedButton = at.button;
@@ -3213,6 +3218,8 @@ export function createVoidHostWith(
 
 	const pointerDown = (x: float32, y: float32, button: int32, mods?: number): boolean => {
 		const ev = pointerEvent("pointerdown", x, y, button, true, mods);
+		ev.defaultPrevented = preventedFirst;
+		preventedFirst = false;
 		if (capturedLayer !== null) {
 			tellLayer(capturedLayer as AreaLayer, x, y, AreaPointerKind.Button, ev);
 			return true;
@@ -3226,11 +3233,11 @@ export function createVoidHostWith(
 		if (captured === null && !spanPress) {
 			const layer = topLayerTaking(x, y, AreaPointerKind.Button, ev, under, PRESS_HANDLERS, true);
 			if (layer !== null) {
-				focus(focusTarget);
 				capturedLayer = layer;
 				capturedButton = button;
 				loseFinger(ev);
 				pointerAt("onPointerDown", slotNode(layer), x, y, ev);
+				if (!ev.defaultPrevented) { focus(focusTarget !== null && (focusTarget as VoidNode).disposed ? null : focusTarget); }
 				return true;
 			}
 		}
@@ -3241,10 +3248,12 @@ export function createVoidHostWith(
 			capturedButton = button;
 		}
 		pointerAt("onPointerDown", target, x, y, ev);
-		pressing = true;
-		focus(focusTarget !== null && (focusTarget as VoidNode).disposed ? null : focusTarget);
-		pressing = false;
-		const pressed = primary(button) && !spanPress && focusedNode !== null ? fieldOf(focusedNode as VoidNode) : null;
+		if (!ev.defaultPrevented) {
+			pressing = true;
+			focus(focusTarget !== null && (focusTarget as VoidNode).disposed ? null : focusTarget);
+			pressing = false;
+		}
+		const pressed = !ev.defaultPrevented && primary(button) && !spanPress && focusedNode !== null ? fieldOf(focusedNode as VoidNode) : null;
 		if (pressed !== null && focusedNode === focusTarget) { pressField(pressed as Field, x, y, ev.timeStamp, ev.shiftKey); }
 		if (begins && primary(button)) {
 			pressNode = spanPress ? under : pressableOn(under);

@@ -313,7 +313,7 @@ extern class ComputedFont {
 }
 
 extern class window {
-	static extern addEventListener(name: string, handler: (e: DomEvent) => void): void;
+	static extern addEventListener(name: string, handler: (e: DomEvent) => void, capture?: boolean): void;
 	static extern removeEventListener(name: string, handler: (e: DomEvent) => void): void;
 	static extern getComputedStyle(node: Node): ComputedFont;
 }
@@ -955,6 +955,17 @@ function endTouches(type: string, de: DomEvent): void {
 	for (const el of touched) { fireTouchRoutes(el, type, de); }
 }
 
+// The page moves the focus on the mousedown that follows a press's pointerdown, for a finger only at its tap.
+let keepsFocus = false;
+let focusWatching = false;
+
+function watchFocus(): void {
+	if (focusWatching) { return; }
+	focusWatching = true;
+	window.addEventListener("pointerdown", (de: DomEvent): void => { keepsFocus = false; }, true);
+	window.addEventListener("mousedown", (de: DomEvent): void => { if (keepsFocus) { de.preventDefault(); } }, true);
+}
+
 // RN-web's responder listens on the document: a touch keeps reaching the views it
 // started on after the pointer leaves them.
 function watchTouches(): void {
@@ -1377,9 +1388,12 @@ export function domHost(): Host {
 			}
 			if (type === "pointerdowncapture" || type === "pointermovecapture" || type === "pointerupcapture" || type === "wheelcapture") {
 				const heard = type.slice(0, type.length - "capture".length);
+				if (heard === "pointerdown") { watchFocus(); }
 				listen(el, heard, (de: DomEvent): void => {
 					const ev = firstPointer(heard, de);
+					ev.defaultPrevented = heard === "pointerdown" && keepsFocus;
 					handler(ev);
+					if (heard === "pointerdown") { keepsFocus = ev.defaultPrevented; }
 					if (!ev.propagationStopped) { return; }
 					de.stopPropagation();
 					if (heard === "wheel") { de.preventDefault(); }
@@ -1413,6 +1427,7 @@ export function domHost(): Host {
 				keep(el, (): void => { state.active = false; observer.unobserve(el); scheduleLayouts(); });
 				return;
 			}
+			if (type === "pointerdown") { watchFocus(); }
 			listen(el, domType, (de: DomEvent): void => {
 				if (type === "submitediting" && (de.key !== "Enter" || de.isComposing)) { return; }
 				if (type === "press") {
@@ -1466,7 +1481,9 @@ export function domHost(): Host {
 				if (type === "press" && ev.pointerOrigin && lastPointerUp >= 0) {
 					ev.timeStamp = lastPointerUp;
 				}
+				ev.defaultPrevented = type === "pointerdown" && keepsFocus;
 				handler(ev);
+				if (type === "pointerdown") { keepsFocus = ev.defaultPrevented; }
 			}, false);
 		},
 		append: (parent: HostNode, child: HostNode): void => {

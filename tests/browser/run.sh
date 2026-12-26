@@ -72,5 +72,7 @@ if [ $all = 1 ]; then
 	node tests/browser/soundTap.mjs "$PW" || fail=1
 	echo "== browser tests/browser/pointerLock.mjs"
 	node tests/browser/pointerLock.mjs "$PW" || fail=1
+	echo "== browser tests/browser/pressKeepsFocus.mjs"
+	node tests/browser/pressKeepsFocus.mjs "$PW" || fail=1
 fi
 exit $fail

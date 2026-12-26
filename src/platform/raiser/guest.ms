@@ -61,6 +61,7 @@ extern function uiScrollTo(root: int32, node: int32, x: number, y: number, anima
 extern function uiRequestPointerLock(root: int32, node: int32, unadjusted: boolean, handler: int32): void from "ui.requestPointerLock";
 extern function uiExitPointerLock(root: int32, node: int32): void from "ui.exitPointerLock";
 extern function uiHoldsPointerLock(root: int32, node: int32): boolean from "ui.holdsPointerLock";
+extern function uiPreventDefault(): void from "ui.preventDefault";
 extern function uiMeasureText(root: int32, text: string, style: Style): number[] from "ui.measureText";
 extern function uiMeasure(root: int32, node: int32, ancestor: int32): number[] from "ui.measure";
 extern function uiPlace(root: int32, node: int32, name: string): void from "ui.place";
@@ -522,6 +523,7 @@ export function raiserDispatch(key: int32, handler: int32, name: string, e: Poin
 	const droppedWhileTheEventWaited = r.handlerGenerations[at] !== handleGeneration(handler);
 	if (droppedWhileTheEventWaited) { return false; }
 	(r.handlers[at] as Handler)(name, e);
+	if (e.defaultPrevented) { uiPreventDefault(); }
 	flush();
 	return e.propagationStopped;
 }

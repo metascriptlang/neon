@@ -91,6 +91,8 @@ export class GuestProgram {
 	sounds: GuestSounds = new GuestSounds((): number => nowOf(this));
 	running: boolean = false;
 	waitingEvents: WaitingEvent[] = [];
+	// The event its handler is running for.
+	heard: NeonEvent | null = null;
 	delivering: boolean = false;
 	origin: number = performance.now();
 	lastNow: number = 0;
@@ -574,7 +576,7 @@ function eventValue(e: NeonEvent, hit: Pointer3DEvent | null, origin: number): R
 			"type", "timeStamp", "value", "x", "y", "width", "height", "contentWidth", "contentHeight", "key", "code",
 			"altKey", "ctrlKey", "metaKey", "shiftKey", "repeat", "isComposing", "scancode", "mods", "consumedMods",
 			"unshifted", "text", "imeHandled", "cursor", "button", "pressed", "pointerOrigin", "locationX", "locationY",
-			"movementX", "movementY", "deltaX", "deltaY", "deltaMode", "files", "propagationStopped", "point", "distance", "ray", "uv",
+			"movementX", "movementY", "deltaX", "deltaY", "deltaMode", "files", "propagationStopped", "defaultPrevented", "point", "distance", "ray", "uv",
 		],
 		[
 			hostString(e.type), hostValue(boxFloat(e.timeStamp === 0 ? 0 : e.timeStamp - origin)), hostString(e.value), hostValue(boxFloat(e.x)),
@@ -588,7 +590,8 @@ function eventValue(e: NeonEvent, hit: Pointer3DEvent | null, origin: number): R
 			hostValue(boxBool(e.pointerOrigin)), hostValue(boxFloat(e.locationX)), hostValue(boxFloat(e.locationY)),
 			hostValue(boxFloat(e.movementX)), hostValue(boxFloat(e.movementY)),
 			hostValue(boxFloat(e.deltaX)), hostValue(boxFloat(e.deltaY)), hostValue(boxFloat(e.deltaMode)),
-			hostArray(e.files.map((f: string): RaiserHostValue => hostString(f))), hostValue(boxBool(e.propagationStopped)), hitFields[0], hitFields[1], hitFields[2], hitFields[3],
+			hostArray(e.files.map((f: string): RaiserHostValue => hostString(f))), hostValue(boxBool(e.propagationStopped)),
+			hostValue(boxBool(e.defaultPrevented)), hitFields[0], hitFields[1], hitFields[2], hitFields[3],
 		],
 	);
 }
@@ -612,7 +615,9 @@ function deliverEvent(r: BridgeRoot, handler: int32, name: string, e: NeonEvent,
 		p.waitingEvents.push({ root: r, handler, name, event: e, hit });
 		return;
 	}
+	p.heard = e;
 	const got = invoke(p, dispatch, [hostValue(boxInt(r.key)), hostValue(boxInt(handler)), hostString(name), eventValue(e, hit, p.origin)]);
+	p.heard = null;
 	announce(p);
 	if (!got.ok) {
 		p.onError(got.error);
@@ -1007,6 +1012,7 @@ function uiDeclarations(): HostDeclaration[] {
 		{ name: "ui.firstChild", signature: "(int32, int32) => int32" },
 		{ name: "ui.setSpans", signature: "(int32, int32, string[], (Style | null)[], int32[], int32[]) => void" },
 		{ name: "ui.focus", signature: "(int32, int32, boolean) => void" },
+		{ name: "ui.preventDefault", signature: "() => void" },
 		{ name: "ui.requestPointerLock", signature: "(int32, int32, boolean, int32) => void" },
 		{ name: "ui.exitPointerLock", signature: "(int32, int32) => void" },
 		{ name: "ui.holdsPointerLock", signature: "(int32, int32) => boolean" },
@@ -1338,6 +1344,11 @@ function implementUi(): void {
 		const focus = r.host.focus;
 		if (focus === null) { throw new Error("the guest focused a node on a host that focuses none"); }
 		focus(nodeArg(r, a, 1), unboxBool(a[2]));
+		return done();
+	});
+	implementUiRoutine("ui.preventDefault", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const heard = callingProgram().heard;
+		if (heard !== null) { heard.defaultPrevented = true; }
 		return done();
 	});
 	implementUiRoutine("ui.requestPointerLock", (call: HostCall, a: RaiserValue[]): RaiserValue => {

@@ -48,6 +48,7 @@ export interface NeonEvent {
 	deltaMode: number;     // onWheel: DOM_DELTA_PIXEL for layout points (a touch pan, a trackpad), DOM_DELTA_LINE for wheel notches
 	files: string[];       // onDrop: the dropped files, as paths on a desktop window and as blob: URLs in a browser
 	propagationStopped: boolean;
+	defaultPrevented: boolean;
 }
 
 export const DOM_DELTA_PIXEL = 0;
@@ -59,12 +60,18 @@ export function neonEvent(type: string): NeonEvent {
 		altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, isComposing: false,
 		scancode: 0, mods: 0, consumedMods: 0, unshifted: 0, text: "", imeHandled: false, cursor: 0,
 		button: 0, pressed: false, pointerOrigin: false, locationX: 0, locationY: 0, movementX: 0, movementY: 0, deltaX: 0, deltaY: 0, deltaMode: DOM_DELTA_PIXEL,
-		files: [], propagationStopped: false,
+		files: [], propagationStopped: false, defaultPrevented: false,
 	};
 }
 
 export function stopPropagation(this e: NeonEvent): void {
 	e.propagationStopped = true;
+}
+
+// From onPointerDown or onPointerDownCapture: the press leaves the focus, and a field's caret, where they are, as
+// preventDefault() on a page's mousedown does. The nodes around still hear the press.
+export function preventDefault(this e: NeonEvent): void {
+	e.defaultPrevented = true;
 }
 
 // "onPress" → "click". Every host derives the type the same way, so a handler

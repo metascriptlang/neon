@@ -1,8 +1,11 @@
 import { View, ViewHandle, Void } from "../../../src/components/primitives";
 import { NeonNode } from "../../../src/render/hostTypes";
-import { NeonEvent } from "../../../src/render/event";
+import { NeonEvent, preventDefault } from "../../../src/render/event";
 import { AreaPointerEvent, VoidAreaHandle } from "../../../src/render/voidAreaHandle";
 import { element } from "../../../src/macros/ui/element";
+import { mountGuest } from "../../../src/platform/raiser/guest";
+
+export { raiserDispatch, raiserDispose } from "../../../src/platform/raiser/guest";
 
 let heard: string[] = [];
 let field: ViewHandle | null = null;
@@ -28,7 +31,10 @@ export function leaveField(): void { (field as ViewHandle).exitPointerLock(); }
 export function lockScene(): void { const _asked = (scene as VoidAreaHandle).requestPointerLock(); }
 export function leaveScene(): void { (scene as VoidAreaHandle).exitPointerLock(); }
 
-export function Panes(): NeonNode {
+export function panes(root: int32): void { mountGuest(root, Panes); }
+export function bar(root: int32): void { mountGuest(root, Bar); }
+
+function Panes(): NeonNode {
 	return element(<View style={{ flexDirection: "row" }}>
 		<View style={{ width: 100, height: 100 }} ref={(h: ViewHandle): void => { field = h; }}
 			onPointerMove={(e: NeonEvent): void => { heard.push(`field ${e.x} went ${e.movementX},${e.movementY}`); }}
@@ -38,5 +44,12 @@ export function Panes(): NeonNode {
 			h.onPointer((e: AreaPointerEvent): void => { heard.push(`scene went ${e.dx}`); });
 			h.onPointerLockChange((locked: boolean): void => { heard.push(`scene holds ${locked}`); });
 		}} />
+	</View>);
+}
+
+function Bar(): NeonNode {
+	return element(<View onPointerDown={(e: NeonEvent): void => { heard.push(`around ${e.defaultPrevented}`); }}>
+		<View style={{ width: 100, height: 50 }} onPointerDown={(e: NeonEvent): void => { e.preventDefault(); }} />
+		<View style={{ width: 100, height: 50 }} />
 	</View>);
 }
