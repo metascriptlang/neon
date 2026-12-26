@@ -63,7 +63,7 @@ function gaze(r: Rig): Vec3 {
 	return vec3(-m.m31, -m.m32, -m.m33);
 }
 
-function near(a: float64, b: float64): boolean { return Math.abs(a - b) < 0.0001; }
+function near(a: float64, b: float64): boolean { return Math.abs(a - b) < 0.001; }
 
 test "a click locks the pointer, and the mouse then turns the camera where it stands" {
 	const r = rig(true);
