@@ -53,6 +53,8 @@ import { accessor } from "../../core/signal";
 import { flush } from "../../core/runtime";
 import { requestInputFrame, cancelFrame } from "../../animation/frame";
 import { ImageMaker, getAreaImageContext } from "./areaScope";
+import { WindowPointerLock } from "./pointerLock";
+import { PointerLockHost, exitLock } from "../../render/pointerLock";
 import { AreaFace, getAreaFaceContext } from "./areaFace";
 import { AreaImage } from "./areaImage";
 
@@ -136,6 +138,7 @@ export interface AreaWindow {
 	dirty: () => void;
 	setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32) => void;
 	setCursor: ((cursor: Cursor) => void) | null;
+	pointerLock: WindowPointerLock | null;
 	clipboard: TextClipboard | null;
 	// Hears what the focused text field can do, for a window whose menu has an Edit menu.
 	setEditCommands: ((commands: EditAction[]) => void) | null;
@@ -187,9 +190,16 @@ function applyAreaStyle(vh: VoidHost, style: Style): void {
 	}
 }
 
+function areaLock(vh: VoidHost, node: HostNode): { host: PointerLockHost, node: unknown } | null {
+	const host = vh.host.pointerLock;
+	return host === null ? null : { host: host as PointerLockHost, node };
+}
+
 export function openWindowArea(w: AreaWindow): VoidArea {
 	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), w.font, w.family);
+	if (w.pointerLock !== null) { vh.lockPointerThrough(w.pointerLock as WindowPointerLock); }
 	const hub = createAreaHub({
+		pointerLock: areaLock(vh, vh.root),
 		initialPixelWidth: w.pixelWidth(),
 		initialPixelHeight: w.pixelHeight(),
 		requestFrame: w.requestFrame,
@@ -220,6 +230,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		subs: [],
 	};
 	vh.host.voidArea = (node: HostNode): VoidArea => openSubArea(area, node);
+	vh.host.addEvent(vh.root, "onPointerLockChange", (e: NeonEvent): void => { hub.pointerLockChanged(); });
 	w.opened(area);
 	const leaveWaits = layOutLoadsWith((): void => {
 		const _awaited = settleLoads();
@@ -325,6 +336,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 			leaveWaits();
 			dropCaptures(area, "the area was released before its next frame was drawn");
 			dropQueuedInput(area);
+			hub.handle.exitPointerLock();
 			scriptedTouches = scriptedTouches.filter((entry: ScriptedTouch): boolean => entry.area !== area);
 			vh.scene.close();
 			w.released(area);
@@ -351,6 +363,7 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 	const parent = a.hub;
 	let sub: SubArea | null = null;
 	const own = createAreaHub({
+		pointerLock: areaLock(a.vh, node),
 		initialPixelWidth: 0 as int32,
 		initialPixelHeight: 0 as int32,
 		requestFrame: parent.handle.requestFrame,
@@ -381,7 +394,8 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 		const y = (at.y * a.scale) as float64;
 		const inside = x >= 0.0 && y >= 0.0 && x < (own.handle.pixelWidth() as float64) && y < (own.handle.pixelHeight() as float64);
 		const press = e.kind === AreaPointerKind.Button;
-		const takes = inside && a.vh.takesPointer(n);
+		const holder = a.vh.pointerLock();
+		const takes = holder !== null ? holder === n : inside && a.vh.takesPointer(n);
 		if (press && e.pressed && takes) { s.holds = true; }
 		if (takes || s.holds) { own.pointer({ ...e, pixelX: x, pixelY: y }); }
 		if ((press && !e.pressed) || (e.kind === AreaPointerKind.Leave && !dragOutlives(e))) { s.holds = false; }
@@ -404,6 +418,10 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 			onPointer: (fn: (e: AreaPointerEvent) => void): Unsubscribe => listen<AreaPointerEvent>(pointers, fn),
 			onFocus: (fn: (e: boolean) => void): Unsubscribe => listen<boolean>(focuses, fn),
 			setImeRect: own.handle.setImeRect,
+			requestPointerLock: own.handle.requestPointerLock,
+			exitPointerLock: own.handle.exitPointerLock,
+			hasPointerLock: own.handle.hasPointerLock,
+			onPointerLockChange: own.handle.onPointerLockChange,
 		},
 		enter: own.enter,
 		addLayer: (layer: AreaLayer): Unsubscribe => own.addLayer(layer.hit === null ? layer : {
@@ -429,6 +447,7 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 		textListeners: own.textListeners,
 		focus: own.focus,
 		resize: own.resize,
+		pointerLockChanged: own.pointerLockChanged,
 		close: own.close,
 	};
 	const measure = (): void => {
@@ -442,6 +461,7 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 		}
 	};
 	a.vh.host.addEvent(node, "onLayout", (e: NeonEvent): void => { measure(); });
+	a.vh.host.addEvent(node, "onPointerLockChange", (e: NeonEvent): void => { own.pointerLockChanged(); });
 	a.subs.push(s);
 	return {
 		host: a.vh.host,
@@ -485,6 +505,7 @@ export function windowHost(w: AreaWindow): Host {
 			dirty: w.dirty,
 			setImeRect: w.setImeRect,
 			setCursor: w.setCursor,
+			pointerLock: w.pointerLock,
 			clipboard: w.clipboard,
 			setEditCommands: w.setEditCommands,
 			opened: (area: WindowArea): void => {
@@ -612,7 +633,19 @@ function chordBack(e: AreaKeyEvent, code: string): boolean {
 	return code === "ArrowLeft" && mods.has(AreaKeyMod.Alt) && !mods.has(AreaKeyMod.Super);
 }
 
+// W3C asks for a way out that the app cannot take away, and names Esc. As in Chromium (exclusive_access_manager.cc), it
+// takes no modifier and the content does not hear it.
+function leavesLock(a: WindowArea, e: AreaKeyEvent, code: string): boolean {
+	const held = [AreaKeyMod.Shift, AreaKeyMod.Ctrl, AreaKeyMod.Alt, AreaKeyMod.Super];
+	return code === "Escape" && e.action === AreaKeyAction.Press && !held.some((m: AreaKeyMod): boolean => e.mods.has(m)) && a.vh.pointerLock() !== null;
+}
+
 export function deliverKey(a: WindowArea, e: AreaKeyEvent, code: string): NeonEvent {
+	if (leavesLock(a, e, code)) {
+		drainInput(a);
+		flush((): void => { exitLock(a.vh.host.pointerLock, a.vh.pointerLock()); });
+		return areaKeyEvent(e, code, a.composing);
+	}
 	a.hub.key(e);
 	drainInput(a);
 	const ev = areaKeyEvent(e, code, a.composing);
@@ -701,14 +734,14 @@ function keptFromContent(a: WindowArea, e: AreaPointerEvent): boolean {
 	if (e.kind === AreaPointerKind.Button) { drainInput(a); }
 	const motion = e.kind === AreaPointerKind.Motion;
 	const wheel = e.kind === AreaPointerKind.Wheel;
-	const per = wheel && e.deltaMode === DOM_DELTA_PIXEL ? a.scale : 1.0 as float32;
+	const per = motion || e.deltaMode === DOM_DELTA_PIXEL ? a.scale : 1.0 as float32;
 	const kept = flush((): boolean => a.vh.pointerFirst(name as string, {
 		type: motion ? "pointermove" : wheel ? "wheel" : e.pressed ? "pointerdown" : "pointerup",
 		x: (e.pixelX as float32) / a.scale, y: (e.pixelY as float32) / a.scale,
 		button: motion ? a.held : wheel ? 0 as int32 : e.button,
 		pressed: motion ? a.held > (0 as int32) : e.pressed && !wheel,
 		mods: (e.mods as uint16) as number,
-		dx: wheel ? (e.dx as float32) / per : 0.0, dy: wheel ? (e.dy as float32) / per : 0.0, deltaMode: e.deltaMode,
+		dx: wheel || motion ? (e.dx as float32) / per : 0.0, dy: wheel || motion ? (e.dy as float32) / per : 0.0, deltaMode: e.deltaMode,
 	}));
 	if (kept && !motion && !wheel) { holdButton(a, e); }
 	return kept;
@@ -753,7 +786,7 @@ function queueContinuous(a: WindowArea, e: AreaPointerEvent): void {
 	if (n > 0) {
 		const last = a.queued[n - 1];
 		if (e.kind === AreaPointerKind.Motion && last.kind === AreaPointerKind.Motion && sameMods(last, e)) {
-			a.queued[n - 1] = e;
+			a.queued[n - 1] = { ...e, dx: last.dx + e.dx, dy: last.dy + e.dy };
 			return;
 		}
 		if (e.kind === AreaPointerKind.Wheel && last.kind === AreaPointerKind.Wheel && last.deltaMode === e.deltaMode && sameMods(last, e)) {
@@ -794,7 +827,7 @@ function dispatchPointer(a: WindowArea, e: AreaPointerEvent): void {
 	const y = (e.pixelY as float32) / a.scale;
 	const mods = (e.mods as uint16) as number;
 	if (e.kind === AreaPointerKind.Motion) {
-		a.vh.pointerMove(x, y, a.held, a.held > (0 as int32), mods);
+		a.vh.pointerMove(x, y, a.held, a.held > (0 as int32), mods, (e.dx as float32) / a.scale, (e.dy as float32) / a.scale);
 	} else if (e.kind === AreaPointerKind.Wheel) {
 		if (e.deltaMode === DOM_DELTA_PIXEL) {
 			a.vh.wheel(x, y, (e.dx as float32) / a.scale, (e.dy as float32) / a.scale, DOM_DELTA_PIXEL, mods);
@@ -872,7 +905,10 @@ export function syncTextInput(a: WindowArea, set: (on: boolean) => void): void {
 export function deliverFocus(a: WindowArea, focused: boolean): void {
 	a.hub.focus(focused);
 	drainInput(a);
-	flush((): void => { a.vh.setWindowFocus(focused); });
+	flush((): void => {
+		a.vh.setWindowFocus(focused);
+		a.vh.pointerLock();
+	});
 }
 
 export struct DueLayer {

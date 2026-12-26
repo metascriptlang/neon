@@ -1,6 +1,7 @@
 import { Style, StyleValue } from "./style";
 import { NeonEvent } from "./event";
 import { AreaHub } from "./voidAreaHandle";
+import { PointerLockHost } from "./pointerLock";
 import { Accessor } from "../core/signal";
 
 export type HostNode = unknown;
@@ -87,6 +88,7 @@ export interface Host {
 	measureText: ((text: string, style: Style) => TextMeasure) | null;
 	focus?: ((node: HostNode, focused: boolean) => void) | null;
 	accessibilityFocus?: ((node: HostNode) => void) | null;
+	pointerLock?: PointerLockHost | null;
 	measureInWindow?: ((node: HostNode) => Result<MeasureRect, MeasureError>) | null;
 	measureLayout?: ((node: HostNode, ancestor: HostNode) => Result<MeasureRect, MeasureError>) | null;
 	// Optional capability: the host's top layer, where a Portal that names no

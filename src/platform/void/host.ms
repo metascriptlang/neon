@@ -2,6 +2,7 @@ import { Host, HostNode, NeonNode } from "../../render/host";
 import { Accessor } from "../../core/signal";
 import { flush, getOwner } from "../../core/runtime";
 import { TextSpan, TextMeasure, MeasureRect, MeasureError } from "../../render/hostTypes";
+import { AreaPointerLock, WindowPointerLock } from "./pointerLock";
 import { spanParagraph, spanText } from "../../render/spanHost";
 import { overlayLayer, TOP_LAYER } from "../../render/overlayLayer";
 import { NeonEvent, neonEvent, DOM_DELTA_LINE } from "../../render/event";
@@ -605,7 +606,7 @@ export interface VoidHost {
 	hearsFirst: (name: string) => boolean;
 	pointerFirst: (name: string, at: FirstPointer) => boolean;
 	pointerDown: (x: float32, y: float32, button: int32, mods?: number) => boolean;
-	pointerMove: (x: float32, y: float32, button: int32, pressed: boolean, mods?: number) => boolean;
+	pointerMove: (x: float32, y: float32, button: int32, pressed: boolean, mods?: number, movementX?: float32, movementY?: float32) => boolean;
 	pointerUp: (x: float32, y: float32, button: int32, mods?: number) => boolean;
 	// A finger's touch events, from its landing to its lift; the presses it makes come through pointerDown and pointerUp.
 	fingerTouch: (phase: TouchPhase, x: float32, y: float32, mods?: number) => void;
@@ -640,6 +641,9 @@ export interface VoidHost {
 	setEditingState: (node: VoidNode, value: TextEditingValue) => void;
 	onDirty: (fn: () => void) => void;
 	onCursor: (fn: (cursor: Cursor) => void) => void;
+	lockPointerThrough: (window: WindowPointerLock) => void;
+	// The node that holds the pointer, after asking the window whether it still does.
+	pointerLock: () => VoidNode | null;
 	mutate: (body: () => void) => void;
 	snapshot: () => DevNode;
 	describe: (n: VoidNode) => DevNode;
@@ -1369,6 +1373,7 @@ export function createVoidHostWith(
 	let windowFocused = true;
 	let dirtyListener: (() => void) | null = null;
 	let cursorListener: ((cursor: Cursor) => void) | null = null;
+	let pointerLock: AreaPointerLock | null = null;
 
 	// A frame has been asked for and its layout has not come. The scene's own dirt cannot stand for it: a font another
 	// host resolves or a texture that is replaced marks this scene too, and asks for no frame.
@@ -2234,6 +2239,7 @@ export function createVoidHostWith(
 		}
 		endFontWaits((waiting: VoidNode): boolean => waiting.disposed);
 		if (focusWaiting !== null && (focusWaiting as VoidNode).disposed) { focusWaiting = null; }
+		if (pointerLock !== null) { (pointerLock as AreaPointerLock).leave((held: HostNode): boolean => (held as VoidNode).disposed); }
 		tree.drop(n);
 	};
 
@@ -2837,8 +2843,13 @@ export function createVoidHostWith(
 	let lastX: float32 = 0.0;
 	let lastY: float32 = 0.0;
 
+	const locked = (): VoidNode | null => pointerLock === null ? null : (pointerLock as AreaPointerLock).node as VoidNode | null;
+
+	const nodeUnder = (x: float32, y: float32): VoidNode | null => locked() ?? deepestAt(tree, root, x, y, null);
+
 	// From onPointerDown until that button's release, the pressed node keeps the pointer, as RN's touch target does.
 	const pointerTarget = (x: float32, y: float32): VoidNode | null => {
+		if (locked() !== null) { return locked(); }
 		if (captured !== null && !(captured as VoidNode).disposed && attached(captured as VoidNode)) { return captured; }
 		return deepestAt(tree, root, x, y, null);
 	};
@@ -2979,17 +2990,33 @@ export function createVoidHostWith(
 		return false;
 	};
 
+	// W3C: a locked <Void> hears the pointer alone, with what is drawn in it, wherever on the window the lock found it.
+	const lockedOut = (layer: AreaLayer): boolean => {
+		const holder = locked();
+		if (holder === null) { return false; }
+		const slot = slotNode(layer);
+		return (holder !== root && (holder as VoidNode).tag !== "void") || slot === null || !within(tree, slot as VoidNode, holder as VoidNode);
+	};
+
+	const layerPoint = (x: float32, y: float32): Vec2 => {
+		const holder = locked();
+		if (holder === null || (holder as VoidNode).ref.hitTest(vec2(x, y))) { return vec2(x, y); }
+		const size = (holder as VoidNode).ref.content();
+		return (holder as VoidNode).ref.localToGlobal(vec2(size.w * 0.5, size.h * 0.5));
+	};
+
 	const topLayerTaking = (x: float32, y: float32, kind: AreaPointerKind, ev: NeonEvent, under: VoidNode | null, names: string[], byFocus: boolean = false): AreaLayer | null => {
 		if (layerOrder === null) { return null; }
 		const order = (layerOrder as () => AreaLayer[])();
+		const p = layerPoint(x, y);
 		for (let i = order.length - 1; i >= 0; i -= 1) {
-			if (covered(order[i], under) || claimedOver(order[i], under, names, byFocus)) { continue; }
+			if (lockedOut(order[i]) || covered(order[i], under) || claimedOver(order[i], under, names, byFocus)) { continue; }
 			const slot = slotNode(order[i]);
 			if (slot !== null && !takesPointer(tree, slot as VoidNode)) { continue; }
 			const hit = order[i].hit;
-			if (hit !== null && guardTop !== null && slot !== null && !owned(slot as VoidNode) && !(slot as VoidNode).ref.hitTest(vec2(x, y))) { continue; }
+			if (hit !== null && guardTop !== null && slot !== null && !owned(slot as VoidNode) && !(slot as VoidNode).ref.hitTest(p)) { continue; }
 			if (hit !== null && !admitsLayer(slot, kind)) { return null; }
-			if (hit !== null && (hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(x, y, kind, ev)) {
+			if (hit !== null && (hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(p.x, p.y, kind, ev)) {
 				return order[i];
 			}
 		}
@@ -3004,7 +3031,8 @@ export function createVoidHostWith(
 
 	const tellLayer = (layer: AreaLayer, x: float32, y: float32, kind: AreaPointerKind, ev: NeonEvent): void => {
 		const hit = layer.hit;
-		if (hit !== null && admitsLayer(slotNode(layer), kind)) { (hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(x, y, kind, ev); }
+		const p = layerPoint(x, y);
+		if (hit !== null && admitsLayer(slotNode(layer), kind)) { (hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(p.x, p.y, kind, ev); }
 	};
 
 	const leaveLayer = (x: float32, y: float32): void => {
@@ -3089,6 +3117,7 @@ export function createVoidHostWith(
 
 	// W3C pointerleave/pointerenter do not bubble: left nodes hear it deepest first, then entered nodes outermost first.
 	const hoverTo = (under: VoidNode | null, x: float32, y: float32): void => {
+		if (locked() !== null) { return; }
 		const next = [...inputPath(under), ...hoveredOutside()];
 		const left: VoidNode[] = [];
 		for (const n of hovered) {
@@ -3135,8 +3164,13 @@ export function createVoidHostWith(
 		const target = pointerTarget(at.x, at.y);
 		if (target === null) { return false; }
 		const ev = pointerEvent(at.type, at.x, at.y, at.button, at.pressed, at.mods);
-		ev.deltaX = at.dx;
-		ev.deltaY = at.dy;
+		if (at.type === "pointermove") {
+			ev.movementX = at.dx;
+			ev.movementY = at.dy;
+		} else {
+			ev.deltaX = at.dx;
+			ev.deltaY = at.dy;
+		}
 		ev.deltaMode = at.deltaMode;
 		const local = (target as VoidNode).ref.globalToLocal(vec2(at.x, at.y));
 		ev.locationX = local.x;
@@ -3161,13 +3195,29 @@ export function createVoidHostWith(
 		return false;
 	};
 
+	const tellLock = (node: HostNode | null): void => {
+		const n = node as VoidNode | null;
+		if (n !== null && !n.disposed && attached(n)) { fire(n, "onPointerLockChange", pointerEvent("pointerlockchange", lastX, lastY, 0 as int32, false)); }
+	};
+
+	const lockMoved = (lost: HostNode | null, gained: HostNode | null): void => {
+		const layer = capturedLayer;
+		if (layer !== null && lockedOut(layer as AreaLayer)) {
+			capturedLayer = null;
+			tellLayer(layer as AreaLayer, lastX, lastY, AreaPointerKind.Leave, pointerEvent("pointercancel", lastX, lastY, 0 as int32, false));
+		}
+		if (hoverLayer !== null && lockedOut(hoverLayer as AreaLayer)) { leaveLayer(lastX, lastY); }
+		tellLock(lost);
+		tellLock(gained);
+	};
+
 	const pointerDown = (x: float32, y: float32, button: int32, mods?: number): boolean => {
 		const ev = pointerEvent("pointerdown", x, y, button, true, mods);
 		if (capturedLayer !== null) {
 			tellLayer(capturedLayer as AreaLayer, x, y, AreaPointerKind.Button, ev);
 			return true;
 		}
-		const under = deepestAt(tree, root, x, y, null);
+		const under = nodeUnder(x, y);
 		const focusTarget = focusableAlong(inputPath(under));
 		const span = under === null ? null : spanAt(under as VoidNode, x, y);
 		const spanPress = span !== null && (span as TextSpan).onPress !== null;
@@ -3204,14 +3254,16 @@ export function createVoidHostWith(
 		return takes;
 	};
 
-	const pointerMove = (x: float32, y: float32, button: int32, pressed: boolean, mods?: number): boolean => {
+	const pointerMove = (x: float32, y: float32, button: int32, pressed: boolean, mods?: number, movementX?: float32, movementY?: float32): boolean => {
 		const ev = pointerEvent("pointermove", x, y, button, pressed, mods);
+		ev.movementX = movementX ?? 0.0;
+		ev.movementY = movementY ?? 0.0;
 		if (capturedLayer !== null) {
 			tellLayer(capturedLayer as AreaLayer, x, y, AreaPointerKind.Motion, ev);
 			pointerAt("onPointerMove", slotNode(capturedLayer as AreaLayer), x, y, ev);
 			return true;
 		}
-		const under = deepestAt(tree, root, x, y, null);
+		const under = nodeUnder(x, y);
 		const takes = captured !== null || handles(under, HOVER_HANDLERS);
 		if (captured !== null) { leaveLayer(x, y); }
 		else {
@@ -3238,7 +3290,7 @@ export function createVoidHostWith(
 			pointerAt("onPointerUp", slotNode(layer as AreaLayer), x, y, ev);
 			return true;
 		}
-		const under = deepestAt(tree, root, x, y, null);
+		const under = nodeUnder(x, y);
 		if (fieldDrag !== null && primary(button)) {
 			fieldDrag = null;
 			clicks.release(x, y, ev.timeStamp);
@@ -3363,7 +3415,7 @@ export function createVoidHostWith(
 			tellLayer(capturedLayer as AreaLayer, x, y, AreaPointerKind.Wheel, ev);
 			return true;
 		}
-		const under = deepestAt(tree, root, x, y, null);
+		const under = nodeUnder(x, y);
 		const zoomed = topLayerTaking(x, y, AreaPointerKind.Wheel, ev, under, WHEEL_HANDLERS);
 		if (zoomed !== null) {
 			pointerAt("onWheel", slotNode(zoomed as AreaLayer), x, y, ev);
@@ -3827,6 +3879,14 @@ export function createVoidHostWith(
 		},
 		onDirty: (fn: () => void): void => { dirtyListener = fn; },
 		onCursor: (fn: (cursor: Cursor) => void): void => { cursorListener = fn; },
+		lockPointerThrough: (window: WindowPointerLock): void => {
+			pointerLock = new AreaPointerLock(window, lockMoved);
+			host.pointerLock = (pointerLock as AreaPointerLock).host();
+		},
+		pointerLock: (): VoidNode | null => {
+			if (pointerLock !== null) { (pointerLock as AreaPointerLock).follow(); }
+			return locked();
+		},
 		mutate: (body: () => void): void => {
 			const clear = scene.clear;
 			const camera = scene.cam;

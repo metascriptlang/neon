@@ -29,6 +29,7 @@ import { VoidAreaHandle } from "../render/voidAreaHandle";
 import { applyRef } from "../render/bind";
 import { VoidSpace, getVoidScopeContext, getVoidAreaContext } from "../render/voidScope";
 import { ElementHandle } from "../render/measure";
+import { PointerLockOptions, refusedLock, requestLock, exitLock, holdsLock } from "../render/pointerLock";
 export { ElementHandle, DOMRect, MeasureRect, MeasureError } from "../render/measure";
 import { visibleContentAttr } from "../render/visibleContent";
 import {
@@ -312,6 +313,8 @@ export interface InteractiveProps extends HostProps {
 	onPointerMove?: ((e: NeonEvent) => void) | null;
 	onPointerUp?: ((e: NeonEvent) => void) | null;
 	onWheel?: ((e: NeonEvent) => void) | null;
+	// The View took or lost the pointer its ref asked for; hasPointerLock() says which.
+	onPointerLockChange?: ((e: NeonEvent) => void) | null;
 	// Heard from the outside in before the content under the pointer; stopPropagation() keeps the event from the content,
 	// its <Void> areas, scenes and scrolling included.
 	onPointerDownCapture?: ((e: NeonEvent) => void) | null;
@@ -338,6 +341,7 @@ function interactiveEvents(props: InteractiveProps, evts: VEvent[]): VEvent[] {
 	if (props.onPointerMove !== null) { evts.push(evt("onPointerMove", props.onPointerMove as (e: NeonEvent) => void)); }
 	if (props.onPointerUp !== null) { evts.push(evt("onPointerUp", props.onPointerUp as (e: NeonEvent) => void)); }
 	if (props.onWheel !== null) { evts.push(evt("onWheel", props.onWheel as (e: NeonEvent) => void)); }
+	if (props.onPointerLockChange !== null) { evts.push(evt("onPointerLockChange", props.onPointerLockChange as (e: NeonEvent) => void)); }
 	if (props.onPointerDownCapture !== null) { evts.push(evt("onPointerDownCapture", props.onPointerDownCapture as (e: NeonEvent) => void)); }
 	if (props.onPointerMoveCapture !== null) { evts.push(evt("onPointerMoveCapture", props.onPointerMoveCapture as (e: NeonEvent) => void)); }
 	if (props.onPointerUpCapture !== null) { evts.push(evt("onPointerUpCapture", props.onPointerUpCapture as (e: NeonEvent) => void)); }
@@ -487,6 +491,16 @@ export class ViewHandle extends ElementHandle {
 
 	focus(): void { this.setFocused(true); }
 	blur(): void { this.setFocused(false); }
+
+	// Until the lock ends, the cursor is hidden, x and y hold, and this View alone hears the pointer, with movementX and
+	// movementY. Esc, the window losing its focus and the View leaving the tree end it too: onPointerLockChange says so.
+	requestPointerLock(options: PointerLockOptions = {}): Promise<void> {
+		if (!this.mounted()) { return refusedLock("the View is not mounted"); }
+		return requestLock(this.host.pointerLock ?? null, this.node, options);
+	}
+
+	exitPointerLock(): void { exitLock(this.host.pointerLock ?? null, this.node); }
+	hasPointerLock(): boolean { return holdsLock(this.host.pointerLock ?? null, this.node); }
 
 	measureText(text: string, style: Style): TextMeasure {
 		if (!this.mounted()) { throw "View.measureText was called after the View unmounted"; }

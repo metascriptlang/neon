@@ -1,4 +1,5 @@
 import { NeonEvent } from "./event";
+import { PointerLockHost, PointerLockOptions, requestLock, exitLock, holdsLock } from "./pointerLock";
 import { RaiseError, createErrorRoute } from "../core/boundary";
 
 export enum AreaKeyAction {
@@ -89,6 +90,10 @@ export interface VoidAreaHandle {
 	onPointer: (fn: (e: AreaPointerEvent) => void) => Unsubscribe;
 	onFocus: (fn: (focused: boolean) => void) => Unsubscribe;
 	setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32) => void;
+	requestPointerLock: (options?: PointerLockOptions) => Promise<void>;
+	exitPointerLock: () => void;
+	hasPointerLock: () => boolean;
+	onPointerLockChange: (fn: (locked: boolean) => void) => Unsubscribe;
 }
 
 export interface Listeners<T> {
@@ -153,6 +158,7 @@ export interface AreaHub {
 	textListeners: () => int32;
 	focus: (focused: boolean) => void;
 	resize: (e: AreaResize) => void;
+	pointerLockChanged: () => void;
 	close: () => void;
 }
 
@@ -162,6 +168,7 @@ export interface AreaOps {
 	requestFrame: () => void;
 	setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32) => void;
 	enter?: ((mount: () => void) => void) | null;
+	pointerLock?: { host: PointerLockHost, node: unknown } | null;
 }
 
 class LayerGuard {
@@ -189,6 +196,9 @@ export function createAreaHub(ops: AreaOps): AreaHub {
 	const pointers = listeners<AreaPointerEvent>();
 	const focuses = listeners<boolean>();
 	const resizes = listeners<AreaResize>();
+	const locks = listeners<boolean>();
+	const lockHost = ops.pointerLock?.host ?? null;
+	const lockNode = ops.pointerLock?.node ?? null;
 	let width = ops.initialPixelWidth;
 	let height = ops.initialPixelHeight;
 	let scale: float32 = 1.0;
@@ -212,6 +222,10 @@ export function createAreaHub(ops: AreaOps): AreaHub {
 			onPointer: pointers.add,
 			onFocus: focuses.add,
 			setImeRect: ops.setImeRect,
+			requestPointerLock: (options?: PointerLockOptions): Promise<void> => requestLock(lockHost, lockNode, options ?? {}),
+			exitPointerLock: (): void => { exitLock(lockHost, lockNode); },
+			hasPointerLock: (): boolean => holdsLock(lockHost, lockNode),
+			onPointerLockChange: locks.add,
 		},
 		enter: ops.enter !== null ? ops.enter as (mount: () => void) => void : (mount: () => void): void => { mount(); },
 		addLayer: (layer: AreaLayer): Unsubscribe => {
@@ -267,6 +281,7 @@ export function createAreaHub(ops: AreaOps): AreaHub {
 			scale = e.scale;
 			resizes.emit(e);
 		},
+		pointerLockChanged: (): void => { locks.emit(holdsLock(lockHost, lockNode)); },
 		close: (): void => {
 			keys.clear();
 			texts.clear();
@@ -274,6 +289,7 @@ export function createAreaHub(ops: AreaOps): AreaHub {
 			pointers.clear();
 			focuses.clear();
 			resizes.clear();
+			locks.clear();
 			layers = [];
 			guards = [];
 			prepared = [];

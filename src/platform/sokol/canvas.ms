@@ -2,7 +2,7 @@ import { gfxSetup, fbWidth, fbHeight, dpiScale } from "../../../../void/src/host
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
 import {
-	AppEvent, onAppEvent, setTextInput, setImeRect, safeArea, keyboardHeight, setClipboard, clipboard,
+	AppEvent, onAppEvent, setTextInput, setImeRect, safeArea, keyboardHeight, setClipboard, clipboard, lockMouse, mouseLocked,
 } from "../../../../void/src/host/window";
 import { publishKeyboard, publishSafeArea } from "../../render/environment";
 import { canvasFont } from "./canvasFont";
@@ -11,6 +11,8 @@ import { Host, HostNode, NeonNode, render } from "../../render/host";
 import { flush } from "../../core/runtime";
 import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
 import { TextClipboard } from "../void/host";
+import { WindowPointerLock } from "../void/pointerLock";
+import { PointerLockOptions } from "../../render/pointerLock";
 import {
 	WindowArea,
 	windowHost,
@@ -93,6 +95,22 @@ when (ios || android) {
 	function canvasClipboard(): TextClipboard | null { return { write: writeClipboard, read: clipboard }; }
 }
 
+when (ios || android) {
+	function canvasPointerLock(): WindowPointerLock | null { return null; }
+} else {
+	function canvasPointerLock(): WindowPointerLock | null {
+		return {
+			request: (options: PointerLockOptions): Result<void, string> => {
+				if (options.unadjustedMovement === true) { return Result.err("requestPointerLock: this window has no unadjusted movement"); }
+				lockMouse(true);
+				return Result.ok(null);
+			},
+			release: (): void => { lockMouse(false); },
+			held: (): boolean => mouseLocked(),
+		};
+	}
+}
+
 export interface CanvasOptions {
 	width: number;
 	height: number;
@@ -147,6 +165,7 @@ function canvasHost(c: Canvas): Host {
 			setImeRect(pixelX, pixelY, pixelW, pixelH);
 		},
 		clipboard: canvasClipboard(),
+		pointerLock: canvasPointerLock(),
 		opened: (area: WindowArea): void => {
 			c.area = area;
 			c.input = sokolInput(area);
@@ -198,6 +217,7 @@ function frameCanvas(): void {
 	flush();
 	if (c.area === null) { return; }
 	const area = c.area as WindowArea;
+	flush((): void => { area.vh.pointerLock(); });
 	followTextFocus(area);
 	const width = fbWidth();
 	const height = fbHeight();
