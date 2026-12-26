@@ -1,5 +1,5 @@
 import { TrackRoute } from "./route";
-import { settleValue } from "./settle";
+import { settleValue } from "./settlePulse";
 import { requestFrame, frameNow } from "../animation/frame";
 import { Easing, EasingFunction, bezier } from "pulse/src/easing";
 import { createSpring, position, springByDuration } from "pulse/src/spring";

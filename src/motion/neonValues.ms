@@ -8,7 +8,7 @@ import { EventMapping, event } from "pulse/src/event";
 import { MotionPolicy } from "pulse/src/policy";
 import { AnimatedValue } from "pulse/src/value";
 import { hostMotionPolicy, neonClock } from "./neon";
-import { settleValue } from "./settle";
+import { settleValue } from "./settlePulse";
 
 export function createAnimatedValue(
 	initial: float64,

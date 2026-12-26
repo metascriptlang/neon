@@ -9,7 +9,7 @@ import { MotionPolicy } from "pulse/src/policy";
 import { Composition, MotionTarget } from "pulse/src/target";
 import { AnimatedValue } from "pulse/src/value";
 import { TrackRoute } from "./route";
-import { settlePlayer, settleValue } from "./settle";
+import { settlePlayer, settleValue } from "./settlePulse";
 import { ViewHandle } from "../components/primitives";
 import { HostNode } from "../render/hostTypes";
 import { ClaimMark, Style, StyleClaim, StyleValue, readsFollowed } from "../render/style";
