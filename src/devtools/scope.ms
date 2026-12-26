@@ -19,6 +19,8 @@ export interface DevArea {
 	busy: () => boolean;
 	drainMotion: () => void;
 	unproven: (typing: boolean) => string | null;
+	// What outside `top` would hear a pointer at this point, or null.
+	foreignAt: (top: VoidNode, x: float32, y: float32) => string | null;
 	capture: (capture: AreaCapture) => void;
 	read: (out: Span<uint8>) => AreaReadRefusal | null;
 }
@@ -497,8 +499,15 @@ function heldStep(contact: HeldContact, step: string): DevActRefusal | null {
 	return null;
 }
 
+export interface ScopePoint {
+	x: float32;
+	y: float32;
+}
+
 export interface ContactOptions {
 	touch?: boolean;
+	// Where in the node, in the area's logical points, the frame `scopeMove` uses; its centre when left out.
+	at?: ScopePoint | null;
 }
 
 interface Aim {
@@ -514,8 +523,8 @@ function gestureInTheWay(area: DevArea): DevActRefusal | null {
 	return area.busy() ? refusal(DevRefusal.Busy, "a button is held or a gesture is open on this area; it is left alone") : null;
 }
 
-// The node's centre, where a pointer reaches the node itself and nothing over it.
-function aimAt(scope: DevScope, ref: DevRef): Result<Aim, DevActRefusal> {
+// A point of the node, its centre when none is named, where a pointer reaches the node itself and nothing over it.
+function aimAt(scope: DevScope, ref: DevRef, point: ScopePoint | null = null): Result<Aim, DevActRefusal> {
 	const aimed = target(scope, ref);
 	if (!aimed.ok) { return Result.err(aimed.error); }
 	const area = aimed.value;
@@ -526,20 +535,22 @@ function aimAt(scope: DevScope, ref: DevRef): Result<Aim, DevActRefusal> {
 	if (unproven !== null) { return Result.err(refusal(DevRefusal.Unsupported, unproven as string)); }
 	if (vh.settle(ref.node) === null) { return Result.err(refusal(DevRefusal.Removed, "the node was removed")); }
 	const d = vh.describe(ref.node);
-	const x = d.x + d.w / 2.0;
-	const y = d.y + d.h / 2.0;
+	const x = point === null ? d.x + d.w / 2.0 : point.x;
+	const y = point === null ? d.y + d.h / 2.0 : point.y;
 	const hit = vh.hitAt(x, y);
 	if (hit === null || !inside(vh, hit as VoidNode, ref.node)) {
 		const at = hitRef(scope, vh, hit);
 		const what = hit === null ? "no node" : at === null ? `<${(hit as VoidNode).tag}> outside the scope` : `<${(hit as VoidNode).tag}> inside the scope`;
 		return Result.err(refusal(DevRefusal.Intercepted, `the point (${x}, ${y}) lands on ${what}`, at));
 	}
+	const foreign = area.foreignAt(scope.root, x, y);
+	if (foreign !== null) { return Result.err(refusal(DevRefusal.Unsupported, foreign as string)); }
 	return Result.ok({ area, x, y, hit: hit as VoidNode });
 }
 
 export function scopeDown(scope: DevScope, ref: DevRef, options: ContactOptions = {}): Result<HeldContact, DevActRefusal> {
 	const touch = options.touch === true;
-	const aimed = aimAt(scope, ref);
+	const aimed = aimAt(scope, ref, options.at ?? null);
 	if (!aimed.ok) { return Result.err(aimed.error); }
 	const { area, x, y, hit } = aimed.value;
 	const vh = area.vh;
@@ -597,8 +608,8 @@ export function scopeCancel(contact: HeldContact): Result<void, DevActRefusal> {
 	return Result.ok(undefined);
 }
 
-export function scopePress(scope: DevScope, ref: DevRef): Result<void, DevActRefusal> {
-	const down = scopeDown(scope, ref);
+export function scopePress(scope: DevScope, ref: DevRef, options: ContactOptions = {}): Result<void, DevActRefusal> {
+	const down = scopeDown(scope, ref, options);
 	if (!down.ok) { return Result.err(down.error); }
 	return scopeUp(down.value);
 }

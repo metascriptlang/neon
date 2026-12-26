@@ -723,7 +723,7 @@ test "scopeVersion stays the same across an untouched frame and a read, moves wh
 	f.dispose();
 }
 
-test "a layer that takes pointer input under a display none ancestor leaves presses elsewhere in the area alone, and refuses them again once shown" {
+test "a layer in another pane that takes pointer input leaves presses beside it alone, hidden and shown" {
 	const f = mount(false);
 	laid(f);
 	const row = f.area.vh.tree.childrenOf(f.area.vh.tree.childrenOf(f.area.vh.root as VoidNode)[0])[0];
@@ -741,7 +741,8 @@ test "a layer that takes pointer input under a display none ancestor leaves pres
 	assert scopePress(f.app, inputIn(f.app)).ok, "a hidden layer does not refuse a press in the app";
 	f.area.vh.host.setStyle(pane as unknown as HostNode, paneStyle === null ? {} : paneStyle as Style);
 	laid(f);
-	assert reason(scopePress(f.app, pressableIn(f.app))) === DevRefusal.Unsupported.toString(), "the same layer shown refuses again";
+	const beside = scopePress(f.app, pressableIn(f.app));
+	assert beside.ok, "the same layer shown covers its own pane alone: " + why<void>(beside);
 	off();
 	assert counts.layerHits === 0, `the layer heard nothing: ${counts.layerHits}`;
 	f.dispose();

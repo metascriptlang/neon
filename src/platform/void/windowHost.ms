@@ -116,6 +116,8 @@ class SubArea {
 	layerHolds: boolean = false;
 	overScreen: boolean = false;
 	images: AreaImage[] = [];
+	// Whether it listens on the window's area for the listeners it has of its own.
+	relays: () => boolean = (): boolean => false;
 
 	constructor(node: VoidNode, hub: AreaHub) {
 		this.node = node;
@@ -227,21 +229,21 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		vh,
 		pointer: (x: float32, y: float32, pressed: boolean): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
-			if (area.hub.pointerListeners() > 0) { return { busy: false, detail: "the area has pointer listeners of its own, outside any scope" }; }
+			if (listensItself(area)) { return { busy: false, detail: AREA_LISTENS }; }
 			deliverFramePointer(area, { kind: AreaPointerKind.Button, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 1 as int32, pressed, dx: 0.0, dy: 0.0 });
 			w.requestFrame();
 			return null;
 		},
 		move: (x: float32, y: float32): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
-			if (area.hub.pointerListeners() > 0) { return { busy: false, detail: "the area has pointer listeners of its own, outside any scope" }; }
+			if (listensItself(area)) { return { busy: false, detail: AREA_LISTENS }; }
 			deliverFramePointer(area, { kind: AreaPointerKind.Motion, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 1 as int32, pressed: true, dx: 0.0, dy: 0.0 });
 			w.requestFrame();
 			return null;
 		},
 		touch: (phase: TouchStep, x: float32, y: float32, at: float64 | null): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
-			if (area.hub.pointerListeners() > 0) { return { busy: false, detail: "the area has pointer listeners of its own, outside any scope" }; }
+			if (listensItself(area)) { return { busy: false, detail: AREA_LISTENS }; }
 			const deliver = scriptedTouchOf(area);
 			if (deliver === null) { return { busy: false, detail: "this area takes no touches: its window has no touch gesture" }; }
 			(deliver as (phase: TouchStep, x: float32, y: float32, at: float64 | null) => void)(phase, x, y, at);
@@ -250,7 +252,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		},
 		wheel: (x: float32, y: float32, dx: float32, dy: float32): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
-			if (area.hub.pointerListeners() > 0) { return { busy: false, detail: "the area has pointer listeners of its own, outside any scope" }; }
+			if (listensItself(area)) { return { busy: false, detail: AREA_LISTENS }; }
 			deliverFramePointer(area, {
 				kind: AreaPointerKind.Wheel, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 0 as int32, pressed: false,
 				dx: (dx * area.scale) as float64, dy: (dy * area.scale) as float64, deltaMode: DOM_DELTA_PIXEL,
@@ -260,7 +262,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		},
 		hover: (x: float32, y: float32): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
-			if (area.hub.pointerListeners() > 0) { return { busy: false, detail: "the area has pointer listeners of its own, outside any scope" }; }
+			if (listensItself(area)) { return { busy: false, detail: AREA_LISTENS }; }
 			deliverFramePointer(area, { kind: AreaPointerKind.Motion, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 0 as int32, pressed: false, dx: 0.0, dy: 0.0 });
 			w.requestFrame();
 			return null;
@@ -287,11 +289,14 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		drainMotion: (): void => { drainInput(area); },
 		unproven: (typing: boolean): string | null => {
 			if (typing) { return area.hub.textListeners() > 0 ? "the area has text or key listeners of its own, outside any scope" : null; }
-			if (area.hub.pointerListeners() > 0) { return "the area has pointer listeners of its own, outside any scope"; }
-			for (const layer of hub.layers().concat(nestedLayers(area))) {
-				if (layer.hit !== null && vh.layerShown(layer.anchor)) { return "the area has a layer that takes pointer input, which a scope cannot place"; }
-			}
-			return null;
+			return listensItself(area) ? AREA_LISTENS : null;
+		},
+		foreignAt: (top: VoidNode, x: float32, y: float32): string | null => {
+			const layer = hub.layers().concat(nestedLayers(area)).some((l: AreaLayer): boolean =>
+				l.hit !== null && vh.layerShown(l.anchor) && vh.foreignOver(l, top, x, y));
+			if (layer) { return "a layer outside the scope takes the pointer at this point"; }
+			const listens = area.subs.some((s: SubArea): boolean => s.relays() && !insideNode(vh, s.node, top) && s.node.ref.hitTest(vec2(x, y)));
+			return listens ? "a <Void> outside the scope listens to the pointer at this point" : null;
 		},
 		capture: (capture: AreaCapture): void => { captureNextFrame(area, capture, w.requestFrame); },
 		read: (out: Span<uint8>): AreaReadRefusal | null => readDrawnFrame(area, out),
@@ -327,6 +332,20 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 	};
 }
 
+const AREA_LISTENS = "the area has pointer listeners of its own, outside any scope";
+
+// Listeners on the window's area itself, not those its nested <Void>s pass on.
+function listensItself(a: WindowArea): boolean {
+	const relayed = a.subs.filter((s: SubArea): boolean => s.relays()).length;
+	return a.hub.pointerListeners() > (relayed as int32);
+}
+
+function insideNode(vh: VoidHost, node: VoidNode, top: VoidNode): boolean {
+	let at: VoidNode | null = node;
+	while (at !== null && at !== top) { at = vh.tree.parentOf(at as VoidNode); }
+	return at !== null;
+}
+
 function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 	const n = node as VoidNode;
 	const parent = a.hub;
@@ -356,6 +375,7 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 	const s = new SubArea(n, own);
 	sub = s;
 	const pointers = new Relay<AreaPointerEvent>(own.handle.onPointer, (): Unsubscribe => parent.handle.onPointer((e: AreaPointerEvent): void => {
+		if (!a.vh.hearsScripted(n)) { return; }
 		const at = n.ref.globalToLocal(vec2((e.pixelX as float32) / a.scale, (e.pixelY as float32) / a.scale));
 		const x = (at.x * a.scale) as float64;
 		const y = (at.y * a.scale) as float64;
@@ -366,6 +386,7 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 		if (takes || s.holds) { own.pointer({ ...e, pixelX: x, pixelY: y }); }
 		if ((press && !e.pressed) || (e.kind === AreaPointerKind.Leave && !dragOutlives(e))) { s.holds = false; }
 	}));
+	s.relays = (): boolean => pointers.count > 0;
 	const keys = new Relay<AreaKeyEvent>(own.handle.onKey, (): Unsubscribe => parent.handle.onKey(own.key));
 	const texts = new Relay<string>(own.handle.onText, (): Unsubscribe => parent.handle.onText(own.text));
 	const preedits = new Relay<AreaPreedit>(own.handle.onPreedit, (): Unsubscribe => parent.handle.onPreedit(own.preedit));

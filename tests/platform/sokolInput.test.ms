@@ -821,6 +821,31 @@ test "a scope's touch contact moved over its own event times flings, though the 
 	setFrameDriver(null);
 }
 
+test "a scripted finger lands at the point it names, for the nodes there and for the listener of the <Void> around them" {
+	const log: string[] = [];
+	const say = (name: string): ((e: NeonEvent) => void) => (e: NeonEvent): void => { log.push(`${name} ${Math.round(e.x)},${Math.round(e.y)}`); };
+	const s = openCanvas(element(
+		<Void><View style={{ width: 200, height: 100 }}>
+			<Void style={{ marginLeft: 50, width: 150, height: 100 }} ref={(area: VoidAreaHandle): void => {
+				area.onPointer((e: AreaPointerEvent): void => {
+					if (e.kind === AreaPointerKind.Button) { log.push(`area ${e.device === AreaPointerDevice.Touch ? "finger" : "mouse"} ${e.pressed ? "down" : "up"} ${Math.round(e.pixelX)},${Math.round(e.pixelY)}`); }
+				});
+			}}><View style={{ width: 150, height: 100 }} onTouchStart={say("start")} onTouchEnd={say("end")} /></Void>
+		</View></Void>
+	));
+	const vh = s.area.vh;
+	const opened = openDevScope(vh.host, vh.tree.childrenOf(vh.root as VoidNode)[0] as unknown as HostNode);
+	if (!opened.ok) { throw new Error("the scope did not open"); }
+	const tree = scopeTree(opened.value, { maxNodes: 10 as int32, maxDepth: 4 as int32 });
+	if (!tree.ok) { throw new Error(tree.error.detail); }
+	const down = scopeDown(opened.value, tree.value.root.ref, { touch: true, at: { x: 70.0, y: 30.0 } });
+	if (!down.ok) { throw new Error(down.error.detail); }
+	const up = scopeUp(down.value);
+	if (!up.ok) { throw new Error(up.error.detail); }
+	const scale = s.area.scale;
+	const area = `${Math.round(20 * scale)},${Math.round(30 * scale)}`;
+	for (const wanted of ["start 70,30", "end 70,30", `area finger down ${area}`, `area finger up ${area}`]) { assert log.includes(wanted), `${wanted} is not in ${log.join(" | ")}`; }
+}
 
 function pad(s: SokolInput, phase: TrackpadPhase, momentum: boolean, dy: float64): void {
 	s.touch.trackpadScroll(phase, momentum, 80.0, 100.0, 0.0, dy, 0 as BitSet<AreaKeyMod>);

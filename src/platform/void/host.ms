@@ -613,6 +613,10 @@ export interface VoidHost {
 	scrollBlocker: () => VoidNode | null;
 	wheel: (x: float32, y: float32, dx: float32, dy: float32, deltaMode: number, mods?: number) => boolean;
 	takesPointer: (n: VoidNode) => boolean;
+	// Whether a <Void> at `n` hears the pointer: any but one outside the scope whose scripted event this is.
+	hearsScripted: (n: VoidNode) => boolean;
+	// Whether the layer lies outside `top` and covers this point with nothing over it.
+	foreignOver: (layer: AreaLayer, top: VoidNode, x: float32, y: float32) => boolean;
 	drop: (x: float32, y: float32, files: string[], text: string) => boolean;
 	pointerLeave: () => void;
 	pointerCancel: () => void;
@@ -1424,8 +1428,12 @@ export function createVoidHostWith(
 
 	let captureHeard = false;
 
-	const admitsLayer = (): boolean => {
+	const admitsLayer = (slot: VoidNode | null, kind: AreaPointerKind): boolean => {
 		if (guardTop === null) { return true; }
+		const own = slot !== null && owned(slot as VoidNode);
+		if (guardCleanup) { return own && kind === AreaPointerKind.Leave; }
+		if (guardBlock !== null) { return false; }
+		if (own) { return true; }
 		block("an area layer");
 		return false;
 	};
@@ -2979,7 +2987,8 @@ export function createVoidHostWith(
 			const slot = slotNode(order[i]);
 			if (slot !== null && !takesPointer(tree, slot as VoidNode)) { continue; }
 			const hit = order[i].hit;
-			if (hit !== null && !admitsLayer()) { return null; }
+			if (hit !== null && guardTop !== null && slot !== null && !owned(slot as VoidNode) && !(slot as VoidNode).ref.hitTest(vec2(x, y))) { continue; }
+			if (hit !== null && !admitsLayer(slot, kind)) { return null; }
 			if (hit !== null && (hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(x, y, kind, ev)) {
 				return order[i];
 			}
@@ -2987,9 +2996,15 @@ export function createVoidHostWith(
 		return null;
 	};
 
+	const foreignOver = (layer: AreaLayer, top: VoidNode, x: float32, y: float32): boolean => {
+		const slot = slotNode(layer);
+		if (covered(layer, deepestAt(tree, root, x, y, null))) { return false; }
+		return slot === null || (!within(tree, slot as VoidNode, top) && takesPointer(tree, slot as VoidNode) && (slot as VoidNode).ref.hitTest(vec2(x, y)));
+	};
+
 	const tellLayer = (layer: AreaLayer, x: float32, y: float32, kind: AreaPointerKind, ev: NeonEvent): void => {
 		const hit = layer.hit;
-		if (hit !== null && admitsLayer()) { (hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(x, y, kind, ev); }
+		if (hit !== null && admitsLayer(slotNode(layer), kind)) { (hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(x, y, kind, ev); }
 	};
 
 	const leaveLayer = (x: float32, y: float32): void => {
@@ -3792,6 +3807,8 @@ export function createVoidHostWith(
 	return {
 		host, root, tree, scene, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, fingerTouch, scrollBlocker: (): VoidNode | null => blocker, wheel, drop, pointerLeave, pointerCancel, textInput, keyDown, keyUp,
 		takesPointer: (n: VoidNode): boolean => takesPointer(tree, n),
+		hearsScripted: owned,
+		foreignOver,
 		setLayers: (paintOrder: () => AreaLayer[]): void => { layerOrder = paintOrder; },
 		commitText: commit, composeText: compose, pasteText, setWindowFocus, layout: layoutFrame,
 		useClipboard: (c: TextClipboard): void => { clipboard = c; },
