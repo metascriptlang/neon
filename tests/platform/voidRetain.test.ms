@@ -14,8 +14,7 @@ import { rgba } from "../../../void/src/void2d/types";
 import { addFont, registerFace, FontStyle } from "../../../void/src/void2d/font";
 import { frameEnd } from "../../../void/src/void2d/draw";
 import {
-	uiInstanceCount, uploaded, commandCount, commandField, uiInstanceField, uiInstanceWord,
-	CMD_KIND, CMD_PIPELINE, CMD_INSTANCE_OFFSET, CMD_INSTANCE_COUNT, CMD_EFFECT,
+	uiInstanceCount, uploaded, commandCount, commandAt, uiInstanceField, uiInstanceWord,
 } from "../../../void/src/void2d/displayList";
 import { UI_WORDS, WORD_UI_PARAMS0, WORD_UI_ORIGIN_SIZE, WORD_UI_COLOR_FILL } from "../../../void/src/void2d/instanceLayout";
 
@@ -29,7 +28,8 @@ struct GridRow { spans: TextSpan[]; }
 function capture(): string {
 	let out = `cmds=${commandCount()} inst=${uiInstanceCount()}`;
 	for (let i: int32 = 0; i < commandCount(); i++) {
-		out += ` | k${commandField(i, CMD_KIND)} p${commandField(i, CMD_PIPELINE)} @${commandField(i, CMD_INSTANCE_OFFSET)}+${commandField(i, CMD_INSTANCE_COUNT)} e${commandField(i, CMD_EFFECT)}`;
+		const c = commandAt(i);
+		out += ` | k${c.kind as int32} p${c.pipeline as int32} @${c.first}+${c.count} e${c.effect}`;
 	}
 	for (let i: int32 = 0; i < uiInstanceCount(); i++) {
 		if (uiInstanceField(i, WORD_UI_PARAMS0) === 4.0) { out += ` deco@${uiInstanceField(i, WORD_UI_ORIGIN_SIZE)},${uiInstanceField(i, WORD_UI_ORIGIN_SIZE + 1)}w${uiInstanceField(i, WORD_UI_ORIGIN_SIZE + 2)}`; }
