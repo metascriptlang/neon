@@ -344,7 +344,7 @@ or its laziest.
   (`viewFrame` on one view per area, `void/docs/EMBED.md`), and Void owns no loop and no window.
   A game keeps control of simulation step, present timing and pacing.
 - **What a game needs is exposed through Neon, not around it:** raw and relative pointer input,
-  pointer lock, exclusive fullscreen, vsync mode. Input reaches a Void area without a per-event
+  pointer lock, borderless full screen, vsync mode. Input reaches a Void area without a per-event
   allocation at high polling rates.
   Today `<Void ref={handle => …}>` hands the app a `VoidAreaHandle`
   (`src/render/voidAreaHandle.ms`): pixel size, scale, `onResize`, `requestFrame`, raw `onKey`
@@ -354,8 +354,10 @@ or its laziest.
   owner, handle subscribers see each event before Neon routes it to the area's focused node (a touch raw: its
   down at once, a frame's moves as one, its lift, a cancel as a leave, `device` naming touch or mouse), and an
   Ion window host reaches the area's `Scene2D` through `areaScene(handle)`
-  (`src/platform/ion/window.ms`, `examples/voidDraw.ms`). Relative pointer, pointer lock,
-  exclusive fullscreen and vsync mode are not in it, and the allocation per event is not measured.
+  (`src/platform/ion/window.ms`, `examples/voidDraw.ms`). Vsync mode is not in it, and the allocation
+  per event is not measured. Pointer lock is an element's, a `<View>`'s as much as a `<Void>`'s, because a
+  number field dragged past the edge of the screen needs it as a camera does; full screen is the window's
+  (`setWindowFullscreen`), borderless because a swapchain made for composition has no exclusive mode.
 - **Ion holds no element tree.** A window is an empty root; a Void visual, a webview and native views
   are all nodes the app parents in it, positions and hit-tests itself, forwarding a pointer event to
   a webview with `ionWebviewForwardPointer`. Ion's frame clock is per window: `FrameOnDemand` or

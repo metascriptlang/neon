@@ -66,6 +66,24 @@ A desktop has no hardware back key, so a host maps the inputs a browser maps to 
 | Windows native views (`src/platform/windows/ion.ms`) | yes, not run on a device | Alt+Left, not run on a device; it is taken before the focused native view |
 | terminal, browser | no: the browser's own history back applies | no |
 
+## Pointer lock and full screen
+
+`requestPointerLock()` on the `ref` of a `<View>` or a `<Void>` hides the cursor and gives that element every pointer
+event, with `movementX` and `movementY`, until `exitPointerLock()`: a number field dragged past the edge of the screen, or
+the camera of `<PointerLockControls>`. The contract is W3C's Pointer Lock 2.0. The lock also ends on Esc, when the window
+loses its focus and when the element leaves the tree, and `onPointerLockChange` says so. Where the pointer cannot be
+locked, the promise is rejected with the reason.
+
+| host | lock | full screen |
+|---|---|---|
+| full-window `<Void>` over Ion, and a guest in it | yes; on Linux the window must be X11, for GTK4 has no lock on Wayland | `setWindowFullscreen(on)` in `src/platform/ion/window.ms`, borderless |
+| full-window `<Void>` over sokol, a page's wasm canvas included | yes, without `unadjustedMovement`; in a page a refusal by the browser is not heard yet, so the promise stays open (`~/metascript/.inbox/void/2026-12-26-the-web-does-not-say-that-it-refused-a-mouse-lock.md`) | not exposed |
+| browser (DOM) | yes, only during a press or a key | the page's own |
+| macOS and Windows native views, phones, terminal | refused: the host has no pointer to lock | none |
+
+Proof: `tests/platform/voidPointerLock.test.ms`, `tests/browser/pointerLock.mjs` in a real Chrome, `tests/device/pointerLock.ms`
+in an Ion window on macOS.
+
 ## Device APIs on an Ion desktop host
 
 macOS and Windows install each of these when the app imports it (`src/platform/ion/`); any other device API throws `<API> is not available on this host`.
