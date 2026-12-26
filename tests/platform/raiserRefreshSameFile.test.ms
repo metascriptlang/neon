@@ -9,6 +9,7 @@ import {
 
 const DIR = "out/raiserRefreshSameFile";
 const SHOP = "out/raiserRefreshExports";
+const HOOKS = "out/raiserRefreshHooks";
 const errors: string[] = [];
 
 function neonPath(rel: string): string { return `${realpath(".").split("\\").join("/")}/${rel}`; }
@@ -237,8 +238,66 @@ test "an edit in a component's file rebuilds the regions of another file only wh
 	closeGuest(shown);
 	assert errors.length === 0, errors.join("\n");
 	const want = [
-		"unread constant added shown 0", "constant of the component shown 10", "import of the component shown 10", "extension of the component shown 20",
+		"unread constant added shown 0", "constant of the component shown 10", "import of the component shown 10", "extension of the component shown 10",
 		"constant of the export shown 10", "function of the export shown 10", "extension of the export shown 10", "import of the export shown 10",
 	];
 	assert said.join("\n") === want.join("\n"), said.join("\n");
+}
+
+function writeHooks(place: string, tag: string): void {
+	writeProject(HOOKS, `import { Table } from "./table";`, "<Table />");
+	written(`${HOOKS}/tag.ms`, `export function createTag(): () => string { return (): string => "${tag}"; }\n`);
+	written(`${HOOKS}/places.ms`, `import { createTag } from "./tag";
+
+export interface Places { says: () => string; }
+
+export function createPlaces(who: string): Places {
+	const tag = createTag();
+	return { says: (): string => \`\${who} ${place} \${tag()}\` };
+}
+`);
+	written(`${HOOKS}/table.ms`, `import { NeonNode } from "${neonPath("src/render/hostTypes")}";
+import { View, Text } from "${neonPath("src/components/primitives")}";
+import { Places, createPlaces } from "./places";
+
+function placesByHelper(): Places { return createPlaces("helped"); }
+
+export function Bystander(): NeonNode {
+	return <Text>bystander</Text>;
+}
+
+export function Helped(): NeonNode {
+	const places = placesByHelper();
+	return <Text>{places.says()}</Text>;
+}
+
+export function Table(): NeonNode {
+	const places = createPlaces("table");
+	return <View><Text>{places.says()}</Text><Helped /><Bystander /></View>;
+}
+`);
+}
+
+test "an edit in a hook's file, or in the file of a hook it calls, runs the outermost component that calls it again, once" {
+	writeHooks("place 1", "tag 1");
+	const editor = opened(HOOKS);
+	const shown = opened(HOOKS);
+	const first = loadSavedGuest(shown, bytes(editor, HOOKS));
+	assert first.ok, first.ok ? "" : messages(first.error);
+	const root = mockNode("root");
+	const unmount = render(element(<GuestSlot program={shown} view="stage" />), mockHost(), root as unknown as HostNode);
+	refreshed(shown);
+	const said: string[] = [];
+	for (const [place, tag] of [["place 2", "tag 1"], ["place 2", "tag 2"]]) {
+		writeHooks(place, tag);
+		const swapped = refreshSavedGuest(shown, bytes(editor, HOOKS));
+		assert swapped.ok, swapped.ok ? "" : messages(swapped.error);
+		const now = mockToString(root);
+		said.push(`${now.includes(`table ${place} ${tag}`)} ${now.includes(`helped ${place} ${tag}`)} ${refreshed(shown)}`);
+	}
+	unmount();
+	closeGuest(editor);
+	closeGuest(shown);
+	assert errors.length === 0, errors.join("\n");
+	assert said.join(", ") === "true true 1, true true 1", said.join(", ");
 }

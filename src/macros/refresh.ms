@@ -51,6 +51,7 @@ function intersects(names: string[], set: string[]): boolean {
 interface Reach {
 	read: boolean[];
 	imports: string;
+	from: boolean[];
 }
 
 function moduleKey(path: string): string {
@@ -134,6 +135,7 @@ export macro refreshPass(mod: Node): Node {
 	let imported: string[] = [];
 	let importedFrom: string[] = [];
 	const extensions = new Map<string, boolean>();
+	const importedNames = new Map<string, boolean>();
 	let importSources: string[] = [];
 	let importNames: string[][] = [];
 	let sideEffects = false;
@@ -160,6 +162,7 @@ export macro refreshPass(mod: Node): Node {
 				imported.push(local);
 				importedFrom.push("|from:" + s.importSource + ":" + s.importNames[k]);
 				known.set(local, true);
+				importedNames.set(local, true);
 				fromSource.push(local);
 			}
 			importSources.push(importKey(file, s.importSource));
@@ -307,6 +310,7 @@ export macro refreshPass(mod: Node): Node {
 			} else if (m.kind == NodeKind.MemberExpr) {
 				sig = sig + ":" + m.property;
 				if (follows && extensions.has(m.property)) methods.push(m.property);
+				if (importedNames.has(m.property)) names.push(m.property);
 			} else if (m.kind == NodeKind.ImportDecl) {
 				sig = sig + ":" + m.importSource + ":" + m.importNames.join(",") + ":" + m.importAliases.join(",");
 			} else if (m.kind == NodeKind.BinaryExpr) {
@@ -402,7 +406,13 @@ export macro refreshPass(mod: Node): Node {
 		}
 		let imports = "";
 		for (let i = 0; i < imported.length; i += 1) if (seen.has(imported[i])) imports = imports + importedFrom[i];
-		return { read, imports };
+		let from: boolean[] = [];
+		for (const names of importNames) {
+			let met = intersects(jobNames[job], names);
+			for (let k = 0; k < read.length; k += 1) if (!met && read[k]) met = intersects(jobNames[besideJob[k]], names);
+			from.push(met);
+		}
+		return { read, imports, from };
 	};
 	let besideUsed: boolean[] = [];
 	for (const j of besideJob) besideUsed.push(false);
@@ -412,8 +422,8 @@ export macro refreshPass(mod: Node): Node {
 		return reach;
 	};
 	let exportsSig = jobSig[exportsJob];
+	const behind = reachOf(exportsJob);
 	if (follows) {
-		const behind = reachOf(exportsJob);
 		exportsSig = exportsSig + behind.imports;
 		for (let k = 0; k < behind.read.length; k += 1) if (behind.read[k]) exportsSig = exportsSig + jobSig[besideJob[k]];
 	}
@@ -477,10 +487,12 @@ export macro refreshPass(mod: Node): Node {
 		let sigReads = setupReach.read;
 		let tmplReads: boolean[] = [];
 		let tmplImports = "";
+		let tmplFrom: boolean[] = [];
 		if (tj >= 0) {
 			const reach = componentReach(tj);
 			tmplReads = reach.read;
 			tmplImports = reach.imports;
+			tmplFrom = reach.from;
 		}
 		const head = decl.params.join(",") + "|" + decl.fnParamTypes.join(",") + "|" +
 			decl.fnReturnType;
@@ -493,15 +505,9 @@ export macro refreshPass(mod: Node): Node {
 				dependents.push({ kind: NodeKind.StringLiteral, line: L, column: C, value: tid });
 			}
 			for (let k = 0; k < importSources.length; k += 1) {
-				if (importSources[k] != "" && intersects(jobNames[tj], importNames[k])) {
-					const read: Node = {
-						kind: NodeKind.StringLiteral,
-						line: L,
-						column: C,
-						value: tid,
-					};
-					sourceIds[k].push(read);
-				}
+				if (importSources[k] == "") continue;
+				if (tmplFrom[k]) sourceIds[k].push({ kind: NodeKind.StringLiteral, line: L, column: C, value: tid });
+				if (setupReach.from[k]) sourceIds[k].push({ kind: NodeKind.StringLiteral, line: L, column: C, value: id });
 			}
 		} else {
 			if (tj >= 0) sig = sig + jobSig[tj] + tmplImports;
@@ -513,8 +519,7 @@ export macro refreshPass(mod: Node): Node {
 				dependents.push({ kind: NodeKind.StringLiteral, line: L, column: C, value: id });
 			}
 			for (let k = 0; k < importSources.length; k += 1) {
-				const reads = intersects(jobNames[sj], importNames[k]) ||
-					(tj >= 0 && intersects(jobNames[tj], importNames[k]));
+				const reads = setupReach.from[k] || (tj >= 0 && tmplFrom[k]);
 				if (importSources[k] != "" && reads) {
 					const read: Node = {
 						kind: NodeKind.StringLiteral,
@@ -832,6 +837,18 @@ export macro refreshPass(mod: Node): Node {
 	}
 	if (reloadsInPlace()) {
 		for (let k = 0; k < importSources.length; k += 1) {
+			if (importSources[k] != "" && behind.from[k]) {
+				out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
+					kind: NodeKind.CallExpr,
+					line: ML,
+					column: MC,
+					callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshThrough" },
+					arguments: [
+						{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: importSources[k] },
+						{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: moduleKey(file) },
+					],
+				} });
+			}
 			if (sourceIds[k].length == 0) continue;
 			out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
 				kind: NodeKind.CallExpr,

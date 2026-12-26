@@ -111,6 +111,7 @@ const moduleSigs = new Map<string, string>();
 const exportSigs = new Map<string, string>();
 let mounting: Instance | null = null;
 const importers = new Map<string, string[]>();
+const through = new Map<string, string[]>();
 
 function keyOf(moduleFile: string, id: string): string {
 	return moduleFile + "#" + id;
@@ -321,17 +322,43 @@ function collect(instances: Map<string, Instance[]>, moduleFile: string): Instan
 	return found;
 }
 
-function patch(instances: Map<string, Instance[]>, found: Instance[], forced: string[]): int32[] {
-	let kept = 0 as int32;
-	let changed = 0 as int32;
-	for (const inst of found) {
+interface Found {
+	comps: Instance[];
+	regions: Instance[];
+	forced: string[];
+}
+
+interface Due {
+	inst: Instance;
+	region: boolean;
+	depth: int32;
+}
+
+function depthOf(owner: Computation): int32 {
+	let depth = 0 as int32;
+	let up = owner.parent;
+	while (up !== null) {
+		depth += 1;
+		up = up.parent;
+	}
+	return depth;
+}
+
+// Outermost first: what a rebuilt component holds is disposed and made anew with it, so nothing runs twice.
+function patch(found: Found): RefreshSummary {
+	const due: Due[] = [];
+	for (const inst of found.comps) { due.push({ inst, region: false, depth: depthOf(inst.owner) }); }
+	for (const inst of found.regions) { due.push({ inst, region: true, depth: depthOf(inst.owner) }); }
+	due.sort((a: Due, b: Due): number => a.depth - b.depth);
+	const summary: RefreshSummary = { kept: 0, rebuilt: 0, remounted: 0 };
+	for (const { inst, region } of due) {
 		if (isDisposed(inst.owner)) { continue; }
 		const sig = inst.sigFn();
-		if (sig === inst.sig && forced.indexOf(inst.key) < 0) { kept += 1; continue; }
+		if (sig === inst.sig && found.forced.indexOf(inst.key) < 0) { summary.kept += 1; continue; }
 		rebuild(inst, sig);
-		changed += 1;
+		if (region) { summary.rebuilt += 1; } else { summary.remounted += 1; }
 	}
-	return [kept, changed];
+	return summary;
 }
 
 function enclosing(owner: Computation): Instance | null {
@@ -347,20 +374,18 @@ function enclosing(owner: Computation): Instance | null {
 	return null;
 }
 
-function patchModule(moduleFile: string, changed: string[]): RefreshSummary {
+function ownInstances(moduleFile: string, changed: string[]): Found {
 	const comps = collect(compInstances, moduleFile);
-	const tmpls = collect(tmplInstances, moduleFile);
+	const regions = collect(tmplInstances, moduleFile);
 	const forced: string[] = [];
 	for (const key of changed) { forced.push(key); }
-	for (const region of tmpls) {
+	for (const region of regions) {
 		const type = slotTypes.get(region.key);
 		if (type === undefined || type === region.type) { continue; }
 		const component = enclosing(region.owner);
 		if (component !== null && forced.indexOf(component.key) < 0) { forced.push(component.key); }
 	}
-	const boundaries = patch(compInstances, comps, forced);
-	const regions = patch(tmplInstances, tmpls, forced);
-	return { kept: boundaries[0] + regions[0], rebuilt: regions[1], remounted: boundaries[1] };
+	return { comps, regions, forced };
 }
 
 function componentSlot<P>(
@@ -534,7 +559,7 @@ function reported(scope: string, name: string, started: number, summary: Refresh
 }
 
 export function refreshModule(moduleFile: string): RefreshSummary {
-	return reported("module", moduleFile, performance.now(), patchModule(moduleFile, []));
+	return reported("module", moduleFile, performance.now(), patch(ownInstances(moduleFile, [])));
 }
 
 export function refreshModuleEval(
@@ -545,10 +570,10 @@ export function refreshModuleEval(
 	const started = performance.now();
 	const previous = moduleSigs.get(moduleFile);
 	moduleSigs.set(moduleFile, moduleSig);
-	if (previous === undefined || previous !== moduleSig) { return reported("module", moduleFile, started, patchModule(moduleFile, [])); }
+	if (previous === undefined || previous !== moduleSig) { return reported("module", moduleFile, started, patch(ownInstances(moduleFile, []))); }
 	const forced: string[] = [];
 	for (const id of dependents) { forced.push(keyOf(moduleFile, id)); }
-	return reported("module", moduleFile, started, patchModule(moduleFile, forced));
+	return reported("module", moduleFile, started, patch(ownInstances(moduleFile, forced)));
 }
 
 // A reload runs the after-reload handler of every module, changed or not, as nimhcr does (lib/nimhcr.nim
@@ -565,10 +590,16 @@ export function refreshAfterReload(
 ): void {
 	if (moduleSigs.get(moduleFile) === moduleSig) { return; }
 	moduleSigs.set(moduleFile, moduleSig);
-	if (components) { refreshModule(moduleFile); }
-	if (exportSigs.get(moduleFile) === exportsSig) { return; }
+	const seen = exportSigs.get(moduleFile) === exportsSig;
 	exportSigs.set(moduleFile, exportsSig);
-	refreshDependency(moduleKey);
+	if (!components) {
+		if (!seen) { refreshDependency(moduleKey); }
+		return;
+	}
+	const started = performance.now();
+	const found = ownInstances(moduleFile, []);
+	if (!seen) { addReaders(found, moduleKey); }
+	reported("module", moduleFile, started, patch(found));
 }
 
 export function refreshExportsSeen(moduleFile: string, exportsSig: string): void {
@@ -591,21 +622,32 @@ export function refreshImports(moduleFile: string, imported: string, ids: string
 	}
 }
 
+// A module whose exports read `imported`: a change there reaches this module's readers too, as Vite walks up the
+// importers to the ones that accept the update (packages/vite/src/node/server/hmr.ts propagateUpdate).
+export function refreshThrough(imported: string, moduleKey: string): void {
+	const passes = through.get(imported) ?? [];
+	if (passes.indexOf(moduleKey) < 0) { passes.push(moduleKey); }
+	through.set(imported, passes);
+}
+
+function addReaders(found: Found, changed: string): void {
+	const reached: string[] = [changed];
+	for (let i = 0; i < reached.length; i += 1) {
+		for (const next of through.get(reached[i]) ?? []) { if (reached.indexOf(next) < 0) { reached.push(next); } }
+		for (const key of importers.get(reached[i]) ?? []) {
+			if (found.forced.indexOf(key) >= 0) { continue; }
+			found.forced.push(key);
+			for (const inst of compInstances.get(key) ?? []) { if (found.comps.indexOf(inst) < 0) { found.comps.push(inst); } }
+			for (const inst of tmplInstances.get(key) ?? []) { if (found.regions.indexOf(inst) < 0) { found.regions.push(inst); } }
+		}
+	}
+}
+
 export function refreshDependency(moduleKey: string): RefreshSummary {
 	const started = performance.now();
-	const keys = importers.get(moduleKey);
-	if (keys === undefined) { return { kept: 0, rebuilt: 0, remounted: 0 }; }
-	const comps: Instance[] = [];
-	const tmpls: Instance[] = [];
-	for (const key of keys) {
-		const c = compInstances.get(key);
-		if (c !== null) { for (const inst of c) { comps.push(inst); } }
-		const t = tmplInstances.get(key);
-		if (t !== null) { for (const inst of t) { tmpls.push(inst); } }
-	}
-	const boundaries = patch(compInstances, comps, keys);
-	const regions = patch(tmplInstances, tmpls, keys);
-	return reported("dependency", moduleKey, started, { kept: boundaries[0] + regions[0], rebuilt: regions[1], remounted: boundaries[1] });
+	const found: Found = { comps: [], regions: [], forced: [] };
+	addReaders(found, moduleKey);
+	return reported("dependency", moduleKey, started, patch(found));
 }
 
 function sourceName(id: string): string {
@@ -641,4 +683,5 @@ export function refreshReset(): void {
 	moduleSigs.clear();
 	exportSigs.clear();
 	importers.clear();
+	through.clear();
 }

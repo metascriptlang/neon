@@ -113,6 +113,7 @@ when (refresh || hcr) {
 		refreshDependency,
 		refreshExportsSeen,
 		refreshImports,
+		refreshThrough,
 		refreshKeep,
 		refreshModule,
 		refreshModuleEval,
