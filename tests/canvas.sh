@@ -1,6 +1,6 @@
 #!/bin/sh
-# The pages built with emscripten, in real Chrome: Neon on a Void canvas with real keys, and sounds asked for before the
-# first tap. Few hosts have emscripten, so they run apart from tests/run.sh: run-remote.sh --linux-kernel emsdk -- sh tests/canvas.sh
+# The pages built with emscripten, in real Chrome: Neon on a Void canvas with real keys, sounds asked for before the
+# first tap, and what a page keeps between two visits. Few hosts have emscripten, so they run apart from tests/run.sh: run-remote.sh --linux-kernel emsdk -- sh tests/canvas.sh
 cd "$(dirname "$0")/.."
 root=$PWD
 sdk=${EMSDK:-$HOME/projects/emsdk}
@@ -12,4 +12,5 @@ playwright="$PWD/tests/browser/node_modules/playwright-core/index.mjs"
 fail=0
 node tests/browser/voidField.mjs "$playwright" || fail=1
 node tests/browser/soundTap.mjs "$playwright" wasm || fail=1
+node tests/browser/pageStorage.mjs "$playwright" || fail=1
 exit $fail

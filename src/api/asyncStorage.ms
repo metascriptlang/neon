@@ -4,6 +4,8 @@ when (js && !server) {
 	import { browserStorageServices as platform } from "../platform/browser/asyncStorage";
 } else when (!raiser && (ios || android)) {
 	import { nativeStorageServices as platform } from "../platform/native/asyncStorage";
+} else when (emcc) {
+	import { pageStorageServices as platform } from "../platform/sokol/pageStorage";
 } else {
 	import type { StorageServices } from "./storageServices";
 	const platform: StorageServices | null = null;
