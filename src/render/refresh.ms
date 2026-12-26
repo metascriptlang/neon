@@ -11,6 +11,8 @@ import { refreshTypeKey } from "../macros/refresh";
 import { onCleanup } from "../core/cleanup";
 import { Listeners, Unsubscribe, listeners } from "./voidAreaHandle";
 import { hasJsonForm } from "std/typetraits";
+import { JsonValue, jsonValueOf } from "std/serialize/json";
+import { stringify } from "std/serialize/json/stringify";
 
 export type SigFn = () => string;
 
@@ -34,11 +36,27 @@ export interface RefreshFailure {
 	message: string;
 }
 
-export interface KeptValue {
+// A value a mounted component keeps. Nothing of it is written until it is read: a reader of one value among many, a list of
+// thousands beside it, pays for that one.
+export class KeptValue {
 	key: string;
-	value: string;
-	// Its JSON as it is when asked, or null when it has none: a function, or a value that holds itself.
-	json: () => string | null;
+	// Its JSON as it is when asked, or null when it has none: a function, or a value that holds itself. A reader of one place
+	// in a large value walks this tree, because writing the text costs many times what building the tree does.
+	tree: () => JsonValue | null;
+	private show: () => string;
+
+	constructor(key: string, show: () => string, tree: () => JsonValue | null) {
+		this.key = key;
+		this.show = show;
+		this.tree = tree;
+	}
+
+	get value(): string { return this.show(); }
+
+	json(): string | null {
+		const tree = this.tree();
+		return tree === null ? null : stringify(tree, false);
+	}
 }
 
 export interface MountedComponent {
@@ -83,7 +101,7 @@ interface SavedState {
 	type: string;
 	cell: unknown;
 	show: () => string;
-	json: () => string | null;
+	tree: () => JsonValue | null;
 }
 
 interface Instance {
@@ -516,9 +534,9 @@ export function refreshRegion<E>(
 	return instanceNode(tmplInstances, moduleFile, key, type, render, (): string => slot.sigFn());
 }
 
-function jsonOf<T>(value: T): string | null {
+function treeOf<T>(value: T): JsonValue | null {
 	when (hasJsonForm<T>()) {
-		try { return JSON.stringify(value); } catch (e) { return null; }
+		try { return jsonValueOf<T>(value); } catch (e) { return null; }
 	} else {
 		return null;
 	}
@@ -544,7 +562,7 @@ export function refreshKeep<T>(key: string, read: () => T, write: (value: T) => 
 	inst.live.push({
 		key: key, type: type, cell: cell,
 		show: (): string => `${untrack(cell.read)}`,
-		json: (): string | null => jsonOf<T>(untrack(cell.read)),
+		tree: (): JsonValue | null => treeOf<T>(untrack(cell.read)),
 	});
 	inst.captures.push((): void => { cell.value = untrack(cell.read); });
 }
@@ -681,7 +699,7 @@ export function refreshMounted(): MountedComponent[] {
 				const name = sourceName(kept.key);
 				let key = name;
 				for (let n = 2; state.some((k: KeptValue): boolean => k.key === key); n += 1) { key = `${name}#${n}`; }
-				state.push({ key, value: kept.show(), json: kept.json });
+				state.push(new KeptValue(key, kept.show, kept.tree));
 			}
 			out.push({ name: sourceName(inst.key.substring(inst.keyFile.length + 1)), module: inst.keyFile, broken: inst.broken, state });
 		}

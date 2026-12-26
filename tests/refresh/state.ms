@@ -12,6 +12,7 @@ import {
 import { flush } from "../../src/core/runtime";
 import { refreshReset, refreshMounted } from "../../src/render/refresh";
 import { thisFile } from "./here";
+import { JsonKind } from "std/serialize/json";
 import { View } from "../../src/components/primitives";
 
 interface RowProps {
@@ -385,10 +386,18 @@ interface Play {
 	run: () => void;
 }
 
+class Ring {
+	size: int32 = 1;
+	next: Ring | null = null;
+}
+
 function Table(): NeonNode {
 	const [seat, setSeat] = createSignal<Seat>({ name: "north", cards: [3, 5] });
 	const [mode, setMode] = createSignal<string | null>(null);
 	const [play, setPlay] = createSignal<Play>({ run: (): void => {} });
+	const ring = new Ring();
+	ring.next = ring;
+	const [held, setHeld] = createSignal<Ring>(ring);
 	return <div>
 		<button onPress={(e: NeonEvent): void => { setSeat({ ...seat(), name: "south" }); }}>{seat().name + (mode() ?? "")}</button>
 	</div>;
@@ -401,7 +410,10 @@ test "refresh state: a kept value tells its JSON as it is when asked, and null w
 	const table = refreshMounted().find((c): boolean => c.name === "Table");
 	assert table !== undefined;
 	const told = (): string => table.state.map((k): string => `${k.key}=${k.json() ?? "none"}`).join(" ");
-	assert told() === `seat={"name":"north","cards":[3,5]} mode=null play=none`, told();
+	assert told() === `seat={"name":"north","cards":[3,5]} mode=null play=none held=none`, told();
+	assert table.state[0].value === `{"name":"north","cards":[3,5]}`, table.state[0].value;
+	const seat = table.state[0].tree();
+	assert seat !== null && seat.kind === JsonKind.Object && seat.keys.join(",") === "name,cards";
 	press(root, 0, 1);
 	assert told().startsWith(`seat={"name":"south"`), told();
 	dispose();
