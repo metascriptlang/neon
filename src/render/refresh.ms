@@ -10,6 +10,7 @@ import { Accessor, Setter, Signal, untrack } from "../core/signal";
 import { refreshTypeKey } from "../macros/refresh";
 import { onCleanup } from "../core/cleanup";
 import { Listeners, Unsubscribe, listeners } from "./voidAreaHandle";
+import { hasJsonForm } from "std/typetraits";
 
 export type SigFn = () => string;
 
@@ -36,6 +37,8 @@ export interface RefreshFailure {
 export interface KeptValue {
 	key: string;
 	value: string;
+	// Its JSON as it is when asked, or null when it has none: a function, or a value that holds itself.
+	json: () => string | null;
 }
 
 export interface MountedComponent {
@@ -80,6 +83,7 @@ interface SavedState {
 	type: string;
 	cell: unknown;
 	show: () => string;
+	json: () => string | null;
 }
 
 interface Instance {
@@ -512,6 +516,14 @@ export function refreshRegion<E>(
 	return instanceNode(tmplInstances, moduleFile, key, type, render, (): string => slot.sigFn());
 }
 
+function jsonOf<T>(value: T): string | null {
+	when (hasJsonForm<T>()) {
+		try { return JSON.stringify(value); } catch (e) { return null; }
+	} else {
+		return null;
+	}
+}
+
 export function refreshKeep<T>(key: string, read: () => T, write: (value: T) => void): void {
 	const inst = mounting;
 	if (inst === null) { return; }
@@ -529,7 +541,11 @@ export function refreshKeep<T>(key: string, read: () => T, write: (value: T) => 
 		seen += 1;
 	}
 	const cell = new StateCell<T>(read, untrack(read));
-	inst.live.push({ key: key, type: type, cell: cell, show: (): string => `${untrack(cell.read)}` });
+	inst.live.push({
+		key: key, type: type, cell: cell,
+		show: (): string => `${untrack(cell.read)}`,
+		json: (): string | null => jsonOf<T>(untrack(cell.read)),
+	});
 	inst.captures.push((): void => { cell.value = untrack(cell.read); });
 }
 
@@ -665,7 +681,7 @@ export function refreshMounted(): MountedComponent[] {
 				const name = sourceName(kept.key);
 				let key = name;
 				for (let n = 2; state.some((k: KeptValue): boolean => k.key === key); n += 1) { key = `${name}#${n}`; }
-				state.push({ key, value: kept.show() });
+				state.push({ key, value: kept.show(), json: kept.json });
 			}
 			out.push({ name: sourceName(inst.key.substring(inst.keyFile.length + 1)), module: inst.keyFile, broken: inst.broken, state });
 		}

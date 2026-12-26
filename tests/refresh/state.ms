@@ -10,7 +10,7 @@ import {
 	mockToString,
 } from "../../src/render/host";
 import { flush } from "../../src/core/runtime";
-import { refreshReset } from "../../src/render/refresh";
+import { refreshReset, refreshMounted } from "../../src/render/refresh";
 import { thisFile } from "./here";
 import { View } from "../../src/components/primitives";
 
@@ -374,4 +374,36 @@ test "refresh state: a remount that throws inside a View leaves the View and its
 	refreshModule(thisFile());
 	assert texts(root) === "<p>frame!</p> <p>ten a:4</p> ", "the fix mounts with the count kept: " + mockToString(root);
 	dispose();
+}
+
+interface Seat {
+	name: string;
+	cards: number[];
+}
+
+interface Play {
+	run: () => void;
+}
+
+function Table(): NeonNode {
+	const [seat, setSeat] = createSignal<Seat>({ name: "north", cards: [3, 5] });
+	const [mode, setMode] = createSignal<string | null>(null);
+	const [play, setPlay] = createSignal<Play>({ run: (): void => {} });
+	return <div>
+		<button onPress={(e: NeonEvent): void => { setSeat({ ...seat(), name: "south" }); }}>{seat().name + (mode() ?? "")}</button>
+	</div>;
+}
+
+test "refresh state: a kept value tells its JSON as it is when asked, and null when it has none" {
+	refreshReset();
+	const root = mockNode("root");
+	const dispose = render(<Table />, mockHost(), root as unknown as HostNode);
+	const table = refreshMounted().find((c): boolean => c.name === "Table");
+	assert table !== undefined;
+	const told = (): string => table.state.map((k): string => `${k.key}=${k.json() ?? "none"}`).join(" ");
+	assert told() === `seat={"name":"north","cards":[3,5]} mode=null play=none`, told();
+	press(root, 0, 1);
+	assert told().startsWith(`seat={"name":"south"`), told();
+	dispose();
+	refreshReset();
 }
