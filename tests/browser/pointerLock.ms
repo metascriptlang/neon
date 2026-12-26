@@ -2,6 +2,7 @@ import { domHost, documentBody } from "../../src/platform/browser/dom";
 import { render } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
 import { Text, View, ViewHandle } from "../../src/components/primitives";
+import { requestPointerLock, exitPointerLock, hasPointerLock } from "../../src/components/pointerLock";
 import { createSignal } from "../../src/core/signal";
 import { NeonEvent } from "../../src/render/event";
 

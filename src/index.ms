@@ -23,7 +23,7 @@ export { isServer } from "./render/environment";
 export { Head } from "./render/head";
 export { createComponent } from "./render/component";
 export { Context, ContextNotFoundError, NoOwnerError, createContext, useContext } from "./render/context";
-export { NeonEvent, neonEvent, stopPropagation } from "./render/event";
+export { NeonEvent, neonEvent, stopPropagation, preventDefault } from "./render/event";
 export { Row, makeRow, rowOf, place, mountAt, moveRow, removeRow, reconcileArrays } from "./render/reconcile";
 
 export {
@@ -45,7 +45,8 @@ export {
 	ScrollToIndexFailedInfo, ScrollToIndexOptions, ScrollToItemOptions, ScrollToOffsetOptions, ScrollToEndOptions,
 	ViewabilityConfig, ViewabilityConfigCallbackPair, ViewabilityInfo, ViewToken,
 } from "./components/flatList";
-export { TextInputHandle } from "./components/primitives";
+export { TextInputHandle, ViewHandle } from "./components/primitives";
+export { requestPointerLock, exitPointerLock, hasPointerLock, PointerLockOptions } from "./components/pointerLock";
 export { Image, ImageProps, ImageSource, ImageResizeMode, ImageLoader } from "./components/image";
 export { Modal, ModalAnimationType } from "./components/modal";
 export { InputAccessoryView } from "./components/inputAccessoryView";

@@ -1,4 +1,5 @@
 import { View, ViewHandle, Void } from "../../../src/components/primitives";
+import { requestPointerLock, exitPointerLock, hasPointerLock } from "../../../src/components/pointerLock";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { NeonEvent, preventDefault } from "../../../src/render/event";
 import { AreaPointerEvent, VoidAreaHandle } from "../../../src/render/voidAreaHandle";

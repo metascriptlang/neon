@@ -3,7 +3,6 @@
 
 import { Host, HostNode, TextMeasure } from "../../render/host";
 import { MeasureRect, MeasureError } from "../../render/hostTypes";
-import { domPointerLock, hearPointerLock } from "./pointerLock";
 import { Style, StyleValue, claimed, claimedFields } from "../../render/style";
 import { registerCss, cssAt, cssIdAt, cssRuleCount, onCssChange } from "../../render/sheet";
 import { NeonEvent, neonEvent, eventType } from "../../render/event";
@@ -1353,10 +1352,6 @@ export function domHost(): Host {
 				(scrolls.get(el) as DomScrollState).routes.push({ type, handler });
 				return;
 			}
-			if (type === "pointerlockchange") {
-				keep(el, hearPointerLock(el, (): void => { handler(neonEvent(type)); }));
-				return;
-			}
 			if (type === "requestclose") {
 				const escape = (de: DomEvent): void => {
 					if (de.key !== "Escape") { return; }
@@ -1536,7 +1531,6 @@ export function domHost(): Host {
 			return (node as unknown as Node).cloneNode(true) as unknown as HostNode;
 		},
 		voidArea: null,
-		pointerLock: domPointerLock(),
 		measureInWindow: measureDomWindow,
 		measureLayout: measureDomLayout,
 		overlayRoot: (node: HostNode): HostNode => document.body as unknown as HostNode,

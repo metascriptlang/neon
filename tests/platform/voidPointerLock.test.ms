@@ -10,6 +10,7 @@ import { NeonEvent } from "../../src/render/event";
 import { NeonNode } from "../../src/render/node";
 import { AreaKeyAction, AreaKeyMod, AreaPointerEvent, AreaPointerKind, VoidAreaHandle } from "../../src/render/voidAreaHandle";
 import { Void, View, ViewHandle } from "../../src/components/primitives";
+import { requestPointerLock, exitPointerLock, hasPointerLock } from "../../src/components/pointerLock";
 import { FakeLock, openLockable } from "./lockWindow";
 import { WindowArea, deliverFocus, deliverKey, deliverPointer, drainInput } from "../../src/platform/void/windowHost";
 

@@ -72,7 +72,8 @@ A desktop has no hardware back key, so a host maps the inputs a browser maps to 
 event, with `movementX` and `movementY`, until `exitPointerLock()`: a number field dragged past the edge of the screen, or
 the camera of `<PointerLockControls>`. The contract is W3C's Pointer Lock 2.0. The lock also ends on Esc, when the window
 loses its focus and when the element leaves the tree, and `onPointerLockChange` says so. Where the pointer cannot be
-locked, the promise is rejected with the reason.
+locked, the promise is rejected with the reason. On a `<View>`'s `ref` the three calls are extension functions
+(`src/components/pointerLock.ms`), imported by name, so that a page that never locks the pointer carries none of it.
 
 | host | lock | full screen |
 |---|---|---|

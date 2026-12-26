@@ -29,7 +29,6 @@ import { VoidAreaHandle } from "../render/voidAreaHandle";
 import { applyRef } from "../render/bind";
 import { VoidSpace, getVoidScopeContext, getVoidAreaContext } from "../render/voidScope";
 import { ElementHandle } from "../render/measure";
-import { PointerLockOptions, refusedLock, requestLock, exitLock, holdsLock } from "../render/pointerLock";
 export { ElementHandle, DOMRect, MeasureRect, MeasureError } from "../render/measure";
 import { visibleContentAttr } from "../render/visibleContent";
 import {
@@ -480,8 +479,8 @@ function dataSpans(read: Accessor<TextSpan[]>): NeonNode {
 }
 
 export class ViewHandle extends ElementHandle {
-	private host: Host;
-	private mounted: () => boolean;
+	host: Host;
+	mounted: () => boolean;
 
 	constructor(host: Host, node: HostNode, mounted: () => boolean) {
 		super(host, node, mounted);
@@ -491,16 +490,6 @@ export class ViewHandle extends ElementHandle {
 
 	focus(): void { this.setFocused(true); }
 	blur(): void { this.setFocused(false); }
-
-	// Until the lock ends, the cursor is hidden, x and y hold, and this View alone hears the pointer, with movementX and
-	// movementY. Esc, the window losing its focus and the View leaving the tree end it too: onPointerLockChange says so.
-	requestPointerLock(options: PointerLockOptions = {}): Promise<void> {
-		if (!this.mounted()) { return refusedLock("the View is not mounted"); }
-		return requestLock(this.host.pointerLock ?? null, this.node, options);
-	}
-
-	exitPointerLock(): void { exitLock(this.host.pointerLock ?? null, this.node); }
-	hasPointerLock(): boolean { return holdsLock(this.host.pointerLock ?? null, this.node); }
 
 	measureText(text: string, style: Style): TextMeasure {
 		if (!this.mounted()) { throw "View.measureText was called after the View unmounted"; }

@@ -21,14 +21,8 @@ interface LockRequest {
 	reject: (reason: Error | string) => void;
 }
 
-interface LockRoute {
-	el: Element;
-	hear: () => void;
-}
-
 let asked: LockRequest | null = null;
 let holder: Element | null = null;
-let routes: LockRoute[] = [];
 let watching = false;
 
 function refuse(why: string): void {
@@ -37,11 +31,8 @@ function refuse(why: string): void {
 	if (request !== null && !request.dropped) { request.reject(new Error(`requestPointerLock: ${why}`)); }
 }
 
-function tell(el: Element | null): void {
-	for (const route of routes.slice(0)) {
-		if (route.el === el) { route.hear(); }
-	}
-}
+// The page hears this event at the document; the element that lost or took the pointer hears it as its own.
+extern function tell(el: Element | null): void from "((el) => { if (el) { el.dispatchEvent(new Event('pointerlockchange')); } })(#)";
 
 function follow(): void {
 	const was = holder;
@@ -70,14 +61,10 @@ function watch(): void {
 	document.addEventListener("pointerlockerror", (): void => { refuse("the browser refused; it gives the pointer only during a press or a key"); });
 }
 
-export function hearPointerLock(node: unknown, hear: () => void): () => void {
-	watch();
-	const route: LockRoute = { el: node as Element, hear };
-	routes.push(route);
-	return (): void => { routes = routes.filter((r: LockRoute): boolean => r !== route); };
-}
+extern function hasDocument(): boolean from "(() => typeof document !== 'undefined')()";
 
-export function domPointerLock(): PointerLockHost {
+export function domPointerLock(): PointerLockHost | null {
+	if (!hasDocument()) { return null; }
 	return {
 		request: (node: unknown, options: PointerLockOptions): Promise<void> => new Promise<void>((resolve, reject): void => {
 			watch();

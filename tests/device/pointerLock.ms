@@ -7,6 +7,7 @@ import { element } from "../../src/macros/ui/element";
 import { NeonNode } from "../../src/render/node";
 import { NeonEvent } from "../../src/render/event";
 import { Void, View, ViewHandle } from "../../src/components/primitives";
+import { requestPointerLock, exitPointerLock, hasPointerLock } from "../../src/components/pointerLock";
 import { runWindow, desktopOptions, setWindowFullscreen, isWindowFullscreen } from "../../src/platform/ion/window";
 import { exit } from "std/process";
 
