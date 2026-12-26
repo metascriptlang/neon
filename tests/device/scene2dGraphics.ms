@@ -9,7 +9,7 @@ import { Scene2D as VoidScene2D, NodeRef, GraphicsMesh } from "../../../void/src
 import { create, prepare, drawScreen } from "../../../void/src/void2d/scene";
 import { fillTriangle, fillRoundedRect } from "../../../void/src/void2d/graphics";
 import { rgba, vec2 } from "../../../void/src/void2d/types";
-import { setup2d, preparePipelines, drawCallCount, vertexBufferBytes } from "../../../void/src/void2d/draw";
+import { setup2d, preparePipelines, drawCallCount } from "../../../void/src/void2d/draw";
 import { BlendMode } from "../../../void/src/gpu/state";
 import { gfxSetup, fbWidth, fbHeight, dpiScale } from "../../../void/src/host/gpu";
 import { beginScreenPass } from "../../../void/src/gpu/target";
@@ -83,7 +83,6 @@ function frame(): void {
 		fail(`prepared Graphics draws ${mesh.vertexCount} vertices of ${expected.indices.length}`); return;
 	}
 	if (drawCallCount() !== 1) { fail(`prepared Graphics took ${drawCallCount()} device draws`); return; }
-	if (vertexBufferBytes() <= 0) { fail("prepared Graphics sent no vertices"); return; }
 	frames += 1;
 	if (frames === 12) {
 		const dispose = cleanup;

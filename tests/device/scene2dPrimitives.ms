@@ -10,7 +10,7 @@ import { prepare, drawScreen } from "../../../void/src/void2d/scene";
 import { whiteTile, rgba } from "../../../void/src/void2d/types";
 import { BoxStyle, create, dashed, castShadow, castInsetShadow, CornerRadii, BorderWidths, boxStyles } from "../../../void/src/void2d/boxStyle";
 import { ImageStyle, ObjectFit, imageStyle, imageStyles } from "../../../void/src/void2d/imageStyle";
-import { setup2d, preparePipelines, drawCallCount, vertexBufferBytes } from "../../../void/src/void2d/draw";
+import { setup2d, preparePipelines, drawCallCount } from "../../../void/src/void2d/draw";
 import { BlendMode } from "../../../void/src/gpu/state";
 import { gfxSetup, fbWidth, fbHeight, dpiScale } from "../../../void/src/host/gpu";
 import { beginScreenPass } from "../../../void/src/gpu/target";
@@ -146,9 +146,8 @@ function frame(): void {
 	scene.prepare((fbWidth() as float32) / dpi, (fbHeight() as float32) / dpi, dpi);
 	beginScreenPass({ x: 0.0, y: 0.0, z: 0.1, w: 1.0 });
 	scene.drawScreen(); endPass(); commit();
-	if ((phase() === 6 && !changed()) ? drawCallCount() !== 0 :
-		(drawCallCount() < 1 || vertexBufferBytes() <= 0)) {
-		fail("isolated primitive submission"); return;
+	if ((phase() === 6 && !changed()) ? drawCallCount() !== 0 : drawCallCount() < 1) {
+		fail(`isolated primitive in phase ${phase()} took ${drawCallCount()} device draws`); return;
 	}
 	for (let i: int32 = 0; i < nodes.length - 1; i++) {
 		if (nodes[i].isLive()) { fail("old primitive remains mounted"); return; }

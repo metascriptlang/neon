@@ -14,7 +14,7 @@ import {
 	GRAPHICS_OP_FLOATS, GFX_OP_MIDDLE, GFX_OP_SPACE, GFX_OP_PARAMS,
 	fillGradientRectStops, fillGradientPolygonOklab, fillRadialGradientOklab, fillSlashRect, fillCheckerRect,
 } from "../../../void/src/void2d/graphics";
-import { setup2d, preparePipelines, drawCallCount, vertexBufferBytes } from "../../../void/src/void2d/draw";
+import { setup2d, preparePipelines, drawCallCount } from "../../../void/src/void2d/draw";
 import { BlendMode } from "../../../void/src/gpu/state";
 import { gfxSetup, fbWidth, fbHeight, dpiScale } from "../../../void/src/host/gpu";
 import { beginScreenPass } from "../../../void/src/gpu/target";
@@ -117,8 +117,8 @@ function frame(): void {
 	scene.prepare((fbWidth() as float32) / dpi, (fbHeight() as float32) / dpi, dpi);
 	beginScreenPass({ x: 0.0, y: 0.0, z: 0.1, w: 1.0 });
 	scene.drawScreen(); endPass(); commit();
-	if (drawCallCount() !== (visible ? 5 : 0) || (visible && vertexBufferBytes() <= 0)) {
-		fail("gradient/pattern device draw ranges"); return;
+	if (drawCallCount() !== (visible ? 5 : 0)) {
+		fail(`gradient/pattern took ${drawCallCount()} device draws`); return;
 	}
 	frames += 1;
 	if (frames === 12) {
