@@ -1769,7 +1769,7 @@ function nativeMeasurementError(node: NativeNode, r: NativeRoot, ownedNode: Nati
 }
 
 function nativeAccessibilityFocus(): ((node: HostNode) => void) | null {
-	when (windows) {
+	when (windows && !testBuild) {
 		return null;
 	} else {
 		return (node: HostNode): void => {
