@@ -53,6 +53,8 @@ static void postMouse(NSEventType type, CGEventType cg, int32_t dx, int32_t dy) 
 
 void diButton(double x, double y, int32_t down) {
 	s_at = inWindow(x, y);
+	NSPoint screen = [window() convertPointToScreen:s_at];
+	if (down) CGWarpMouseCursorPosition(CGPointMake(screen.x, NSHeight(NSScreen.screens[0].frame) - screen.y));
 	postMouse(down ? NSEventTypeLeftMouseDown : NSEventTypeLeftMouseUp, down ? kCGEventLeftMouseDown : kCGEventLeftMouseUp, 0, 0);
 }
 
