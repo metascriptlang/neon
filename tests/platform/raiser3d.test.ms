@@ -312,9 +312,9 @@ test "a guest's Void with no pointer listener leaves the window's area without o
 	dispose();
 }
 
-function pressCount(p: GuestProgram): string {
-	const got = callGuest(p, "pressCount", []);
-	if (!got.ok) { throw new Error(`pressCount: ${got.error}`); }
+function pressesHeard(p: GuestProgram): string {
+	const got = callGuest(p, "pressesHeard", []);
+	if (!got.ok) { throw new Error(`pressesHeard: ${got.error}`); }
 	return got.value.text();
 }
 
@@ -398,11 +398,11 @@ when (voidDummy) {
 		send(AreaPointerKind.Motion, 2, true, 130.0);
 		send(AreaPointerKind.Button, 2, false, 130.0);
 		assert scene.locals[outside[0].index].position.x < -0.1, "a right drag from the guest's node turns the editor's camera";
-		assert pressCount(p) === "0", "and does not press the node";
+		assert pressesHeard(p) === "", "and does not press the node";
 		send(AreaPointerKind.Button, 1, true, 100.0);
 		send(AreaPointerKind.Button, 1, false, 100.0);
 		flush();
-		assert pressCount(p) === "1", "a left press presses the guest's node";
+		assert pressesHeard(p) === "on its ray", `a left press tells the guest's node where it hit: ${pressesHeard(p)}; ${errors.join("; ")}`;
 		setShown(false);
 		flush();
 		const back = scene.activeCamera;

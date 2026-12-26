@@ -6,9 +6,6 @@ import {
 import {
 	AreaHub, AreaKeyEvent, AreaPointerEvent, AreaPreedit, Unsubscribe, createAreaHub,
 } from "../../render/voidAreaHandle";
-import { Vec3 } from "../../../../void/src/math/math3d";
-import { Ray } from "../../../../void/src/void3d/ray";
-import { Uv } from "../../../../void/src/void3d/meshData";
 import { spanParagraph } from "../../render/spanHost";
 import { overlayLayer } from "../../render/overlayLayer";
 import { hostElement } from "../../render/node";
@@ -27,7 +24,7 @@ import {
 	PropKind, can, handleAt, handleIndex, handleGeneration,
 	AREA_RESIZE, AREA_FOCUS, AREA_POINTER, AREA_KEY, AREA_TEXT, AREA_PREEDIT,
 	areaResizeOf, areaPointerOf, areaKeyOf,
-	GuestWindow, windowOf,
+	GuestWindow, WireEvent, windowOf,
 } from "./wire";
 import {
 	WindowDimensions, publishWindow, publishRootWindow, publishColorScheme, publishKeyboard, publishSafeArea, useMainWindowDimensions,
@@ -81,14 +78,7 @@ extern function uiPropMesh(
 	root: int32, node: int32, name: string, vertices: number[], indices: number[], flags: int32, bounds: number[],
 ): void from "ui.propMesh";
 
-export interface Pointer3DEvent extends NeonEvent {
-	point: Vec3;
-	distance: float32;
-	ray: Ray;
-	uv: Uv | null;
-}
-
-type Handler = (name: string, e: Pointer3DEvent) => void;
+type Handler = (name: string, e: WireEvent) => void;
 
 class Remote {
 	key: int32;
@@ -172,7 +162,7 @@ function bridgeLock(r: GuestRoot): PointerLockHost {
 	return {
 		request: (node: unknown, options: PointerLockOptions): Promise<void> => new Promise<void>((resolve, reject): void => {
 			const owned: int32[] = [];
-			const answer = keep(r, owned, (name: string, e: Pointer3DEvent): void => {
+			const answer = keep(r, owned, (name: string, e: WireEvent): void => {
 				dropIds(r, owned);
 				if (e.text === "") { resolve(); } else { reject(new Error(e.text)); }
 			});
@@ -193,11 +183,11 @@ function dropFreed(r: GuestRoot, freed: int32[]): void {
 }
 
 function eventHandler(handler: (e: NeonEvent) => void): Handler {
-	return (name: string, e: Pointer3DEvent): void => { handler(e); };
+	return (name: string, e: WireEvent): void => { handler(e); };
 }
 
 function touchHandler(touch: (name: string, e: NeonEvent) => void): Handler {
-	return (name: string, e: Pointer3DEvent): void => { touch(name, e); };
+	return (name: string, e: WireEvent): void => { touch(name, e); };
 }
 
 function addHandler(r: GuestRoot, node: HostNode, name: string, handler: (e: NeonEvent) => void): void {
@@ -314,7 +304,7 @@ function openArea(r: GuestRoot, node: HostNode): VoidArea {
 		setImeRect: (x: int32, y: int32, width: int32, height: int32): void => { uiAreaImeRect(key, x, y, width, height); },
 	});
 	const owned: int32[] = [];
-	const id = keep(area, owned, (name: string, e: Pointer3DEvent): void => { deliverArea(hub, name, e); });
+	const id = keep(area, owned, (name: string, e: WireEvent): void => { deliverArea(hub, name, e); });
 	uiAreaListen(key, AREA_RESIZE, id);
 	uiAreaListen(key, AREA_FOCUS, id);
 	addHandler(r, node, "onPointerLockChange", (e: NeonEvent): void => { hub.pointerLockChanged(); });
@@ -368,7 +358,7 @@ function hold(this feed: AreaFeed, off: Unsubscribe): Unsubscribe {
 	};
 }
 
-function deliverArea(hub: AreaHub, name: string, e: Pointer3DEvent): void {
+function deliverArea(hub: AreaHub, name: string, e: NeonEvent): void {
 	if (name === AREA_RESIZE) { hub.resize(areaResizeOf(e)); return; }
 	if (name === AREA_FOCUS) { hub.focus(e.pressed); return; }
 	if (name === AREA_POINTER) { hub.pointer(areaPointerOf(e)); return; }
@@ -482,7 +472,7 @@ export function mountGuest(key: int32, view: () => NeonNode): void {
 	const [slot, setSlot] = createSignal<WindowDimensions | null>(known.slot);
 	const main = useMainWindowDimensions();
 	const owned: int32[] = [];
-	uiWindowListen(key, keep(r, owned, (name: string, e: Pointer3DEvent): void => {
+	uiWindowListen(key, keep(r, owned, (name: string, e: WireEvent): void => {
 		const now = windowOf(uiWindow(key));
 		publishEnvironment(now);
 		setSlot(now.slot);
@@ -505,7 +495,7 @@ export function mountGuest(key: int32, view: () => NeonNode): void {
 	}
 }
 
-export function addEvent3D(node: HostNode, name: string, handler: (e: Pointer3DEvent) => void): void {
+export function addEvent3D(node: HostNode, name: string, handler: (e: WireEvent) => void): void {
 	const at = node as unknown as Remote;
 	const r = rootAt(at.key);
 	let owned = r.nodeHandlers.get(at.handle);
@@ -513,10 +503,10 @@ export function addEvent3D(node: HostNode, name: string, handler: (e: Pointer3DE
 		owned = [];
 		r.nodeHandlers.set(at.handle, owned);
 	}
-	uiAddEvent(r.key, at.handle, name, keep(r, owned, (n: string, e: Pointer3DEvent): void => { handler(e); }));
+	uiAddEvent(r.key, at.handle, name, keep(r, owned, (n: string, e: WireEvent): void => { handler(e); }));
 }
 
-export function raiserDispatch(key: int32, handler: int32, name: string, e: Pointer3DEvent): boolean {
+export function raiserDispatch(key: int32, handler: int32, name: string, e: WireEvent): boolean {
 	const r = rootAt(key);
 	const at = handleIndex(handler);
 	if (handler < 0 || at >= r.handlers.length) { throw new Error(`guest root ${key} never made the handler ${handler} for ${name}`); }

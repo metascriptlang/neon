@@ -197,3 +197,27 @@ export function areaPreeditEvent(e: AreaPreedit): NeonEvent {
 	ev.cursor = e.cursor;
 	return ev;
 }
+
+// A host hands a guest objects, never struct values: a struct type here would stop the Raiser at the first destructuring.
+export interface WirePoint {
+	x: float32;
+	y: float32;
+	z: float32;
+}
+
+export interface WireRay {
+	origin: WirePoint;
+	direction: WirePoint;
+}
+
+export interface WireUv {
+	u: float32;
+	v: float32;
+}
+
+export interface WireEvent extends NeonEvent {
+	point: WirePoint;
+	distance: float32;
+	ray: WireRay;
+	uv: WireUv | null;
+}

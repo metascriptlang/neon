@@ -14,9 +14,11 @@ import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { place } from "../../render/reconcile";
 import { Show } from "../../macros/ui/flow";
 import { VoidSpace, useVoidSpace } from "../../render/voidScope";
-import { Vec3, Quat } from "../../../../void/src/math/math3d";
+import { NeonEvent } from "../../render/event";
+import { Vec3, Quat, vec3 } from "../../../../void/src/math/math3d";
+import { Ray } from "../../../../void/src/void3d/ray";
 import { Vec4 } from "../../../../void/src/math/vec4";
-import { MeshData } from "../../../../void/src/void3d/meshData";
+import { MeshData, Uv } from "../../../../void/src/void3d/meshData";
 import { Color } from "../../../../void/src/void2d/color";
 import { MaterialKind } from "../../../../void/src/void3d/materialKind";
 import { MaterialDescription } from "../../../../void/src/void3d/materialDescription";
@@ -26,11 +28,17 @@ import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 import { AppMaterialFamily } from "../../../../void/src/void3d/appMaterial";
 import { uniformSize, writeUniform } from "../../../../void/src/shader/uniform";
 import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/camera";
-import { GuestScene, Pointer3DEvent, openScene, mountScene, closeScene, sendProp, sendText, sendMesh, addEvent3D } from "./guest";
-import { PropKind, DESCRIPTION_HEAD, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
+import { GuestScene, openScene, mountScene, closeScene, sendProp, sendText, sendMesh, addEvent3D } from "./guest";
+import { PropKind, WireEvent, DESCRIPTION_HEAD, MESH_HAS_UVS, MESH_HAS_TANGENTS, MESH_HAS_UV_B, MESH_HAS_SKIN, MESH_WIDE_INDICES } from "./wire";
 
 export { useFrame } from "../../render/voidClock";
-export { Pointer3DEvent } from "./guest";
+
+export interface Pointer3DEvent extends NeonEvent {
+	point: Vec3;
+	distance: float32;
+	ray: Ray;
+	uv: Uv | null;
+}
 
 export interface TransformProps {
 	position?: Accessor<Vec3> | null;
@@ -460,7 +468,20 @@ function nodeProps(node: HostNode, props: NodeProps): void {
 }
 
 function on(node: HostNode, name: string, handler: ((e: Pointer3DEvent) => void) | null): void {
-	if (handler !== null) { addEvent3D(node, name, handler as (e: Pointer3DEvent) => void); }
+	if (handler === null) { return; }
+	addEvent3D(node, name, (wire: WireEvent): void => {
+		const { origin, direction } = wire.ray;
+		const uv = wire.uv;
+		const e: Pointer3DEvent = {
+			...wire,
+			point: vec3(wire.point.x, wire.point.y, wire.point.z),
+			ray: { origin: vec3(origin.x, origin.y, origin.z), direction: vec3(direction.x, direction.y, direction.z) },
+			uv: uv === null ? null : { u: uv.u, v: uv.v },
+		};
+		handler(e);
+		wire.propagationStopped = e.propagationStopped;
+		wire.defaultPrevented = e.defaultPrevented;
+	});
 }
 
 function pointerProps(node: HostNode, props: PointerProps): void {
@@ -614,7 +635,7 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 		const budget = props.precompileBudgetMs ?? null;
 		if (budget !== null) { num<float64>(region, "precompileBudgetMs", accessor((): float64 => budget as float64), (value: float64): number => value as number); }
 		const heard = props.onPrecompile ?? null;
-		if (heard !== null) { addEvent3D(region, "onPrecompile", (e: Pointer3DEvent): void => { (heard as (progress: float64) => void)(parseFloat(e.value) as float64); }); }
+		if (heard !== null) { addEvent3D(region, "onPrecompile", (e: WireEvent): void => { (heard as (progress: float64) => void)(parseFloat(e.value) as float64); }); }
 		const children = props.children;
 		if (children !== null) {
 			inScene.provider({ value: accessor((): boolean => true), children: children as NeonNode })(scene.host, region, null);

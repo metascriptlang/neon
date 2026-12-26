@@ -56,6 +56,7 @@ Decided 2026-11-22 (the person delegated it): the crossing optimizations wait. T
 - A `For` move remounts the 3D node instead of moving it. The guest keeps its state; native state inside that node, such as an animation's progress, restarts.
 - The guest's area hub hears no resize or pointer events.
 - A texture's or glTF's path is fixed once loaded, and a change fails by name.
+- A 3D handler of a guest cannot stop its event: `stopPropagation()` on a `Pointer3DEvent` stops the call with a Raiser error, until the compiler passes an object with a struct field to its base interface without a copy (`.inbox/compiler/2026-12-27-raiser-an-object-with-a-struct-field-is-copied-when-it-is-passed-as-its-base-interface.md`).
 
 ## Traps
 

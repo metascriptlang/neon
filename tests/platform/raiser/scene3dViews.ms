@@ -7,7 +7,7 @@ import { For, Show } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
 	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, appSegments, whiteMaterialBlock,
-	gltfMaterials, editGltf, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit, Particles, GltfGraph,
+	gltfMaterials, editGltf, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit, Particles, GltfGraph, Pointer3DEvent,
 } from "../../../src/components/scene3d";
 import { FontFaces } from "../../../src/render/fontFaces";
 import { ParticleEffect, ParticleSystemAsset } from "../../../../void/src/particles/asset";
@@ -142,10 +142,10 @@ export function DrawnContent(items: Accessor<string[]>, height: Accessor<float32
 	</>);
 }
 
-export function CameraContent(x: Accessor<float32>, pressed: () => void): NeonNode {
+export function CameraContent(x: Accessor<float32>, pressed: (e: Pointer3DEvent) => void): NeonNode {
 	return element(<>
 		<Camera3D active={true} position={vec3(x(), 0.0, 9.0)} />
-		<Mesh name={"card"} geometry={cube()} onPress={(): void => { pressed(); }} />
+		<Mesh name={"card"} geometry={cube()} onPress={pressed} />
 	</>);
 }
 

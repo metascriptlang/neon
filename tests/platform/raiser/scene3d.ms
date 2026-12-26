@@ -3,6 +3,8 @@ import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
 import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, RibbonContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, GlowingContent, WarmedScene, MorphFlagContent } from "./scene3dViews";
+import { Pointer3DEvent } from "../../../src/components/scene3d";
+import { vec3 } from "../../../../void/src/math/math3d";
 import { element } from "../../../src/macros/ui/element";
 import { View, Void } from "../../../src/components/primitives";
 import { useContext } from "../../../src/render/context";
@@ -134,10 +136,15 @@ export function bare(root: int32): void {
 }
 
 const [cameraX, setCameraXValue] = createSignal<float32>(0.0);
-let presses: number = 0;
+const presses: string[] = [];
 
 export function ownCamera(root: int32): void {
-	mountGuest(root, (): NeonNode => InScene(CameraContent(cameraX, (): void => { presses += 1; })));
+	mountGuest(root, (): NeonNode => InScene(CameraContent(cameraX, (e: Pointer3DEvent): void => {
+		const { origin, direction } = e.ray;
+		const along = vec3(origin.x + direction.x * e.distance, origin.y + direction.y * e.distance, origin.z + direction.z * e.distance);
+		const off = Math.max(Math.abs(along.x - e.point.x), Math.abs(along.y - e.point.y), Math.abs(along.z - e.point.z));
+		presses.push(off < 0.01 && e.distance > 1.0 ? "on its ray" : `${off} off its ray at ${e.distance}`);
+	})));
 }
 
 export function setCameraX(x: number): void {
@@ -145,8 +152,8 @@ export function setCameraX(x: number): void {
 	flush();
 }
 
-export function pressCount(): string {
-	return presses.toString();
+export function pressesHeard(): string {
+	return presses.join(" | ");
 }
 
 const [warming, setWarming] = createSignal<boolean>(true);
