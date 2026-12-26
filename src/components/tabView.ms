@@ -81,17 +81,18 @@ export function TabBar(props: {
 	let scroller: ScrollViewHandle | null = null;
 
 	const measured = (at: number, e: NeonEvent): void => {
-		const next: TabLayout[] = [];
-		const old = untrack<TabLayout[]>(layouts);
 		const n = untrack<TabRoute[]>(routes).length as int32;
-		for (let i = 0; i < n; i += 1) {
-			next.push(i < old.length ? old[i] : { x: 0, width: 0 });
-		}
 		const slot = at as int32;
 		if (slot >= n) { return; }
-		if (next[slot].x === e.x && next[slot].width === e.width) { return; }
-		next[slot] = { x: e.x, width: e.width };
-		setLayouts(next);
+		const box: TabLayout = { x: e.x, width: e.width };
+		setLayouts((known: TabLayout[]): TabLayout[] => {
+			if (slot < known.length && known[slot].x === box.x && known[slot].width === box.width) { return known; }
+			const next: TabLayout[] = [];
+			for (let i = 0; i < n; i += 1) {
+				next.push(i === slot ? box : i < known.length ? known[i] : { x: 0, width: 0 });
+			}
+			return next;
+		});
 	};
 
 	// tabs.dart _TabBarState._scrollToCurrentIndex: a scrollable bar centres its tab.

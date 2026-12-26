@@ -48,12 +48,16 @@ function tabs(root: MockNode): MockNode[] {
 	return collect(root, (m: MockNode): boolean => attrOf(m, "accessibilityRole") === "tab", []);
 }
 
-function laidOut(n: MockNode, x: number, width: number, height: number): void {
+function layoutEvent(n: MockNode, x: number, width: number, height: number): void {
 	const e = neonEvent("layout");
 	e.x = x;
 	e.width = width;
 	e.height = height;
 	fireEventWith(n, "onLayout", e);
+}
+
+function laidOut(n: MockNode, x: number, width: number, height: number): void {
+	layoutEvent(n, x, width, height);
 	flush();
 }
 
@@ -114,6 +118,19 @@ test "a tab press moves the pages, the indicator and the selected state" {
 	flush();
 	clock.runAll();
 	assert (indicator(root).style as Style).left === 100 && changes.join(",") === "2", "a controlled index moves without echo";
+	unmount();
+}
+
+test "tabs laid out in one batch each keep their box" {
+	useManualFrames();
+	const root = mount((): NeonNode => element(<TabView routes={routes()} renderScene={scene} />));
+	const bar = tabs(root);
+	layoutEvent(bar[0], 0, 100, 48);
+	layoutEvent(bar[1], 100, 110, 48);
+	layoutEvent(bar[2], 210, 90, 48);
+	flush();
+	const under = indicator(root).style as Style;
+	assert under.left === 0 && under.width === 100, `the first tab's box: ${under.left}, ${under.width}`;
 	unmount();
 }
 
