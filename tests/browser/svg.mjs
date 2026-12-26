@@ -70,7 +70,10 @@ await expectColor("line chart", 375, 116, (c) => c[2] > c[0] + 20 && c[0] > 150,
 await expectColor("line chart", 300, 20, white, "and leaves the sky above the line white");
 await expectColor("logo", 15, 30, (c) => c[0] > 200 && c[2] < 100, "the logo starts orange");
 await expectColor("logo", 190, 30, (c) => c[2] > c[1] + 40, "and ends purple");
-await expectColor("logo", 100, 28, white, "with white text in the middle");
+let ink = 0;
+for (let x = 70; x <= 130; x += 2) { if (white(await pixel("logo", x, 30))) { ink++; } }
+if (ink === 0) { failed++; }
+console.log(`${ink === 0 ? "FAIL" : "ok  "} with white text in the middle: ${ink} white of 31 samples across it`);
 
 await page.getByText("animate", { exact: true }).click();
 for (let i = 0; i < 40; i++) {

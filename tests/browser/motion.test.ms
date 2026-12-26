@@ -866,11 +866,11 @@ test "an element-bound spring runs as one WAAPI linear() animation with no style
 	await sleepAsync(200);
 	stop();
 	assert writes.count === 0, "style writes in flight: " + writes.count.toString();
-	const uncomposed = await compositeFailures();
-	assert uncomposed === "", "the handed spring did not compose: " + uncomposed;
 	assert translateX(el) > 5 && translateX(el) < 100, computed(el, "translate");
 	assert near(value.get(), translateX(el), 0.5), "the closed form tracks the browser: " +
 		value.get().toString() + " vs " + computed(el, "translate");
+	const uncomposed = await compositeFailures();
+	assert uncomposed === "", "the handed spring did not compose: " + uncomposed;
 	await sleepAsync(3000);
 	assert ended === "finished", ended;
 	assert el.getAnimations().length === 0, "the finished animation is gone";
