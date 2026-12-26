@@ -55,7 +55,7 @@ import { DeclaredFace, FontFaceScope, fontFaceScope, declareFaces, faceArrived, 
 import { FaceRequest, checkedFace } from "../../render/fontFace";
 import { AreaFace, getAreaFaceContext } from "../void/areaFace";
 import { faceOfFamily } from "../void/fontFaces";
-import { realpath, exists } from "std/fs";
+import { realpath, exists, isAbsolute } from "std/fs";
 
 export {
 	Diagnostic, RaiserHostValue, hostValue, hostString, hostObject, hostArray, boxInt, boxFloat, boxBool, unboxInt,
@@ -772,9 +772,11 @@ function closeSub(sub: BridgeRoot): void {
 
 // The URL Void's loader reads a guest's asset by: its project file, or, when the embedder gives the guest a System, the
 // bytes that System holds, under one object URL for as long as they stay the same.
+function projectPath(p: GuestProgram, path: string): string { return isAbsolute(path) ? path : `${p.root}/${path}`; }
+
 function assetUrls(p: GuestProgram): AssetUrl {
 	return (path: string): string => {
-		if (p.system === null) { return path.startsWith("/") ? path : `${p.root}/${path}`; }
+		if (p.system === null) { return projectPath(p, path); }
 		const bytes = assetReader(p)(path);
 		const known = p.assetUrls.get(path);
 		if (known !== null) {
@@ -848,7 +850,7 @@ function assetHoldOf(a: RaiserValue[]): Loads {
 
 function assetReader(p: GuestProgram): AssetRead {
 	return (path: string): Buffer => {
-		const full = path.startsWith("/") ? path : `${p.root}/${path}`;
+		const full = projectPath(p, path);
 		const system = p.system;
 		if (system === null) { return readFileBytes(full); }
 		const got = (system as System).readFileBytes(full);
