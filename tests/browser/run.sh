@@ -62,17 +62,9 @@ for f in $files; do
 	node tests/browser/runner.mjs "$PW" "$PORT" "$f" "$out/neon-test.html" || fail=1
 done
 if [ $all = 1 ]; then
-	echo "== browser tests/browser/streamed.mjs"
-	node tests/browser/streamed.mjs "$PW" || fail=1
-	echo "== browser tests/browser/documentLoad.mjs"
-	node tests/browser/documentLoad.mjs "$PW" || fail=1
-	echo "== browser tests/browser/flutterlists.mjs"
-	node tests/browser/flutterlists.mjs "$PW" || fail=1
-	echo "== browser tests/browser/soundTap.mjs"
-	node tests/browser/soundTap.mjs "$PW" || fail=1
-	echo "== browser tests/browser/pointerLock.mjs"
-	node tests/browser/pointerLock.mjs "$PW" || fail=1
-	echo "== browser tests/browser/pressKeepsFocus.mjs"
-	node tests/browser/pressKeepsFocus.mjs "$PW" || fail=1
+	for name in streamed documentLoad flutterlists svg widgets media capture pressableActivation soundTap pointerLock pressKeepsFocus; do
+		echo "== browser tests/browser/$name.mjs"
+		node "tests/browser/$name.mjs" "$PW" || fail=1
+	done
 fi
 exit $fail
