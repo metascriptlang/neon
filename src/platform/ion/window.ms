@@ -25,10 +25,8 @@ import {
 import { DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../render/event";
 import { PointerLockOptions } from "../../render/pointerLock";
 import { EditAction } from "../../render/editKeys";
-import { installCaptureServices } from "../../api/captureServices";
 import { installAppServices } from "../../api/services";
 import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
-import { ionCaptureServices } from "./audio";
 import { ionAppServices } from "./appServices";
 when (hcr) {
 	import { pollReload, RELOAD_POLL_MS } from "../reloadPoll";
@@ -508,7 +506,6 @@ export function runWindow(opts: DesktopOptions, app: () => NeonNode): int32 {
 	}
 	hostFace = font.value;
 	wireInput();
-	installCaptureServices(ionCaptureServices);
 	installAppServices(ionAppServices);
 	if (!frameDriverChosen()) {
 		installFrameDriver({

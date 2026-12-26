@@ -1,7 +1,17 @@
 import { AudioBus, SAME_TIME_MS, SoundEnd, SoundPlay, StaticSound, StreamingSound } from "../../api/sound";
 import { AssetUrl } from "../../render/assetScope";
-import { SoundState, captureServices, takeSoundId } from "../../api/captureServices";
+import { CaptureServices, SoundState, captureServices, takeSoundId } from "../../api/captureServices";
 import { numbersOfState, setupOfNumbers } from "./soundWire";
+
+when (macos || windows || linux) {
+	import { ionCaptureServices as platform } from "../ion/audio";
+} else {
+	const platform: CaptureServices | null = null;
+}
+
+export function hostCapture(api: string): CaptureServices {
+	return captureServices(platform, api);
+}
 
 // One play of a sound, on the count of the program's clock.
 export interface GuestVoice {
@@ -96,7 +106,7 @@ interface Heard {
 }
 
 function player(audio: int32, command: string, value: number = 0): SoundState {
-	return captureServices(null, "Sound").soundCommand(audio, command, value);
+	return hostCapture("Sound").soundCommand(audio, command, value);
 }
 
 function unload(audio: int32): void { const _unloaded = player(audio, "unload"); }
@@ -189,7 +199,7 @@ export class GuestSounds {
 		if (setup.shouldPlay) { this.hear(held, null); }
 		let error = "";
 		try {
-			const state = await captureServices(null, "Sound.loadAsync").soundLoad(held.audio, { ...setup, shouldPlay: setup.shouldPlay && !this.held }, (now: SoundState): void => {
+			const state = await hostCapture("Sound.loadAsync").soundLoad(held.audio, { ...setup, shouldPlay: setup.shouldPlay && !this.held }, (now: SoundState): void => {
 				held.error = now.error;
 				if (now.didJustFinish && !now.isLooping) { this.endVoice(held.voice, "end", 0); }
 				for (const each of numbersOfState(now)) { held.updates.push(each); }

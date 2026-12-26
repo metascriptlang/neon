@@ -4,8 +4,7 @@ import {
 } from "../../../../ion/src/index";
 import "./library";
 import { runApp, mountNativeRoot, NativeRootHandle, nativeLayerEngine } from "../native/host";
-import { useAppServices, useCaptureServices, imageSize } from "../native/appServices";
-import { ionCaptureServices } from "../ion/audio";
+import { useAppServices, imageSize } from "../native/appServices";
 import { ionAppServices } from "../ion/appServices";
 import { useIonStorage } from "../ion/storage";
 import { installLayerEngine } from "../native/layerEngine";
@@ -48,7 +47,6 @@ export function runNativeWindow(opts: NativeWindowOptions, app: () => NeonNode, 
 	if (created === null) { return 1; }
 	const win: Window = created;
 	setFramePolicy(win, FrameOnDemand);
-	useCaptureServices(ionCaptureServices);
 	useIonStorage(opts.title);
 	useAppServices({ ...ionAppServices, imageSize });
 	installLayerEngine(nativeLayerEngine());

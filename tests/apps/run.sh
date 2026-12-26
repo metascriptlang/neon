@@ -156,6 +156,7 @@ expect_macos_app() {
 	[ $bad = 0 ] && echo "ok   macos $1" || fail=1
 }
 
+if [ "$1" != macos ]; then
 expect_output tests/apps/localSignalApp.ms
 expect_output tests/apps/moduleSignalApp.ms
 expect_warnings tests/apps/listWarnApp.ms '^(initialScrollIndex|FlatList: Both)' "$listWarnings"
@@ -168,13 +169,14 @@ expect_guest_free_of guestPlainApp "void|pulse"
 expect_no_void bundlePlainApp
 expect_no_void bundleSvgApp
 expect_no_void bundleIndexApp
-expect_native_modules bundleTerminalApp "platform/terminal/host" "render/spanHost components/svg/scene platform/native/host platform/browser/dom $voidModules"
 expect_size bundlePlainApp js 325000
 expect_size bundleIndexApp js 429000
+fi
+expect_native_modules bundleTerminalApp "platform/terminal/host" "render/spanHost components/svg/scene platform/native/host platform/browser/dom $voidModules"
 if [ "$(uname)" = Darwin ]; then
-	expect_size bundleTerminalApp native 630972
+	expect_size bundleTerminalApp native 655360
 	expect_macos_app bundleMacosApp "NeonSwitch NeonSwitchControl NeonIndicator NeonModal NeonWebView NeonWebKitView NeonScriptProxy NeonVideo NeonCamera NeonPhotoCapture NeonSvgView NeonSvgCanvas" "niSwitchCreate niIndicatorCreate niModalCreate niWebViewCreate niVideoCreate niCameraCreate niSvgCreate" "AVKit CoreMedia"
-	expect_native_modules bundleMacosApp "platform/native/host" "$voidModules"
-	expect_size bundleMacosApp native 2111356
+	expect_native_modules bundleMacosApp "platform/native/host" "$voidModules platform/ion/audio"
+	expect_size bundleMacosApp native 1900544
 fi
 exit $fail

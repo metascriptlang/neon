@@ -6,8 +6,7 @@ import {
 import "./library";
 import { nativeLayerEngine, runApp } from "../native/host";
 import { installLayerEngine } from "../native/layerEngine";
-import { useAppServices, useCaptureServices, imageSize } from "../native/appServices";
-import { ionCaptureServices } from "../ion/audio";
+import { useAppServices, imageSize } from "../native/appServices";
 import { ionAppServices } from "../ion/appServices";
 import { useIonStorage } from "../ion/storage";
 import { DESKTOP_BACK_BUTTON, dispatchHardwareBackPress } from "../../api/backHandler";
@@ -81,7 +80,6 @@ export function runNativeWindow(opts: NativeWindowOptions, app: () => NeonNode, 
 		else { deliverMove(win, e.x, e.y); }
 	});
 	setFramePolicy(win, FrameOnDemand);
-	useCaptureServices(ionCaptureServices);
 	useIonStorage(opts.title);
 	useAppServices({ ...ionAppServices, imageSize });
 	installLayerEngine(nativeLayerEngine());

@@ -6,7 +6,7 @@ import { dispatchHardwareBackPress } from "../../api/backHandler";
 import {
 	AppEvent, FIELD, PENDING_REPLY, RECORD, appCall, appEventOf, dispatchNativeAppEvent, runNativeAppStarts, wireFields, wireInt,
 } from "./appBridge";
-import { CaptureServices, installCaptureServices } from "../../api/captureServices";
+import { installCaptureServices } from "../../api/captureServices";
 
 when (ios) {
 	@compile("../ios/app.m", "-fobjc-arc");
@@ -148,17 +148,10 @@ const services: AppServices = {
 	imageSize,
 };
 
-when (macos && !testBuild) {
-	let capture: CaptureServices | null = null;
-} else {
+when ((!macos && !windows) || testBuild) {
 	import { nativeCaptureServices } from "./captureServices";
-	let capture: CaptureServices | null = nativeCaptureServices;
 }
 let app: AppServices = services;
-
-export function useCaptureServices(services: CaptureServices): void {
-	capture = services;
-}
 
 export function useAppServices(owned: AppServices): void {
 	app = owned;
@@ -168,7 +161,7 @@ export function installNativeAppServices(run: (fn: () => void) => void): void {
 	runEvent = run;
 	niSetAppHandler(onAppEventBatched);
 	installAppServices(app);
-	installCaptureServices(capture);
+	when ((!macos && !windows) || testBuild) { installCaptureServices(nativeCaptureServices); }
 	publishPlatform(appCall("platform", ""), appCall("isPad", "") === "1");
 	const ratio = appCall("pixelRatio", "");
 	const font = appCall("fontScale", "");

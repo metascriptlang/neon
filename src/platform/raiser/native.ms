@@ -47,8 +47,7 @@ import { homeDir } from "std/os";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
 import { Loads } from "../../render/assetHolder";
-import { GuestSounds, GuestVoice } from "./guestSounds";
-import { captureServices } from "../../api/captureServices";
+import { GuestSounds, GuestVoice, hostCapture } from "./guestSounds";
 import { createObjectURL, revokeObjectURL } from "../../../../void/src/loader/file";
 import { setAreaClockSource, setNodeClock } from "../../render/voidClock";
 import { setContext } from "../../render/context";
@@ -822,7 +821,7 @@ function soundUris(p: GuestProgram): AssetUrl {
 
 async function setAudioMode(p: GuestProgram, playsInSilentMode: boolean): Promise<void> {
 	let error = "";
-	try { error = await captureServices(null, "Audio.setAudioModeAsync").audioMode(false, playsInSilentMode); } catch (e) { error = e.message; }
+	try { error = await hostCapture("Audio.setAudioModeAsync").audioMode(false, playsInSilentMode); } catch (e) { error = e.message; }
 	if (error !== "") { p.onError(error); }
 }
 

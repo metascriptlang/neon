@@ -4,6 +4,8 @@ import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
 	import { browserCaptureServices as platform } from "../platform/browser/captureServices";
+} else when (!raiser && !js && (macos || windows || linux)) {
+	import { ionCaptureServices as platform } from "../platform/ion/audio";
 } else {
 	import type { CaptureServices } from "./captureServices";
 	const platform: CaptureServices | null = null;

@@ -15,6 +15,8 @@ case "${DEVICE_SHARD:-0/1}" in
 	{ "$MSC" build examples/macosNative/ionVoid.ms --output=out/macosIonVoid && out/macosIonVoid --check; } || fail=1
 	echo "== desktop examples/scene3d.ms --frames=60"
 	{ "$MSC" build examples/scene3d.ms --output=out/scene3dExample && out/scene3dExample --frames=60; } || fail=1
+	echo "== apps what a macOS and a terminal app carry"
+	sh tests/apps/run.sh macos || fail=1
 	;;
 esac
 tests/device/run.sh || fail=1

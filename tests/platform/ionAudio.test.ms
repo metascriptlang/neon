@@ -1,5 +1,6 @@
 import { ionCaptureServices, pathOfUri } from "../../src/platform/ion/audio";
 import { RecordingState, SoundSetup, SoundState } from "../../src/api/captureServices";
+import { Sound } from "../../src/api/audio";
 import { wav } from "../api/wavFile";
 import { tmpDir } from "std/os";
 import { readDir } from "std/fs";
@@ -38,6 +39,12 @@ test "a data: uri loads from a file of its own, gone once the sound is unloaded"
 	const before = mine();
 	const _gone = ionCaptureServices.soundCommand(3, "unload", 0);
 	assert before === 1 && mine() === 0, `${before} files, then ${mine()}`;
+}
+
+test "a desktop app's Sound plays with no host installing anything" {
+	const { sound, status } = await Sound.createAsync({ uri: wav(9600, (frame: int32): int32 => 0) }, { volume: 0 });
+	assert status.isLoaded && Math.round(status.durationMillis) === 200, `${status.error} ${status.durationMillis}`;
+	const _gone = await sound.unloadAsync();
 }
 
 test "a data: uri that is no sound is refused by why" {
