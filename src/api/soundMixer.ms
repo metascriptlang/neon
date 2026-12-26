@@ -21,6 +21,8 @@ export class Volume {
 	private to: number;
 	private start: number = 0;
 	private end: number = 0;
+	// The seconds of the fade still to come while a held clock drives it, or null while the output's time does.
+	private left: number | null = null;
 
 	constructor(context: BaseAudioContext, volume: number) {
 		this.context = context;
@@ -35,9 +37,37 @@ export class Volume {
 		return this.from + (this.to - this.from) * (time - this.start) / (this.end - this.start);
 	}
 
-	fade(volume: number, seconds: number): void {
+	hold(): void {
 		const now = this.context.currentTime;
 		this.from = this.at(now);
+		this.left = Math.max(0, this.end - now);
+	}
+
+	advance(seconds: number): void {
+		const left = this.left ?? 0;
+		if (left > 0) { this.from += (this.to - this.from) * Math.min(1, seconds / left); }
+		this.left = Math.max(0, left - seconds);
+	}
+
+	release(): void {
+		const left = this.left;
+		this.left = null;
+		if (left !== null) { this.ramp(this.from, this.to, left); }
+	}
+
+	fade(volume: number, seconds: number): void {
+		if (this.left !== null) {
+			this.to = volume;
+			this.left = seconds;
+			if (seconds <= 0) { this.from = volume; }
+			return;
+		}
+		this.ramp(this.at(this.context.currentTime), volume, seconds);
+	}
+
+	private ramp(from: number, volume: number, seconds: number): void {
+		const now = this.context.currentTime;
+		this.from = from;
 		this.to = volume;
 		this.start = now;
 		this.end = now + Math.max(seconds, SMOOTHED_S);

@@ -1,5 +1,5 @@
 import { AudioContext, OfflineAudioContext } from "../../../ion/src/webAudio";
-import { createAudioBus, createSound, createStreamingSound } from "../../src/api/sound";
+import { SoundEnd, SoundPlay, createAudioBus, createSound, createStreamingSound } from "../../src/api/sound";
 import { Mixer, mixThrough } from "../../src/api/soundMixer";
 import { createRoot } from "../../src/core/owner";
 import { wav } from "./wavFile";
@@ -186,5 +186,106 @@ test "a streamed sound starts, and one that cannot be read or decoded says why b
 	const whyBroken = await broken.started();
 	assert whyBroken.includes("no decoder"), whyBroken;
 	music.dispose();
+	await output.close();
+}
+
+function risen(frame: number): number { return frame * 3 / 32768; }
+
+test "a held sound is silent in its place, moves with the clock and is heard again from there" {
+	const stage = new Stage();
+	const hit = createSound(RISING);
+	await hit.loaded;
+	hit.play();
+	stage.at(2560, (): void => { hit.hold(); });
+	stage.at(5120, (): void => { hit.advance(1280 / RATE * 1000); hit.release(); });
+	const heard = await stage.heard();
+	assert near(heard[2500], risen(2500)) && heard[2560 + 200] === 0 && heard[5000] === 0, `${heard[2500]} ${heard[2760]} ${heard[5000]}`;
+	assert near(heard[5120 + 640], risen(3840 + 640)), `${heard[5760]} is not ${risen(4480)}`;
+}
+
+test "under a held clock a loop goes round, a play started then runs with the clock, and what the app paused stays so" {
+	const stage = new Stage();
+	const loop = createSound(RISING, { loop: true });
+	const late = createSound(HALF);
+	const still = createSound(HALF);
+	await loop.loaded; await late.loaded; await still.loaded;
+	loop.play();
+	still.play();
+	still.pause();
+	for (const sound of [loop, late, still]) { sound.hold(); }
+	late.play();
+	for (const sound of [loop, late, still]) { sound.advance(250); }
+	for (const sound of [loop, late, still]) { sound.release(); }
+	const heard = await stage.heard();
+	assert near(heard[640], risen(2400 + 640)), `50 ms into the loop of 200 after 250, the one-shot over, the paused one silent: ${heard[640]}`;
+}
+
+test "a held one-shot ends at its own time, told once with how far off it was" {
+	const _stage = new Stage();
+	const hit = createSound(HALF);
+	await hit.loaded;
+	const ends: string[] = [];
+	hit.onPlay = (play: SoundPlay): void => { play.onEnded = (by: SoundEnd, inMs: number): void => { ends.push(`${by} ${Math.round(inMs)}`); }; };
+	hit.hold();
+	hit.play();
+	hit.play({ playbackRate: 2 });
+	hit.advance(150);
+	assert ends.join(",") === "end 100", ends.join(",");
+	hit.advance(49);
+	assert ends.length === 1, ends.join(",");
+	hit.advance(1);
+	assert ends.join(",") === "end 100,end 1", ends.join(",");
+	hit.advance(500);
+	hit.release();
+	assert ends.length === 2, ends.join(",");
+}
+
+test "a fade under a held clock goes as far as the clock does" {
+	const stage = new Stage();
+	const hit = createSound(HALF, { loop: true });
+	await hit.loaded;
+	hit.play();
+	hit.hold();
+	hit.setVolume(0, { duration: 0.2 });
+	hit.advance(100);
+	hit.release();
+	const heard = await stage.heard();
+	assert near(heard[0], 0.25) && Math.abs(heard[2400] - 0.125) < 0.002 && near(heard[4900], 0), `half gone at the release, the rest over the 100 ms left: ${heard[0]} ${heard[2400]} ${heard[4900]}`;
+}
+
+test "a streamed sound opens under a held clock without playing, keeps its place there, and ends at its time" {
+	const output = new AudioContext();
+	mixThrough(new Mixer(output, output));
+	const music = createStreamingSound(HALF, { volume: 0 });
+	const plays: SoundPlay[] = [];
+	const ends: string[] = [];
+	music.onPlay = (play: SoundPlay): void => {
+		plays.push(play);
+		play.onEnded = (by: SoundEnd, inMs: number): void => { ends.push(`${by} ${Math.round(inMs)}`); };
+	};
+	music.hold();
+	music.play();
+	const started = await music.started();
+	assert started === "" && Math.round((music.duration ?? 0) * 1000) === 200, `${started} ${music.duration}`;
+	music.advance(150);
+	assert Math.round(music.placeOf(plays[0]) * 1000) === 150 && ends.length === 0, `${music.placeOf(plays[0])} ${ends.join(",")}`;
+	music.pause();
+	music.advance(500);
+	music.resume();
+	music.advance(50);
+	assert ends.join(",") === "end 50", ends.join(",");
+	music.play();
+	music.advance(50);
+	music.release();
+	const place = music.placeOf(plays[1]) * 1000;
+	assert plays.length === 2 && place >= 49 && place < 200, `goes on from 50 ms: ${place}`;
+	music.dispose();
+	assert ends.join(",") === "end 50,closed 0", ends.join(",");
+	const broken = createStreamingSound("data:audio/wav;base64,AAAA");
+	broken.onPlay = (play: SoundPlay): void => { play.onEnded = (by: SoundEnd, inMs: number): void => { ends.push(by); }; };
+	broken.hold();
+	broken.play();
+	const why = await broken.started();
+	assert why.includes("no decoder") && ends[2] === "error", `${why} ${ends.join(",")}`;
 	await output.close();
 }

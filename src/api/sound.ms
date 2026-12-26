@@ -141,6 +141,7 @@ when (raiser) {
 	}
 } else {
 	import { Buffer } from "std/core/buffer";
+	import { sleepAsync } from "std/core/promise";
 	import { AudioBuffer, AudioBufferSourceNode, AudioElement, AudioNode, GainNode } from "../../../ion/src/webAudio";
 	import { loadFile, releaseFile } from "../../../void/src/loader/file";
 	when (js || emcc) {
@@ -167,6 +168,12 @@ when (raiser) {
 
 		input(): Volume | null { return this.gain; }
 
+		hold(): void { this.gain?.hold(); }
+
+		advance(ms: number): void { this.gain?.advance(ms / 1000); }
+
+		release(): void { this.gain?.release(); }
+
 		get volume(): number { return this.set; }
 
 		setVolume(volume: number, fade: VolumeFade = {}): void {
@@ -182,7 +189,45 @@ when (raiser) {
 		return most;
 	}
 
+	export type SoundEnd = "end" | "stop" | "cut" | "closed" | "error";
+
+	// Two times this close are one: a place moved in several steps gathers rounding a sound's end must not wait for.
+	export const SAME_TIME_MS = 0.001;
+
+	// One play of a sound, for a host that lists what an app plays.
+	export class SoundPlay {
+		readonly rate: number;
+		readonly volume: number;
+		readonly into: AudioNode | null;
+		readonly own: GainNode | null;
+		source: AudioBufferSourceNode | null = null;
+		startedAt: number = 0;
+		offset: number = 0;
+		paused: boolean = false;
+		// Told once, with the milliseconds from now to the end where an advance passes it.
+		onEnded: (by: SoundEnd, inMs: number) => void = (by: SoundEnd, inMs: number): void => {};
+
+		constructor(rate: number, volume: number, into: AudioNode | null = null, own: GainNode | null = null) {
+			this.rate = rate;
+			this.volume = volume;
+			this.into = into;
+			this.own = own;
+		}
+
+		silence(): void {
+			const source = this.source;
+			if (source === null) { return; }
+			this.source = null;
+			source.onended = null;
+			source.stop();
+		}
+	}
+
+	// `hold`, `advance` and `release` are a held clock's: what plays goes silent in its place, moves by the time that
+	// passes, and is heard again from there. A pause of the app's stays apart from them.
 	class HostSound {
+		onPlay: (play: SoundPlay) => void = (play: SoundPlay): void => {};
+		protected held: boolean = false;
 		protected url: string;
 		// What an error calls the file: a guest's is played from an address of the host's own.
 		protected name: string;
@@ -215,40 +260,18 @@ when (raiser) {
 
 		get volume(): number { return this.set; }
 
+		get loops(): boolean { return this.loop; }
+
 		setVolume(volume: number, fade: VolumeFade = {}): void {
 			this.set = checkedVolume(volume);
 			this.gain?.fade(volume, fade.duration ?? 0);
 		}
 	}
 
-	class Play {
-		readonly rate: number;
-		readonly into: AudioNode;
-		readonly own: GainNode | null;
-		source: AudioBufferSourceNode | null = null;
-		startedAt: number = 0;
-		offset: number = 0;
-		paused: boolean = false;
-
-		constructor(rate: number, into: AudioNode, own: GainNode | null) {
-			this.rate = rate;
-			this.into = into;
-			this.own = own;
-		}
-
-		silence(): void {
-			const source = this.source;
-			if (source === null) { return; }
-			this.source = null;
-			source.onended = null;
-			source.stop();
-		}
-	}
-
 	export class StaticSound extends HostSound {
 		private most: int32 | null;
 		private buffer: AudioBuffer | null = null;
-		private plays: Play[] = [];
+		private plays: SoundPlay[] = [];
 		private loading: Promise<void>;
 
 		constructor(url: string, name: string, options: SoundOptions) {
@@ -274,7 +297,7 @@ when (raiser) {
 			} catch (e) { this.fail(e.message); }
 			releaseFile(file);
 			if (this.buffer === null || this.lost(mixer)) {
-				this.plays = [];
+				for (const play of this.plays.slice()) { this.end(play, this.buffer === null ? "error" : "stop"); }
 				return;
 			}
 			for (const play of this.plays) {
@@ -296,40 +319,84 @@ when (raiser) {
 				own.gain.value = volume;
 				own.connect(gain.node);
 			}
-			const play = new Play(rate, own ?? gain.node, own);
+			const play = new SoundPlay(rate, volume, own ?? gain.node, own);
 			this.plays.push(play);
-			if (this.most !== null && this.plays.length > this.most) { this.end(this.plays[0]); }
+			this.onPlay(play);
+			if (this.most !== null && this.plays.length > this.most) { this.end(this.plays[0], "cut"); }
 			if (this.buffer !== null) { this.begin(mixer, play); }
 		}
 
-		private begin(mixer: Mixer, play: Play): void {
+		private begin(mixer: Mixer, play: SoundPlay): void {
+			const into = play.into;
+			if (this.held || into === null) { return; }
 			const source = mixer.context.createBufferSource();
 			source.buffer = this.buffer;
 			source.loop = this.loop;
 			source.playbackRate.value = play.rate;
-			source.connect(play.into);
-			source.onended = (): void => { this.end(play); };
+			source.connect(into);
+			source.onended = (): void => { this.end(play, "end"); };
 			source.start(0, play.offset);
 			play.source = source;
 			play.startedAt = mixer.context.currentTime;
 		}
 
-		private end(play: Play): void {
+		private end(play: SoundPlay, by: SoundEnd, inMs: number = 0): void {
 			play.silence();
 			play.own?.disconnect();
-			this.plays = this.plays.filter((other: Play): boolean => other !== play);
+			this.plays = this.plays.filter((other: SoundPlay): boolean => other !== play);
+			play.onEnded(by, inMs);
+		}
+
+		// The seconds the file lasts, or null until it is loaded.
+		get duration(): number | null { return this.buffer?.duration ?? null; }
+
+		placeOf(play: SoundPlay): number {
+			const mixer = this.mixer;
+			const buffer = this.buffer;
+			if (play.source === null || buffer === null || mixer === null) { return play.offset; }
+			const place = play.offset + (mixer.context.currentTime - play.startedAt) * play.rate;
+			return this.loop ? place % buffer.duration : place;
+		}
+
+		private rest(play: SoundPlay): void {
+			play.offset = this.placeOf(play);
+			play.silence();
+		}
+
+		hold(): void {
+			this.held = true;
+			this.gain?.hold();
+			for (const play of this.plays) { this.rest(play); }
+		}
+
+		advance(ms: number): void {
+			this.gain?.advance(ms / 1000);
+			const buffer = this.buffer;
+			if (buffer === null) { return; }
+			for (const play of this.plays.slice()) {
+				if (play.paused) { continue; }
+				const left = (buffer.duration - play.offset) / play.rate * 1000;
+				if (!this.loop && left <= ms + SAME_TIME_MS) {
+					this.end(play, "end", Math.min(left, ms));
+				} else {
+					play.offset = (play.offset + ms / 1000 * play.rate) % buffer.duration;
+				}
+			}
+		}
+
+		release(): void {
+			this.held = false;
+			this.gain?.release();
+			const mixer = this.mixer;
+			if (mixer === null || this.buffer === null) { return; }
+			for (const play of this.plays) {
+				if (!play.paused) { this.begin(mixer, play); }
+			}
 		}
 
 		pause(): void {
-			const mixer = this.mixer;
-			const buffer = this.buffer;
-			if (mixer === null) { return; }
 			for (const play of this.plays) {
-				if (play.source !== null && buffer !== null) {
-					const place = play.offset + (mixer.context.currentTime - play.startedAt) * play.rate;
-					play.offset = this.loop ? place % buffer.duration : place;
-					play.silence();
-				}
+				this.rest(play);
 				play.paused = true;
 			}
 		}
@@ -344,13 +411,15 @@ when (raiser) {
 			}
 		}
 
-		stop(): void {
-			for (const play of this.plays.slice()) { this.end(play); }
+		stop(): void { this.endAll("stop"); }
+
+		private endAll(by: SoundEnd): void {
+			for (const play of this.plays.slice()) { this.end(play, by); }
 		}
 
 		dispose(): void {
 			this.disposed = true;
-			this.stop();
+			this.endAll("closed");
 			this.gain?.node.disconnect();
 		}
 	}
@@ -361,6 +430,9 @@ when (raiser) {
 		private asked: Promise<void> = Promise.resolve();
 		private wanted: boolean = false;
 		private paused: boolean = false;
+		private current: SoundPlay | null = null;
+		// Where a held clock has it, in seconds.
+		private place: number = 0;
 		private unfollow: () => void = (): void => {};
 
 		constructor(url: string, name: string, options: StreamingSoundOptions) {
@@ -374,10 +446,71 @@ when (raiser) {
 
 		play(): void {
 			const mixer = this.mixer;
-			if (mixer === null || this.disposed || (this.wanted && !this.paused) || (!this.wanted && this.lost(mixer))) { return; }
+			if (mixer === null || this.disposed || this.error !== "" || (this.wanted && !this.paused) || (!this.wanted && this.lost(mixer))) { return; }
+			if (!this.wanted) { this.begin(); }
 			this.wanted = true;
-			this.paused = false;
+			this.setPaused(false);
 			this.go(mixer);
+		}
+
+		private begin(): void {
+			const play = new SoundPlay(1, 1);
+			this.current = play;
+			this.place = 0;
+			this.onPlay(play);
+		}
+
+		private setPaused(paused: boolean): void {
+			this.paused = paused;
+			const play = this.current;
+			if (play !== null) { play.paused = paused; }
+		}
+
+		private end(by: SoundEnd, inMs: number = 0): void {
+			this.wanted = false;
+			const play = this.current;
+			this.current = null;
+			play?.onEnded(by, inMs);
+		}
+
+		// The seconds the file lasts, or null while they are not known.
+		get duration(): number | null {
+			const seconds = this.element?.duration ?? 0;
+			return seconds > 0 && seconds < Infinity ? seconds : null;
+		}
+
+		placeOf(play: SoundPlay): number { return play !== this.current ? 0 : this.held ? this.place : this.element?.currentTime ?? 0; }
+
+		hold(): void {
+			this.gain?.hold();
+			if (this.wanted) { this.place = this.element?.currentTime ?? 0; }
+			this.held = true;
+			this.element?.pause();
+		}
+
+		advance(ms: number): void {
+			this.gain?.advance(ms / 1000);
+			if (!this.wanted || this.paused || this.element === null) { return; }
+			const duration = this.duration;
+			const next = this.place + ms / 1000;
+			if (duration === null || next < duration - SAME_TIME_MS / 1000) {
+				this.place = next;
+			} else if (this.loop) {
+				this.place = next % duration;
+			} else {
+				const left = (duration - this.place) * 1000;
+				this.place = 0;
+				this.end("end", Math.min(left, ms));
+			}
+		}
+
+		release(): void {
+			this.held = false;
+			this.gain?.release();
+			const mixer = this.mixer;
+			const element = this.element;
+			if (element !== null) { element.currentTime = this.place; }
+			if (mixer !== null) { this.go(mixer); }
 		}
 
 		private go(mixer: Mixer): void {
@@ -399,10 +532,26 @@ when (raiser) {
 			}
 			const element = this.element;
 			if (element === null || !this.wanted || this.paused || !element.paused) { return; }
+			if (this.held) {
+				await this.opened(element);
+				return;
+			}
 			try { await element.play(); } catch (e) {
 				if (this.disposed) { return; }
-				if (element.error !== null) { this.fail(e.message); } else if (this.lost(mixer)) { this.wanted = false; }
+				if (element.error !== null) { this.refuse(e.message); } else if (this.lost(mixer)) { this.end("stop"); }
 			}
+		}
+
+		// A held clock needs its length, which is not a number until the file is open, and playing it would be heard.
+		private async opened(element: AudioElement): Promise<void> {
+			while (this.element === element && Number.isNaN(element.duration) && element.error === null) { await sleepAsync(2); }
+			const error = this.element === element ? element.error : null;
+			if (error !== null) { this.refuse(error.message); }
+		}
+
+		private refuse(why: string): void {
+			this.fail(why);
+			this.end("error");
 		}
 
 		private take(mixer: Mixer, source: ArrayBuffer | string): void {
@@ -412,10 +561,10 @@ when (raiser) {
 			try {
 				const element = new AudioElement(source);
 				element.loop = this.loop;
-				element.onended = (): void => { this.wanted = false; };
+				element.onended = (): void => { this.end("end"); };
 				output.createMediaElementSource(element).connect(gain.node);
 				this.element = element;
-			} catch (e) { this.fail(e.message); }
+			} catch (e) { this.refuse(e.message); }
 		}
 
 		private async read(mixer: Mixer): Promise<void> {
@@ -423,7 +572,7 @@ when (raiser) {
 			try {
 				await file.loaded;
 				this.take(mixer, Buffer.from(file.bytes()).buffer);
-			} catch (e) { this.fail(e.message); }
+			} catch (e) { this.refuse(e.message); }
 			releaseFile(file);
 		}
 
@@ -435,15 +584,16 @@ when (raiser) {
 
 		pause(): void {
 			if (!this.wanted) { return; }
-			this.paused = true;
+			this.setPaused(true);
 			this.element?.pause();
 		}
 
 		resume(): void { if (this.wanted && this.paused) { this.play(); } }
 
 		stop(): void {
-			this.wanted = false;
+			this.end("stop");
 			this.paused = false;
+			this.place = 0;
 			const element = this.element;
 			if (element === null) { return; }
 			element.pause();
@@ -452,7 +602,7 @@ when (raiser) {
 
 		dispose(): void {
 			this.disposed = true;
-			this.wanted = false;
+			this.end("closed");
 			this.unfollow();
 			this.element?.close();
 			this.element = null;
