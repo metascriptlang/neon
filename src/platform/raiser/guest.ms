@@ -14,6 +14,7 @@ import { overlayLayer } from "../../render/overlayLayer";
 import { hostElement } from "../../render/node";
 import { Style } from "../../render/style";
 import { NeonEvent } from "../../render/event";
+import { PointerLockHost, PointerLockOptions } from "../../render/pointerLock";
 import { Accessor, accessor, createSignal } from "../../core/signal";
 import { createRoot } from "../../core/owner";
 import { flush, getOwner } from "../../core/runtime";
@@ -22,7 +23,7 @@ import { FaceRequest } from "../../render/fontFace";
 import { Dispose } from "../../core/types";
 import {
 	NO_NODE, NO_HANDLER, REGION, REGION_END, GENERATIONS, MEASURE_ERRORS,
-	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT, CAN_VOID_AREA,
+	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT, CAN_VOID_AREA, CAN_POINTER_LOCK,
 	PropKind, can, handleAt, handleIndex, handleGeneration,
 	AREA_RESIZE, AREA_FOCUS, AREA_POINTER, AREA_KEY, AREA_TEXT, AREA_PREEDIT,
 	areaResizeOf, areaPointerOf, areaKeyOf,
@@ -57,6 +58,9 @@ extern function uiSetSpans(
 ): void from "ui.setSpans";
 extern function uiFocus(root: int32, node: int32, focused: boolean): void from "ui.focus";
 extern function uiScrollTo(root: int32, node: int32, x: number, y: number, animated: boolean): void from "ui.scrollTo";
+extern function uiRequestPointerLock(root: int32, node: int32, unadjusted: boolean, handler: int32): void from "ui.requestPointerLock";
+extern function uiExitPointerLock(root: int32, node: int32): void from "ui.exitPointerLock";
+extern function uiHoldsPointerLock(root: int32, node: int32): boolean from "ui.holdsPointerLock";
 extern function uiMeasureText(root: int32, text: string, style: Style): number[] from "ui.measureText";
 extern function uiMeasure(root: int32, node: int32, ancestor: int32): number[] from "ui.measure";
 extern function uiPlace(root: int32, node: int32, name: string): void from "ui.place";
@@ -150,13 +154,32 @@ function keep(r: GuestRoot, owned: int32[], handler: Handler): int32 {
 function dropHandlers(r: GuestRoot, table: Map<int32, int32[]>, handle: int32): void {
 	const ids = table.get(handle);
 	if (ids === undefined) { return; }
+	dropIds(r, ids);
+	table.delete(handle);
+}
+
+function dropIds(r: GuestRoot, ids: int32[]): void {
 	for (const id of ids) {
 		const at = handleIndex(id);
 		r.handlers[at] = null;
 		r.handlerGenerations[at] = (r.handlerGenerations[at] + 1) % GENERATIONS;
 		r.idleHandlers.push(at);
 	}
-	table.delete(handle);
+}
+
+function bridgeLock(r: GuestRoot): PointerLockHost {
+	return {
+		request: (node: unknown, options: PointerLockOptions): Promise<void> => new Promise<void>((resolve, reject): void => {
+			const owned: int32[] = [];
+			const answer = keep(r, owned, (name: string, e: Pointer3DEvent): void => {
+				dropIds(r, owned);
+				if (e.text === "") { resolve(); } else { reject(new Error(e.text)); }
+			});
+			uiRequestPointerLock(r.key, handleOf(node as HostNode), options.unadjustedMovement ?? false, answer);
+		}),
+		exit: (node: unknown): void => { uiExitPointerLock(r.key, handleOf(node as HostNode)); },
+		holds: (node: unknown): boolean => uiHoldsPointerLock(r.key, handleOf(node as HostNode)),
+	};
 }
 
 function dropFreed(r: GuestRoot, freed: int32[]): void {
@@ -252,6 +275,7 @@ function bridgeHost(r: GuestRoot): Host {
 		focus: can(capabilities, CAN_FOCUS) ? (node: HostNode, focused: boolean): void => {
 			uiFocus(key, handleOf(node), focused);
 		} : null,
+		pointerLock: can(capabilities, CAN_POINTER_LOCK) ? bridgeLock(r) : null,
 		measureInWindow: can(capabilities, CAN_MEASURE_IN_WINDOW) ? (node: HostNode): Result<MeasureRect, MeasureError> =>
 			measured(uiMeasure(key, handleOf(node), NO_NODE)) : null,
 		measureLayout: can(capabilities, CAN_MEASURE_LAYOUT) ? (node: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> =>
@@ -282,6 +306,7 @@ function openArea(r: GuestRoot, node: HostNode): VoidArea {
 	const area = subRoot(opened[0] as int32);
 	const key = area.key;
 	const hub = createAreaHub({
+		pointerLock: can(uiCapabilities(r.key), CAN_POINTER_LOCK) ? { host: bridgeLock(r), node } : null,
 		initialPixelWidth: opened[1] as int32,
 		initialPixelHeight: opened[2] as int32,
 		requestFrame: (): void => { uiAreaFrame(key); },
@@ -291,6 +316,7 @@ function openArea(r: GuestRoot, node: HostNode): VoidArea {
 	const id = keep(area, owned, (name: string, e: Pointer3DEvent): void => { deliverArea(hub, name, e); });
 	uiAreaListen(key, AREA_RESIZE, id);
 	uiAreaListen(key, AREA_FOCUS, id);
+	addHandler(r, node, "onPointerLockChange", (e: NeonEvent): void => { hub.pointerLockChanged(); });
 	hub.resize({ pixelWidth: opened[1] as int32, pixelHeight: opened[2] as int32, scale: opened[3] as float32 });
 	const pointers = new AreaFeed(key, AREA_POINTER, id);
 	const keys = new AreaFeed(key, AREA_KEY, id);

@@ -21,6 +21,7 @@ export const CAN_MEASURE_TEXT: int32 = 8;
 export const CAN_MEASURE_IN_WINDOW: int32 = 16;
 export const CAN_MEASURE_LAYOUT: int32 = 32;
 export const CAN_VOID_AREA: int32 = 64;
+export const CAN_POINTER_LOCK: int32 = 128;
 
 export enum PropKind {
 	Number = 0,
@@ -69,6 +70,8 @@ export const AREA_POINTER = "area.pointer";
 export const AREA_KEY = "area.key";
 export const AREA_TEXT = "area.text";
 export const AREA_PREEDIT = "area.preedit";
+// What the host answered a lock request with: `text` is its refusal, empty when it gave the pointer.
+export const LOCK_ANSWER = "lock.answer";
 
 // What a guest root knows of the window it is mounted in: `slot` is its slot's parent box, null while the host has not
 // laid it out or lays nothing out; `main` is the host's own window.

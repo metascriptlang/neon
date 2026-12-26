@@ -15,6 +15,7 @@ import { Host, HostNode, NeonNode, TextSpan, TextMeasure, MeasureRect, MeasureEr
 import { Cursor, Style, emptyStyle, parseImageCursor, setStyleField } from "../../render/style";
 import { styleTable } from "../../macros/style/fields";
 import { NeonEvent, neonEvent } from "../../render/event";
+import { requestLock, exitLock, holdsLock } from "../../render/pointerLock";
 import { Row, place, makeRow, mountApart, removeRow } from "../../render/reconcile";
 import { Accessor, createSignal, Setter, untrack } from "../../core/signal";
 import { createRoot, runWithOwner } from "../../core/owner";
@@ -24,9 +25,9 @@ import { flush, createOwner } from "../../core/runtime";
 import { Cleanup, Dispose } from "../../core/types";
 import {
 	NO_NODE, NO_HANDLER, REGION, REGION_END, GENERATIONS, MEASURE_ERRORS,
-	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT, CAN_VOID_AREA,
+	CAN_PARAGRAPH, CAN_FOCUS, CAN_SCROLL_TO, CAN_MEASURE_TEXT, CAN_MEASURE_IN_WINDOW, CAN_MEASURE_LAYOUT, CAN_VOID_AREA, CAN_POINTER_LOCK,
 	PropKind, handleAt, handleIndex, handleGeneration,
-	AREA_RESIZE, AREA_FOCUS, AREA_POINTER, AREA_KEY, AREA_TEXT, AREA_PREEDIT,
+	AREA_RESIZE, AREA_FOCUS, AREA_POINTER, AREA_KEY, AREA_TEXT, AREA_PREEDIT, LOCK_ANSWER,
 	areaResizeEvent, areaFocusEvent, areaPointerEvent, areaKeyEvent, areaTextEvent, areaPreeditEvent,
 	WINDOW_CHANGE, GuestWindow, windowNumbers,
 } from "./wire";
@@ -573,7 +574,7 @@ function eventValue(e: NeonEvent, hit: Pointer3DEvent | null, origin: number): R
 			"type", "timeStamp", "value", "x", "y", "width", "height", "contentWidth", "contentHeight", "key", "code",
 			"altKey", "ctrlKey", "metaKey", "shiftKey", "repeat", "isComposing", "scancode", "mods", "consumedMods",
 			"unshifted", "text", "imeHandled", "cursor", "button", "pressed", "pointerOrigin", "locationX", "locationY",
-			"deltaX", "deltaY", "deltaMode", "files", "propagationStopped", "point", "distance", "ray", "uv",
+			"movementX", "movementY", "deltaX", "deltaY", "deltaMode", "files", "propagationStopped", "point", "distance", "ray", "uv",
 		],
 		[
 			hostString(e.type), hostValue(boxFloat(e.timeStamp === 0 ? 0 : e.timeStamp - origin)), hostString(e.value), hostValue(boxFloat(e.x)),
@@ -585,6 +586,7 @@ function eventValue(e: NeonEvent, hit: Pointer3DEvent | null, origin: number): R
 			hostValue(boxFloat(e.unshifted)), hostString(e.text), hostValue(boxBool(e.imeHandled)),
 			hostValue(boxFloat(e.cursor)), hostValue(boxFloat(e.button)), hostValue(boxBool(e.pressed)),
 			hostValue(boxBool(e.pointerOrigin)), hostValue(boxFloat(e.locationX)), hostValue(boxFloat(e.locationY)),
+			hostValue(boxFloat(e.movementX)), hostValue(boxFloat(e.movementY)),
 			hostValue(boxFloat(e.deltaX)), hostValue(boxFloat(e.deltaY)), hostValue(boxFloat(e.deltaMode)),
 			hostArray(e.files.map((f: string): RaiserHostValue => hostString(f))), hostValue(boxBool(e.propagationStopped)), hitFields[0], hitFields[1], hitFields[2], hitFields[3],
 		],
@@ -674,6 +676,7 @@ function capabilitiesOf(host: Host): int32 {
 	if (inWindow !== null) { capabilities |= CAN_MEASURE_IN_WINDOW; }
 	if (inLayout !== null) { capabilities |= CAN_MEASURE_LAYOUT; }
 	if (host.voidArea !== null) { capabilities |= CAN_VOID_AREA; }
+	if (host.pointerLock !== null) { capabilities |= CAN_POINTER_LOCK; }
 	return capabilities;
 }
 
@@ -903,6 +906,13 @@ function followBox(slot: SlotHandle): void {
 	});
 }
 
+async function answerLock(r: BridgeRoot, handler: int32, asked: Promise<void>): Promise<void> {
+	const ev = neonEvent(LOCK_ANSWER);
+	try { await asked; } catch (e) { ev.text = (e as Error).message; }
+	if (!r.live || inert(r)) { return; }
+	deliverEvent(r, handler, LOCK_ANSWER, ev);
+}
+
 function listenArea(r: BridgeRoot, kind: string, handler: int32): void {
 	const handle = areaOf(r, "ui.areaListen").hub.handle;
 	if (r.areaFeeds.has(kind)) { throw new Error(`ui.areaListen: guest root ${r.key} already listens for ${kind}`); }
@@ -995,6 +1005,9 @@ function uiDeclarations(): HostDeclaration[] {
 		{ name: "ui.firstChild", signature: "(int32, int32) => int32" },
 		{ name: "ui.setSpans", signature: "(int32, int32, string[], (Style | null)[], int32[], int32[]) => void" },
 		{ name: "ui.focus", signature: "(int32, int32, boolean) => void" },
+		{ name: "ui.requestPointerLock", signature: "(int32, int32, boolean, int32) => void" },
+		{ name: "ui.exitPointerLock", signature: "(int32, int32) => void" },
+		{ name: "ui.holdsPointerLock", signature: "(int32, int32) => boolean" },
 		{ name: "ui.scrollTo", signature: "(int32, int32, number, number, boolean) => void" },
 		{ name: "ui.measureText", signature: "(int32, string, Style) => number[]" },
 		{ name: "ui.measure", signature: "(int32, int32, int32) => number[]" },
@@ -1324,6 +1337,20 @@ function implementUi(): void {
 		if (focus === null) { throw new Error("the guest focused a node on a host that focuses none"); }
 		focus(nodeArg(r, a, 1), unboxBool(a[2]));
 		return done();
+	});
+	implementUiRoutine("ui.requestPointerLock", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		const _answered = answerLock(r, unboxInt(a[3]) as int32, requestLock(r.host.pointerLock, nodeArg(r, a, 1), { unadjustedMovement: unboxBool(a[2]) }));
+		return done();
+	});
+	implementUiRoutine("ui.exitPointerLock", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		exitLock(r.host.pointerLock, nodeArg(r, a, 1));
+		return done();
+	});
+	implementUiRoutine("ui.holdsPointerLock", (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const r = rootOf(a);
+		return boxBool(holdsLock(r.host.pointerLock, nodeArg(r, a, 1)));
 	});
 	implementUiRoutine("ui.scrollTo", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
