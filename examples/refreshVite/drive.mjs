@@ -211,7 +211,7 @@ check("S5", "click after recovery adds 2", countOf(s.out) === n + 2, `out="${s.o
 
 n = countOf(s.out);
 const throwLine = `
-	if (count() >= 0) { throw new Error("setup failed"); }`;
+	if (Date.now() > 0) { throw new Error("setup failed"); }`;
 const failureText = () => page.evaluate(() => [...document.querySelectorAll("span")].map((x) => x.textContent).find((t) => t.includes("did not mount")) ?? null);
 mark = dev.lines.length;
 edit("counter.ms", "const [count, setCount] = createSignal(0);", "const [count, setCount] = createSignal(0);" + throwLine);
