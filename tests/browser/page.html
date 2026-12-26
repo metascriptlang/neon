@@ -3,7 +3,7 @@
 <title>Neon browser test lane</title>
 <body>
 <script type="module">
-globalThis.process = { exitCode: 0 };
+globalThis.process = { exitCode: 0, env: {} };
 globalThis.neonServed = await (await fetch("./neon-served.json")).json();
 const lines = [];
 const real = console.log;
