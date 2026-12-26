@@ -1,17 +1,9 @@
 import { AlertRequest, AppServices, ShareRequest, installAppServices, ALERT_DISMISSED } from "../../api/services";
-import { publishPlatform } from "../../api/platform";
-import { publishScale, publishScreen } from "../../api/dimensions";
-import { publishAppState } from "../../api/appState";
 
 interface BrowserShareData {
 	title: string;
 	text: string;
 	url: string;
-}
-
-extern class BrowserScreen {
-	width: number;
-	height: number;
 }
 
 extern class BrowserElement {
@@ -33,18 +25,14 @@ extern class navigator {
 }
 
 extern class window {
-	static devicePixelRatio: number;
-	static screen: BrowserScreen;
 	static extern alert(text: string): void;
 	static extern confirm(text: string): boolean;
 }
 
 extern class document {
-	static visibilityState: string;
 	static activeElement: BrowserElement | null;
 	static body: BrowserElement;
 	static extern createElement(tag: string): BrowserElement;
-	static extern addEventListener(name: string, handler: (e: BrowserEvent) => void): void;
 }
 
 extern function canShare(unused: int32): boolean from "(#, typeof navigator.share === 'function')";
@@ -117,17 +105,8 @@ const services: AppServices = {
 
 let installed = false;
 
-function publishVisibility(): void {
-	publishAppState(document.visibilityState === "hidden" ? "background" : "active");
-}
-
 export function installBrowserAppServices(): void {
 	if (installed) { return; }
 	installed = true;
 	installAppServices(services);
-	publishPlatform("", false);
-	publishScale(window.devicePixelRatio, 1);
-	publishScreen(window.screen.width, window.screen.height);
-	publishVisibility();
-	document.addEventListener("visibilitychange", (e: BrowserEvent): void => { publishVisibility(); });
 }

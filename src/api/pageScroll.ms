@@ -1,31 +1,45 @@
 when (js) {
-	import { Accessor, accessor, createSignal } from "../core/signal";
+	import { Accessor, Signal, accessor } from "../core/signal";
 	import { flush } from "../core/runtime";
+	import { numberSignals, setNumbers } from "../render/hostSignals";
+
+	when (!server) {
+		import { onPageScroll, pageScroll } from "../platform/browser/environment";
+	}
 
 	export interface ScrollPosition {
 		x: number;
 		y: number;
 	}
 
-	const [offsetX, setOffsetX] = createSignal<number>(0);
-	const [offsetY, setOffsetY] = createSignal<number>(0);
-	const [rangeX, setRangeX] = createSignal<number>(0);
-	const [rangeY, setRangeY] = createSignal<number>(0);
+	let scrollSignals: Signal<number>[] | null = null;
+
+	function scrollNow(): Signal<number>[] {
+		const held = scrollSignals;
+		if (held !== null) { return held; }
+		when (server) {
+			const made = numberSignals([0, 0, 0, 0]);
+		} else {
+			const made = numberSignals(pageScroll());
+			onPageScroll((): void => {
+				const now = pageScroll();
+				publishPageScroll(now[0], now[1], now[2], now[3]);
+			});
+		}
+		scrollSignals = made;
+		return made;
+	}
 
 	export function useWindowScrollPosition(): Accessor<ScrollPosition> {
-		return accessor((): ScrollPosition => ({ x: offsetX(), y: offsetY() }));
+		return accessor((): ScrollPosition => ({ x: scrollNow()[0].get(), y: scrollNow()[1].get() }));
 	}
 
 	export function useWindowScrollRange(): Accessor<ScrollPosition> {
-		return accessor((): ScrollPosition => ({ x: rangeX(), y: rangeY() }));
+		return accessor((): ScrollPosition => ({ x: scrollNow()[2].get(), y: scrollNow()[3].get() }));
 	}
 
 	export function publishPageScroll(x: number, y: number, maxX: number, maxY: number): void {
-		flush((): void => {
-			if (offsetX() !== x) { setOffsetX(x); }
-			if (offsetY() !== y) { setOffsetY(y); }
-			if (rangeX() !== maxX) { setRangeX(maxX); }
-			if (rangeY() !== maxY) { setRangeY(maxY); }
-		});
+		const now = scrollNow();
+		flush((): void => { setNumbers(now, [x, y, maxX, maxY]); });
 	}
 }

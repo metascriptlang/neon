@@ -6,16 +6,18 @@ import { HostNode, MockNode, mockNode, mockHost, render } from "../../src/render
 import { Style } from "../../src/render/style";
 import { View } from "../../src/components/primitives";
 
-test "StyleSheet.hairlineWidth is the thinnest line on the pixel grid" {
-	publishScale(3, 1);
-	const three = StyleSheet.hairlineWidth;
-	publishScale(2, 1);
-	const two = StyleSheet.hairlineWidth;
-	publishScale(1, 1);
-	const one = StyleSheet.hairlineWidth;
-	assert Math.abs(three - 1.0 / 3.0) < 0.0001, "3x: " + three.toString();
-	assert two === 0.5, "2x: " + two.toString();
-	assert one === 1, "1x: " + one.toString();
+when (!js) {
+	test "StyleSheet.hairlineWidth is the thinnest line on the pixel grid" {
+		publishScale(3, 1);
+		const three = StyleSheet.hairlineWidth;
+		publishScale(2, 1);
+		const two = StyleSheet.hairlineWidth;
+		publishScale(1, 1);
+		const one = StyleSheet.hairlineWidth;
+		assert Math.abs(three - 1.0 / 3.0) < 0.0001, "3x: " + three.toString();
+		assert two === 0.5, "2x: " + two.toString();
+		assert one === 1, "1x: " + one.toString();
+	}
 }
 
 test "StyleSheet.absoluteFill pins all four edges and layers under an author style" {

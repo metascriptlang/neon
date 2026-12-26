@@ -1,0 +1,121 @@
+extern class PageEvent {}
+
+extern class SchemeQuery {
+	matches: boolean;
+	extern addEventListener(name: string, handler: (e: PageEvent) => void): void;
+}
+
+extern class PageScreen {
+	width: number;
+	height: number;
+}
+
+extern class window {
+	static innerWidth: number;
+	static innerHeight: number;
+	static scrollX: number;
+	static scrollY: number;
+	static devicePixelRatio: number;
+	static screen: PageScreen;
+	static extern addEventListener(name: string, handler: (e: PageEvent) => void): void;
+	static extern matchMedia(query: string): SchemeQuery;
+}
+
+extern class PageElement {
+	offsetHeight: number;
+	scrollWidth: number;
+	scrollHeight: number;
+	clientWidth: number;
+	clientHeight: number;
+	extern setAttribute(name: string, value: string): void;
+	extern appendChild(child: PageElement): void;
+}
+
+extern class document {
+	static visibilityState: string;
+	static body: PageElement;
+	static documentElement: PageElement;
+	static extern createElement(tag: string): PageElement;
+	static extern addEventListener(name: string, handler: (e: PageEvent) => void): void;
+}
+
+extern class ResizeObserver {
+	extern observe(target: PageElement): void;
+}
+
+extern function hasDocument(unused: int32): boolean from "(#, typeof document !== 'undefined')";
+
+export function hasPage(): boolean {
+	return hasDocument(0);
+}
+
+export function onPageResize(changed: () => void): void {
+	if (hasPage()) { window.addEventListener("resize", (e: PageEvent): void => { changed(); }); }
+}
+
+export function pageWidth(): number { return hasPage() ? window.innerWidth : 0; }
+export function pageHeight(): number { return hasPage() ? window.innerHeight : 0; }
+export function pageRatio(): number { return hasPage() ? window.devicePixelRatio : 1; }
+export function screenWidth(): number { return hasPage() ? window.screen.width : 0; }
+export function screenHeight(): number { return hasPage() ? window.screen.height : 0; }
+
+export function watchPageScheme(changed: (dark: boolean) => void): boolean {
+	if (!hasPage()) { return false; }
+	const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+	scheme.addEventListener("change", (e: PageEvent): void => { changed(scheme.matches); });
+	return scheme.matches;
+}
+
+export function pageHidden(): boolean {
+	return hasPage() && document.visibilityState === "hidden";
+}
+
+export function onPageVisibility(changed: () => void): void {
+	if (hasPage()) { document.addEventListener("visibilitychange", (e: PageEvent): void => { changed(); }); }
+}
+
+export function pageScroll(): number[] {
+	if (!hasPage()) { return [0, 0, 0, 0]; }
+	const root = document.documentElement;
+	return [
+		window.scrollX,
+		window.scrollY,
+		Math.max(0, root.scrollWidth - root.clientWidth),
+		Math.max(0, root.scrollHeight - root.clientHeight),
+	];
+}
+
+export function onPageScroll(changed: () => void): void {
+	if (!hasPage()) { return; }
+	window.addEventListener("scroll", (e: PageEvent): void => { changed(); });
+	onPageResize(changed);
+	const observer = new ResizeObserver(changed);
+	observer.observe(document.documentElement);
+	observer.observe(document.body);
+}
+
+let insetProbes: PageElement[] | null = null;
+
+// CSS env(safe-area-inset-*) has no script API: four hidden probes take one inset each as their height. They sit
+// beside the body, because hydrate refuses a container that holds a child the tree does not render.
+function openInsetProbes(): PageElement[] {
+	const holder = document.createElement("div");
+	holder.setAttribute("aria-hidden", "true");
+	holder.setAttribute("style", "position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none");
+	const probes: PageElement[] = [];
+	for (const edge of ["top", "right", "bottom", "left"]) {
+		const probe = document.createElement("div");
+		probe.setAttribute("style", `width:0;height:env(safe-area-inset-${edge}, 0px)`);
+		holder.appendChild(probe);
+		probes.push(probe);
+	}
+	document.documentElement.appendChild(holder);
+	return probes;
+}
+
+export function pageInsets(): number[] {
+	if (!hasPage()) { return [0, 0, 0, 0]; }
+	const probes = insetProbes ?? openInsetProbes();
+	insetProbes = probes;
+	return probes.map((probe: PageElement): number => probe.offsetHeight);
+}

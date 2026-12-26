@@ -5,7 +5,10 @@
 
 import { Style, layerStyles, mergeStyle } from "../render/style";
 import { usePixelRatio } from "./dimensions";
-import { onChange } from "./subscription";
+
+when (!js || server) {
+	import { onChange } from "./subscription";
+}
 
 // RN StyleSheet.js: the thinnest line the screen can draw, rounded to its pixel grid, and never 0.
 function hairline(ratio: number): number {
@@ -35,4 +38,6 @@ export class StyleSheet {
 	}
 }
 
-onChange(usePixelRatio(), (ratio: number): void => { StyleSheet.hairlineWidth = hairline(ratio); });
+when (!js || server) {
+	onChange(usePixelRatio(), (ratio: number): void => { StyleSheet.hairlineWidth = hairline(ratio); });
+}

@@ -1,7 +1,12 @@
-import { Accessor, accessor, createSignal } from "../core/signal";
+import { Accessor, Signal, accessor, createSignal } from "../core/signal";
 import { flush } from "../core/runtime";
 import { useMainWindowDimensions } from "../render/environment";
+import { numberSignals, setNumbers } from "../render/hostSignals";
 import { EventSubscription, onChange } from "./subscription";
+
+when (js && !server) {
+	import { onPageResize, pageRatio, screenHeight, screenWidth } from "../platform/browser/environment";
+}
 
 export interface ScaledSize {
 	width: number;
@@ -17,27 +22,44 @@ export interface DimensionsChange {
 
 export type DimensionsKey = "window" | "screen";
 
-const [pixelRatio, setPixelRatio] = createSignal<number>(1);
 const [fontScale, setFontScale] = createSignal<number>(1);
-const [screenWidth, setScreenWidth] = createSignal<number>(0);
-const [screenHeight, setScreenHeight] = createSignal<number>(0);
+let displaySignals: Signal<number>[] | null = null;
+
+function displayNow(): Signal<number>[] {
+	const held = displaySignals;
+	if (held !== null) { return held; }
+	when (js && !server) {
+		const made = numberSignals([pageRatio(), screenWidth(), screenHeight()]);
+		onPageResize((): void => {
+			publishScale(pageRatio(), 1);
+			publishScreen(screenWidth(), screenHeight());
+		});
+	} else {
+		const made = numberSignals([1, 0, 0]);
+	}
+	displaySignals = made;
+	return made;
+}
+
+function pixelRatio(): number {
+	return displayNow()[0].get();
+}
 
 export function publishScale(ratio: number, font: number): void {
+	const now = displayNow();
 	flush((): void => {
-		if (pixelRatio() !== ratio) { setPixelRatio(ratio); }
-		if (fontScale() !== font) { setFontScale(font); }
+		now[0].set(ratio);
+		setFontScale(font);
 	});
 }
 
 export function publishScreen(width: number, height: number): void {
-	flush((): void => {
-		if (screenWidth() !== width) { setScreenWidth(width); }
-		if (screenHeight() !== height) { setScreenHeight(height); }
-	});
+	const now = displayNow();
+	flush((): void => { setNumbers(now.slice(1), [width, height]); });
 }
 
 export function usePixelRatio(): Accessor<number> {
-	return pixelRatio;
+	return accessor(pixelRatio);
 }
 
 export function useFontScale(): Accessor<number> {
@@ -56,8 +78,11 @@ function windowSize(): ScaledSize {
 
 function screenSize(): ScaledSize {
 	const window = useMainWindowDimensions()();
-	const width = screenWidth() > 0 ? screenWidth() : window.width;
-	const height = screenHeight() > 0 ? screenHeight() : window.height;
+	const now = displayNow();
+	const screenWide = now[1].get();
+	const screenHigh = now[2].get();
+	const width = screenWide > 0 ? screenWide : window.width;
+	const height = screenHigh > 0 ? screenHigh : window.height;
 	return { width, height, scale: pixelRatio(), fontScale: fontScale() };
 }
 

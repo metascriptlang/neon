@@ -5,6 +5,8 @@ import { memoryWarnings } from "./memoryWarning";
 
 when (!raiser && !js && (macos || windows || linux)) {
 	import "../platform/ion/appState";
+} else when (js && !server) {
+	import { onPageVisibility, pageHidden } from "../platform/browser/environment";
 }
 
 export type AppStateStatus = "active" | "background" | "inactive" | "unknown" | "extension";
@@ -50,4 +52,10 @@ export function publishAppState(next: AppStateStatus): void {
 
 export function publishMemoryWarning(): void {
 	memoryWarnings.emit(AppState.currentState);
+}
+
+when (js && !server) {
+	function followPage(): void { publishAppState(pageHidden() ? "background" : "active"); }
+	followPage();
+	onPageVisibility(followPage);
 }
