@@ -2,15 +2,13 @@
 // chime and a recording the way a user does, with Chrome's fake camera and a Web Audio microphone.
 // Usage: node tests/browser/capture.mjs <playwright index.mjs> [screenshot dir]
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import { startServer } from "./server.mjs";
+import { launchChrome } from "./chrome.mjs";
 
 const [, , playwrightPath, shots] = process.argv;
 execFileSync(process.env.MSC ?? "msc", ["build", "--target=js", "examples/capture/web/app.ms", "--output=out/capture-web/app.js"], { stdio: "ignore" });
 const { server, port } = await startServer(process.cwd());
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
-const browser = await chromium.launch({
-	channel: process.env.NEON_CHROME_CHANNEL ?? "chrome",
+const browser = await launchChrome(playwrightPath, {
 	args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
 });
 const page = await browser.newPage({ viewport: { width: 420, height: 860 } });

@@ -1,12 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import { startServer } from "./server.mjs";
+import { launchChrome } from "./chrome.mjs";
 
 const [, , playwrightPath] = process.argv;
 execFileSync(process.env.MSC ?? "msc", ["build", "--target=js", "tests/browser/pressableActivation.ms", "--output=out/pressable-activation/app.js"], { stdio: "inherit" });
 const { server, port } = await startServer(process.cwd());
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
-const browser = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+const browser = await launchChrome(playwrightPath);
 console.log(`Chrome ${browser.version()}`);
 let failed = 0;
 try {

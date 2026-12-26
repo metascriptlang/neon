@@ -1,17 +1,15 @@
 // Real Chrome, real clicks: what a page plays that asked for its sounds before the first tap.
 // Usage: node tests/browser/soundTap.mjs <playwright index.mjs> [wasm, with emcc on PATH]
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import { startServer } from "./server.mjs";
+import { launchChrome } from "./chrome.mjs";
 
 const wasm = process.argv[3] === "wasm";
 const build = wasm ? ["--os=emcc", "tests/browser/soundWasm.ms", "--output=out/sound-tap/wasm.js"]
 	: ["--target=js", "tests/browser/soundTap.ms", "--output=out/sound-tap/app.js"];
 execFileSync(process.env.MSC ?? "msc", ["build", ...build], { stdio: ["ignore", "ignore", "inherit"] });
 const { server, port } = await startServer(process.cwd());
-const { chromium } = await import(pathToFileURL(process.argv[2]).href);
-const browser = await chromium.launch({
-	channel: process.env.NEON_CHROME_CHANNEL ?? "chrome",
+const browser = await launchChrome(process.argv[2], {
 	args: ["--mute-audio", "--autoplay-policy=document-user-activation-required"],
 });
 let failed = 0;

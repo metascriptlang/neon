@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { compositing } from "../../tests/browser/compositing.mjs";
+import { launchChrome } from "../../tests/browser/chrome.mjs";
 
 const [, , playwrightPath] = process.argv;
 const COMPOSITOR = ["opacity", "translate", "rotate", "scale"];
@@ -13,8 +14,7 @@ const n = 10;
 
 mkdirSync("out/bench-motion", { recursive: true });
 writeFileSync("out/bench-motion/page.html", `<!doctype html><meta charset="utf-8"><body><script src="app.js"></script></body>`);
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
-const browser = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+const browser = await launchChrome(playwrightPath);
 let failed = 0;
 for (const prop of [...COMPOSITOR, ...PAINT_WORKLET, ...MAIN_THREAD]) {
 	const context = await browser.newContext({ viewport: { width: 800, height: 600 } });

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { launchChrome } from "../browser/chrome.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [, , workerd, playwright] = process.argv;
@@ -144,8 +145,7 @@ async function prerender() {
 }
 
 async function browser() {
-	const { chromium } = await import(pathToFileURL(playwright).href);
-	const chrome = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+	const chrome = await launchChrome(playwright);
 	try {
 		const page = await chrome.newPage();
 		const errors = [];
@@ -227,8 +227,7 @@ async function browser() {
 }
 
 async function hydratedNotes() {
-	const { chromium } = await import(pathToFileURL(playwright).href);
-	const chrome = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+	const chrome = await launchChrome(playwright);
 	try {
 		const page = await chrome.newPage();
 		const errors = [];
@@ -289,8 +288,7 @@ async function hydratedNotes() {
 }
 
 async function guestbook() {
-	const { chromium } = await import(pathToFileURL(playwright).href);
-	const chrome = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+	const chrome = await launchChrome(playwright);
 	try {
 		const page = await chrome.newPage();
 		const errors = [];

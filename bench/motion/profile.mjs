@@ -1,9 +1,9 @@
 // Sampling profile of one bench page: node bench/motion/profile.mjs <playwright index.mjs> <n> <mode> <prop> [secs]
 // Prints self time per function (top 25) from Chrome's CPU profiler. Build the page first (see browser.mjs).
 import { pathToFileURL } from "node:url";
+import { launchChrome } from "../../tests/browser/chrome.mjs";
 const [, , playwrightPath, n, mode, prop, secs = "3"] = process.argv;
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
-const browser = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+const browser = await launchChrome(playwrightPath);
 const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
 const cdp = await page.context().newCDPSession(page);
 await cdp.send("Profiler.enable");

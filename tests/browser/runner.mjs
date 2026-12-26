@@ -1,12 +1,11 @@
-import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
 import { compositing } from "./compositing.mjs";
+import { launchChrome } from "./chrome.mjs";
 
 const [, , playwrightPath, port, label, pagePath] = process.argv;
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
 
 const args = (readFileSync(label, "utf8").match(/^\/\/ chrome-args: (.*)$/m)?.[1] ?? "").split(" ").filter(Boolean);
-const browser = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome", args });
+const browser = await launchChrome(playwrightPath, { args });
 const page = await browser.newPage();
 // `// chrome-trace: compositing` in a test file gives it globalThis.neonCompositing(): a Promise of "" or a
 // description of every animation that failed to run on the compositor since the previous call.

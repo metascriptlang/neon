@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { launchChrome } from "./chrome.mjs";
 
 const [, , playwrightPath] = process.argv;
 execFileSync(process.env.MSC ?? "msc", ["build", "--target=js", "-d:server", "tests/browser/streamedPage.ms", "--output=tests/browser/out/streamedPage.mjs"], { stdio: "ignore" });
@@ -34,8 +35,7 @@ const server = createServer(async (req, res) => {
 await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
-const chrome = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+const chrome = await launchChrome(playwrightPath);
 let failed = 0;
 try {
 	const page = await chrome.newPage();

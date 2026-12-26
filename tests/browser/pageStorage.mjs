@@ -1,13 +1,12 @@
 // Real Chrome: what a page built with emscripten keeps between two visits. It needs emcc on PATH.
 // Usage: node tests/browser/pageStorage.mjs <playwright index.mjs>
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import { startServer } from "./server.mjs";
+import { launchChrome } from "./chrome.mjs";
 
 execFileSync(process.env.MSC ?? "msc", ["build", "--os=emcc", "tests/browser/pageStorage.ms", "--output=out/page-storage/app.js"], { stdio: ["ignore", "ignore", "inherit"] });
 const { server, port } = await startServer(process.cwd());
-const { chromium } = await import(pathToFileURL(process.argv[2]).href);
-const browser = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+const browser = await launchChrome(process.argv[2]);
 let failed = 0;
 try {
 	const page = await browser.newPage();

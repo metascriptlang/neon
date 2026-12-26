@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { compositing } from "../../tests/browser/compositing.mjs";
+import { launchChrome } from "../../tests/browser/chrome.mjs";
 
 const [, , playwrightPath, ...rest] = process.argv;
 const flag = (name, fallback) => rest.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
@@ -24,9 +25,7 @@ execFileSync("bench/motion/node_modules/.bin/esbuild", ["bench/motion/libs.entry
 copyFileSync(animeBundle, "out/bench-motion/anime.js");
 writeFileSync(page_html, `<!doctype html><meta charset="utf-8"><body><script src="motion.js"></script><script src="anime.js"></script><script src="app.js"></script></body>`);
 
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
-const browser = await chromium.launch({
-	channel: process.env.NEON_CHROME_CHANNEL ?? "chrome",
+const browser = await launchChrome(playwrightPath, {
 	headless: !headed,
 	args: ["--enable-gpu-rasterization"],
 });

@@ -2,14 +2,13 @@
 // rasterised onto a canvas) and runs the Animated progress ring with a real click.
 // Usage: node tests/browser/svg.mjs <playwright index.mjs> [screenshot.png]
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import { startServer } from "./server.mjs";
+import { launchChrome } from "./chrome.mjs";
 
 const [, , playwrightPath, shotPath] = process.argv;
 execFileSync(process.env.MSC ?? "msc", ["build", "--target=js", "examples/svg/web/app.ms", "--output=out/svg-web/app.js"], { stdio: "ignore" });
 const { server, port } = await startServer(process.cwd());
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
-const browser = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+const browser = await launchChrome(playwrightPath);
 const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));

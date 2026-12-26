@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import { startServer } from "./server.mjs";
+import { launchChrome } from "./chrome.mjs";
 
 const [, , playwrightPath] = process.argv;
 execFileSync(process.env.MSC ?? "msc", ["build", "--target=js", "tests/browser/documentLoad.ms", "--output=out/document-load/app.js"], { stdio: "inherit" });
 const { server, port } = await startServer(process.cwd());
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
-const chrome = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+const chrome = await launchChrome(playwrightPath);
 let failed = 0;
 try {
 	const page = await chrome.newPage();

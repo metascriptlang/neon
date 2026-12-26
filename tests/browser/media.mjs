@@ -2,14 +2,13 @@
 // Video player the way a user does.
 // Usage: node tests/browser/media.mjs <playwright index.mjs> [screenshot dir]
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import { startServer } from "./server.mjs";
+import { launchChrome } from "./chrome.mjs";
 
 const [, , playwrightPath, shots] = process.argv;
 execFileSync(process.env.MSC ?? "msc", ["build", "--target=js", "examples/media/web/app.ms", "--output=out/media-web/app.js"], { stdio: "ignore" });
 const { server, port } = await startServer(process.cwd());
-const { chromium } = await import(pathToFileURL(playwrightPath).href);
-const browser = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+const browser = await launchChrome(playwrightPath);
 const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));

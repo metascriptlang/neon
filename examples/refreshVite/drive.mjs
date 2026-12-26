@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { launchChrome } from "../../tests/browser/chrome.mjs";
 
 const here = import.meta.dirname;
 const repo = resolve(here, "../..");
@@ -50,8 +50,7 @@ function startVite(args, env, readyPattern) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 copyPristine();
-const { chromium } = await import(pathToFileURL(playwright).href);
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await launchChrome(playwright);
 
 // ---- dev server with -d:refresh
 const dev = startVite([], {}, /Local:/);

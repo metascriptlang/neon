@@ -2,6 +2,7 @@
 // Usage: PLAYWRIGHT_BROWSERS_PATH=<dir> node bench/motion/colors.mjs <playwright index.mjs> [chromium,firefox,webkit]
 // "straight" expects Pulse's mix (Oklab, alpha mixed straight); "premult" expects CSS Color 4 (Oklab, premultiplied alpha).
 import { pathToFileURL } from "node:url";
+import { launchChrome } from "../../tests/browser/chrome.mjs";
 
 const [, , playwrightPath, list = "chromium,firefox,webkit"] = process.argv;
 const pw = await import(pathToFileURL(playwrightPath).href);
@@ -53,7 +54,7 @@ const options = {
 };
 const PROGRESS = [0.25, 0.5, 0.75];
 
-const helper = await pw.chromium.launch({ channel: "chrome" });
+const helper = await launchChrome(playwrightPath);
 const decoder = await helper.newPage();
 const pixels = async (png, points) => decoder.evaluate(async ({ b64, points }) => {
 	const img = new Image();
@@ -68,7 +69,7 @@ const pixels = async (png, points) => decoder.evaluate(async ({ b64, points }) =
 
 const rows = [];
 for (const name of list.split(",")) {
-	const browser = await pw[name].launch(name === "chromium" ? { channel: "chrome" } : {});
+	const browser = name === "chromium" ? await launchChrome(playwrightPath) : await pw[name].launch();
 	const page = await browser.newPage({ viewport: { width: 400, height: 100 }, deviceScaleFactor: 1 });
 	await page.setContent(`<body style="margin:0;background:#fff"><div id="a" style="position:absolute;left:10px;top:10px;width:30px;height:30px"></div><div id="s" style="position:absolute;left:60px;top:10px;width:30px;height:30px"></div><div id="p" style="position:absolute;left:110px;top:10px;width:30px;height:30px"></div></body>`);
 	for (const [pair, [from, to]] of Object.entries(PAIRS)) {

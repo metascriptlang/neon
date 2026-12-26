@@ -4,7 +4,8 @@ import { existsSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { launchChrome } from "../browser/chrome.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [, , workerd, playwright] = process.argv;
@@ -90,8 +91,7 @@ async function streaming() {
 	assert.equal(body.split("$df(\"").length - 1, 1, "one swap call for the one boundary");
 	assert.match(body, /<template id="\d+">.*slow=1.*<\/template>/s);
 
-	const { chromium } = await import(pathToFileURL(playwright).href);
-	const chrome = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome" });
+	const chrome = await launchChrome(playwright);
 	try {
 		const streamed = await shownText(chrome, body);
 		const whole = await shownText(chrome, awaited);

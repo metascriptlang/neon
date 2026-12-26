@@ -3,8 +3,8 @@
 // Usage: node tests/browser/voidField.mjs <playwright index.mjs>, with emcc on PATH.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { startServer } from "./server.mjs";
+import { launchChrome } from "./chrome.mjs";
 
 const msc = process.env.MSC ?? "msc";
 const out = "tests/browser/out/voidField";
@@ -15,8 +15,7 @@ run(msc, "build", "../void/src/loader/shipAssets.ms", "--release", `--output=${o
 run(`${out}/shipAssets`, `${out}/inputs.d`, `${out}/voidField.js`, `${out}/shipped`, `--msc=${msc}`);
 copyFileSync("tests/browser/voidField.html", `${out}/shipped/voidField.html`);
 const { server, port } = await startServer(process.cwd());
-const { chromium } = await import(pathToFileURL(process.argv[2]).href);
-const browser = await chromium.launch({ channel: process.env.NEON_CHROME_CHANNEL ?? "chrome", args: ["--enable-unsafe-swiftshader"] });
+const browser = await launchChrome(process.argv[2], { args: ["--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 420, height: 300 } });
 const said = [];
 page.on("pageerror", (e) => said.push(`uncaught ${e}`));
