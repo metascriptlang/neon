@@ -276,7 +276,7 @@ class LazySignal {
 	}
 }
 
-function bindSignalTarget(target: MotionTarget | null | undefined): SignalTarget | null {
+function bindSignalTarget(target: MotionTarget | null): SignalTarget | null {
 	if (target === null || target === undefined || !(target instanceof SignalTarget)) {
 		return null;
 	}

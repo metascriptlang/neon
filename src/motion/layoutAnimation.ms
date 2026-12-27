@@ -88,11 +88,11 @@ function phase(anim: LayoutAnimationAnim | null, duration: number): LayoutPhase 
 	};
 }
 
-function absent<T>(value: T | null | undefined): boolean {
+function absent<T>(value: T | null): boolean {
 	return value === null || value === undefined;
 }
 
-function animUnparsed(anim: LayoutAnimationAnim | null | undefined, withProperty: boolean): boolean {
+function animUnparsed(anim: LayoutAnimationAnim | null, withProperty: boolean): boolean {
 	if (absent(anim)) { return false; }
 	const a = anim as LayoutAnimationAnim;
 	return absent(a.type) || (withProperty && absent(a.property));
