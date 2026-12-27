@@ -41,7 +41,7 @@ raiser) lanes=0; files=""; guests=1 ;;
 esac
 if [ $lanes = 1 ]; then
 	for d in tests/browser tests/edge; do
-		lane "$(basename "$d")" || continue
+		lane "$(basename "$d")" || { [ $d = tests/browser ] && lane edge; } || continue
 		[ -d "$d/node_modules" ] || npm install --prefix "$d" || { echo "npm install --prefix $d failed; the lane in $d cannot run" >&2; exit 2; }
 	done
 fi
