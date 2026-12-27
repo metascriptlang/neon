@@ -52,6 +52,8 @@ await page.goto(`http://127.0.0.1:${port}/${out}/shipped/voidField.html`);
 await step("the canvas draws its field", async () => {}, () => said.includes("field ready"), true);
 if (failed > 0) { console.log(said.join("\n")); process.exit(1); }
 await step("a Text in a fetched font is laid out again once it is in", async () => {}, () => Number(last("fetched")) > 0 && last("fetched") !== last("plain"), true);
+await step("asked for the pointer as the mouse goes by, with no press, the browser refuses at once and the app hears it",
+	() => page.mouse.move(15, 185), () => last("lock").split(":", 2).join(":"), "requestPointerLock: the browser kept the pointer");
 await step("typed", type("hello world"), text, "hello world");
 await step("a chord the field's handler stops is kept from the browser", press(`${command}+s`), () => last("browser"), "s kept");
 await step("a chord nobody stops is not", press(`${command}+k`), () => last("browser"), "k heard");
