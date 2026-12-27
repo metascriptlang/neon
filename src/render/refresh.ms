@@ -123,6 +123,27 @@ interface Instance {
 	revision: Signal<number>;
 }
 
+// A name a module declares, or WHOLE, or EVERY.
+interface Place {
+	module: string;
+	name: string;
+}
+
+interface Readers {
+	places: Map<string, Place>;
+	components: string[];
+}
+
+interface Declared {
+	module: string;
+	rows: string[][];
+}
+
+// What a module runs without being named: an extension function, a class, a statement at the top.
+const WHOLE = "";
+// All the names of a module at once, as `import * as` reads them and `export *` hands them on.
+const EVERY = "*";
+
 const compSlots = new Map<string, unknown>();
 const tmplSlots = new Map<string, unknown>();
 const compInstances = new Map<string, Instance[]>();
@@ -130,10 +151,10 @@ const tmplInstances = new Map<string, Instance[]>();
 const slotTypes = new Map<string, string>();
 const pending = new Map<string, SavedState[][]>();
 const moduleSigs = new Map<string, string>();
-const exportSigs = new Map<string, string>();
+const declarations = new Map<string, string[][]>();
 let mounting: Instance | null = null;
-const importers = new Map<string, string[]>();
-const through = new Map<string, string[]>();
+const readers = new Map<string, Map<string, Readers>>();
+let unread: Declared[] = [];
 
 function keyOf(moduleFile: string, id: string): string {
 	return moduleFile + "#" + id;
@@ -621,67 +642,110 @@ export function refreshAfterReload(
 	moduleSig: string,
 	moduleKey: string,
 	components: boolean,
-	exportsSig: string,
+	declared: string[][],
 ): void {
 	if (moduleSigs.get(moduleFile) === moduleSig) { return; }
 	moduleSigs.set(moduleFile, moduleSig);
-	const seen = exportSigs.get(moduleFile) === exportsSig;
-	exportSigs.set(moduleFile, exportsSig);
-	if (!components) {
-		if (!seen) { refreshDependency(moduleKey); }
-		return;
-	}
+	const changed = changedNames(declarations.get(moduleKey), declared);
+	declare(moduleKey, declared);
 	const started = performance.now();
-	const found = ownInstances(moduleFile, []);
-	if (!seen) { addReaders(found, moduleKey); }
-	reported("module", moduleFile, started, patch(found));
+	const found: Found = components ? ownInstances(moduleFile, []) : { comps: [], regions: [], forced: [] };
+	addReaders(found, moduleKey, changed);
+	if (components) { reported("module", moduleFile, started, patch(found)); } else { reported("dependency", moduleKey, started, patch(found)); }
 }
 
-export function refreshExportsSeen(moduleFile: string, exportsSig: string): void {
-	if (!exportSigs.has(moduleFile)) { exportSigs.set(moduleFile, exportsSig); }
+// Each row is a name the module declares, its text, and the module and name of each thing it reads.
+export function refreshDeclared(moduleKey: string, declared: string[][]): void {
+	if (!declarations.has(moduleKey)) { declare(moduleKey, declared); }
+}
+
+function declare(moduleKey: string, declared: string[][]): void {
+	declarations.set(moduleKey, declared);
+	unread.push({ module: moduleKey, rows: declared });
+}
+
+// At a change and not as the modules load, so a start does not pay for it.
+function readDeclared(): void {
+	for (const { module, rows } of unread) {
+		for (const row of rows) {
+			for (let i = 2; i + 1 < row.length; i += 2) {
+				readersOf(row[i], row[i + 1]).places.set(keyOf(module, row[0]), { module, name: row[0] });
+			}
+		}
+	}
+	unread = [];
+}
+
+function changedNames(before: string[][] | undefined, now: string[][]): string[] {
+	if (before === undefined) { return [WHOLE]; }
+	const rows = new Map<string, string[]>();
+	for (const row of before) { rows.set(row[0], row); }
+	const changed: string[] = [];
+	for (const row of now) {
+		const old = rows.get(row[0]);
+		rows.delete(row[0]);
+		if (old === undefined || old.length !== row.length || old.some((part: string, i: number): boolean => part !== row[i])) { changed.push(row[0]); }
+	}
+	for (const gone of rows.keys()) { changed.push(gone); }
+	return changed.indexOf(EVERY) >= 0 ? [WHOLE] : changed;
 }
 
 export function refreshModuleSeen(moduleFile: string, moduleSig: string): void {
 	moduleSigs.set(moduleFile, moduleSig);
 }
 
-export function refreshImports(moduleFile: string, imported: string, ids: string[]): void {
-	let keys = importers.get(imported);
-	if (keys === undefined) {
-		keys = [];
-		importers.set(imported, keys);
+function readersOf(module: string, name: string): Readers {
+	let names = readers.get(module);
+	if (names === undefined) {
+		names = new Map<string, Readers>();
+		readers.set(module, names);
 	}
-	for (const id of ids) {
-		const key = keyOf(moduleFile, id);
-		if (keys.indexOf(key) < 0) { keys.push(key); }
+	let found = names.get(name);
+	if (found === undefined) {
+		found = { places: new Map<string, Place>(), components: [] };
+		names.set(name, found);
+	}
+	return found;
+}
+
+// `reads` holds the module and the name of each thing the component or template `id` names.
+export function refreshReads(moduleFile: string, id: string, reads: string[]): void {
+	const key = keyOf(moduleFile, id);
+	for (let i = 0; i + 1 < reads.length; i += 2) {
+		const components = readersOf(reads[i], reads[i + 1]).components;
+		if (components.indexOf(key) < 0) { components.push(key); }
 	}
 }
 
-// A module whose exports read `imported`: a change there reaches this module's readers too, as Vite walks up the
-// importers to the ones that accept the update (packages/vite/src/node/server/hmr.ts propagateUpdate).
-export function refreshThrough(imported: string, moduleKey: string): void {
-	const passes = through.get(imported) ?? [];
-	if (passes.indexOf(moduleKey) < 0) { passes.push(moduleKey); }
-	through.set(imported, passes);
-}
-
-function addReaders(found: Found, changed: string): void {
-	const reached: string[] = [changed];
-	for (let i = 0; i < reached.length; i += 1) {
-		for (const next of through.get(reached[i]) ?? []) { if (reached.indexOf(next) < 0) { reached.push(next); } }
-		for (const key of importers.get(reached[i]) ?? []) {
-			if (found.forced.indexOf(key) >= 0) { continue; }
-			found.forced.push(key);
-			for (const inst of compInstances.get(key) ?? []) { if (found.comps.indexOf(inst) < 0) { found.comps.push(inst); } }
-			for (const inst of tmplInstances.get(key) ?? []) { if (found.regions.indexOf(inst) < 0) { found.regions.push(inst); } }
+// A change goes on from a name to what reads it, in its own file or another, until it meets components, as Vite walks up
+// the importers to the ones that accept the update (packages/vite/src/node/server/hmr.ts propagateUpdate). By name and not
+// by module, because a component is made again only when something it reads changed (Solid patchComponent).
+function addReaders(found: Found, module: string, names: string[]): void {
+	readDeclared();
+	const due: Place[] = names.map((name: string): Place => ({ module, name }));
+	const seen = new Map<string, boolean>();
+	while (due.length > 0) {
+		const at = due.pop() as Place;
+		const key = keyOf(at.module, at.name);
+		if (seen.has(key)) { continue; }
+		seen.set(key, true);
+		for (const [name, by] of readers.get(at.module) ?? new Map<string, Readers>()) {
+			if (at.name !== WHOLE && name !== at.name && name !== EVERY) { continue; }
+			for (const p of by.places.values()) { due.push(p.name === EVERY ? { module: p.module, name: at.name } : p); }
+			for (const component of by.components) {
+				if (found.forced.indexOf(component) >= 0) { continue; }
+				found.forced.push(component);
+				for (const inst of compInstances.get(component) ?? []) { if (found.comps.indexOf(inst) < 0) { found.comps.push(inst); } }
+				for (const inst of tmplInstances.get(component) ?? []) { if (found.regions.indexOf(inst) < 0) { found.regions.push(inst); } }
+			}
 		}
 	}
 }
 
-export function refreshDependency(moduleKey: string): RefreshSummary {
+export function refreshDependency(moduleKey: string, name: string = WHOLE): RefreshSummary {
 	const started = performance.now();
 	const found: Found = { comps: [], regions: [], forced: [] };
-	addReaders(found, moduleKey);
+	addReaders(found, moduleKey, [name]);
 	return reported("dependency", moduleKey, started, patch(found));
 }
 
@@ -716,7 +780,7 @@ export function refreshReset(): void {
 	slotTypes.clear();
 	pending.clear();
 	moduleSigs.clear();
-	exportSigs.clear();
-	importers.clear();
-	through.clear();
+	declarations.clear();
+	readers.clear();
+	unread = [];
 }

@@ -76,8 +76,8 @@ function moduleKey(path: string): string {
 	return projectFile(parts.join("/"));
 }
 
-function importKey(file: string, source: string): string {
-	if (!source.startsWith(".")) return "";
+function sourceKey(file: string, source: string): string {
+	if (!source.startsWith(".")) return source;
 	const path = file.split("\\").join("/");
 	return moduleKey(path.slice(0, path.lastIndexOf("/")) + "/" + source);
 }
@@ -134,12 +134,18 @@ export macro refreshPass(mod: Node): Node {
 		return names;
 	}
 
+	function isFollowed(decl: Node): boolean {
+		return decl.kind == NodeKind.ImportDecl || decl.kind == NodeKind.VariableDecl || decl.kind == NodeKind.DestructuringDecl ||
+			(decl.kind == NodeKind.FunctionDecl && !isExtension(decl.fnFlags));
+	}
+
 	let imported: string[] = [];
 	let importedFrom: string[] = [];
 	const extensions = new Map<string, boolean>();
 	const importedNames = new Map<string, boolean>();
-	let importSources: string[] = [];
-	let importNames: string[][] = [];
+	// Beside `imported`: the module each name comes from and its name there.
+	let importedModule: string[] = [];
+	let importedName: string[] = [];
 	let sideEffects = false;
 	let jobRoots: Node[][] = [stmts];
 	let varJobs: int32[] = [];
@@ -157,7 +163,7 @@ export macro refreshPass(mod: Node): Node {
 	for (let i = 0; i < stmts.length; i += 1) {
 		const s = stmts[i];
 		if (s.kind == NodeKind.ImportDecl) {
-			let fromSource: string[] = [];
+			const source = sourceKey(path, s.importSource);
 			for (let k = 0; k < s.importNames.length; k += 1) {
 				const alias = k < s.importAliases.length ? s.importAliases[k] : "";
 				const local = alias != "" ? alias : s.importNames[k];
@@ -165,10 +171,9 @@ export macro refreshPass(mod: Node): Node {
 				importedFrom.push("|from:" + s.importSource + ":" + s.importNames[k]);
 				known.set(local, true);
 				importedNames.set(local, true);
-				fromSource.push(local);
+				importedModule.push(source);
+				importedName.push(s.importNames[k]);
 			}
-			importSources.push(importKey(path, s.importSource));
-			importNames.push(fromSource);
 			continue;
 		}
 		let decl = s;
@@ -264,17 +269,16 @@ export macro refreshPass(mod: Node): Node {
 	if (compAt.length == 0 && !reloadsInPlace()) return mod;
 
 	const follows = compAt.length > 0;
-	// Left out beside a component: what only its readers in this file can name, and they are followed. An extension
-	// function also runs unnamed, as an operator or a hook does, and a class may be named by a type alone.
-	let exportRoots: Node[] = [];
+	// Followed by name: a variable, a function and what the file exports of another. An extension function also runs unnamed,
+	// as an operator or a hook does, and a class may be named by a type alone.
+	let wholeRoots: Node[] = [];
 	for (let i = 0; i < stmts.length; i += 1) {
 		const s = stmts[i];
-		const followed = follows && (s.kind == NodeKind.ImportDecl || s.kind == NodeKind.VariableDecl ||
-			s.kind == NodeKind.DestructuringDecl || (s.kind == NodeKind.FunctionDecl && !isExtension(s.fnFlags)));
-		if (compAt.indexOf(i as int32) < 0 && !followed) exportRoots.push(s);
+		const decl = s.kind == NodeKind.ExportDecl ? s.exportedDecl : s;
+		if (compAt.indexOf(i as int32) < 0 && !isFollowed(decl) && decl.kind != NodeKind.TestDecl) wholeRoots.push(s);
 	}
-	const exportsJob = jobRoots.length as int32;
-	jobRoots.push(exportRoots);
+	const wholeJob = jobRoots.length as int32;
+	jobRoots.push(wholeRoots);
 
 	let jobSig: string[] = [];
 	let jobNames: string[][] = [];
@@ -379,7 +383,13 @@ export macro refreshPass(mod: Node): Node {
 			declaredBy.set(n, at);
 		}
 	}
-	// What a component or an export reads of its own file: the declarations it names and what those name in turn, and a
+	const followedAs = new Map<string, int32[]>();
+	for (const name of declaredBy.keys()) {
+		let jobs: int32[] = [];
+		for (const k of declaredBy.get(name) as int32[]) if (isFollowed(jobRoots[besideJob[k]][0])) jobs.push(besideJob[k]);
+		if (jobs.length > 0) followedAs.set(name, jobs);
+	}
+	// What a component reads of its own file: the declarations it names and what those name in turn, and a
 	// statement that names something nothing declares, as a macro call that declares it does; and where each import met on
 	// the way comes from. Solid compares the captured bindings themselves (packages/solid/src/refresh/index.ts
 	// patchComponent); here their text stands for them.
@@ -408,12 +418,11 @@ export macro refreshPass(mod: Node): Node {
 		}
 		let imports = "";
 		for (let i = 0; i < imported.length; i += 1) if (seen.has(imported[i])) imports = imports + importedFrom[i];
+		const named = new Map<string, boolean>();
+		for (const n of jobNames[job]) named.set(n, true);
+		for (let k = 0; k < read.length; k += 1) if (read[k]) for (const n of jobNames[besideJob[k]]) named.set(n, true);
 		let from: boolean[] = [];
-		for (const names of importNames) {
-			let met = intersects(jobNames[job], names);
-			for (let k = 0; k < read.length; k += 1) if (!met && read[k]) met = intersects(jobNames[besideJob[k]], names);
-			from.push(met);
-		}
+		for (const n of imported) from.push(named.has(n));
 		return { read, imports, from };
 	};
 	let besideUsed: boolean[] = [];
@@ -423,12 +432,6 @@ export macro refreshPass(mod: Node): Node {
 		for (let k = 0; k < reach.read.length; k += 1) if (reach.read[k]) besideUsed[k] = true;
 		return reach;
 	};
-	let exportsSig = jobSig[exportsJob];
-	const behind = reachOf(exportsJob);
-	if (follows) {
-		exportsSig = exportsSig + behind.imports;
-		for (let k = 0; k < behind.read.length; k += 1) if (behind.read[k]) exportsSig = exportsSig + jobSig[besideJob[k]];
-	}
 	// The text a signature function answers: its own, then that of each declaration read, held once in a function beside.
 	const signed = (own: string, read: boolean[], line: int32, column: int32): Node => {
 		let whole: Node = { kind: NodeKind.StringLiteral, line, column, value: own };
@@ -450,8 +453,15 @@ export macro refreshPass(mod: Node): Node {
 	let out: Node[] = [];
 	let tail: Node[] = [];
 	let dependents: Node[] = [];
-	let sourceIds: Node[][] = [];
-	for (const source of importSources) sourceIds.push([]);
+	let readIds: string[] = [];
+	let readPairs: string[][] = [];
+	const reads = (id: string, from: boolean[]): void => {
+		let pairs: string[] = [];
+		for (let k = 0; k < imported.length; k += 1) if (from[k]) pairs = pairs.concat([importedModule[k], importedName[k]]);
+		if (pairs.length == 0) return;
+		readIds.push(id);
+		readPairs.push(pairs);
+	};
 	for (let i = 0; i < stmts.length; i += 1) {
 		const s = stmts[i];
 		const c = compAt.indexOf(i as int32);
@@ -506,11 +516,8 @@ export macro refreshPass(mod: Node): Node {
 			if (intersects(jobNames[tj], imported) || intersects(jobTags[tj], imported)) {
 				dependents.push({ kind: NodeKind.StringLiteral, line: L, column: C, value: tid });
 			}
-			for (let k = 0; k < importSources.length; k += 1) {
-				if (importSources[k] == "") continue;
-				if (tmplFrom[k]) sourceIds[k].push({ kind: NodeKind.StringLiteral, line: L, column: C, value: tid });
-				if (setupReach.from[k]) sourceIds[k].push({ kind: NodeKind.StringLiteral, line: L, column: C, value: id });
-			}
+			reads(tid, tmplFrom);
+			reads(id, setupReach.from);
 		} else {
 			if (tj >= 0) sig = sig + jobSig[tj] + tmplImports;
 			for (let k = 0; k < tmplReads.length; k += 1) if (tmplReads[k]) sigReads[k] = true;
@@ -520,18 +527,9 @@ export macro refreshPass(mod: Node): Node {
 			if (usesImports) {
 				dependents.push({ kind: NodeKind.StringLiteral, line: L, column: C, value: id });
 			}
-			for (let k = 0; k < importSources.length; k += 1) {
-				const reads = setupReach.from[k] || (tj >= 0 && tmplFrom[k]);
-				if (importSources[k] != "" && reads) {
-					const read: Node = {
-						kind: NodeKind.StringLiteral,
-						line: L,
-						column: C,
-						value: id,
-					};
-					sourceIds[k].push(read);
-				}
-			}
+			let either: boolean[] = [];
+			for (let k = 0; k < imported.length; k += 1) either.push(setupReach.from[k] || (tj >= 0 && tmplFrom[k]));
+			reads(id, either);
 		}
 
 		const written: Node[] = decl.fnBody.statements;
@@ -801,6 +799,56 @@ export macro refreshPass(mod: Node): Node {
 	}
 
 	const components = compAt.length > 0;
+	const text = (value: string): Node => ({ kind: NodeKind.StringLiteral, line: ML, column: MC, value });
+	const list = (elements: Node[]): Node => ({ kind: NodeKind.ArrayLiteral, line: ML, column: MC, elements });
+	// What refreshDeclared (src/render/refresh.ms) keeps of the module: a row for each name it declares or hands on, and the
+	// row "" for all it runs without being named.
+	let rows: Node[] = [];
+	if (reloadsInPlace()) {
+		const rowOf = (name: string, jobs: int32[], also: string[]): void => {
+			let whole = text(jobs.length == 0 ? "" : jobSig[jobs[0]]);
+			let pairs: Node[] = [];
+			for (const p of also) pairs.push(text(p));
+			const seen = new Map<string, boolean>();
+			for (let j = 0; j < jobs.length; j += 1) {
+				const at = besideJob.indexOf(jobs[j]);
+				const own: Node = at < 0 ? text(jobSig[jobs[j]]) : {
+					kind: NodeKind.CallExpr, line: ML, column: MC, arguments: [],
+					callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "__refreshBeside_" + at.toString() },
+				};
+				if (at >= 0) besideUsed[at] = true;
+				whole = j == 0 ? own : { kind: NodeKind.BinaryExpr, line: ML, column: MC, operator: "+", left: whole, right: own };
+				for (const n of jobReads[jobs[j]]) {
+					if (seen.has(n)) continue;
+					seen.set(n, true);
+					if (followedAs.has(n)) {
+						pairs.push(text(moduleKey(path)));
+						pairs.push(text(n));
+						continue;
+					}
+					const from = importedNames.has(n) ? imported.indexOf(n) : -1;
+					if (from < 0) continue;
+					pairs.push(text(importedModule[from]));
+					pairs.push(text(importedName[from]));
+				}
+			}
+			rows.push(list([text(name), whole].concat(pairs)));
+		};
+		rowOf("", [wholeJob], []);
+		for (const name of followedAs.keys()) rowOf(name, followedAs.get(name) as int32[], []);
+		let everyPairs: string[] = [];
+		for (const s of stmts) {
+			if (s.kind != NodeKind.ExportDecl || s.exportedDecl.kind != NodeKind.ImportDecl) continue;
+			const passed = s.exportedDecl;
+			const source = sourceKey(path, passed.importSource);
+			for (let k = 0; k < passed.importNames.length; k += 1) {
+				const alias = k < passed.importAliases.length ? passed.importAliases[k] : "";
+				if (alias == "*") everyPairs = everyPairs.concat([source, "*"]);
+				else rowOf(alias != "" ? alias : passed.importNames[k], [], [source, passed.importNames[k]]);
+			}
+		}
+		if (everyPairs.length > 0) rowOf("*", [], everyPairs);
+	}
 	for (let k = 0; k < besideUsed.length; k += 1) {
 		if (!besideUsed[k]) continue;
 		out.push({
@@ -838,41 +886,46 @@ export macro refreshPass(mod: Node): Node {
 		} });
 	}
 	if (reloadsInPlace()) {
-		for (let k = 0; k < importSources.length; k += 1) {
-			if (importSources[k] != "" && behind.from[k]) {
-				out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
-					kind: NodeKind.CallExpr,
-					line: ML,
-					column: MC,
-					callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshThrough" },
-					arguments: [
-						{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: importSources[k] },
-						{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: moduleKey(path) },
-					],
-				} });
-			}
-			if (sourceIds[k].length == 0) continue;
+		for (let k = 0; k < readIds.length; k += 1) {
+			let pairs: Node[] = [];
+			for (const p of readPairs[k]) pairs.push(text(p));
 			out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
 				kind: NodeKind.CallExpr,
 				line: ML,
 				column: MC,
-				callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshImports" },
-				arguments: [
-					{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: file },
-					{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: importSources[k] },
-					{ kind: NodeKind.ArrayLiteral, line: ML, column: MC, elements: sourceIds[k] },
-				],
+				callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshReads" },
+				arguments: [text(file), text(readIds[k]), list(pairs)],
 			} });
 		}
+		out.push({
+			kind: NodeKind.FunctionDecl,
+			line: ML,
+			column: MC,
+			fnName: "__refreshDeclared",
+			params: [],
+			fnParamTypes: [],
+			fnBody: { kind: NodeKind.BlockStmt, line: ML, column: MC, statements: [{
+				kind: NodeKind.ReturnStmt,
+				line: ML,
+				column: MC,
+				argument: list(rows),
+			}] },
+			fnFlags: "",
+			fnReturnType: "string[][]",
+			fnDefaults: [],
+			nativeName: "",
+			nameLocation: { line: ML, column: MC },
+		});
+		const declaredNow = (): Node => ({
+			kind: NodeKind.CallExpr, line: ML, column: MC, arguments: [],
+			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "__refreshDeclared" },
+		});
 		out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
 			kind: NodeKind.CallExpr,
 			line: ML,
 			column: MC,
-			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshExportsSeen" },
-			arguments: [
-				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: file },
-				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: exportsSig },
-			],
+			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshDeclared" },
+			arguments: [text(moduleKey(path)), declaredNow()],
 		} });
 		if (!components) {
 			out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
@@ -896,7 +949,7 @@ export macro refreshPass(mod: Node): Node {
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[0] },
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: moduleKey(path) },
 				{ kind: NodeKind.BooleanLiteral, line: ML, column: MC, boolValue: components },
-				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: exportsSig },
+				declaredNow(),
 			],
 		} }];
 		out.push({

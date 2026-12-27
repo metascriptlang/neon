@@ -245,11 +245,12 @@ test "an edit in a component's file rebuilds the regions of another file only wh
 }
 
 function writeHooks(place: string, tag: string): void {
-	writeProject(HOOKS, `import { Table } from "./table";`, "<Table />");
+	writeProject(HOOKS, `import { Table, Quiet } from "./table";`, "<Table /><Quiet />");
 	written(`${HOOKS}/tag.ms`, `export function createTag(): () => string { return (): string => "${tag}"; }\n`);
 	written(`${HOOKS}/places.ms`, `import { createTag } from "./tag";
 
 export interface Places { says: () => string; }
+export const QUIET: string = "quiet";
 
 export function createPlaces(who: string): Places {
 	const tag = createTag();
@@ -258,12 +259,17 @@ export function createPlaces(who: string): Places {
 `);
 	written(`${HOOKS}/table.ms`, `import { NeonNode } from "${neonPath("src/render/hostTypes")}";
 import { View, Text } from "${neonPath("src/components/primitives")}";
-import { Places, createPlaces } from "./places";
+import { Places, QUIET, createPlaces } from "./places";
 
 function placesByHelper(): Places { return createPlaces("helped"); }
 
 export function Bystander(): NeonNode {
 	return <Text>bystander</Text>;
+}
+
+export function Quiet(): NeonNode {
+	const said = QUIET;
+	return <Text>{said}</Text>;
 }
 
 export function Helped(): NeonNode {
@@ -278,7 +284,7 @@ export function Table(): NeonNode {
 `);
 }
 
-test "an edit in a hook's file, or in the file of a hook it calls, runs the outermost component that calls it again, once" {
+test "an edit in a hook's file, or in the file of a hook it calls, runs the outermost component that calls it again, once, and none that reads something else there" {
 	writeHooks("place 1", "tag 1");
 	const editor = opened(HOOKS);
 	const shown = opened(HOOKS);

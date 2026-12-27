@@ -13,8 +13,10 @@ for file in boundary.ms state.ms navigation.ms strictRead.ms; do
 	echo "== refresh native -d:hcr $file"
 	"$MSC" test -d:hcr $file --tests-in-dir || fail=1
 done
-echo "== refresh native -d:hcr hooks.ms"
-"$MSC" test -d:hcr hooks.ms --tests-in-dir || fail=1
+for file in hooks.ms chain.ms; do
+	echo "== refresh native -d:hcr $file"
+	"$MSC" test -d:hcr $file --tests-in-dir || fail=1
+done
 echo "== refresh check -d:hcr largeModule.ms"
 "$MSC" check -d:hcr largeModule.ms || fail=1
 # The same sources in two folders give the same bytes, so a program saved in one is refreshed in place in the other.

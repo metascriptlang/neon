@@ -11,7 +11,9 @@ import {
 	refreshComponent0,
 	refreshBoundary0,
 	refreshModule,
-	refreshImports,
+	refreshReads,
+	refreshDeclared,
+	refreshAfterReload,
 	refreshDependency,
 	refreshReset,
 } from "../../src/render/refresh";
@@ -254,13 +256,49 @@ test "refresh: a reloaded dependency rebuilds the templates registered as readin
 	refreshTemplate0("dep.ms", "t", tmpl, sigFn, unit);
 	const root = mockNode("root");
 	const dispose = render(refreshRegion("dep.ms", "t", tmpl, sigFn, false), mockHost(), root as HostNode);
-	refreshImports("dep.ms", "app/words", ["t"]);
+	refreshReads("dep.ms", "t", ["app/words", "word"]);
 	word = "pears";
 	assert refreshDependency("app/other").rebuilt === 0, "an unrelated module rebuilds nothing";
 	assert mockToString(root) === "<root>apples</root>", "untouched: " + mockToString(root);
 	const summary = refreshDependency("app/words");
 	assert summary.rebuilt === 1 && summary.remounted === 0, "the reading template is rebuilt";
 	assert mockToString(root) === "<root>pears</root>", "got " + mockToString(root);
+	dispose();
+}
+
+test "refresh: a reloaded module rebuilds only what reads a declaration that changed there" {
+	refreshReset();
+	const sigFn = (): string => "1";
+	const ran: string[] = [];
+	const region = (id: string, reads: string[]): NeonNode => {
+		const tmpl = (unused: boolean): NeonNode => (host: Host, parent: HostNode, before: HostNode | null): void => { ran.push(id); };
+		refreshTemplate0("app.ms", id, tmpl, sigFn, unit);
+		refreshReads("app.ms", id, reads);
+		return refreshRegion("app.ms", id, tmpl, sigFn, false);
+	};
+	refreshDeclared("duel", [["", "class A"], ["SILENCE", "1"], ["duelPace", "calls pace", "pace", "pace"]]);
+	refreshDeclared("pace", [["", ""], ["pace", "calls place", "pace", "place"], ["place", "v1", "std/a", "x"], ["row", "r"]]);
+	const silence = region("silence", ["duel", "SILENCE"]);
+	const paced = region("paced", ["duel", "duelPace"]);
+	const dispose = render((host: Host, parent: HostNode, before: HostNode | null): void => {
+		silence(host, parent, before);
+		paced(host, parent, before);
+	}, mockHost(), mockNode("root") as HostNode);
+	let revision = 0;
+	const reload = (module: string, declared: string[][]): string => {
+		ran.length = 0;
+		revision += 1;
+		refreshAfterReload(module + ".ms", revision.toString(), module, false, declared);
+		return ran.slice(0).sort().join(" ");
+	};
+	const pace = (place: string, from: string, row: string): string[][] =>
+		[["", ""], ["pace", "calls place", "pace", "place"], ["place", place, from, "x"], ["row", row]];
+	assert reload("pace", pace("v1", "std/a", "r2")) === "", "nothing shown reads row: " + ran.join(" ");
+	assert reload("pace", pace("v2", "std/a", "r2")) === "paced", "place behind pace: " + ran.join(" ");
+	assert reload("pace", pace("v2", "std/b", "r2")) === "paced", "the package place takes x from: " + ran.join(" ");
+	const duel = (rest: string, silence: string): string[][] => [["", rest], ["SILENCE", silence], ["duelPace", "calls pace", "pace", "pace"]];
+	assert reload("duel", duel("class A", "2")) === "silence", "the constant: " + ran.join(" ");
+	assert reload("duel", duel("class B", "2")) === "paced silence", "a class runs without being named: " + ran.join(" ");
 	dispose();
 }
 
