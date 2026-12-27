@@ -14,7 +14,7 @@ import { VERTEX_UNIFORM_LENGTH, LIGHT_UNIFORM_LENGTH } from "../../../../void/sr
 import { DrawContext, DrawItem, releaseMaterial, closeContext, buryDoomed } from "../../../../void/src/void3d/draw";
 import { FilterMode } from "../../../../void/src/gpu/state";
 import {
-	ForwardRenderer, ForwardError, create, createHdrWhere, prepareFrame, precompileFrame, drawOverScreen, drawOverScreenScaled, endPrepared, closeForward,
+	ForwardRenderer, ForwardError, create, createHdrWhere, prepareFrame, recompose, precompileFrame, drawOverScreen, drawOverScreenScaled, endPrepared, closeForward,
 	setOutlineBlend, setOutlineSettings, setBloom,
 } from "../../../../void/src/void3d/forwardRenderer";
 import {
@@ -234,6 +234,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 			let cameraBlock: Vec<float32> = new Array(VERTEX_UNIFORM_LENGTH);
 			let lightBlock: Vec<float32> = new Array(LIGHT_UNIFORM_LENGTH);
 			let prepared = false;
+			let preparedAt: int32 = -1;
 			let unspentSeconds: float64 = 0.0;
 			const wakeTime = useVoidClock(
 				(): boolean => !renderer.closed && renderer.core.readsTime,
@@ -270,6 +271,15 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 						if (!formatRenderable(PixelFormat.Rgba16f)) { throw new Error("Scene3D: hdr needs a device that renders Rgba16f"); }
 						deviceChecked = true;
 					}
+					const precompiles = props.precompile !== null && (props.precompile as () => boolean)();
+					const asked = area.framesAsked();
+					setElapsedTime(renderer.core, unspentSeconds);
+					if (!precompiles && asked === preparedAt && recompose(renderer, width, height)) {
+						prepared = true;
+						wakeTime();
+						return;
+					}
+					preparedAt = -1;
 					runBeforeRefresh(state, pixelWidth, pixelHeight);
 					refresh(scene, items);
 					checkCasters(casters);
@@ -283,9 +293,8 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 					setCameraView(renderer.core, view.value);
 					setCameraPosition(renderer.core, view.value.eye);
 					const buried = buryDoomed(context, contextGeneration());
-					setElapsedTime(renderer.core, unspentSeconds);
 					unspentSeconds = 0.0;
-					if (props.precompile !== null && (props.precompile as () => boolean)()) {
+					if (precompiles) {
 						const step = precompileFrame(renderer, items, cameraBlock, lightBlock, width, height, precompileBudget, scene.itemCulls);
 						if (!step.ok) { throw new Error("Scene3D: precompileFrame failed: " + step.error.toString()); }
 						precompiled(step.value);
@@ -295,6 +304,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 					const frame = prepareFrame(renderer, items, cameraBlock, lightBlock, width, height, scene.itemCulls);
 					if (!frame.ok) { throw new Error("Scene3D: prepareFrame failed: " + frame.error.toString()); }
 					prepared = true;
+					preparedAt = asked;
 					wakeTime();
 				},
 				draw: (): void => {

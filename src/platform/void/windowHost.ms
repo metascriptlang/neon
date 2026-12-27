@@ -436,6 +436,7 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 			},
 		}),
 		layers: own.layers,
+		framesAsked: own.framesAsked,
 		layoutLayers: own.layoutLayers,
 		prepareLayers: own.prepareLayers,
 		drawLayers: own.drawLayers,

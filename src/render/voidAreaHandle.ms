@@ -147,6 +147,8 @@ export interface AreaHub {
 	enter: (mount: () => void) => void;
 	addLayer: (layer: AreaLayer) => Unsubscribe;
 	layers: () => AreaLayer[];
+	// How often the area was asked for a frame: a layer whose count stands still may show the frame it drew before.
+	framesAsked: () => int32;
 	layoutLayers: (pixelWidth: int32, pixelHeight: int32) => void;
 	prepareLayers: (due: AreaLayer[], pixelWidth: int32, pixelHeight: int32) => void;
 	drawLayers: (before: (layer: AreaLayer) => void) => void;
@@ -209,13 +211,15 @@ export function createAreaHub(ops: AreaOps): AreaHub {
 		return i < 0 || guards[i].stopped ? null : guards[i];
 	};
 	let prepared: AreaLayer[] = [];
+	let asked: int32 = 0;
+	const requestFrame = (): void => { asked += 1; ops.requestFrame(); };
 	return {
 		handle: {
 			pixelWidth: (): int32 => width,
 			pixelHeight: (): int32 => height,
 			scale: (): float32 => scale,
 			onResize: resizes.add,
-			requestFrame: ops.requestFrame,
+			requestFrame,
 			onKey: keys.add,
 			onText: texts.add,
 			onPreedit: preedits.add,
@@ -232,7 +236,7 @@ export function createAreaHub(ops: AreaOps): AreaHub {
 			const guard = new LayerGuard();
 			guard.raise = createErrorRoute((): void => {
 				guard.stopped = false;
-				ops.requestFrame();
+				requestFrame();
 			});
 			layers.push(layer);
 			guards.push(guard);
@@ -245,6 +249,7 @@ export function createAreaHub(ops: AreaOps): AreaHub {
 			};
 		},
 		layers: (): AreaLayer[] => layers,
+		framesAsked: (): int32 => asked,
 		layoutLayers: (pixelWidth: int32, pixelHeight: int32): void => {
 			for (const layer of layers.slice(0)) {
 				if (layers.indexOf(layer) >= 0) { layer.layout(pixelWidth, pixelHeight); }
