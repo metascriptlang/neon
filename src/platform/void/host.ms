@@ -595,6 +595,7 @@ export interface FirstPointer {
 	dx: float32;
 	dy: float32;
 	deltaMode: number;
+	by: string;
 }
 
 export interface VoidHost {
@@ -605,9 +606,10 @@ export interface VoidHost {
 	clickAt: (x: float32, y: float32) => void;
 	hearsFirst: (name: string) => boolean;
 	pointerFirst: (name: string, at: FirstPointer) => boolean;
-	pointerDown: (x: float32, y: float32, button: int32, mods?: number) => boolean;
-	pointerMove: (x: float32, y: float32, button: int32, pressed: boolean, mods?: number, movementX?: float32, movementY?: float32) => boolean;
-	pointerUp: (x: float32, y: float32, button: int32, mods?: number) => boolean;
+	// `by` is the event's pointerType, "mouse" when left out.
+	pointerDown: (x: float32, y: float32, button: int32, mods?: number, by?: string) => boolean;
+	pointerMove: (x: float32, y: float32, button: int32, pressed: boolean, mods?: number, movementX?: float32, movementY?: float32, by?: string) => boolean;
+	pointerUp: (x: float32, y: float32, button: int32, mods?: number, by?: string) => boolean;
 	// A finger's touch events, from its landing to its lift; the presses it makes come through pointerDown and pointerUp.
 	fingerTouch: (phase: TouchPhase, x: float32, y: float32, mods?: number) => void;
 	// The node of the responder that keeps every scroller around it from taking the touch.
@@ -2844,6 +2846,7 @@ export function createVoidHostWith(
 	let touchSpan: TextSpan | null = null;
 	let lastX: float32 = 0.0;
 	let lastY: float32 = 0.0;
+	let pointerType = "mouse";
 
 	const locked = (): VoidNode | null => pointerLock === null ? null : (pointerLock as AreaPointerLock).node as VoidNode | null;
 
@@ -2871,6 +2874,7 @@ export function createVoidHostWith(
 		const ev = neonEvent(type);
 		ev.timeStamp = performance.now();
 		ev.pointerOrigin = true;
+		ev.pointerType = type === "wheel" || type === "drop" ? "" : pointerType;
 		ev.x = x;
 		ev.y = y;
 		ev.button = button;
@@ -2930,6 +2934,7 @@ export function createVoidHostWith(
 	};
 
 	const fingerTouch = (phase: TouchPhase, x: float32, y: float32, mods?: number): void => {
+		pointerType = "touch";
 		const ev = pointerEvent("touch", x, y, 1 as int32, phase === TouchPhase.Start || phase === TouchPhase.Move, mods);
 		match (phase) {
 			TouchPhase.Start => {
@@ -3145,6 +3150,7 @@ export function createVoidHostWith(
 		if (n.disposed || !attached(n) || !within(tree, under as VoidNode, n)) { return; }
 		const ev = neonEvent("press");
 		ev.pointerOrigin = true;
+		ev.pointerType = pointerType;
 		ev.x = x;
 		ev.y = y;
 		ev.timeStamp = timeStamp;
@@ -3164,6 +3170,7 @@ export function createVoidHostWith(
 	// that stops a press holds the pointer until that button is up, as the target of a press does.
 	const pointerFirst = (name: string, at: FirstPointer): boolean => {
 		preventedFirst = false;
+		pointerType = at.by;
 		const target = pointerTarget(at.x, at.y);
 		if (target === null) { return false; }
 		const ev = pointerEvent(at.type, at.x, at.y, at.button, at.pressed, at.mods);
@@ -3216,7 +3223,8 @@ export function createVoidHostWith(
 		tellLock(gained);
 	};
 
-	const pointerDown = (x: float32, y: float32, button: int32, mods?: number): boolean => {
+	const pointerDown = (x: float32, y: float32, button: int32, mods?: number, by?: string): boolean => {
+		pointerType = by ?? "mouse";
 		const ev = pointerEvent("pointerdown", x, y, button, true, mods);
 		ev.defaultPrevented = preventedFirst;
 		preventedFirst = false;
@@ -3263,7 +3271,8 @@ export function createVoidHostWith(
 		return takes;
 	};
 
-	const pointerMove = (x: float32, y: float32, button: int32, pressed: boolean, mods?: number, movementX?: float32, movementY?: float32): boolean => {
+	const pointerMove = (x: float32, y: float32, button: int32, pressed: boolean, mods?: number, movementX?: float32, movementY?: float32, by?: string): boolean => {
+		pointerType = by ?? "mouse";
 		const ev = pointerEvent("pointermove", x, y, button, pressed, mods);
 		ev.movementX = movementX ?? 0.0;
 		ev.movementY = movementY ?? 0.0;
@@ -3290,7 +3299,8 @@ export function createVoidHostWith(
 		return takes;
 	};
 
-	const pointerUp = (x: float32, y: float32, button: int32, mods?: number): boolean => {
+	const pointerUp = (x: float32, y: float32, button: int32, mods?: number, by?: string): boolean => {
+		pointerType = by ?? "mouse";
 		const ev = pointerEvent("pointerup", x, y, button, false, mods);
 		const layer = capturedLayer;
 		if (layer !== null) {

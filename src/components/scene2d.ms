@@ -479,8 +479,8 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 					if (scene.closed) { return false; }
 					const button = e.button as int32;
 					return match (kind) {
-						AreaPointerKind.Button => e.pressed ? vh.pointerDown(x, y, button, e.mods) : vh.pointerUp(x, y, button, e.mods),
-						AreaPointerKind.Motion => vh.pointerMove(x, y, button, e.pressed, e.mods),
+						AreaPointerKind.Button => e.pressed ? vh.pointerDown(x, y, button, e.mods, e.pointerType) : vh.pointerUp(x, y, button, e.mods, e.pointerType),
+						AreaPointerKind.Motion => vh.pointerMove(x, y, button, e.pressed, e.mods, 0.0, 0.0, e.pointerType),
 						AreaPointerKind.Wheel => vh.wheel(x, y, e.deltaX as float32, e.deltaY as float32, e.deltaMode, e.mods),
 						AreaPointerKind.Leave => {
 							if (e.type === "pointercancel") { vh.pointerCancel(); } else { vh.pointerLeave(); }

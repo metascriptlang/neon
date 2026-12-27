@@ -574,7 +574,7 @@ function eventValue(e: NeonEvent, hit: Pointer3DEvent | null, origin: number): R
 		[
 			"type", "timeStamp", "value", "x", "y", "width", "height", "contentWidth", "contentHeight", "key", "code",
 			"altKey", "ctrlKey", "metaKey", "shiftKey", "repeat", "isComposing", "scancode", "mods", "consumedMods",
-			"unshifted", "text", "imeHandled", "cursor", "button", "pressed", "pointerOrigin", "locationX", "locationY",
+			"unshifted", "text", "imeHandled", "cursor", "button", "pressed", "pointerOrigin", "pointerType", "locationX", "locationY",
 			"movementX", "movementY", "deltaX", "deltaY", "deltaMode", "files", "propagationStopped", "defaultPrevented", "point", "distance", "ray", "uv",
 		],
 		[
@@ -586,7 +586,7 @@ function eventValue(e: NeonEvent, hit: Pointer3DEvent | null, origin: number): R
 			hostValue(boxFloat(e.scancode)), hostValue(boxFloat(e.mods)), hostValue(boxFloat(e.consumedMods)),
 			hostValue(boxFloat(e.unshifted)), hostString(e.text), hostValue(boxBool(e.imeHandled)),
 			hostValue(boxFloat(e.cursor)), hostValue(boxFloat(e.button)), hostValue(boxBool(e.pressed)),
-			hostValue(boxBool(e.pointerOrigin)), hostValue(boxFloat(e.locationX)), hostValue(boxFloat(e.locationY)),
+			hostValue(boxBool(e.pointerOrigin)), hostString(e.pointerType), hostValue(boxFloat(e.locationX)), hostValue(boxFloat(e.locationY)),
 			hostValue(boxFloat(e.movementX)), hostValue(boxFloat(e.movementY)),
 			hostValue(boxFloat(e.deltaX)), hostValue(boxFloat(e.deltaY)), hostValue(boxFloat(e.deltaMode)),
 			hostArray(e.files.map((f: string): RaiserHostValue => hostString(f))), hostValue(boxBool(e.propagationStopped)),

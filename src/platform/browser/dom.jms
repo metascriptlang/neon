@@ -260,6 +260,7 @@ function firstPointer(type: string, e: DomEvent): NeonEvent {
 	const ev = neonEvent(type);
 	ev.timeStamp = e.timeStamp;
 	ev.pointerOrigin = true;
+	ev.pointerType = pointerType(e);
 	ev.x = e.clientX;
 	ev.y = e.clientY;
 	ev.locationX = localX(e, e.target);
@@ -283,8 +284,7 @@ function firstPointer(type: string, e: DomEvent): NeonEvent {
 	return ev;
 }
 
-extern function pointerOrigin(e: DomEvent): boolean from
-	"((e) => typeof e.pointerType === 'string' && e.pointerType.length > 0)(#)";
+extern function pointerType(e: DomEvent): string from "((e) => typeof e.pointerType === 'string' ? e.pointerType : '')(#)";
 
 extern function readInline(css: CssStyle, property: string): string from "((s, p) => s[p])(#, #)";
 extern function writeInline(css: CssStyle, property: string, value: string): void from
@@ -939,7 +939,8 @@ function fireTouchRoutes(el: Node, type: string, de: DomEvent): void {
 	for (const route of (touchRoutes.get(el) as DomTouchRoute[]).slice(0)) {
 		if (route.type !== type) { continue; }
 		const ev = neonEvent(type);
-		ev.pointerOrigin = pointerOrigin(de);
+		ev.pointerType = pointerType(de);
+		ev.pointerOrigin = ev.pointerType !== "";
 		ev.timeStamp = de.timeStamp;
 		ev.x = de.clientX;
 		ev.y = de.clientY;
@@ -1431,7 +1432,8 @@ export function domHost(): Host {
 					if (owner !== el) { return; }
 				}
 				const ev = neonEvent(type);
-				ev.pointerOrigin = pointerOrigin(de);
+				ev.pointerType = pointerType(de);
+				ev.pointerOrigin = ev.pointerType !== "";
 				ev.timeStamp = de.timeStamp;
 				if (type === "valuechange") {
 					ev.value = el.checked ? "true" : "false";

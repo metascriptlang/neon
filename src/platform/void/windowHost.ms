@@ -741,7 +741,7 @@ function keptFromContent(a: WindowArea, e: AreaPointerEvent): boolean {
 		button: motion ? a.held : wheel ? 0 as int32 : e.button,
 		pressed: motion ? a.held > (0 as int32) : e.pressed && !wheel,
 		mods: (e.mods as uint16) as number,
-		dx: wheel || motion ? (e.dx as float32) / per : 0.0, dy: wheel || motion ? (e.dy as float32) / per : 0.0, deltaMode: e.deltaMode,
+		dx: wheel || motion ? (e.dx as float32) / per : 0.0, dy: wheel || motion ? (e.dy as float32) / per : 0.0, deltaMode: e.deltaMode, by: pointerTypeOf(e),
 	}));
 	if (kept && !motion && !wheel) { holdButton(a, e); }
 	return kept;
@@ -818,6 +818,10 @@ function dragOutlives(leave: AreaPointerEvent): boolean {
 	return leave.device !== AreaPointerDevice.Touch;
 }
 
+function pointerTypeOf(e: AreaPointerEvent): string {
+	return e.device === AreaPointerDevice.Touch ? "touch" : "mouse";
+}
+
 function dispatchPointer(a: WindowArea, e: AreaPointerEvent): void {
 	if (e.kind === AreaPointerKind.Button && e.button === DESKTOP_BACK_BUTTON) {
 		if (!e.pressed) { dispatchHardwareBackPress(); }
@@ -826,8 +830,9 @@ function dispatchPointer(a: WindowArea, e: AreaPointerEvent): void {
 	const x = (e.pixelX as float32) / a.scale;
 	const y = (e.pixelY as float32) / a.scale;
 	const mods = (e.mods as uint16) as number;
+	const by = pointerTypeOf(e);
 	if (e.kind === AreaPointerKind.Motion) {
-		a.vh.pointerMove(x, y, a.held, a.held > (0 as int32), mods, (e.dx as float32) / a.scale, (e.dy as float32) / a.scale);
+		a.vh.pointerMove(x, y, a.held, a.held > (0 as int32), mods, (e.dx as float32) / a.scale, (e.dy as float32) / a.scale, by);
 	} else if (e.kind === AreaPointerKind.Wheel) {
 		if (e.deltaMode === DOM_DELTA_PIXEL) {
 			a.vh.wheel(x, y, (e.dx as float32) / a.scale, (e.dy as float32) / a.scale, DOM_DELTA_PIXEL, mods);
@@ -838,10 +843,10 @@ function dispatchPointer(a: WindowArea, e: AreaPointerEvent): void {
 		}
 	} else if (e.kind === AreaPointerKind.Button && e.pressed) {
 		a.held = e.button;
-		a.vh.pointerDown(x, y, e.button, mods);
+		a.vh.pointerDown(x, y, e.button, mods, by);
 	} else if (e.kind === AreaPointerKind.Button) {
 		if (a.held === e.button) { a.held = 0 as int32; }
-		a.vh.pointerUp(x, y, e.button, mods);
+		a.vh.pointerUp(x, y, e.button, mods, by);
 	} else if (e.kind === AreaPointerKind.Leave && a.held !== (0 as int32) && dragOutlives(e)) {
 		a.vh.pointerLeave();
 	} else if (e.kind === AreaPointerKind.Leave) {
