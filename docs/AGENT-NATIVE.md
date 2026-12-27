@@ -38,7 +38,7 @@ in-process calls an embedding tool such as Alloium's MCP server makes.
 | `elementFromPoint(x, y)` | — | `scopeHitAt` |
 | `getState()` | `components` | `refreshMounted` (`src/render/refresh.ms`) |
 | `version()` | — | `scopeVersion` |
-| `clock.hold()`, `clock.advance(ms)`, `clock.release()` | — | `holdNativeClock`, `advanceNativeClock`, `releaseNativeClock` (`src/animation/nativeClock.ms`); `motionSettle` (`src/motion/settle.ms`), `imagesLoading` (`src/render/imageLoads.ms`) |
+| `clock.hold()`, `clock.advance(ms)`, `clock.release()` | — | `holdNativeClock`, `advanceNativeClock`, `releaseNativeClock` (`src/animation/nativeClock.ms`); `motionSettle` (`src/motion/settle.ms`), `imagesLoading` (`src/render/imageLoads.ms`), `appSounds` (`src/api/soundTable.ms`) |
 | `subscribe(listener)` | `subscribe` | `NEON_EVENTS`; `msc run --hcr --events` for the build |
 
 ## Concept by concept
