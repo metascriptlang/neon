@@ -1159,7 +1159,7 @@ function implementUi(): void {
 	});
 	implementUiRoutine("ui.soundLoaded", (call: HostCall, a: RaiserValue[]): RaiserValue =>
 		boxBool(callingProgram().sounds.loaded(unboxInt(a[0]) as int32)));
-	implementUiRoutine("ui.soundsLoading", (call: HostCall, a: RaiserValue[]): RaiserValue => boxInt(callingProgram().sounds.loadingCount()));
+	implementUiRoutine("ui.soundsLoading", (call: HostCall, a: RaiserValue[]): RaiserValue => boxInt(callingProgram().sounds.table.loading));
 	implementUiRoutine("ui.soundError", (call: HostCall, a: RaiserValue[]): RaiserValue =>
 		boxValue(call, hostString(callingProgram().sounds.error(unboxInt(a[0]) as int32))));
 	implementUiRoutine("ui.playSound", (call: HostCall, a: RaiserValue[]): RaiserValue => {
@@ -1612,7 +1612,7 @@ export function holdGuestClock(p: GuestProgram, epochMs: number): Result<void, s
 	p.heldAt = now;
 	p.lastFrame = now;
 	p.epoch = epochMs;
-	p.sounds.hold();
+	p.sounds.table.hold();
 	disarm(p);
 	return Result.ok(null);
 }
@@ -1651,12 +1651,12 @@ export function landGuest(p: GuestProgram): Result<int32, string> {
 }
 
 function moveClock(p: GuestProgram, toMs: number): void {
-	p.sounds.advance(toMs - p.heldNow);
+	p.sounds.table.advance(toMs - p.heldNow);
 	p.heldNow = toMs;
 }
 
 // The last sounds the program played, for a host that shows them beside its clock.
-export function guestSoundsOf(p: GuestProgram): GuestVoice[] { return p.sounds.list(); }
+export function guestSoundsOf(p: GuestProgram): GuestVoice[] { return p.sounds.table.list(); }
 
 export function advanceGuestClock(p: GuestProgram, toMs: number): Result<GuestAdvance, string> {
 	refuseClosed(p, "advanceGuestClock");
@@ -1711,7 +1711,7 @@ export function releaseGuestClock(p: GuestProgram): void {
 	p.held = false;
 	p.origin = performance.now() - p.heldNow;
 	p.lastNow = p.heldNow;
-	p.sounds.release();
+	p.sounds.table.release();
 	if (p.frameWanted && !p.closed) {
 		p.frameWanted = false;
 		const presented = callGuest(p, "raiserFrame", [hostValue(boxFloat(nowOf(p)))]);

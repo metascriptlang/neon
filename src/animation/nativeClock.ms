@@ -1,4 +1,5 @@
 import { holdClock, advanceClock, releaseClock, nextTimerDueMs } from "std/clock";
+import { appSounds } from "../api/soundTable";
 import { FrameDriver, currentFrameDriver, retimeFrameDriver } from "./frame";
 
 // The native counterpart of the guest clock (src/platform/raiser/native.ms holdGuestClock): msc's std/clock holds the
@@ -65,6 +66,12 @@ export function holdNativeClock(epochMs: number): void {
 	const h = new HeldFrames(performance.now(), currentFrameDriver());
 	held = h;
 	retimeFrameDriver(heldDriver(h));
+	appSounds.hold();
+}
+
+function step(ms: number): void {
+	appSounds.advance(ms);
+	advanceClock(ms);
 }
 
 const STEP_LIMIT: int32 = 100000;
@@ -76,17 +83,17 @@ export function advanceNativeClock(toMs: number): NativeAdvance {
 	const start = performance.now();
 	if (!(toMs >= start)) { throw new Error(`advanceNativeClock: ${toMs} is before the held clock's ${start}`); }
 	const before = frames.frames;
-	for (let step: int32 = 0; step < STEP_LIMIT; step++) {
+	for (let count: int32 = 0; count < STEP_LIMIT; count++) {
 		const now = performance.now();
 		const due = nextTimerDueMs();
 		const timerAt = due < 0 ? Infinity : Math.max(due, now);
 		const frameAt = frames.pending === null ? Infinity : nextFrame(frames);
 		const at = Math.min(timerAt, frameAt);
 		if (at > toMs) {
-			advanceClock(toMs - now);
+			step(toMs - now);
 			return { nowMs: performance.now(), frames: frames.frames - before };
 		}
-		advanceClock(at - now);
+		step(at - now);
 		const fire = frames.pending;
 		if (fire !== null && frameAt === at) {
 			frames.pending = null;
@@ -104,4 +111,5 @@ export function releaseNativeClock(): void {
 	held = null;
 	releaseClock();
 	retimeFrameDriver((h as HeldFrames).live);
+	appSounds.release();
 }

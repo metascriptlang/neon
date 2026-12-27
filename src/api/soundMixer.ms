@@ -1,4 +1,5 @@
 import { AudioContext, BaseAudioContext, GainNode } from "../../../ion/src/webAudio";
+import { Fading, SoundTable } from "./soundTable";
 
 when (js && !server) {
 	import { watchPage } from "../platform/browser/pageWake";
@@ -14,18 +15,22 @@ export function checkedVolume(volume: number): number {
 	return volume;
 }
 
-export class Volume {
+export class Volume extends Fading {
 	readonly node: GainNode;
 	private context: BaseAudioContext;
+	private table: SoundTable;
 	private from: number;
 	private to: number;
 	private start: number = 0;
 	private end: number = 0;
-	// The seconds of the fade still to come while a held clock drives it, or null while the output's time does.
-	private left: number | null = null;
+	// Under a held clock `to` is where the fade has come, and the clock takes it on to `goal` over `left` seconds.
+	private goal: number = 0;
+	private left: number = 0;
 
-	constructor(context: BaseAudioContext, volume: number) {
+	constructor(context: BaseAudioContext, volume: number, table: SoundTable) {
+		super();
 		this.context = context;
+		this.table = table;
 		this.node = context.createGain();
 		this.node.gain.value = volume;
 		this.from = volume;
@@ -37,32 +42,34 @@ export class Volume {
 		return this.from + (this.to - this.from) * (time - this.start) / (this.end - this.start);
 	}
 
+	private get place(): number { return this.at(this.context.currentTime); }
+
+	fading(): boolean { return this.table.held ? this.left > 0 : this.context.currentTime < this.end; }
+
 	hold(): void {
-		const now = this.context.currentTime;
-		this.from = this.at(now);
-		this.left = Math.max(0, this.end - now);
+		this.goal = this.to;
+		this.left = Math.max(0, this.end - this.context.currentTime);
+		this.ramp(this.place, this.place, 0);
 	}
 
-	advance(seconds: number): void {
-		const left = this.left ?? 0;
-		if (left > 0) { this.from += (this.to - this.from) * Math.min(1, seconds / left); }
-		this.left = Math.max(0, left - seconds);
+	advance(ms: number): void {
+		if (this.left <= 0) { return; }
+		const seconds = ms / 1000;
+		const next = this.to + (this.goal - this.to) * Math.min(1, seconds / this.left);
+		this.left = Math.max(0, this.left - seconds);
+		this.ramp(this.place, next, 0);
 	}
 
 	release(): void {
-		const left = this.left;
-		this.left = null;
-		if (left !== null) { this.ramp(this.from, this.to, left); }
+		if (this.left > 0) { this.ramp(this.to, this.goal, this.left); }
+		this.left = 0;
 	}
 
 	fade(volume: number, seconds: number): void {
-		if (this.left !== null) {
-			this.to = volume;
-			this.left = seconds;
-			if (seconds <= 0) { this.from = volume; }
-			return;
-		}
-		this.ramp(this.at(this.context.currentTime), volume, seconds);
+		const waits = this.table.held && seconds > 0;
+		this.left = waits ? seconds : 0;
+		if (waits) { this.goal = volume; } else { this.ramp(this.place, volume, seconds); }
+		if (seconds > 0) { this.table.fade(this); }
 	}
 
 	private ramp(from: number, volume: number, seconds: number): void {

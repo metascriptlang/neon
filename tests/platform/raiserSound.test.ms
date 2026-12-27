@@ -10,6 +10,7 @@ import {
 import { GuestVoice } from "../../src/platform/raiser/guestSounds";
 import { RaiserHostValue, System, machineSystem } from "msc/embed/index";
 import { Mixer, mixThrough } from "../../src/api/soundMixer";
+import { appSounds } from "../../src/api/soundTable";
 import { sleepAsync } from "std/core/promise";
 import { wav, wavBytes } from "../api/wavFile";
 import { CaptureServices, SoundSetup, SoundState, idleRecording, installCaptureServices, unloadedSound } from "../../src/api/captureServices";
@@ -172,7 +173,7 @@ test "a one-shot started under a hold ends at its length on the held clock, and 
 	for (let turn = 0; turn < 400 && call(p, "loadingNow") !== "0"; turn++) { await sleepAsync(5); }
 	const from = hold(p);
 	call(p, "shoot", [hostValue(boxFloat(0.5))]);
-	assert voices(p, from) === "1 sounding 0-200 x0.25", voices(p, from);
+	assert voices(p, from) === "1 sounding 0-200 x0.25" && appSounds.list().length === 0, `${voices(p, from)}, and ${appSounds.list().length} in the app's own list`;
 	advance(p, from + 199);
 	assert voices(p, from) === "1 sounding 0-200 x0.25", voices(p, from);
 	advance(p, from + 200);
@@ -274,51 +275,30 @@ test "a guest's Audio.Sound plays through the host's player, hears its states, a
 	installCaptureServices(null);
 }
 
-test "a guest's Audio.Sound follows the held clock: its updates and its end come between the timers around them" {
+test "a guest's Audio.Sound is a player: a held clock leaves it on real time, and an advance hears what it said" {
 	const player = new HostPlayer();
-	player.position = 0;
 	installCaptureServices(player.services());
 	const p = program();
 	start(p);
 	const from = hold(p);
 	call(p, "loadClip", [hostString("tests/platform/fixtures/chime.wav")]);
-	for (let turn = 0; turn < 400 && call(p, "loadingNow") !== "0"; turn++) { await sleepAsync(5); }
-	assert !player.asked[0].shouldPlay, "the player loads and does not start";
-	assert voices(p, from) === "1 sounding 0-800 x0.5", voices(p, from);
-	call(p, "markAt", [hostValue(boxFloat(400))]);
-	call(p, "markAt", [hostValue(boxFloat(900))]);
-	advance(p, from + 799);
-	assert voices(p, from) === "1 sounding 0-800 x0.5" && !player.commands.includes("play"), `${voices(p, from)} ${player.commands.join(",")}`;
+	for (let turn = 0; turn < 400 && voices(p, from).includes("waiting"); turn++) { await sleepAsync(5); }
+	assert player.asked[0].shouldPlay && voices(p, from) === "1 sounding 0- x0.5", `starts under the hold: ${voices(p, from)}`;
+	assert call(p, "loadingNow") === "0", "the clock waits for no player";
+	player.update(player.state(true, 100));
 	advance(p, from + 1000);
-	const states = call(p, "clipStates").split(" | ");
-	const order = [states.indexOf("playing 300"), states.indexOf("timer 400"), states.indexOf("playing 700"), states.indexOf("finished 800"), states.indexOf("timer 900")];
-	assert order.every((at: number, i: number): boolean => at >= 0 && (i === 0 || at > order[i - 1])), `${order.join(",")} in ${states.join(" | ")}`;
-	assert voices(p, from) === "1 ended by end 0-800 x0.5", voices(p, from);
+	assert voices(p, from) === "1 sounding 0- x0.5" && call(p, "clipStates").includes("playing 100"), `${voices(p, from)} ${call(p, "clipStates")}`;
+	player.update({ ...player.state(false, 800), didJustFinish: true });
+	assert voices(p, from) === "1 ended by end 0-1000 x0.5", voices(p, from);
 	releaseGuestClock(p);
-	assert !player.commands.includes("play"), player.commands.join(",");
-	installCaptureServices(null);
-}
 
-test "a guest's Audio.Sound held while it plays goes on from where the clock left it, and one the app paused does not" {
-	const player = new HostPlayer();
-	installCaptureServices(player.services());
-	const p = program();
-	start(p);
 	call(p, "loadClip", [hostString("tests/platform/fixtures/chime.wav")]);
-	await statesUntil(p, "playing");
-	const from = hold(p);
-	assert player.commands[player.commands.length - 1] === "pause", player.commands.join(",");
-	advance(p, from + 200);
-	releaseGuestClock(p);
-	assert player.commands.slice(-2).join(",") === "seek,play" && player.sought === 500, `${player.commands.join(",")} at ${player.sought}`;
-
-	call(p, "pauseClip");
-	await statesUntil(p, "still 300");
+	await statesUntil(p, "playing 0");
 	const again = hold(p);
 	advance(p, again + 200);
-	assert guestSoundsOf(p)[0].state === "paused", guestSoundsOf(p)[0].state;
 	releaseGuestClock(p);
-	assert player.commands[player.commands.length - 1] === "seek" && player.sought === 300, `what the app paused stays so: ${player.commands.join(",")} at ${player.sought}`;
+	const moved = player.commands.filter((command: string): boolean => ["play", "pause", "seek"].includes(command));
+	assert moved.length === 0, `neither the hold, the advance nor the release moved the player: ${moved.join(",")}`;
 	installCaptureServices(null);
 }
 
