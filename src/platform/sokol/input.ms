@@ -20,7 +20,7 @@ import {
 } from "../void/windowHost";
 import { AppEvent, AppEventType, clipboard, droppedFiles } from "../../../../void/src/host/window";
 import { TouchGesture } from "./touch";
-when (emcc) { import { consumeEvent } from "../../../../void/src/host/window"; }
+when (emcc || ios) { import { consumeEvent } from "../../../../void/src/host/window"; }
 
 export struct KeyName {
 	key: int32;
@@ -220,22 +220,26 @@ export function flushKey(s: SokolInput): void {
 	const _sent = sendKey(s, e, press(e), "");
 }
 
-// A browser acts on a key as soon as its event ends, so a chord, which no text follows, is sent inside it, and one a
-// handler stopped is kept from the browser. A paste is not: the page hands over its clipboard only once the browser acts.
-when (emcc) {
+// A browser and iPadOS act on a key as soon as its event ends, so a chord, which no text follows, is sent inside it, and
+// one a handler stopped is kept from them. A paste is not on a page, which hands over its clipboard only once the browser
+// acts.
+when (emcc || ios) {
 	function isChord(e: AppEvent): boolean {
 		const mods = modsOf(e);
 		return mods.has(AreaKeyMod.Super) || (mods.has(AreaKeyMod.Ctrl) && !mods.has(AreaKeyMod.Alt));
 	}
 
-	function keepFromBrowser(ev: NeonEvent): void {
+	function keepFromSystem(ev: NeonEvent): void {
 		if (!ev.propagationStopped || ev.isComposing) { return; }
-		const command = editCommand(targetPlatform(), ev);
-		if (command === null || command.action !== EditAction.Paste) { consumeEvent(); }
+		when (emcc) {
+			const command = editCommand(targetPlatform(), ev);
+			if (command !== null && command.action === EditAction.Paste) { return; }
+		}
+		consumeEvent();
 	}
 } else {
 	function isChord(e: AppEvent): boolean { return false; }
-	function keepFromBrowser(ev: NeonEvent): void {}
+	function keepFromSystem(ev: NeonEvent): void {}
 }
 
 function pointer(s: SokolInput, e: AppEvent, kind: AreaPointerKind, button: int32, pressed: boolean): void {
@@ -267,7 +271,7 @@ export function deliverAppEvent(s: SokolInput, e: AppEvent): void {
 	match (e.type) {
 		AppEventType.KeyDown => {
 			if (mayType(e.keyCode) && !isChord(e)) { s.pending = e; }
-			else { keepFromBrowser(sendKey(s, e, press(e), "")); }
+			else { keepFromSystem(sendKey(s, e, press(e), "")); }
 		},
 		AppEventType.KeyUp => { const _sent = sendKey(s, e, AreaKeyAction.Release, ""); },
 		AppEventType.Char => {
