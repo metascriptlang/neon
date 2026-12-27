@@ -1,4 +1,5 @@
-import { Node, NodeKind, define, expansionFile, childCount, childAt, getImpl, bindSym, stringValue } from "std/meta";
+import { Node, NodeKind, expansionFile, childCount, childAt, getImpl, bindSym, stringValue } from "std/meta";
+import { projectFile } from "./projectFile";
 import { lazyModule } from "../render/lazy";
 
 export macro lazy(load: Node): Node {
@@ -19,13 +20,11 @@ export macro lazy(load: Node): Node {
 
 	function moduleKey(file: string, source: string): string {
 		if (!source.startsWith(".")) { return source; }
-		const root = define("projectDir").split("\\").join("/");
-		const path = file.split("\\").join("/");
-		const inside = path.startsWith(root + "/") ? path.slice(root.length + 1) : path;
+		const inside = projectFile(file);
 		const parts: string[] = [];
 		for (const part of (inside.slice(0, inside.lastIndexOf("/") + 1) + source).split("/")) {
 			if (part === "." || part === "") { continue; }
-			if (part === ".." && parts.length > 0) { parts.pop(); continue; }
+			if (part === ".." && parts.length > 0 && parts[parts.length - 1] !== "..") { parts.pop(); continue; }
 			parts.push(part);
 		}
 		return parts.join("/");

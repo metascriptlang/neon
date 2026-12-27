@@ -11,6 +11,7 @@ import {
 	floatValue,
 	isFloatLiteral,
 } from "std/meta";
+import { projectFile } from "./projectFile";
 
 function isComponentName(name: string): boolean {
 	if (name.length == 0) return false;
@@ -72,7 +73,7 @@ function moduleKey(path: string): string {
 		}
 		parts.push(part);
 	}
-	return parts.join("/");
+	return projectFile(parts.join("/"));
 }
 
 function importKey(file: string, source: string): string {
@@ -111,7 +112,8 @@ function reloadsInPlace(): boolean {
 
 export macro refreshPass(mod: Node): Node {
 	if (define("refresh") == "" && define("hcr") == "") return mod;
-	const file = expansionFile();
+	const path = expansionFile();
+	const file = projectFile(path);
 	const ML = mod.line;
 	const MC = mod.column;
 	const stmts = mod.programStmts;
@@ -165,7 +167,7 @@ export macro refreshPass(mod: Node): Node {
 				importedNames.set(local, true);
 				fromSource.push(local);
 			}
-			importSources.push(importKey(file, s.importSource));
+			importSources.push(importKey(path, s.importSource));
 			importNames.push(fromSource);
 			continue;
 		}
@@ -845,7 +847,7 @@ export macro refreshPass(mod: Node): Node {
 					callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshThrough" },
 					arguments: [
 						{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: importSources[k] },
-						{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: moduleKey(file) },
+						{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: moduleKey(path) },
 					],
 				} });
 			}
@@ -892,7 +894,7 @@ export macro refreshPass(mod: Node): Node {
 			arguments: [
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: file },
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[0] },
-				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: moduleKey(file) },
+				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: moduleKey(path) },
 				{ kind: NodeKind.BooleanLiteral, line: ML, column: MC, boolValue: components },
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: exportsSig },
 			],
