@@ -78,11 +78,11 @@ locked, the promise is rejected with the reason. On a `<View>`'s `ref` the three
 | host | lock | full screen |
 |---|---|---|
 | full-window `<Void>` over Ion, and a guest in it | yes; on Linux the window must be X11, for GTK4 has no lock on Wayland | `setWindowFullscreen(on)` in `src/platform/ion/window.ms`, borderless |
-| full-window `<Void>` over sokol, a page's wasm canvas included | yes, without `unadjustedMovement`; in a page a refusal by the browser is not heard yet, so the promise stays open (`~/metascript/.inbox/void/2026-12-26-the-web-does-not-say-that-it-refused-a-mouse-lock.md`) | not exposed |
+| full-window `<Void>` over sokol, a page's wasm canvas included | yes, without `unadjustedMovement`; in a page only during a press or a key, as in the DOM | not exposed |
 | browser (DOM) | yes, only during a press or a key | the page's own |
 | macOS and Windows native views, phones, terminal | refused: the host has no pointer to lock | none |
 
-Proof: `tests/platform/voidPointerLock.test.ms`, `tests/browser/pointerLock.mjs` in a real Chrome, `tests/device/pointerLock.ms`
+Proof: `tests/platform/voidPointerLock.test.ms`, `tests/browser/pointerLock.mjs` and, on a canvas, `tests/browser/voidField.mjs` in a real Chrome, `tests/device/pointerLock.ms`
 in an Ion window on macOS.
 
 ## Device APIs on an Ion desktop host
