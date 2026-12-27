@@ -676,7 +676,7 @@ function readDeclared(): void {
 	unread = [];
 }
 
-function changedNames(before: string[][] | undefined, now: string[][]): string[] {
+function changedNames(before: string[][] | null, now: string[][]): string[] {
 	if (before === undefined) { return [WHOLE]; }
 	const rows = new Map<string, string[]>();
 	for (const row of before) { rows.set(row[0], row); }
