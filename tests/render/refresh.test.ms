@@ -263,3 +263,36 @@ test "refresh: a reloaded dependency rebuilds the templates registered as readin
 	assert mockToString(root) === "<root>pears</root>", "got " + mockToString(root);
 	dispose();
 }
+
+test "refresh: a mended save shows after an uncaught error halted the updates, and what waited beside it goes on" {
+	refreshReset();
+	const [count, setCount] = createSignal(0);
+	const shows = (label: string, breaks: boolean): (() => NeonNode) => (): NeonNode => (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const t = host.createText("");
+		place(host, parent, t, before);
+		createEffect<number>(
+			(p: number | null): number => count(),
+			(value: number, p: number | null): Cleanup | null => {
+				if (breaks && value === 1) { throw new Error("broken on purpose"); }
+				host.setText(t, label + value.toString());
+				return null;
+			},
+		);
+	};
+	refreshComponent0("app.ms", "App", shows("v1:", true), (): string => "v1");
+	const root: MockNode = mockNode("root");
+	const dispose = render((host: Host, parent: HostNode, before: HostNode | null): void => {
+		refreshBoundary0("app.ms", "App", shows("v1:", true), (): string => "")(host, parent, before);
+		appendDyn(host, parent, before, (): string => " beside:" + count().toString());
+	}, mockHost(), root as unknown as HostNode);
+	let thrown = "";
+	try { setCount(1); flush(); } catch (e) { thrown = e.message; }
+	assert thrown === "broken on purpose", `nothing took the error: ${thrown}`;
+	refreshComponent0("app.ms", "App", shows("v2:", false), (): string => "v2");
+	const summary = refreshModule("app.ms");
+	assert summary.remounted === 1 && mockToString(root) === "<root>v2:1 beside:1</root>", mockToString(root);
+	setCount(2);
+	flush();
+	assert mockToString(root) === "<root>v2:2 beside:2</root>", mockToString(root);
+	dispose();
+}

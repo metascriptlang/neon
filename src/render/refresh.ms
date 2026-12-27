@@ -3,7 +3,7 @@ import { Host, HostNode, NeonNode } from "./hostTypes";
 import { Row, place } from "./reconcile";
 import { RowHome, regionNode, builtRow } from "./node";
 import { Computation, NotReadyError } from "../core/types";
-import { disposeChildren, flush, getOwner, isDisposed } from "../core/runtime";
+import { disposeChildren, flush, getOwner, isDisposed, resetErrorHalt } from "../core/runtime";
 import { runWithOwner } from "../core/owner";
 import { createMemo } from "../core/memo";
 import { Accessor, Setter, Signal, untrack } from "../core/signal";
@@ -368,6 +368,7 @@ function depthOf(owner: Computation): int32 {
 
 // Outermost first: what a rebuilt component holds is disposed and made anew with it, so nothing runs twice.
 function patch(found: Found): RefreshSummary {
+	resetErrorHalt();
 	const due: Due[] = [];
 	for (const inst of found.comps) { due.push({ inst, region: false, depth: depthOf(inst.owner) }); }
 	for (const inst of found.regions) { due.push({ inst, region: true, depth: depthOf(inst.owner) }); }
