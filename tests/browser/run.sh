@@ -17,9 +17,12 @@ if [ ! -f "$PW" ]; then
 	exit 2
 fi
 
+programs="streamed documentLoad flutterlists svg widgets media capture pressableActivation soundTap pointerLock pressKeepsFocus"
 files=$*
-all=0
-if [ -z "$files" ]; then all=1; files=$(find tests/browser -name "*.test.ms" -not -path "*/node_modules/*" | sort); fi
+if [ -z "$files" ]; then
+	files=$(find tests/browser -name "*.test.ms" -not -path "*/node_modules/*" | sort)
+	for name in $programs; do files="$files tests/browser/$name.mjs"; done
+fi
 
 portfile=$(mktemp)
 node tests/browser/serve.mjs "$PWD" "${NEON_BROWSER_PORT:-0}" > "$portfile" &
@@ -43,6 +46,11 @@ node tests/browser/out/serveApps.js > tests/browser/out/neon-served.json ||
 fail=0
 for f in $files; do
 	echo "== browser $f"
+	case "$f" in *.mjs)
+		node "$f" "$PW" || fail=1
+		continue
+		;;
+	esac
 	root_out=out/debug
 	beside_out="$(dirname "$f")/out/debug"
 	stem=$(basename "$f" .ms)
@@ -61,10 +69,4 @@ for f in $files; do
 	cp tests/browser/out/neon-served.json "$out/neon-served.json"
 	node tests/browser/runner.mjs "$PW" "$PORT" "$f" "$out/neon-test.html" || fail=1
 done
-if [ $all = 1 ]; then
-	for name in streamed documentLoad flutterlists svg widgets media capture pressableActivation soundTap pointerLock pressKeepsFocus; do
-		echo "== browser tests/browser/$name.mjs"
-		node "tests/browser/$name.mjs" "$PW" || fail=1
-	done
-fi
 exit $fail

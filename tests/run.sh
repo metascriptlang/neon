@@ -20,13 +20,17 @@
 # it links the real desktop bridge, which the other files mock.
 # GATE_SHARD=raiser runs only that index. GATE_SHARD=k/n runs only the other test files whose 0-based index is k modulo
 # n, natively and in JS; GATE_SHARD=lanes runs only the lanes beside them. The shards 0/n to n-1/n, raiser and lanes
-# together are the whole gate, on as many hosts. GATE_FILES names the test files to run in place of all.
+# together are the whole gate, on as many hosts. GATE_FILES names the test files to run in place of all, GATE_GUESTS the
+# tests/platform/raiser* ones and GATE_LANES the lanes, an empty list for none, and GATE_BROWSER what the browser lane
+# runs; tools/reached.py names what a change reaches and tests/land.sh runs it.
 MSC=${MSC:-msc}
 cd "$(dirname "$0")/.."
-files=${GATE_FILES:-$(find tests neon-ui/tests -name "*.test.ms" -not -name "*Server.test.ms" -not -path "tests/browser/*" -not -path "tests/platform/raiser*" | LC_ALL=C sort)}
+files=$(printf '%s\n' ${GATE_FILES:-$(find tests neon-ui/tests -name "*.test.ms" -not -name "*Server.test.ms" -not -path "tests/browser/*" -not -path "tests/platform/raiser*" | LC_ALL=C sort)})
+guestFiles=$(printf '%s\n' ${GATE_GUESTS-$(ls tests/platform/raiser*.test.ms)})
 guests=0
+lane() { case " ${GATE_LANES-$1} " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 case "${GATE_SHARD:-}" in
-"") lanes=1; [ -n "${GATE_FILES:-}" ] || guests=1 ;;
+"") lanes=1; [ -n "${GATE_FILES:-}" ] && [ -z "${GATE_GUESTS:-}" ] || guests=1 ;;
 lanes) lanes=1; files="" ;;
 raiser) lanes=0; files=""; guests=1 ;;
 */*)
@@ -37,15 +41,16 @@ raiser) lanes=0; files=""; guests=1 ;;
 esac
 if [ $lanes = 1 ]; then
 	for d in tests/browser tests/edge; do
+		lane "$(basename "$d")" || continue
 		[ -d "$d/node_modules" ] || npm install --prefix "$d" || { echo "npm install --prefix $d failed; the lane in $d cannot run" >&2; exit 2; }
 	done
 fi
 fail=0
 if [ $lanes = 1 ]; then
-	tests/macros/run.sh || fail=1
-	tests/navigation/layers.sh || fail=1
-	tests/apps/run.sh || fail=1
-	tests/refresh/run.sh || fail=1
+	if lane macros; then tests/macros/run.sh || fail=1; fi
+	if lane layers; then tests/navigation/layers.sh || fail=1; fi
+	if lane apps; then tests/apps/run.sh || fail=1; fi
+	if lane refresh; then tests/refresh/run.sh || fail=1; fi
 fi
 # buildOnce <name> <files> <msc flag>...: the files as one index, linked once, each then run in a process of its own.
 buildOnce() {
@@ -57,7 +62,7 @@ buildOnce() {
 	rm -f "$index"
 }
 DUMMY='platform/(sokolCanvas|raiser[A-Za-z0-9]*)[.]|render/scene3d(Precompile|Line|Decal|Assets|Still)[.]'
-if [ $guests = 1 ]; then buildOnce guests "$(ls tests/platform/raiser*.test.ms)" --release --lto=off -d:voidDummy; fi
+if [ $guests = 1 ]; then buildOnce guests "$guestFiles" --release --lto=off -d:voidDummy; fi
 LINK='platform/nativeLibraryLink[.]'
 buildOnce host "$(echo "$files" | grep -vE "$DUMMY|$LINK")"
 buildOnce link "$(echo "$files" | grep -E "$LINK")"
@@ -75,6 +80,7 @@ done
 [ $lanes = 1 ] || exit $fail
 case "$(uname -s)" in
 MINGW* | MSYS* | CYGWIN*)
+	if lane windows; then
 	echo "== windows image producer ownership"
 	bash tests/platform/windowsImageDecode.sh || fail=1
 	echo "== windows image consumer lifecycle and drawing"
@@ -104,13 +110,16 @@ MINGW* | MSYS* | CYGWIN*)
 	"$MSC" build examples/windowsNative/ionText.ms --output=out/windowsIonText.exe || fail=1
 	echo "== desktop examples/windowsNative/ionPress.ms"
 	"$MSC" build examples/windowsNative/ionPress.ms --output=out/windowsIonPress.exe || fail=1
+	fi
 	;;
 Darwin) echo "== desktop skip the macOS window and GPU programs: they run in tests/darwin.sh, on a Mac host of their own" ;;
 *) echo "== desktop skip examples/voidWindow.ms, examples/voidDraw.ms, examples/voidInputs.ms, examples/voidCanvas.ms, examples/desktopAudio.ms and examples/windowsNative: Windows-only" ;;
 esac
-echo "== terminal pty (pty on POSIX, ConPTY on Windows; needs python3; tmux optional)"
-bash tests/terminal/run.sh || fail=1
-sh tests/ssrParity/run.sh || fail=1
-tests/browser/run.sh || fail=1
-sh tests/edge/run.sh || fail=1
+if lane terminal; then
+	echo "== terminal pty (pty on POSIX, ConPTY on Windows; needs python3; tmux optional)"
+	bash tests/terminal/run.sh || fail=1
+fi
+if lane ssrParity; then sh tests/ssrParity/run.sh || fail=1; fi
+if lane browser; then tests/browser/run.sh ${GATE_BROWSER:-} || fail=1; fi
+if lane edge; then sh tests/edge/run.sh || fail=1; fi
 exit $fail
