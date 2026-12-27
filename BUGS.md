@@ -383,20 +383,11 @@ and the invariants that outlived them were moved to the head of the test that pi
   `passing 'Doc' to parameter of incompatible type 'void *'`, msc `6b8655024`); a held local or
   `snapshot<User>(…)` builds. `tests/core/storeSnapshotArgument.parked.ms` does not compile. Card
   `~/metascript/.inbox/compiler/2026-10-24-generic-call-with-an-inferred-proxy-argument-never-instantiates-get.md`.
-- **PARKED 2026-10-11 — `tests/render/flatList.test.ms` and `tests/components/flutterListsApp.test.ms` do not compile.**
-  Not Neon's: an array-destructured local of an arrow passed as a JSX attribute
-  (`const [focused, setFocused] = createSignal<boolean>(false)` in a `renderItem`) is refused as
-  `a local of another function` when an element macro nested in that arrow reads it, and the
-  explicit type argument as `Wrong number of type arguments … expected 0, got 1`
-  (`moved<Song>(…)` in `examples/components/flutterLists.ms`). Native and JS, on the compiler built
-  from recompiler origin `f421de59` alone and on `89005562`, with Neon at origin `1b7ce77`. Card
-  `~/metascript/.inbox/compiler/2026-10-11-destructured-local-in-attribute-arrow-read-by-nested-macro.md`.
-  `bash tests/ios/run.sh` stops at `build-flatlist` on it (`examples/components/bigList.ms:117`, msc
-  `807d96ef7`, 2026-10-20), after the counter and list apps generate and build.
-  The type-argument half is now card
-  `~/metascript/.inbox/compiler/2026-11-01-explicit-type-argument-in-a-jsx-attribute-arrow-is-refused.md`
-  (open; red again on msc `b0f951fdd31`, 2026-12-07).
-  Parked at those two files.
+- **PARKED 2026-12-27 — a `renderItem` with state of its own, `const [taps, setTaps] = createSignal(0)`, does not compile
+  in bare JSX.** Not Neon's: a destructured local read by JSX that a converter lowers, inside an arrow given to a generic
+  function, is refused as `a local of another function` on every target (msc `61a12c89de8`); with `element(<…>)` around the
+  inner JSX it builds. `examples/components/bigList.ms` does not compile. Card
+  `~/metascript/.inbox/compiler/2026-12-27-a-destructured-local-read-by-converted-jsx-inside-a-generic-call-is-refused.md`.
 
 - **PARKED 2026-09-21 — `setX(v)` with a local `number` is silently dropped on native.** Not Neon's: a
   value argument to a union parameter (`Setter<T> = (v: T | ((prev: T) => T)) => void`) is passed by raw
