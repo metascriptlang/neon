@@ -1,6 +1,6 @@
 import { element } from "../../src/macros/ui/element";
 import { TextInput, View, Void } from "../../src/components/primitives";
-import { AreaPointerKind } from "../../src/render/voidAreaHandle";
+import { AreaPointerDevice, AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest } from "../../src/platform/raiser/native";
 import { WindowArea, deliverPointer, drainInput } from "../../src/platform/void/windowHost";
 import { FakeLock, openLockable } from "./lockWindow";
@@ -48,9 +48,9 @@ function goBy(area: WindowArea, x: float64, dx: float64, dy: float64): void {
 	drainInput(area);
 }
 
-function press(area: WindowArea, x: float64, y: float64): void {
+function press(area: WindowArea, x: float64, y: float64, device: AreaPointerDevice = AreaPointerDevice.Mouse): void {
 	for (const pressed of [true, false]) {
-		deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: x, pixelY: y, button: 1 as int32, pressed, dx: 0.0, dy: 0.0 });
+		deliverPointer(area, { kind: AreaPointerKind.Button, pixelX: x, pixelY: y, button: 1 as int32, pressed, dx: 0.0, dy: 0.0, device });
 	}
 }
 
@@ -104,4 +104,17 @@ test "a guest's press leaves its host's focus where it is when the guest says so
 	const lost = heard(p);
 	assert lost === "around false" && area.vh.focused() !== field, lost;
 	assert errors.length === 0, errors.join(" | ");
+}
+
+test "a touch on a guest's Pressable presses it and hovers nothing" {
+	const p = program();
+	assert p !== null, errors.join(" | ");
+	const area = openLockable(element(<Void><GuestSlot program={p} view="button" /></Void>), null);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	press(area, 20.0, 20.0, AreaPointerDevice.Touch);
+	const touched = heard(p);
+	assert touched === "press touch", `${touched} ${errors.join(" | ")}`;
+	press(area, 20.0, 20.0);
+	const clicked = heard(p);
+	assert clicked === "in mouse press mouse", `${clicked} ${errors.join(" | ")}`;
 }

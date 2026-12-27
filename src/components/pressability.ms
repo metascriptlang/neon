@@ -47,8 +47,32 @@ function call<E extends NeonEvent>(handler: ((e: E) => void) | null, e: E): void
 	if (handler !== null) { handler(e); }
 }
 
+interface HoverEvents<E extends NeonEvent> {
+	enter: ((e: E) => void) | null;
+	leave: ((e: E) => void) | null;
+}
+
+// RN's hover, as render/pressability.ms has it for a View.
+function hoverEvents<E extends NeonEvent>(onHoverIn: ((e: E) => void) | null, onHoverOut: ((e: E) => void) | null): HoverEvents<E> {
+	if (onHoverIn === null && onHoverOut === null) { return { enter: null, leave: null }; }
+	let hovered = false;
+	return {
+		enter: (e: E): void => {
+			if (e.pointerType === "touch") { return; }
+			hovered = true;
+			call(onHoverIn, e);
+		},
+		leave: (e: E): void => {
+			if (!hovered) { return; }
+			hovered = false;
+			call(onHoverOut, e);
+		},
+	};
+}
+
 export function pressEvents<E extends NeonEvent>(config: PressConfig<E>, cancelled: () => E): PressEvents<E> {
 	const { onPress, onPressIn, onPressOut, onLongPress, onHoverIn, onHoverOut } = config;
+	const hover = hoverEvents(onHoverIn, onHoverOut);
 	const wantsGestures = onPressIn !== null || onPressOut !== null || onLongPress !== null;
 
 	if (!wantsGestures) {
@@ -57,7 +81,7 @@ export function pressEvents<E extends NeonEvent>(config: PressConfig<E>, cancell
 		};
 		return {
 			onPress: press, onPointerDown: null, onPointerUp: null,
-			onPointerEnter: onHoverIn, onPointerLeave: onHoverOut, onPointerCancel: null,
+			onPointerEnter: hover.enter, onPointerLeave: hover.leave, onPointerCancel: null,
 		};
 	}
 
@@ -131,10 +155,10 @@ export function pressEvents<E extends NeonEvent>(config: PressConfig<E>, cancell
 		onPress: null,
 		onPointerDown: down,
 		onPointerUp: up,
-		onPointerEnter: onHoverIn,
+		onPointerEnter: hover.enter,
 		onPointerLeave: (e: E): void => {
 			cancel(e);
-			call(onHoverOut, e);
+			call(hover.leave, e);
 		},
 		onPointerCancel: cancel,
 	};

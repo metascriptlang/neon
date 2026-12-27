@@ -1,4 +1,4 @@
-import { View, ViewHandle, Void } from "../../../src/components/primitives";
+import { Pressable, View, ViewHandle, Void } from "../../../src/components/primitives";
 import { requestPointerLock, exitPointerLock, hasPointerLock } from "../../../src/components/pointerLock";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { NeonEvent, preventDefault } from "../../../src/render/event";
@@ -34,6 +34,7 @@ export function leaveScene(): void { (scene as VoidAreaHandle).exitPointerLock()
 
 export function panes(root: int32): void { mountGuest(root, Panes); }
 export function bar(root: int32): void { mountGuest(root, Bar); }
+export function button(root: int32): void { mountGuest(root, Button); }
 
 function Panes(): NeonNode {
 	return element(<View style={{ flexDirection: "row" }}>
@@ -46,6 +47,13 @@ function Panes(): NeonNode {
 			h.onPointerLockChange((locked: boolean): void => { heard.push(`scene holds ${locked}`); });
 		}} />
 	</View>);
+}
+
+function Button(): NeonNode {
+	return element(<Pressable style={{ width: 100, height: 100 }}
+		onPress={(e: NeonEvent): void => { heard.push(`press ${e.pointerType}`); }}
+		onHoverIn={(e: NeonEvent): void => { heard.push(`in ${e.pointerType}`); }}
+		onHoverOut={(e: NeonEvent): void => { heard.push(`out ${e.pointerType}`); }} />);
 }
 
 function Bar(): NeonNode {

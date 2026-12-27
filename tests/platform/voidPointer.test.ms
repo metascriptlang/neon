@@ -224,6 +224,21 @@ function fakeLayer(vh: VoidHost, name: string, takes: (x: float32, y: float32) =
 	};
 }
 
+test "a layer a touch pressed hears it leave as it lifts, and a mouse's release leaves nothing" {
+	const vh = host();
+	const log: string[] = [];
+	render(element(<View style={{ width: 300, height: 100 }} />), vh.host, vh.root);
+	vh.layout(300.0, 100.0);
+	const layer = fakeLayer(vh, "scene", (x: float32, y: float32): boolean => true, log);
+	vh.setLayers((): AreaLayer[] => [layer]);
+	press(vh, 10.0, 10.0);
+	assert log.join("|") === "scene Button pointerdown 10,10|scene Button pointerup 10,10", "a mouse: " + log.join("|");
+	log.length = 0;
+	vh.pointerDown(10.0, 10.0, 1, 0, "touch");
+	vh.pointerUp(10.0, 10.0, 1, 0, "touch");
+	assert log.join("|") === "scene Button pointerdown 10,10|scene Button pointerup 10,10|scene Leave pointerleave 10,10", "a touch: " + log.join("|");
+}
+
 test "a layer hears what no 2D handler takes, top layer first, and keeps a press it took" {
 	const vh = host();
 	const log: string[] = [];

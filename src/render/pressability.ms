@@ -175,8 +175,10 @@ export class Pressability {
 		};
 	}
 
-	// RN getEventHandlers' W3C pointer hover: onHoverOut answers only a pointer that hovered in.
+	// RN getEventHandlers' W3C pointer hover: onHoverOut answers only a pointer that hovered in, and a touch starts no hover
+	// (HoverState.js).
 	pointerEnter(e: NeonEvent): void {
+		if (e.pointerType === "touch") { return; }
 		this.hovered = true;
 		tell(this.config.onHoverIn, e);
 	}

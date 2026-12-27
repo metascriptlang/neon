@@ -220,6 +220,30 @@ test "a release away from the pressed mesh does not press, and the pointer stays
 	assert log.length === 0, "a drag on empty space is not a miss: " + log.join("|");
 }
 
+test "a touch presses a mesh and hovers nothing" {
+	const log: string[] = [];
+	let mesh = NO_MESH;
+	const root = mockNode("root");
+	render(element(<Void>
+		<Scene3D ref={(value: Scene3DHandle): void => { mesh = squareMesh(value); }}>
+			<Mesh mesh={mesh} onPress={note(log, "press")} onHoverIn={note(log, "in")} onHoverOut={note(log, "out")} />
+		</Scene3D>
+	</Void>), mockHost(), root as unknown as HostNode);
+	const layer = layerOf(root);
+	const touched = (kind: AreaPointerKind, type: string, pressed: boolean): void => {
+		const e = pointer(type, pressed, CENTER, CENTER);
+		e.pointerType = "touch";
+		hits(layer, CENTER, CENTER, kind, e);
+	};
+	touched(AreaPointerKind.Motion, "pointermove", false);
+	touched(AreaPointerKind.Button, "pointerdown", true);
+	touched(AreaPointerKind.Button, "pointerup", false);
+	touched(AreaPointerKind.Leave, "pointerleave", false);
+	assert log.join("|") === "press", "a touch: " + log.join("|");
+	hover(layer, CENTER, CENTER);
+	assert log.join("|") === "press|in", "then a mouse: " + log.join("|");
+}
+
 test "hover enters and leaves per node, and a hovered node that unmounts leaves silently" {
 	const log: string[] = [];
 	const refs: Scene3DHandle[] = [];

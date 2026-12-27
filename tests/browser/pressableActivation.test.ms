@@ -25,6 +25,8 @@ extern function semantic(node: HTMLElement, mode: cstring): number from
 	"((n, m) => { if (m === 'programmatic') { n.click(); return -1; } const e = m === 'mouse' ? new MouseEvent('click', {bubbles: true}) : new PointerEvent('click', {bubbles: true, pointerType: m === 'empty' ? '' : m}); n.dispatchEvent(e); return e.timeStamp; })(#, #)";
 extern function pointer(node: HTMLElement, phase: cstring): void from
 	"#.dispatchEvent(new PointerEvent(#, {bubbles: true, pointerType: 'mouse', pointerId: 1, clientX: 10, clientY: 10}))";
+extern function hovering(node: HTMLElement, phase: cstring, by: cstring): void from
+	"#.dispatchEvent(new PointerEvent(#, {pointerType: #, pointerId: 1}))";
 extern function childTextClick(node: HTMLElement): void from "#.firstChild.click()";
 extern function focusInputAndClick(node: HTMLElement): boolean from
 	"((n) => { const input = document.createElement('input'); document.body.appendChild(input); input.focus(); n.click(); const kept = document.activeElement === input; input.remove(); return kept; })(#)";
@@ -72,6 +74,20 @@ test "DOM gesture rejects nonempty pointerType duplicates after release and with
 	semantic(button, "pen");
 	assert hits === 2 && lastPointerOrigin,
 		"physical up plus nonempty pointerType click activates once";
+	dispose();
+}
+
+test "DOM a touch starts no hover, a mouse does" {
+	let log = "";
+	const dispose = render(element(<Pressable accessibilityLabel="activation-hover"
+		onHoverIn={(e: NeonEvent): void => { log += `in ${e.pointerType};`; }}
+		onHoverOut={(e: NeonEvent): void => { log += `out ${e.pointerType};`; }} />), domHost(), documentBody());
+	const button = find("activation-hover");
+	for (const by of ["touch", "mouse"]) {
+		hovering(button, "pointerenter", by);
+		hovering(button, "pointerleave", by);
+	}
+	assert log === "in mouse;out mouse;", log;
 	dispose();
 }
 

@@ -61,6 +61,26 @@ test "a Scene2D node takes press and hover props through the layer's hit hook, i
 	assert log.join("|") === "rect out", "leaving the rect: " + log.join("|");
 }
 
+test "a touch presses a Scene2D node and hovers nothing" {
+	const log: string[] = [];
+	const root = mockNode("root");
+	render(element(<Void>
+		<Scene2D>
+			<Rect width={50.0} height={50.0} color={rgba(1.0, 0.0, 0.0, 1.0)} onPress={note(log, "press")}
+				onHoverIn={note(log, "in")} onHoverOut={note(log, "out")} />
+		</Scene2D>
+	</Void>), mockHost(), root as unknown as HostNode);
+	const layer = layerOf(root);
+	for (const pressed of [true, false]) {
+		const e = pointer(pressed ? "pointerdown" : "pointerup", pressed);
+		e.pointerType = "touch";
+		hits(layer, 10.0, 10.0, AreaPointerKind.Button, e);
+	}
+	assert log.join("|") === "press", "a touch: " + log.join("|");
+	tap(layer, 10.0, 10.0);
+	assert log.join("|") === "press|in|press", "then a mouse: " + log.join("|");
+}
+
 test "a Scene2D node runs Pressable's state machine: press in, then a drag off cancels" {
 	const log: string[] = [];
 	const root = mockNode("root");

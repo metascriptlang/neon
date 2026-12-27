@@ -3139,6 +3139,16 @@ export function createVoidHostWith(
 		showCursor();
 	};
 
+	// W3C: a device that cannot hover leaves what it was on as its pointer goes up, the layer that held it included.
+	const liftTouch = (holder: AreaLayer | null, x: float32, y: float32): void => {
+		if (pointerType !== "touch") { return; }
+		if (holder !== null && holder !== hoverLayer) {
+			tellLayer(holder as AreaLayer, x, y, AreaPointerKind.Leave, pointerEvent("pointerleave", x, y, 0 as int32, false));
+		}
+		leaveLayer(x, y);
+		hoverTo(null, x, y);
+	};
+
 	// RN Pressable and R3F initialHits: a press fires when the release lands on the node it began on, or inside it.
 	const pressAt = (under: VoidNode | null, x: float32, y: float32, timeStamp: number): void => {
 		const node = pressNode;
@@ -3196,10 +3206,12 @@ export function createVoidHostWith(
 				capturedButton = at.button;
 				loseFinger(ev);
 			} else if (at.type === "pointerup" && at.button === capturedButton) {
+				const holder = capturedLayer;
 				captured = null;
 				capturedLayer = null;
 				loseFinger(ev);
 				forgetTouch();
+				liftTouch(holder, at.x, at.y);
 				showCursor();
 			}
 			return true;
@@ -3307,6 +3319,7 @@ export function createVoidHostWith(
 			if (button === capturedButton) { capturedLayer = null; }
 			tellLayer(layer as AreaLayer, x, y, AreaPointerKind.Button, ev);
 			pointerAt("onPointerUp", slotNode(layer as AreaLayer), x, y, ev);
+			liftTouch(layer, x, y);
 			return true;
 		}
 		const under = nodeUnder(x, y);
@@ -3323,6 +3336,7 @@ export function createVoidHostWith(
 			showCursor();
 		}
 		pointerAt("onPointerUp", target, x, y, ev);
+		liftTouch(null, x, y);
 		if (ends && primary(button)) {
 			endTouch("touchend", "onTouchEnd", ev);
 			pressAt(under, x, y, ev.timeStamp);

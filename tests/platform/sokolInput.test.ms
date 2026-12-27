@@ -2,12 +2,12 @@ import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
 import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE, stopPropagation } from "../../src/render/event";
 import { AreaLayer, VoidAreaHandle, AreaKeyEvent, AreaKeyMod, AreaPointerDevice, AreaPointerEvent, AreaPointerKind } from "../../src/render/voidAreaHandle";
-import { Void, View, Text, TextInput, ScrollView, Pressable } from "../../src/components/primitives";
+import { Void, View, ViewHandle, Text, TextInput, ScrollView, Pressable } from "../../src/components/primitives";
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
 import { ListWheelScrollView, WheelRenderItemInfo } from "../../src/components/listWheel";
 import { flush } from "../../src/core/runtime";
 import { NeonNode } from "../../src/render/node";
-import { WindowArea, windowHost, windowNode, deliverResize, logicalWidth, logicalHeight, syncTextInput } from "../../src/platform/void/windowHost";
+import { WindowArea, windowHost, windowNode, deliverResize, drainInput, logicalWidth, logicalHeight, syncTextInput } from "../../src/platform/void/windowHost";
 import {
 	SokolInput,
 	sokolInput,
@@ -317,6 +317,65 @@ test "a tap is a press and a release where the finger touched and lifted" {
 	clock.step(40 as int32);
 	assert log.join("|") === "down 20,30 b1|focus|up 21,30 b1", log.join("|");
 	assert s.area.held === (0 as int32), "the tap released its button";
+	setFrameDriver(null);
+}
+
+test "a tap hovers nothing: its pointer enters and leaves a view, and only a mouse hovers a Pressable" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const views: ViewHandle[] = [];
+	const s = openCanvas(element(
+		<Void>
+			<View style={{ width: 200, height: 100, flexDirection: "row" }}>
+				<Pressable style={{ width: 100, height: 100 }}
+					onHoverIn={(): void => { log.push("hover in"); }} onHoverOut={(): void => { log.push("hover out"); }}
+					onPress={(): void => { log.push("press"); }} />
+				<View ref={(h: ViewHandle): void => { views.push(h); }} style={{ width: 100, height: 100 }}
+					onPointerUp={(e: NeonEvent): void => { log.push(`up ${e.pointerType}`); }} />
+			</View>
+		</Void>
+	));
+	s.area.vh.host.addEvent(views[0].node, "onPointerEnter", (e: NeonEvent): void => { log.push(`enter ${e.pointerType}`); });
+	s.area.vh.host.addEvent(views[0].node, "onPointerLeave", (e: NeonEvent): void => { log.push(`leave ${e.pointerType}`); });
+	const tapAt = (id: int32, x: float32): void => {
+		log.length = 0;
+		touch(s, AppEventType.TouchesBegan, id, x, 60.0);
+		clock.step(8 as int32);
+		touch(s, AppEventType.TouchesEnded, id, x, 60.0);
+		clock.step(40 as int32);
+	};
+	tapAt(1 as int32, 40.0);
+	assert log.join("|") === "press", "a tap on the Pressable: " + log.join("|");
+	tapAt(2 as int32, 240.0);
+	assert log.join("|") === "enter touch|up touch|leave touch", "a tap on the view: " + log.join("|");
+
+	log.length = 0;
+	deliverAppEvent(s, mouse(AppEventType.MouseMove, 40.0, 60.0));
+	drainInput(s.area);
+	assert log.join("|") === "hover in", "a mouse right after a touch hovers: " + log.join("|");
+	tapAt(3 as int32, 240.0);
+	assert log.join("|") === "hover out|enter touch|up touch|leave touch", "a touch elsewhere ends the mouse's hover: " + log.join("|");
+	setFrameDriver(null);
+}
+
+test "a touch whose lift an app keeps from its views leaves them all the same" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const views: ViewHandle[] = [];
+	const s = openCanvas(element(
+		<Void>
+			<View style={{ width: 200, height: 100 }} onPointerUpCapture={(e: NeonEvent): void => { log.push(`kept ${e.pointerType}`); e.stopPropagation(); }}>
+				<View ref={(h: ViewHandle): void => { views.push(h); }} style={{ width: 200, height: 100 }}
+					onPointerUp={(): void => { log.push("up"); }} />
+			</View>
+		</Void>
+	));
+	s.area.vh.host.addEvent(views[0].node, "onPointerLeave", (e: NeonEvent): void => { log.push(`leave ${e.pointerType}`); });
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 60.0);
+	clock.step(8 as int32);
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 60.0);
+	clock.step(4 as int32);
+	assert log.join("|") === "kept touch|leave touch", log.join("|");
 	setFrameDriver(null);
 }
 
