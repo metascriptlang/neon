@@ -2,7 +2,7 @@
 // page fetches.
 // Usage: node tests/browser/voidField.mjs <playwright index.mjs>, with emcc on PATH.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { startServer } from "./server.mjs";
 import { launchChrome } from "./chrome.mjs";
 
@@ -14,11 +14,14 @@ run(msc, "build", "tests/browser/voidField.ms", "--os=emcc", "-d:webgl2", `--out
 run(msc, "build", "../void/src/loader/shipAssets.ms", "--release", `--output=${out}/shipAssets`);
 run(`${out}/shipAssets`, `${out}/inputs.d`, `${out}/voidField.js`, `${out}/shipped`, `--msc=${msc}`);
 copyFileSync("tests/browser/voidField.html", `${out}/shipped/voidField.html`);
+writeFileSync(`${out}/shipped/framed.html`, `<!doctype html><body style="margin: 0">
+<iframe sandbox="allow-scripts allow-same-origin" style="border: 0" width="420" height="300" src="voidField.html"></iframe>`);
 const { server, port } = await startServer(process.cwd());
 const browser = await launchChrome(process.argv[2], { args: ["--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 420, height: 300 } });
 const said = [];
 page.on("pageerror", (e) => said.push(`uncaught ${e}`));
+page.on("requestfailed", (r) => said.push(`not loaded ${r.url()} ${r.failure()?.errorText}`));
 page.on("console", (m) => said.push(m.text()));
 
 const mac = process.platform === "darwin";
@@ -75,6 +78,13 @@ await step("a letter Option or AltGr chooses is typed", () => page.evaluate((ctr
 }, !mac), text, "X worldworld!\u0153");
 await step("Enter submits and leaves the field", press("Enter"), () => `${said.includes("field submitted")} ${said.includes("field blurred")}`, "true true");
 await step("in a field of many lines Enter is one line break", async () => { await page.mouse.click(30, 85); await press("a", "Enter", "b")(); }, () => last("lines"), JSON.stringify("a\nb"));
+await step("a press asks for the pointer and gets it", () => page.mouse.click(385, 185), () => last("lock"), "given");
+for (const line of said.filter((l) => l.startsWith("uncaught"))) { failed++; console.log(line); }
+said.length = 0;
+await page.goto(`http://127.0.0.1:${port}/${out}/shipped/framed.html`);
+await step("in a frame that may not lock the pointer the app starts", async () => {}, () => said.includes("field ready"), true);
+await step("and its press hears that the browser refused", () => page.mouse.click(385, 185),
+	() => last("lock").startsWith("requestPointerLock: the browser kept the pointer"), true);
 
 for (const line of said.filter((l) => l.startsWith("uncaught"))) { failed++; console.log(line); }
 if (failed > 0) console.log(said.slice(-30).join("\n"));

@@ -13,11 +13,12 @@ function loadedFont(): FontId {
 	return r.value;
 }
 
-// A window's pointer: `later` answers a request on a coming frame, `refusal` says no at once.
+// A window's pointer: `later` answers a request on a coming frame, `refusal` says no at once, `refused` on a coming frame.
 export class FakeLock {
 	held: boolean = false;
 	later: boolean = false;
 	refusal: string = "";
+	refused: boolean = false;
 	raw: boolean[] = [];
 
 	window(): WindowPointerLock {
@@ -30,6 +31,7 @@ export class FakeLock {
 			},
 			release: (): void => { this.held = false; },
 			held: (): boolean => this.held,
+			refused: (): boolean => this.refused,
 		};
 	}
 }

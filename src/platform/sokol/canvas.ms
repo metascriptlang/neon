@@ -2,7 +2,7 @@ import { gfxSetup, fbWidth, fbHeight, dpiScale } from "../../../../void/src/host
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
 import {
-	AppEvent, onAppEvent, setTextInput, setImeRect, safeArea, keyboardHeight, setClipboard, clipboard, lockMouse, mouseLocked,
+	AppEvent, onAppEvent, setTextInput, setImeRect, safeArea, keyboardHeight, setClipboard, clipboard, lockMouse, mouseLocked, mouseLockRefused,
 } from "../../../../void/src/host/window";
 import { publishKeyboard, publishSafeArea } from "../../render/environment";
 import { canvasFont } from "./canvasFont";
@@ -107,6 +107,7 @@ when (ios || android) {
 			},
 			release: (): void => { lockMouse(false); },
 			held: (): boolean => mouseLocked(),
+			refused: (): boolean => mouseLockRefused(),
 		};
 	}
 }

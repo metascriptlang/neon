@@ -435,6 +435,7 @@ function ionWindowHost(win: Window): Host {
 			request: (options: PointerLockOptions): Result<void, string> => lockPointer(win, { unadjustedMovement: options.unadjustedMovement ?? false }),
 			release: (): void => { unlockPointer(win); },
 			held: (): boolean => isPointerLocked(win),
+			refused: (): boolean => false,
 		},
 		clipboard: { read: readClipboardText, write: writeClipboardText },
 		setEditCommands: (commands: EditAction[]): void => {

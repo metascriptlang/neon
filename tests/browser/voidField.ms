@@ -5,10 +5,22 @@ import { exit } from "std/process";
 import { element } from "../../src/macros/ui/element";
 import { NeonNode } from "../../src/render/node";
 import { NeonEvent } from "../../src/render/event";
-import { Void, View, Text, TextInput, TextSelection } from "../../src/components/primitives";
+import { ViewHandle, Void, View, Text, TextInput, TextSelection } from "../../src/components/primitives";
+import { requestPointerLock, exitPointerLock } from "../../src/components/pointerLock";
 import { FontFace, FontFaces } from "../../src/render/fontFaces";
 import { asset } from "../../../void/src/loader/asset";
 import { canvasOptions, runCanvas } from "../../src/platform/sokol/canvas";
+
+let pad: ViewHandle | null = null;
+
+async function lock(): Promise<void> {
+	const view = pad as ViewHandle;
+	try {
+		await view.requestPointerLock();
+		console.log("field lock given");
+		view.exitPointerLock();
+	} catch (e) { console.log(`field lock ${e.message}`); }
+}
 
 function App(): NeonNode {
 	setTimeout((): void => { console.log("field ready"); }, 0);
@@ -22,6 +34,8 @@ function App(): NeonNode {
 			onBlur={(): void => { console.log("field blurred"); }} />
 		<TextInput multiline={true} style={{ height: 50, width: 360, color: "#000000" }}
 			onChangeText={(t: string): void => { console.log(`field lines ${JSON.stringify(t)}`); }} />
+		<View ref={(view: ViewHandle): void => { pad = view; }} onPointerDown={(e: NeonEvent): void => { lock(); }}
+			style={{ position: "absolute", right: 0, bottom: 0, width: 30, height: 30 }} />
 		<View onLayout={(e: NeonEvent): void => { console.log(`field plain ${e.width}`); }}><Text style={{ color: "#000000" }}>mmmiii</Text></View>
 		<FontFaces faces={mono}>
 			<View onLayout={(e: NeonEvent): void => { console.log(`field fetched ${e.width}`); }}><Text style={{ color: "#000000", fontFamily: "Fetched" }}>mmmiii</Text></View>

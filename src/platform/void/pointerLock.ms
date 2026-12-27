@@ -1,11 +1,13 @@
 import { HostNode } from "../../render/hostTypes";
 import { PointerLockHost, PointerLockOptions } from "../../render/pointerLock";
 
-// What a window can do with the pointer. `request` answers at once where the window does; where it answers later, `held` turns true later.
+// What a window can do with the pointer. `request` answers at once where the window does; where it answers later, `held`
+// or `refused` turns true later.
 export interface WindowPointerLock {
 	request: (options: PointerLockOptions) => Result<void, string>;
 	release: () => void;
 	held: () => boolean;
+	refused: () => boolean;
 }
 
 interface LockRequest {
@@ -44,6 +46,8 @@ export class AreaPointerLock {
 			this.raw = asked.raw;
 			this.give(asked.node);
 			asked.resolve();
+		} else if (asked !== null && this.window.refused()) {
+			this.refuse("the browser kept the pointer: ask inside a press or a key, and not right after Escape ended a lock");
 		} else if (this.node !== null && !held) {
 			this.give(null);
 		}

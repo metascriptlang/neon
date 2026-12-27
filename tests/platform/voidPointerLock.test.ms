@@ -219,6 +219,25 @@ test "a window that answers later gives the lock then, unless the View let go fi
 	assert said(p.log) === "";
 }
 
+test "a window that says no later refuses the request then, once, and the next one is asked anew" {
+	const lock = new FakeLock();
+	lock.later = true;
+	const p = panes(lock);
+	const asked = p.left.requestPointerLock();
+	p.area.vh.pointerLock();
+	lock.refused = true;
+	p.area.vh.pointerLock();
+	const why = await refusal(asked);
+	assert why.startsWith("requestPointerLock: the browser kept the pointer"), why;
+	assert !p.left.hasPointerLock() && said(p.log) === "";
+	lock.refused = false;
+	const again = p.left.requestPointerLock();
+	lock.held = true;
+	p.area.vh.pointerLock();
+	await again;
+	assert said(p.log) === "left:lock=true" && lock.raw.length === 2;
+}
+
 test "a locked <Void> hears the pointer with what is drawn in it, wherever the lock found it" {
 	const lock = new FakeLock();
 	const handles: VoidAreaHandle[] = [];
