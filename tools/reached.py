@@ -24,7 +24,7 @@ LANES = {
     "refresh": ("tests/refresh/",), "windows": ("examples/windowsNative/", "examples/desktopAudio.ms", "tests/platform/windows"),
     "terminal": ("tests/terminal/",), "ssrParity": ("tests/ssrParity/",), "edge": ("tests/edge/",),
 }
-CANVAS = ("tests/canvas.sh", "tests/browser/voidField", "tests/browser/soundWasm", "tests/browser/soundTap.mjs", "tests/browser/pageStorage")
+CANVAS = ("tests/canvas.sh", "tests/browser/voidField", "tests/browser/soundWasm", "tests/browser/soundTap.mjs", "tests/browser/pageStorage", "tests/browser/voidThrow")
 DESKTOP = ("examples/macosNative/", "examples/scene3d.ms")
 # What a change needs no program to answer for.
 PROSE = re.compile(r"\.(md|txt)$|^(docs|\.claude|bench)/|^\.gitignore$")
