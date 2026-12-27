@@ -52,7 +52,7 @@ for log in "$logs"/*.log; do
 	host=$(sed -nE 's/^run-remote: msc .* on ([a-z0-9]+).*/\1/p' "$log" | head -1)
 	echo "${named:-part $part failed and names no test}" | sed "s/\$/	$part on $host/"
 done | sort -u > "$D/reds.new"
-sed 's/ > .*//' "$TREE/tests/knownReds.txt" > "$D/known"
+sed 's/ > .*//' "$TREE/tests/knownReds.txt" | grep '[^ ]' > "$D/known"
 touch "$D/reds"
 fresh=$(awk -F'\t' 'FILENAME == ARGV[1] { had[$1] = 1; next } !($1 in had)' "$D/reds" "$D/reds.new" | grep -vE -f "$D/known")
 count=$(printf '%s' "$fresh" | grep -c .)
