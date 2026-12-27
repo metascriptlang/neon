@@ -1,6 +1,6 @@
 import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
-import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE } from "../../src/render/event";
+import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE, stopPropagation } from "../../src/render/event";
 import { AreaLayer, VoidAreaHandle, AreaKeyEvent, AreaKeyMod, AreaPointerDevice, AreaPointerEvent, AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { Void, View, Text, TextInput, ScrollView, Pressable } from "../../src/components/primitives";
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
@@ -75,7 +75,7 @@ function mouse(type: AppEventType, x: float32, y: float32): AppEvent {
 	return { ...event(type), mouseX: x, mouseY: y };
 }
 
-function openCanvas(app: NeonNode): SokolInput {
+function openCanvas(app: NeonNode, onKey: ((e: NeonEvent) => void) | null = null): SokolInput {
 	let opened: WindowArea | null = null;
 	const host = windowHost({
 		name: "test canvas",
@@ -85,6 +85,7 @@ function openCanvas(app: NeonNode): SokolInput {
 		requestFrame: (): void => {},
 		dirty: (): void => {},
 		setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32): void => {},
+		onKey,
 		opened: (area: WindowArea): void => { opened = area; },
 		released: (area: WindowArea): void => {},
 	});
@@ -159,6 +160,31 @@ test "a key that types nothing goes at once, a held key goes at the frame, and a
 		"hub text é",
 		"textinput é",
 	].join("|"), log.slice(mark).join("|");
+}
+
+test "the window's listener hears each key first, with nothing focused too, and one it stops reaches no view and types nothing" {
+	const log: string[] = [];
+	const s = openCanvas(element(
+		<Void ref={(h: VoidAreaHandle): void => { h.onKey((e: AreaKeyEvent): void => { log.push(`area ${e.key}`); }); }}>
+			<TextInput style={{ width: 200, height: 40 }} onKeyDown={(e: NeonEvent): void => { log.push(`field ${e.key}`); }}
+				onChangeText={(t: string): void => { log.push(`text ${t}`); }} />
+		</Void>
+	), (e: NeonEvent): void => {
+		log.push(`window ${e.type} ${e.key}${e.metaKey ? " cmd" : ""}`);
+		if (e.key === "p") { e.stopPropagation(); }
+	});
+	deliverAppEvent(s, keyDown(80 as int32, 8 as uint32));
+	flushKey(s);
+	assert log.join("|") === "window keydown p cmd", "nothing is focused: " + log.join("|");
+	deliverAppEvent(s, mouse(AppEventType.MouseDown, 20.0, 20.0));
+	log.length = 0;
+	deliverAppEvent(s, keyDown(80 as int32, 0 as uint32));
+	deliverAppEvent(s, typed(112 as uint32, 0 as uint32));
+	assert log.join("|") === "window keydown p", "kept from the field: " + log.join("|");
+	log.length = 0;
+	deliverAppEvent(s, keyDown(65 as int32, 0 as uint32));
+	deliverAppEvent(s, typed(97 as uint32, 0 as uint32));
+	assert log.join("|") === "window keydown a|area 20|field a|text a", "let go on: " + log.join("|");
 }
 
 test "Enter, and Ctrl+Enter's line feed, are keys and no text: a multiline field gets one line break" {

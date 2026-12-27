@@ -78,6 +78,8 @@ await step("a letter Option or AltGr chooses is typed", () => page.evaluate((ctr
 }, !mac), text, "X worldworld!\u0153");
 await step("Enter submits and leaves the field", press("Enter"), () => `${said.includes("field submitted")} ${said.includes("field blurred")}`, "true true");
 await step("in a field of many lines Enter is one line break", async () => { await page.mouse.click(30, 85); await press("a", "Enter", "b")(); }, () => last("lines"), JSON.stringify("a\nb"));
+await step("with no field focused the window's listener hears a chord, and one it stops is kept from the browser",
+	async () => { await page.mouse.click(30, 30); await press("Enter", `${command}+o`)(); }, () => `${last("window")} ${last("browser")}`, "o o kept");
 await step("a press asks for the pointer and gets it", () => page.mouse.click(385, 185), () => last("lock"), "given");
 for (const line of said.filter((l) => l.startsWith("uncaught"))) { failed++; console.log(line); }
 said.length = 0;

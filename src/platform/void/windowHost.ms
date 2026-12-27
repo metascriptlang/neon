@@ -61,6 +61,7 @@ import { AreaImage } from "./areaImage";
 export interface WindowArea {
 	vh: VoidHost;
 	hub: AreaHub;
+	onKey: ((e: NeonEvent) => void) | null;
 	width: int32;
 	height: int32;
 	scale: float32;
@@ -142,6 +143,8 @@ export interface AreaWindow {
 	clipboard: TextClipboard | null;
 	// Hears what the focused text field can do, for a window whose menu has an Edit menu.
 	setEditCommands: ((commands: EditAction[]) => void) | null;
+	// Hears each key before the content, focused or not, as a capture listener of a page's window does; one it stops goes no further.
+	onKey: ((e: NeonEvent) => void) | null;
 	opened: (area: WindowArea) => void;
 	released: (area: WindowArea) => void;
 }
@@ -215,6 +218,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 	const area: WindowArea = {
 		vh,
 		hub,
+		onKey: w.onKey,
 		width: 0 as int32,
 		height: 0 as int32,
 		scale: 1.0,
@@ -497,18 +501,7 @@ export function windowHost(w: AreaWindow): Host {
 	const openArea = (node: HostNode): VoidArea => {
 		if (current !== null) { refuse("a second <Void> was mounted"); }
 		return openWindowArea({
-			name: w.name,
-			font: w.font,
-			family: w.family,
-			pixelWidth: w.pixelWidth,
-			pixelHeight: w.pixelHeight,
-			requestFrame: w.requestFrame,
-			dirty: w.dirty,
-			setImeRect: w.setImeRect,
-			setCursor: w.setCursor,
-			pointerLock: w.pointerLock,
-			clipboard: w.clipboard,
-			setEditCommands: w.setEditCommands,
+			...w,
 			opened: (area: WindowArea): void => {
 				current = area;
 				w.opened(area);
@@ -647,9 +640,15 @@ export function deliverKey(a: WindowArea, e: AreaKeyEvent, code: string): NeonEv
 		flush((): void => { exitLock(a.vh.host.pointerLock, a.vh.pointerLock()); });
 		return areaKeyEvent(e, code, a.composing);
 	}
+	const ev = areaKeyEvent(e, code, a.composing);
+	const first = a.onKey;
+	if (first !== null) {
+		drainInput(a);
+		flush((): void => { first(ev); });
+		if (ev.propagationStopped) { return ev; }
+	}
 	a.hub.key(e);
 	drainInput(a);
-	const ev = areaKeyEvent(e, code, a.composing);
 	flush((): void => { dispatchKey(a, e, ev, true); });
 	return ev;
 }

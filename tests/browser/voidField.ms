@@ -43,4 +43,8 @@ function App(): NeonNode {
 	</Void>);
 }
 
-exit(runCanvas(canvasOptions(400, 200), App));
+const options = canvasOptions(400, 200);
+options.onKey = (e: NeonEvent): void => {
+	if (e.type === "keydown" && e.key === "o" && (e.metaKey || e.ctrlKey)) { console.log("field window o"); e.stopPropagation(); }
+};
+exit(runCanvas(options, App));
