@@ -54,6 +54,7 @@ Anything under `src/platform/` is proven on its own host; examples and docs are 
 ```bash
 msc test tests/core/signal.test.ms           # one file, native; add --target=js for the JS lane
 bash tests/macros/run.sh                     # the rejection programs
+tests/land.sh /tmp/land                      # before a land: what the branch reaches (tools/reached.py names it)
 bash tests/run.sh                            # the full gate: macros, apps, every file native, then JS, then Chrome, then the edge lane in workerd
 msc run examples/counter.ms
 ```
@@ -65,5 +66,7 @@ No `rm -rf out`: the object cache is fingerprint-keyed and correct; wiping it ma
 Neon follows the arc model of `~/.claude/CLAUDE.md` and lands with the plain-git recipe of `~/metascript/CLAUDE.md` §Arcs. What only neon adds:
 
 - `claude --worktree <name>` from this checkout creates or re-enters `../neon-wt-<name>` on `wt/<name>` with the `deps/yoga` symlink a worktree needs (`tools/worktreeHook.sh`, the WorktreeCreate hook). Removing it through Claude runs the WorktreeRemove hook, which refuses a worktree holding a dirty or untracked file, an ignored file outside `out/` and `deps/` (a probe), or a commit missing from `main`. By hand: `git worktree add -b wt/<name> ../neon-wt-<name> main`, then `mkdir deps && ln -s ../../yoga/deps/yoga deps/yoga`; `unlink deps/yoga` before `git worktree remove`.
-- **The gate is `bash tests/run.sh`, read by its exit code.** A commit runs the test files of the module it touches plus their importers; the full gate runs before a land that changes `src/` or a shared contract. One `msc` per directory at a time.
+- **Before a land, run what its changes reach: `tests/land.sh <log dir>`, read by its exit code.** `tools/reached.py` picks the tests, lanes and GPU programs through imports, plus a small core, because half of the lands reach under 20 of 553 test files while a full gate holds the shared hosts for 3 machine hours (2026-12-27). `GATE_REMOTE=~/metascript/.gate-host/run-remote.sh` runs each part as a job on a host of its own. A file it reports as reached by nothing needs a test, or a word in the card on how it was proven.
+- **The full gate (`tests/run.sh`, `tests/darwin.sh`, `tests/canvas.sh`) runs once a day on `main`**, because it catches what two lands break together; a new red there gets a note in `~/metascript/.inbox/neon/`, and other lands go on. Run it before a land only when the toolchain or a vendored sibling moved under everything.
+- A commit runs the test files of the module it touches plus their importers. One `msc` per directory at a time.
 - Shared worktree context prints the active card and counts `~/metascript/.inbox/neon/`; read those notes before other work.
