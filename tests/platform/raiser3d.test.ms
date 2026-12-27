@@ -312,9 +312,9 @@ test "a guest's Void with no pointer listener leaves the window's area without o
 	dispose();
 }
 
-function pressesHeard(p: GuestProgram): string {
-	const got = callGuest(p, "pressesHeard", []);
-	if (!got.ok) { throw new Error(`pressesHeard: ${got.error}`); }
+function pressesHeard(p: GuestProgram, of: string = "pressesHeard"): string {
+	const got = callGuest(p, of, []);
+	if (!got.ok) { throw new Error(`${of}: ${got.error}`); }
 	return got.value.text();
 }
 
@@ -403,6 +403,11 @@ when (voidDummy) {
 		send(AreaPointerKind.Button, 1, false, 100.0);
 		flush();
 		assert pressesHeard(p) === "on its ray", `a left press tells the guest's node where it hit: ${pressesHeard(p)}; ${errors.join("; ")}`;
+		send(AreaPointerKind.Motion, 0, false, 100.0);
+		send(AreaPointerKind.Motion, 0, false, 100.0);
+		flush();
+		const moves = pressesHeard(p, "movesHeard");
+		assert moves === "card | around it | card", `a move climbs to the group around until the guest's handler stops it: ${moves}; ${errors.join("; ")}`;
 		setShown(false);
 		flush();
 		const back = scene.activeCamera;

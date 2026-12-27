@@ -142,10 +142,12 @@ export function DrawnContent(items: Accessor<string[]>, height: Accessor<float32
 	</>);
 }
 
-export function CameraContent(x: Accessor<float32>, pressed: (e: Pointer3DEvent) => void): NeonNode {
+export function CameraContent(x: Accessor<float32>, pressed: (e: Pointer3DEvent) => void, moved: (e: Pointer3DEvent) => void, movedAround: (e: Pointer3DEvent) => void): NeonNode {
 	return element(<>
 		<Camera3D active={true} position={vec3(x(), 0.0, 9.0)} />
-		<Mesh name={"card"} geometry={cube()} onPress={pressed} />
+		<Group onPointerMove={movedAround}>
+			<Mesh name={"card"} geometry={cube()} onPress={pressed} onPointerMove={moved} />
+		</Group>
 	</>);
 }
 

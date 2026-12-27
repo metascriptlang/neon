@@ -4,6 +4,7 @@ import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
 import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, RibbonContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, GlowingContent, WarmedScene, MorphFlagContent } from "./scene3dViews";
 import { Pointer3DEvent } from "../../../src/components/scene3d";
+import { stopPropagation } from "../../../src/render/event";
 import { vec3 } from "../../../../void/src/math/math3d";
 import { element } from "../../../src/macros/ui/element";
 import { View, Void } from "../../../src/components/primitives";
@@ -137,6 +138,7 @@ export function bare(root: int32): void {
 
 const [cameraX, setCameraXValue] = createSignal<float32>(0.0);
 const presses: string[] = [];
+const moves: string[] = [];
 
 export function ownCamera(root: int32): void {
 	mountGuest(root, (): NeonNode => InScene(CameraContent(cameraX, (e: Pointer3DEvent): void => {
@@ -144,7 +146,10 @@ export function ownCamera(root: int32): void {
 		const along = vec3(origin.x + direction.x * e.distance, origin.y + direction.y * e.distance, origin.z + direction.z * e.distance);
 		const off = Math.max(Math.abs(along.x - e.point.x), Math.abs(along.y - e.point.y), Math.abs(along.z - e.point.z));
 		presses.push(off < 0.01 && e.distance > 1.0 ? "on its ray" : `${off} off its ray at ${e.distance}`);
-	})));
+	}, (e: Pointer3DEvent): void => {
+		moves.push("card");
+		if (moves.length > 1) { e.stopPropagation(); }
+	}, (e: Pointer3DEvent): void => { moves.push("around it"); })));
 }
 
 export function setCameraX(x: number): void {
@@ -155,6 +160,8 @@ export function setCameraX(x: number): void {
 export function pressesHeard(): string {
 	return presses.join(" | ");
 }
+
+export function movesHeard(): string { return moves.join(" | "); }
 
 const [warming, setWarming] = createSignal<boolean>(true);
 let precompiled: string[] = [];
