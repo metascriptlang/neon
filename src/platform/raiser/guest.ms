@@ -225,12 +225,14 @@ function measured(m: number[]): Result<MeasureRect, MeasureError> {
 	return Result.ok({ x: m[1], y: m[2], width: m[3], height: m[4] });
 }
 
+const DRAWS_TEXT = ["text", "textinput", "multilinetextinput", "label3d"];
+
 function bridgeHost(r: GuestRoot): Host {
 	const key = r.key;
 	const capabilities = uiCapabilities(key);
 	const host: Host = {
 		createElement: (tag: string): HostNode => {
-			const scope = (tag === "text" || tag === "label3d") && getOwner() !== null ? useContext(guestFaceScope) : 0;
+			const scope = DRAWS_TEXT.includes(tag) && getOwner() !== null ? useContext(guestFaceScope) : 0;
 			return remote(r, scope === 0 ? uiCreateElement(key, tag) : uiCreateScoped(key, tag, scope)) as HostNode;
 		},
 		createText: (s: string): HostNode => remote(r, uiCreateText(key, s)) as HostNode,

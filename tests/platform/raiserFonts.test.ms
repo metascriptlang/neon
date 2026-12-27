@@ -89,6 +89,13 @@ function fontsIn(n: NodeRef, into: FontId[]): FontId[] {
 	return into;
 }
 
+test "a guest TextInput, one line or many, draws in the family its FontFaces declared, as a Text does" {
+	const vh = laidOut("declaredFields");
+	assert errors.length === 0, errors.join(" | ");
+	const fonts = fontsIn((vh.root as VoidNode).ref, []);
+	assert fonts.length === 1 && fonts[0] !== DEFAULT_FONT, `${fonts.length} fonts for a text and two fields of one family`;
+}
+
 test "a slot given a font draws its guest's unnamed text in it, and the host and the other slots keep theirs" {
 	errors.splice(0, errors.length);
 	const vh = hostWithFamily();

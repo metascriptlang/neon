@@ -16,6 +16,16 @@ export function declared(root: int32): void {
 	</FontFaces>));
 }
 
+export function declaredFields(root: int32): void {
+	mountGuest(root, (): NeonNode => element(<FontFaces faces={[{ family: "Card", src: FONT, weight: "600" }]}>
+		<View>
+			<Text style={{ fontFamily: "Card", fontWeight: "600" }}>card</Text>
+			<TextInput value="one line" style={{ fontFamily: "Card", fontWeight: "600" }} />
+			<TextInput value="many lines" multiline={true} style={{ fontFamily: "Card", fontWeight: "600" }} />
+		</View>
+	</FontFaces>));
+}
+
 export function undeclared(root: int32): void {
 	mountGuest(root, (): NeonNode => element(<View><Text style={{ fontFamily: "Nowhere Grotesk" }}>lost</Text></View>));
 }
