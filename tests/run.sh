@@ -62,7 +62,7 @@ buildOnce() {
 	rm -f "$index"
 }
 DUMMY='platform/(sokolCanvas|raiser[A-Za-z0-9]*)[.]|render/scene3d(Precompile|Line|Decal|Assets|Still)[.]'
-if [ $guests = 1 ]; then buildOnce guests "$guestFiles" --release --lto=off -d:voidDummy; fi
+if [ $guests = 1 ]; then buildOnce guests "$guestFiles" --release --lto=off -d:voidDummy -j4; fi
 LINK='platform/nativeLibraryLink[.]'
 SHAPER='platform/voidShaping[.]'
 buildOnce host "$(echo "$files" | grep -vE "$DUMMY|$LINK|$SHAPER")"
