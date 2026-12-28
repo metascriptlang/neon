@@ -1,4 +1,5 @@
 import { NeonEvent } from "../render/event";
+import { int32From } from "../render/int32From";
 import { Style, layerStyles } from "../render/style";
 import { Accessor } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
@@ -198,7 +199,7 @@ export function Video(props: VideoProps): NeonNode {
 	if (fail !== null) {
 		evts.push(evt("onError", (e: NeonEvent): void => {
 			const cut = e.value.indexOf("\x1f");
-			const code = cut < 0 ? 0 : parseInt(e.value.substring(0, cut)) as int32;
+			const code = cut < 0 ? 0 : int32From(e.value.substring(0, cut)) ?? 0;
 			const text = cut < 0 ? e.value : e.value.substring(cut + 1, e.value.length);
 			fail({ error: { errorString: text, localizedDescription: text, code } });
 		}));

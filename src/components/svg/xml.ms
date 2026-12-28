@@ -5,6 +5,7 @@
 // Malformed XML is an error that names the position.
 
 import { Accessor } from "../../core/signal";
+import { int32From } from "../../render/int32From";
 import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
 import { Style } from "../../render/style";
@@ -86,7 +87,10 @@ export function decodeEntities(s: string): string {
 		else if (name === "quot") { out += "\""; }
 		else if (name === "apos") { out += "'"; }
 		else if (name.startsWith("#x")) { out += String.fromCharCode(hexValue(name.substring(2, name.length))); }
-		else if (name.startsWith("#")) { out += String.fromCharCode(parseInt(name.substring(1, name.length)) as int32); }
+		else if (name.startsWith("#")) {
+			const code = int32From(name.substring(1, name.length));
+			out += code === null ? s.substring(amp, semi + 1) : String.fromCharCode(code);
+		}
 		else { out += s.substring(amp, semi + 1); }
 		i = (semi + 1) as int32;
 	}

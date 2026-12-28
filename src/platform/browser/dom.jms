@@ -2,6 +2,7 @@
 // drives this; here the host ops map to real document.* / Node APIs.
 
 import { Host, HostNode, TextMeasure } from "../../render/host";
+import { int32From } from "../../render/int32From";
 import { MeasureRect, MeasureError } from "../../render/hostTypes";
 import { Style, StyleValue, claimed, claimedFields } from "../../render/style";
 import { registerCss, cssAt, cssIdAt, cssRuleCount, onCssChange } from "../../render/sheet";
@@ -1209,7 +1210,7 @@ export function domHost(): Host {
 		el.classList.add(VIEW_CLASS);
 		const served = el.getAttribute("data-neon-svg");
 		const rest = served !== null && (served as string).startsWith("neon-svg") ? (served as string).slice(8) : "";
-		const at = rest === "" ? 0 : parseInt(rest) as int32;
+		const at = int32From(rest) ?? 0;
 		if (at <= 0 || at.toString() !== rest) {
 			svgCount += 1;
 			el.setAttribute("data-neon-svg", svgPrefix(svgCount));

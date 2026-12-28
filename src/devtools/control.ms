@@ -1,4 +1,5 @@
 import { JsonValue, JsonKind, parseJson } from "std/serialize/json";
+import { int32From } from "../render/int32From";
 import { jsonObject, jsonString, jsonNumber, jsonInt, jsonBool, jsonNull, jsonArray } from "std/serialize/json/builder";
 import { stringify } from "std/serialize/json/stringify";
 import { getDynamicField } from "std/serialize/json/accessors";
@@ -73,9 +74,9 @@ function findById(n: DevNode, path: string): DevNode | null {
 	if (path === "") { return n; }
 	let cur = n;
 	for (const part of path.split(".")) {
-		const at = parseInt(part);
+		const at = int32From(part);
 		const kids = shown(cur);
-		if (`${at}` !== part || at < 0 || at >= kids.length) { return null; }
+		if (at === null || `${at}` !== part || at < 0 || at >= kids.length) { return null; }
 		cur = kids[at];
 	}
 	return cur;
@@ -221,10 +222,10 @@ function openListener(): void {
 	when (hcr) {
 		const port = env.get("NEON_CONTROL");
 		if (port === "") { return; }
-		const n = parseInt(port);
-		if (`${n}` !== port || n <= 0 || n > 65535) { throw new Error(`NEON_CONTROL must be a TCP port, got "${port}"`); }
+		const n = int32From(port);
+		if (n === null || `${n}` !== port || n <= 0 || n > 65535) { throw new Error(`NEON_CONTROL must be a TCP port, got "${port}"`); }
 		const fd = createSocket();
-		if (fd < 0 || bind(fd, "127.0.0.1", n as int32) !== 0 || listen(fd, 4 as int32) !== 0) {
+		if (fd < 0 || bind(fd, "127.0.0.1", n) !== 0 || listen(fd, 4 as int32) !== 0) {
 			throw new Error(`neon devtools: cannot listen on 127.0.0.1:${n} (NEON_CONTROL); is another app holding it?`);
 		}
 		setNonBlocking(fd);

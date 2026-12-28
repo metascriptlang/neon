@@ -156,6 +156,15 @@ test "maxLength stops what is typed at a whole character, and lets a composition
 	assert seen.join(",") === "abc,abcv", "only real changes are reported: " + seen.join(",");
 }
 
+test "a maxLength past what an int32 holds cuts nothing" {
+	const vh = host();
+	render(element(<TextInput maxLength={Number.MAX_SAFE_INTEGER} />), vh.host, vh.root);
+	flush();
+	vh.focus(top(vh));
+	vh.commitText("abcdef");
+	assert shown(top(vh)) === "abcdef", shown(top(vh));
+}
+
 test "Enter leaves a one-line field after the submit, unless blurOnSubmit is false or the submit moved the focus" {
 	const vh = host();
 	let log = "";

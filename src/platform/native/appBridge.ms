@@ -1,4 +1,5 @@
 import { niAppCall } from "./app.h";
+import { int32From } from "../../render/int32From";
 
 export const FIELD = "\u001f";
 export const RECORD = "\u001e";
@@ -28,8 +29,6 @@ export enum AppEvent {
 export const PENDING_REPLY = "";
 
 const LAST_APP_EVENT = AppEvent.Settings as int32;
-const INT32_MIN = -2147483648;
-const INT32_MAX = 2147483647;
 
 export type AppCommand = (name: string, arg: string) => string;
 
@@ -43,8 +42,8 @@ export function appEventOf(kind: int32): AppEvent {
 }
 
 export function wireInt(module: string, field: string, text: string): int32 {
-	const value = parseInt(text);
-	if (value.toString() !== text || value < INT32_MIN || value > INT32_MAX) {
+	const value = int32From(text);
+	if (value === null || value.toString() !== text) {
 		throw new Error(module + ": the host sent a malformed " + field + ": " + text);
 	}
 	return value as int32;

@@ -1,4 +1,6 @@
 import { Host, HostNode, NeonNode } from "../../render/host";
+import { int32From } from "../../render/int32From";
+import { fontWeightNumber } from "../../render/fontFace";
 import { Accessor } from "../../core/signal";
 import { flush, getOwner } from "../../core/runtime";
 import { TextSpan, TextMeasure, MeasureRect, MeasureError } from "../../render/hostTypes";
@@ -1329,12 +1331,6 @@ function underlineStyleOf(line: TextDecorationStyle | null): UnderlineStyle {
 	};
 }
 
-function weightOf(w: FontWeight | null): int32 {
-	if (w === null || w === "normal") { return 400; }
-	if (w === "bold") { return 700; }
-	return parseInt(w as string) as int32;
-}
-
 function decorated(s: Style): boolean {
 	const d = s.textDecorationLine;
 	return d !== null && d !== "none";
@@ -1792,12 +1788,12 @@ export function createVoidHostWith(
 			tellEditCommands();
 		}
 		else if (name === "blurOnSubmit") { f.blurOnSubmit = value === null ? !f.rows : value !== "false"; }
-		else if (name === "maxLength") { f.maxLength = value === null ? UNLIMITED : parseInt(value as string) as int32; }
+		else if (name === "maxLength") { f.maxLength = value === null ? UNLIMITED : int32From(value as string) ?? UNLIMITED; }
 		else if (name === "selection") {
 			const v = (clientOf(n) as ClientEntry).value;
 			if (value === null || !isEmptyRange(v.composing)) { return true; }
 			const ends = (value as string).split(",");
-			select(f, v, clampedSelection(v.text, parseInt(ends[0]) as int32, parseInt(ends[1]) as int32));
+			select(f, v, clampedSelection(v.text, int32From(ends[0]) ?? 0, int32From(ends[1]) ?? 0));
 		}
 		else if (name === "autoFocus") { if (value === "true" && !attached(n)) { focusWaiting = n; } }
 		else { return false; }
@@ -1930,7 +1926,7 @@ export function createVoidHostWith(
 
 	const fontOf = (own: Style, base: Style, faces: FontFaceScope | null, plain: AreaFace): FontId => {
 		const named = own.fontFamily !== null ? own.fontFamily : base.fontFamily;
-		const weight = weightOf(own.fontWeight !== null ? own.fontWeight : base.fontWeight);
+		const weight = fontWeightNumber(own.fontWeight !== null ? own.fontWeight : base.fontWeight);
 		const slant = own.fontStyle !== null ? own.fontStyle : base.fontStyle;
 		const italic = slant === "italic";
 		const adjust = own.fontSizeAdjust !== null ? own.fontSizeAdjust : base.fontSizeAdjust;
@@ -2540,7 +2536,8 @@ export function createVoidHostWith(
 			} else if (name === "shapingBreaks") {
 				if (!n.isText) { throw new Error("void host: shapingBreaks belongs on a Text"); }
 				n.shapingBreaks = value === "" ? [] : value.split(",").map((at: string): int32 => {
-					const unit = parseInt(at) as int32;
+					const unit = int32From(at);
+					if (unit === null) { throw new Error(`void host: shapingBreaks "${value}" holds "${at}", which is no position`); }
 					if (unit < 0) { throw new Error(`void host: shapingBreaks "${value}" holds a position before the text`); }
 					return unit;
 				});
@@ -2548,7 +2545,7 @@ export function createVoidHostWith(
 				remeasure(n);
 			} else if (name === "numberOfLines") {
 				if (!n.isText) { throw new Error("void host: numberOfLines belongs on a Text"); }
-				n.maxLines = parseInt(value) as int32;
+				n.maxLines = int32From(value) ?? 0;
 				applyLines(n);
 			} else if (name === "ellipsizeMode") {
 				if (!n.isText) { throw new Error("void host: ellipsizeMode belongs on a Text"); }

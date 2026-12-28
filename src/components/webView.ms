@@ -1,4 +1,5 @@
 import { NeonEvent } from "../render/event";
+import { int32From } from "../render/int32From";
 import { Style, layerStyles } from "../render/style";
 import { Accessor } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
@@ -259,7 +260,7 @@ export function WebView(props: WebViewProps): NeonNode {
 			loading: false,
 			canGoBack: state.canGoBack,
 			canGoForward: state.canGoForward,
-			code: fields.length > 0 ? parseInt(fields[0]) as int32 : 0,
+			code: int32From(fields[0]) ?? 0,
 			description: fields.length > 1 ? fields[1] : "",
 		};
 		if (loadEnd !== null) {

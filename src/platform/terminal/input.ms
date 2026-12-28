@@ -1,4 +1,5 @@
 import { flush } from "../../core/runtime";
+import { int32From } from "../../render/int32From";
 import { NeonEvent, neonEvent } from "../../render/event";
 import { fireTerminalEventWith } from "./host";
 import { EditAction, EditUnit } from "../../render/editKeys";
@@ -34,8 +35,8 @@ function lineEnd(s: string, at: int32): int32 {
 function maxLengthOf(node: TerminalNode): int32 {
 	const limit = node.attrs.get("maxLength");
 	if (limit === null) { return -1; }
-	const n = parseInt(limit) as int32;
-	return n >= 0 ? n : -1;
+	const n = int32From(limit);
+	return n !== null && n >= 0 ? n : -1;
 }
 
 // The place in the row above or below that is nearest to a column of cells, or the text's end past its last row.
