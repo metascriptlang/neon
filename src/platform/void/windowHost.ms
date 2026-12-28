@@ -1113,6 +1113,7 @@ function commitDrawn(a: WindowArea): void {
 		a.capturing = false;
 		commit();
 	}
+	for (const c of due) { c.committed(); }
 }
 
 export function captureNextFrame(a: WindowArea, capture: AreaCapture, requestFrame: () => void): void {

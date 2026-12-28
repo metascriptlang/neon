@@ -1,5 +1,6 @@
 // A scoped capture returns the pixels of the frame it was drawn in, cropped to the scope's root,
-// with that area's frame number; a read outside the drawn callback and a capture outliving its area are refused.
+// with that area's frame number, once that frame is presented; a read outside the drawn callback and a capture outliving
+// its area are refused.
 import { createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
@@ -11,6 +12,7 @@ import { DevScope, DevRefusal, DevActRefusal, ScopeFrame, AreaReadRefusal, openD
 import { addFont } from "../../../void/src/void2d/font";
 import { setup2d, preparePipelines } from "../../../void/src/void2d/draw";
 import { BlendMode } from "../../../void/src/gpu/state";
+import { setPresentHook } from "../../../void/src/gpu/frameCommit";
 import { gfxSetup, fbWidth, fbHeight } from "../../../void/src/host/gpu";
 import { voidCaptureEnvInt } from "../../../void/tests/capture/capture.h";
 
@@ -30,6 +32,7 @@ let frames: int32 = 0;
 let step: int32 = 0;
 let firstFrame: int32 = 0;
 let dropped: int32 = 0;
+let presented: int32 = 0;
 
 function fail(message: string): void {
 	console.log("FAIL frame capture device:", message);
@@ -58,6 +61,7 @@ function capture(onShot: (shot: ScopeFrame) => void): void {
 			return;
 		}
 		const shot = r.value;
+		if (presented !== frames + 1) { fail(`the shot of frame ${frames} came after ${presented} presents, so the window waited for its receiver`); }
 		if (shot.frame !== areas[0].drawn) { fail(`shot frame ${shot.frame}, area drew ${areas[0].drawn}`); }
 		onShot(shot);
 	});
@@ -66,6 +70,7 @@ function capture(onShot: (shot: ScopeFrame) => void): void {
 
 function init(): void {
 	gfxSetup();
+	setPresentHook((begin: int32): void => { if (begin === 0) { presented += 1; } });
 	setup2d();
 	preparePipelines([BlendMode.Alpha]);
 	const font = addFont("../void/assets/font.ttf");

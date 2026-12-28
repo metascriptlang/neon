@@ -151,7 +151,7 @@ function frame(): void {
 	if (frames === 0) { deliverResize(area, fbWidth(), fbHeight(), 1.0); }
 	const turn = frames % 4;
 	if (turn === 2) {
-		captureNextFrame(area, { drawn: check, dropped: (why: string): void => { fail(why); } }, (): void => {});
+		captureNextFrame(area, { drawn: check, committed: (): void => {}, dropped: (why: string): void => { fail(why); } }, (): void => {});
 	}
 	if (turn === 3) {
 		const at = STAGES[stage()];

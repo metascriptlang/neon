@@ -33,7 +33,10 @@ export interface AreaFrame {
 }
 
 export interface AreaCapture {
+	// While the frame is still open: the one time its pixels can be read, and the window waits for it.
 	drawn: (frame: AreaFrame) => void;
+	// Once the frame is on its way to the screen.
+	committed: () => void;
 	dropped: (why: string) => void;
 }
 
@@ -744,8 +747,10 @@ export function scopeCapture(scope: DevScope, done: (shot: Result<ScopeFrame, De
 	const opened = openArea(scope);
 	if (!opened.ok) { return Result.err(opened.error); }
 	const area = opened.value;
+	let shot: Result<ScopeFrame, DevActRefusal> = Result.err(refusal(DevRefusal.Unsupported, "the frame was not read"));
 	area.capture({
-		drawn: (f: AreaFrame): void => { done(shotOf(scope, area, f)); },
+		drawn: (f: AreaFrame): void => { shot = shotOf(scope, area, f); },
+		committed: (): void => { done(shot); },
 		dropped: (why: string): void => {
 			closeScope(scope);
 			done(Result.err(refusal(DevRefusal.ScopeClosed, why)));

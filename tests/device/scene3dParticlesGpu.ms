@@ -166,7 +166,7 @@ function frame(): void {
 		flush();
 	}
 	if (turn === STEPS) {
-		captureNextFrame(area, { drawn: keep, dropped: (why: string): void => { fail(why); } }, (): void => {});
+		captureNextFrame(area, { drawn: keep, committed: (): void => {}, dropped: (why: string): void => { fail(why); } }, (): void => {});
 	}
 	if (turn === STEPS + 1) {
 		if (shots.length !== run() + 1) { fail(`${nameOf(run())}: no picture was taken`); }
