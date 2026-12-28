@@ -602,7 +602,9 @@ function cellDigits(widths: uint8[]): string {
 	return digits.join("");
 }
 
-export function Text(props: TextProps): NeonNode {
+export function Text(props: TextProps): NeonNode { return textWith(props, []); }
+
+export function textWith(props: TextProps, attrs: VAttr[]): NeonNode {
 	const lines = props.numberOfLines;
 	const ellipsize = props.ellipsizeMode;
 	const press = props.onPress;
@@ -611,7 +613,6 @@ export function Text(props: TextProps): NeonNode {
 	const spans = props.spans;
 	if (spans !== null && props.children !== null) { throw new Error("<Text> takes spans or children, not both"); }
 	if (widths !== null && cell === null) { throw new Error("<Text> cellWidths needs cellWidth"); }
-	const attrs: VAttr[] = [];
 	if (lines !== null) {
 		const read = lines as Accessor<number>;
 		attrs.push(dynAttr("numberOfLines", (): string | null => Math.max(0, Math.round(read())).toString()));

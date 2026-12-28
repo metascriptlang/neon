@@ -1584,7 +1584,7 @@ function nativeHostOf(r: NativeRoot): NativeHost {
 
 function writeProp(r: NativeRoot, n: NativeNode, name: string, value: string): void {
 	if (n.view === null) { return; }
-	if (name === "cellWidth" || name === "cellWidths") { throw new Error(`${name}: the native host has no cell grid; it is a Void-host Text prop`); }
+	if (name === "cellWidth" || name === "cellWidths" || name === "shapingBreaks") { throw new Error(`${name}: the native host has no cell grid; it is a Void-host Text prop`); }
 	if (n.isScroll && name === "maintainVisibleContentPosition") {
 		n.visibleContent = parseVisibleContent(value);
 		return;

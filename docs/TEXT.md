@@ -143,7 +143,9 @@ Refused by name until the slice that adds each one:
   the line never wraps: a cell row narrower than its text stays one line, as a terminal row does, instead of breaking
   onto a second line over the row below. `cellWidths` gives the grid's own widths beside it, one entry per UTF-8 byte
   of the text (1 or 2 where a cell starts, 0 for its other bytes), and maps to void2d `setCellWidths`, so a wide
-  grapheme takes two cells as the terminal's grid decided. The browser and native hosts refuse both by name.
+  grapheme takes two cells as the terminal's grid decided. `<GridText shapingBreaks={[1]}>` keeps the glyphs on each side
+  of UTF-16 unit 1 from joining (void2d `setShapingBreaks`), as a terminal opens a ligature under its cursor. The browser
+  and native hosts refuse all three by name.
 
 **A Text's size comes from its content.** A Text gives yoga a measure (`layoutGetMeasure`), as RN sizes a paragraph
 through `YGNodeSetMeasureFunc` (`YogaLayoutableShadowNode.cpp:80`), and a change of text, style or cells marks it dirty.

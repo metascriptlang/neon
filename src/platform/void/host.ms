@@ -156,6 +156,7 @@ export class VoidNode {
 	paraStale: boolean = false;
 	cell: float32 = 0.0;
 	cellWidths: uint8[] = [];
+	shapingBreaks: int32[] = [];
 	// How many rows a Text may take, 0 for as many as it needs.
 	maxLines: int32 = 0;
 	ellipsize: Truncate = Truncate.End;
@@ -465,6 +466,12 @@ function linesOf(n: VoidNode): LineOptions {
 	return { ...PLAIN_LINES, truncate: n.maxLines > 0 ? n.ellipsize : Truncate.None, maxLines: n.maxLines > 1 ? n.maxLines : 0, wordBreak: true };
 }
 
+// Void stops the program on a break outside the text, and a flush may bring the text and its breaks one after the other.
+function breaksWithin(n: VoidNode, label: NodeRef): int32[] {
+	const units = label.text().length;
+	return n.shapingBreaks.filter((at: int32): boolean => at < units);
+}
+
 function setLines(label: NodeRef, n: VoidNode): void {
 	const lines = linesOf(n);
 	label.setTruncate(lines.truncate);
@@ -481,7 +488,8 @@ function measureParagraph(n: VoidNode, width: float32, widthMode: MeasureMode, h
 	const oneRow = n.maxLines === 1;
 	const wrap: float32 = widthMode === "undefined" || oneRow ? 0.0 : width;
 	const style = { ...label.textStyle(), maxWidth: wrap };
-	const shaped = shapeText(label.text(), style, n.runs, []);
+	const breaks = breaksWithin(n, label);
+	const shaped = shapeText(label.text(), style, n.runs, breaks);
 	if (!shaped.ok) { throw new Error(`void host: a Text could not lay out "${label.text()}": ${shaped.error.toString()}`); }
 	const laid = wrapText(shaped.value, style, linesOf(n));
 	const laidHeight: float32 = oneRow && laid.lines.length > 0 ? laid.lines[0].height : laid.height;
@@ -2051,6 +2059,7 @@ export function createVoidHostWith(
 		awaitFamily(root, base.fontFamily ?? plain.family, refreshParagraph);
 		if (label.textStyle().font !== baseFont) { label.setFont(baseFont); }
 		label.setText(text);
+		if (root.shapingBreaks.length > 0) { label.setShapingBreaks(breaksWithin(root, label)); }
 		if (styled || decorated(base)) {
 			const runs: TextRun[] = [];
 			for (const s of spans) {
@@ -2502,6 +2511,15 @@ export function createVoidHostWith(
 				n.cellWidths = widths;
 				if (n.para !== null) { (n.para as NodeRef).setCellWidths(widths); }
 				remeasure(n);
+			} else if (name === "shapingBreaks") {
+				if (!n.isText) { throw new Error("void host: shapingBreaks belongs on a Text"); }
+				n.shapingBreaks = value === "" ? [] : value.split(",").map((at: string): int32 => {
+					const unit = parseInt(at) as int32;
+					if (unit < 0) { throw new Error(`void host: shapingBreaks "${value}" holds a position before the text`); }
+					return unit;
+				});
+				if (n.para !== null) { (n.para as NodeRef).setShapingBreaks(breaksWithin(n, n.para as NodeRef)); }
+				remeasure(n);
 			} else if (name === "numberOfLines") {
 				if (!n.isText) { throw new Error("void host: numberOfLines belongs on a Text"); }
 				n.maxLines = parseInt(value) as int32;
@@ -2606,6 +2624,11 @@ export function createVoidHostWith(
 			else if (name === "cellWidth") {
 				n.cell = 0.0;
 				if (n.para !== null) { (n.para as NodeRef).setForceWidth(0.0); }
+				remeasure(n);
+			}
+			else if (name === "shapingBreaks") {
+				n.shapingBreaks = [];
+				if (n.para !== null) { (n.para as NodeRef).setShapingBreaks(breaksWithin(n, n.para as NodeRef)); }
 				remeasure(n);
 			}
 			else if (name === "cellWidths") {
