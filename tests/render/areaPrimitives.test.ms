@@ -17,6 +17,11 @@ test "GridText mounts what Text mounts with the same cell props" {
 	assert grid.indexOf("cellWidth") >= 0 && grid.indexOf("8.5") >= 0, "the cell width reaches the host: " + grid;
 }
 
+test "GridText hands the places where glyphs must not join to the host" {
+	const grid = shown(element(<GridText cellWidth={8.5} shapingBreaks={[1, 4]}>ab</GridText>));
+	assert grid.indexOf("shapingBreaks") >= 0 && grid.indexOf("1,4") >= 0, "the breaks reach the host: " + grid;
+}
+
 test "TextClient mounts what View mounts with the same text input props" {
 	const typed = (e: NeonEvent): void => {};
 	const client = shown(element(<TextClient focusable imeRect={{ x: 1, y: 2, width: 3, height: 4 }} onTextInput={typed} />));
