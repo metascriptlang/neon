@@ -1,5 +1,4 @@
 import { FontWeight, FontStyle } from "./style";
-import { int32From } from "./int32From";
 
 export interface FontFace {
 	family: string;
@@ -18,9 +17,7 @@ export interface FaceRequest {
 export function fontWeightNumber(w: FontWeight | null): int32 {
 	if (w === null || w === "normal") { return 400; }
 	if (w === "bold") { return 700; }
-	const weight = int32From(w as string);
-	if (weight === null) { throw new Error(`fontWeight "${w}" is not normal, bold or a number`); }
-	return weight;
+	return parseInt(w as string) as int32;
 }
 
 export function faceName(family: string, weight: int32, italic: boolean): string {
