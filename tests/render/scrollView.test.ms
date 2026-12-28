@@ -153,6 +153,8 @@ test "a scroll that claims the touch terminates the press without onPress" {
 	assert log === "in;scroll;", "no press after the scroll claimed the touch: " + log;
 }
 
+function axisOf(node: MockNode): string | null { return node.style!.flexDirection; }
+
 test "reactive horizontal switches both container and content direction without remounting rows" {
 	const [horizontal, setHorizontal] = createSignal(false);
 	const root = mockNode("root");
@@ -162,11 +164,11 @@ test "reactive horizontal switches both container and content direction without 
 	const row = content.children[0];
 	setHorizontal(true);
 	flush();
-	assert scroll.style!.flexDirection === "row" && content.style!.flexDirection === "row", "horizontal outer and content use RN row direction";
+	assert axisOf(scroll) === "row" && axisOf(content) === "row", "horizontal outer and content use RN row direction";
 	assert root.children[0] === scroll && content.children[0] === row, "axis change preserves the mounted row";
 	setHorizontal(false);
 	flush();
-	assert scroll.style!.flexDirection === "column" && content.style!.flexDirection !== "row", "vertical restores the original content convention";
+	assert axisOf(scroll) === "column" && axisOf(content) !== "row", "vertical restores the original content convention";
 	dispose();
 }
 
