@@ -4,8 +4,10 @@ import { render, HostNode } from "../../src/render/host";
 import { NeonEvent } from "../../src/render/event";
 import { Void, View, Text, Pressable, TextInput } from "../../src/components/primitives";
 import { VoidNode } from "../../src/platform/void/host";
-import { AreaWindow, WindowArea, windowHost, windowNode, deliverPointer, deliverResize, drainInput } from "../../src/platform/void/windowHost";
-import { AreaPointerKind } from "../../src/render/voidAreaHandle";
+import { AreaWindow, WindowArea, windowHost, windowNode, deliverKey, deliverPointer, deliverResize, drainInput } from "../../src/platform/void/windowHost";
+import { AreaKeyAction, AreaKeyMod, AreaPointerKind } from "../../src/render/voidAreaHandle";
+import { keyEvent, scriptedKey } from "../../src/devtools/keys";
+import { TargetPlatform, targetPlatform } from "../../src/scroll/platform";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import {
 	DevScope, DevRef, DevRefusal, DevActRefusal, ScopeNode, KeyPhase, openDevScope, scopeTree, scopeHover, scopeKey, scopePress,
@@ -162,4 +164,58 @@ test "a scoped press ends a hover's rest" {
 	const done = scopePress(f.scope, f.node(0));
 	assert done.ok && rest.ok && rest.value.endedBy === "scope", `${reason(done)} ${reason(rest)}`;
 	f.dispose();
+}
+
+const ON_MAC = targetPlatform() === TargetPlatform.MacOS;
+
+function chord(letter: string): string { return `${ON_MAC ? "Meta" : "Control"}+${letter}`; }
+
+function personsKey(f: Fixture, letter: string): void {
+	const key = scriptedKey(letter);
+	if (!key.ok) { throw new Error(key.error); }
+	const _sent = deliverKey(f.area, keyEvent(AreaKeyAction.Press, key.value, [ON_MAC ? AreaKeyMod.Super : AreaKeyMod.Ctrl]), key.value.code);
+}
+
+test "a scoped copy, cut and paste work on the scope's own clipboard, and the person's next paste on theirs" {
+	const f = mount();
+	let system = "theirs";
+	const asked: string[] = [];
+	const _none = f.area.vh.useClipboard({
+		write: (text: string): boolean => { asked.push("write"); system = text; return true; },
+		read: (): string => { asked.push("read"); return system; },
+	});
+	const field = f.node(2);
+	for (const letter of ["o", "n", "e"]) { const _typed = pressed(f, field, letter); }
+	for (const letter of ["a", "c"]) { const _ran = pressed(f, null, chord(letter)); }
+	assert f.scope.copied === "one", `the scope copied "${f.scope.copied}"`;
+	const _cut = pressed(f, null, chord("x"));
+	assert f.typed[f.typed.length - 1] === "", f.typed.join(",");
+	for (let i = 0; i < 2; i += 1) { const _pasted = pressed(f, null, chord("v")); }
+	assert f.typed[f.typed.length - 1] === "oneone", f.typed.join(",");
+	assert asked.length === 0 && system === "theirs", `the person's clipboard heard ${asked.join(",")} and holds "${system}"`;
+	personsKey(f, "v");
+	assert asked.join(",") === "read" && f.typed[f.typed.length - 1] === "oneonetheirs", `${asked.join(",")}: ${f.typed.join(",")}`;
+	f.dispose();
+}
+
+test "the person's clipboard is back after a scoped key whose handler threw" {
+	resetErrorHalt();
+	const areas: WindowArea[] = [];
+	const typed: string[] = [];
+	const dispose = render(element(<Void><View style={{ width: 200, height: 200 }}>
+		<TextInput style={{ width: 200, height: 50 }} onChangeText={(t: string): void => { typed.push(t); }}
+			onKeyDown={(e: NeonEvent): void => { if (e.key === "b") { throw new Error("heard b"); } }} />
+	</View></Void>), windowHost(testWindow(areas)), windowNode("window"));
+	const area = areas[0];
+	const opened = openDevScope(area.vh.host, area.vh.tree.childrenOf(area.vh.root as VoidNode)[0] as unknown as HostNode);
+	if (!opened.ok) { throw new Error("the scope did not open"); }
+	const f = new Fixture(area, opened.value, [], [], typed, dispose);
+	deliverResize(area, 640 as int32, 360 as int32, 1.0);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	const _none = area.vh.useClipboard({ write: (text: string): boolean => true, read: (): string => "theirs" });
+	assert pressed(f, f.node(0), "b") === "HandlerFailed: heard b", "the handler's error is the answer";
+	resetErrorHalt();
+	personsKey(f, "v");
+	assert typed.join(",") === "theirs", typed.join(",");
+	dispose();
 }
