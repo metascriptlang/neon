@@ -36,6 +36,9 @@ function App(): NeonNode {
 			onChangeText={(t: string): void => { console.log(`field lines ${JSON.stringify(t)}`); }} />
 		<View ref={(view: ViewHandle): void => { pad = view; }} onPointerDown={(e: NeonEvent): void => { lock(); }}
 			style={{ position: "absolute", right: 0, bottom: 0, width: 30, height: 30 }} />
+		<View onPointerMove={(e: NeonEvent): void => { if (e.pressed) { console.log(`field dragged ${e.x},${e.y}`); } }}
+			onPointerUp={(e: NeonEvent): void => { console.log(`field released ${e.x},${e.y}`); }}
+			style={{ position: "absolute", right: 0, top: 110, width: 30, height: 30 }} />
 		<View onPointerMove={(e: NeonEvent): void => { lock(); }} style={{ position: "absolute", left: 0, bottom: 0, width: 30, height: 30 }} />
 		<View onLayout={(e: NeonEvent): void => { console.log(`field plain ${e.width}`); }}><Text style={{ color: "#000000" }}>mmmiii</Text></View>
 		<FontFaces faces={mono}>

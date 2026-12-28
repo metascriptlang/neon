@@ -82,6 +82,13 @@ await step("Enter submits and leaves the field", press("Enter"), () => `${said.i
 await step("in a field of many lines Enter is one line break", async () => { await page.mouse.click(30, 85); await press("a", "Enter", "b")(); }, () => last("lines"), JSON.stringify("a\nb"));
 await step("with no field focused the window's listener hears a chord, and one it stops is kept from the browser",
 	async () => { await page.mouse.click(30, 30); await press("Enter", `${command}+o`)(); }, () => `${last("window")} ${last("browser")}`, "o o kept");
+await step("a view dragged out of the canvas hears the moves and the release there", async () => {
+	await page.mouse.move(385, 125);
+	await page.mouse.down();
+	await page.mouse.move(410, 150);
+	await page.mouse.move(412, 270);
+	await page.mouse.up();
+}, () => `${last("dragged")} ${last("released")}`, "404,262 404,262");
 await step("a press asks for the pointer and gets it", () => page.mouse.click(385, 185), () => last("lock"), "given");
 for (const line of said.filter((l) => l.startsWith("uncaught"))) { failed++; console.log(line); }
 said.length = 0;

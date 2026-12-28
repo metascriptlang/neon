@@ -814,9 +814,8 @@ function dropQueuedInput(a: WindowArea): void {
 	cancelFrame(a.inputFrame);
 }
 
-// A browser canvas hears no release outside itself, and a touch's leave is its cancel.
+// A touch's leave is its cancel.
 function dragOutlives(leave: AreaPointerEvent): boolean {
-	when (webgl2 || webgpu) { return false; }
 	return leave.device !== AreaPointerDevice.Touch;
 }
 
