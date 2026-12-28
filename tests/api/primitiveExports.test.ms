@@ -57,8 +57,7 @@ function attrOf(node: MockNode, name: string): string {
 }
 
 function overlayOf(host: Host, root: MockNode): MockNode {
-	return (host.overlayRoot as (node: HostNode) => HostNode)(root as unknown as HostNode)
-		as unknown as MockNode;
+	return (host.overlayRoot as (node: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
 }
 
 test "public primitive exports mount a typed Image and expose its service loader" {
