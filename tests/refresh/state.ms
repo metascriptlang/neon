@@ -77,7 +77,16 @@ function GaugeNamed(): NeonNode {
 }
 
 function List(): NeonNode {
-	return <section><Row label="a" /><Row label="b" /></section>;
+	const second = "b";
+	return <section><Row label="a" /><Row label={second} /></section>;
+}
+
+function Lone(): NeonNode {
+	return <section><Row label="a" /></section>;
+}
+
+function loneV2(): NeonNode {
+	return <section><h1>v2</h1><Row label="a" /></section>;
 }
 
 function listTemplateV2<E>(__refreshEnv: E): NeonNode {
@@ -270,6 +279,18 @@ test "refresh state: a parent's template edit keeps its children's signals" {
 	assert summary.rebuilt === 1 && summary.remounted === 0, "one template rebuilt";
 	assert all(root, "h1").length === 1, "the new template is mounted";
 	assert texts(root) === "<p>a:3</p> <p>b:1</p> ", "each row keeps its own count: " + texts(root);
+	dispose();
+}
+
+test "refresh state: a component that is a lone return stands in one region, and an edit to it keeps its children's signals" {
+	refreshReset();
+	const [root, dispose] = mount(Lone());
+	press(root, 0, 3);
+	assert root.children.filter((n: MockNode): boolean => n.tag === "").length === 1, "one marker beside its view: " + mockToString(root);
+	refreshComponent0(thisFile(), "Lone|", loneV2, edited);
+	const summary = refreshModule(thisFile());
+	assert summary.remounted === 1 && summary.rebuilt === 0, "it is mounted again";
+	assert all(root, "h1").length === 1 && texts(root) === "<p>a:3</p> ", "the edit shows and the row keeps its count: " + texts(root);
 	dispose();
 }
 

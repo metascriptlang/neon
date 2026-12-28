@@ -60,7 +60,7 @@ function App(): NeonNode {
 	</NavigationContainer>;
 }
 
-function appWithAbout<E>(__refreshEnv: E): NeonNode {
+function appWithAbout(): NeonNode {
 	return <NavigationContainer>
 		<Stack.Navigator initialRouteName="Home">
 			<Stack.Screen name="Home" component={Home} options={{ title: "All items" }} />
@@ -70,7 +70,7 @@ function appWithAbout<E>(__refreshEnv: E): NeonNode {
 	</NavigationContainer>;
 }
 
-function appWithoutDetail<E>(__refreshEnv: E): NeonNode {
+function appWithoutDetail(): NeonNode {
 	return <NavigationContainer>
 		<Stack.Navigator initialRouteName="Home">
 			<Stack.Screen name="Home" component={Home} options={{ title: "Items" }} />
@@ -97,9 +97,9 @@ test "refresh navigation: an edit above the navigator keeps the route stack and 
 	press(root, "open");
 	flush();
 	assert visibleText(root).indexOf("detail 7") >= 0, "on the detail screen: " + visibleText(root);
-	refreshTemplate0(thisFile(), "App#template", appWithAbout, edited, __refreshSetup_App);
+	refreshComponent0(thisFile(), "App|", appWithAbout, edited);
 	const summary = refreshModule(thisFile());
-	assert summary.rebuilt === 1, "the app template is rebuilt: " + summary.rebuilt.toString();
+	assert summary.remounted === 1, "the app is mounted again: " + summary.remounted.toString();
 	assert visibleText(root).indexOf("detail 7") >= 0, "still on the detail screen: " + visibleText(root);
 	const handled = dispatchHardwareBackPress();
 	flush();
@@ -114,7 +114,7 @@ test "refresh navigation: a kept stack that names a removed screen starts again"
 	const [root, dispose] = mountApp();
 	press(root, "open");
 	flush();
-	refreshTemplate0(thisFile(), "App#template", appWithoutDetail, edited, __refreshSetup_App);
+	refreshComponent0(thisFile(), "App|", appWithoutDetail, edited);
 	refreshModule(thisFile());
 	assert visibleText(root).indexOf("home 0") >= 0, "back on the initial route: " + visibleText(root);
 	dispose();

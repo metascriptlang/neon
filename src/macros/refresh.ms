@@ -205,7 +205,7 @@ export macro refreshPass(mod: Node): Node {
 		const body: Node[] = decl.fnBody.statements;
 		let setup: Node[] = [];
 		let template: Node[] = [];
-		let extractable = decl.fnFlags == "" && body.length > 0;
+		let extractable = decl.fnFlags == "" && body.length > 1;
 		if (extractable) {
 			const last = body[body.length - 1];
 			extractable = last.kind == NodeKind.ReturnStmt;

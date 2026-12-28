@@ -64,6 +64,7 @@ interface TitleProps {
 function ReadsTitle(props: TitleProps): NeonNode { return <p>{props.title()}</p>; }
 function ReadsLabel(props: TitleProps): NeonNode { return <p>{props.label()}</p>; }
 function CountsOne(): NeonNode { const n = 1; return <p>{n.toString()}</p>; }
+function CountsOneAloud(): NeonNode { const n = 1; return <p>{n.toString()}!</p>; }
 function CountsTwo(): NeonNode { const n = 2; return <p>{n.toString()}</p>; }
 
 function Plain(): string { return "plain"; }
@@ -114,7 +115,7 @@ test "refresh pass: a component mounts through its boundary and keeps its view" 
 	for (let i = 0; i < 3; i += 1) { fireEvent(buttons[0], "onPress"); flush(); }
 	assert texts(root) === "<p>a:3</p> <p>tally:0</p> ", "clicks reach it: " + texts(root);
 	const summary = refreshModule(thisFile());
-	assert summary.kept === 6 && summary.remounted === 0, "three boundaries, three templates kept";
+	assert summary.kept === 5 && summary.remounted === 0, "three boundaries and two templates kept; App, a lone return, has none";
 	assert texts(root) === "<p>a:3</p> <p>tally:0</p> ", "an unchanged module keeps state";
 	dispose();
 }
@@ -129,7 +130,7 @@ test "refresh pass: a changed component remounts alone, its sibling keeps state"
 	const v2 = (): string => "v2";
 	refreshComponent<CounterProps>(thisFile(), "Counter|CounterProps", counterV2, v2);
 	const summary = refreshModule(thisFile());
-	assert summary.remounted === 1 && summary.kept === 4, "only Counter remounts";
+	assert summary.remounted === 1 && summary.kept === 3, "only Counter remounts";
 	const remounted = texts(root);
 	assert remounted === "<p>v2 a:0</p> <p>tally:1</p> ", "new code, local reset: " + remounted;
 	const after = all(root, "button");
@@ -143,12 +144,12 @@ test "refresh pass: a changed component remounts alone, its sibling keeps state"
 }
 
 test "refresh pass: the signature follows text, member names and literals" {
-	assert __refreshTmplSig_SameA() === __refreshTmplSig_SameB(), "equal JSX shares a signature";
-	assert __refreshTmplSig_SameA() !== __refreshTmplSig_OtherText(), "JSX text is in it";
-	const title = __refreshTmplSig_ReadsTitle();
-	assert title !== __refreshTmplSig_ReadsLabel(), "member names are in it";
+	assert __refreshSig_SameA() === __refreshSig_SameB(), "equal JSX shares a signature";
+	assert __refreshSig_SameA() !== __refreshSig_OtherText(), "JSX text is in it";
+	assert __refreshSig_ReadsTitle() !== __refreshSig_ReadsLabel(), "member names are in it";
 	assert __refreshSig_CountsOne() !== __refreshSig_CountsTwo(), "number literals are in it";
-	assert __refreshSig_SameA() === __refreshSig_OtherText(), "JSX stays out of the setup";
+	assert __refreshSig_CountsOne() === __refreshSig_CountsOneAloud(), "JSX stays out of the setup";
+	assert __refreshTmplSig_CountsOne() !== __refreshTmplSig_CountsOneAloud(), "and is in the template";
 }
 
 test "refresh pass: a capitalized function that returns no NeonNode is left alone" {

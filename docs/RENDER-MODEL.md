@@ -174,8 +174,9 @@ that names a removed screen starts again). A `let`, a memo, an effect and host s
 offset, focus, text typed into an uncontrolled input) start again on a remount. A changed field list of a class or interface
 (a prop added to a props interface) is refused by the HCR engine with `restart required`.
 
-Not extracted, so any edit remounts the whole component: a body with an early `return`, a final
-`return` of a bare identifier, a template that reads a reassigned `let` (the template would read
+Not extracted, so any edit remounts the whole component: a body that is only a `return` (it has no
+state of its own to keep, and a second region would cost each mount two marker nodes), a body with
+an early `return`, a final `return` of a bare identifier, a template that reads a reassigned `let` (the template would read
 a copy and silently stop seeing assignments), and components the pass does not transform at all
 (generic, two parameters, a destructured parameter, a return type other than `NeonNode`). A parent
 template rebuild remounts the child components it mounts, as Solid Refresh does.

@@ -238,8 +238,8 @@ test "an edit in a component's file rebuilds the regions of another file only wh
 	closeGuest(shown);
 	assert errors.length === 0, errors.join("\n");
 	const want = [
-		"unread constant added shown 0", "constant of the component shown 10", "import of the component shown 10", "extension of the component shown 10",
-		"constant of the export shown 10", "function of the export shown 10", "extension of the export shown 10", "import of the export shown 10",
+		"unread constant added shown 0", "constant of the component shown 1", "import of the component shown 1", "extension of the component shown 1",
+		"constant of the export shown 1", "function of the export shown 1", "extension of the export shown 1", "import of the export shown 1",
 	];
 	assert said.join("\n") === want.join("\n"), said.join("\n");
 }
