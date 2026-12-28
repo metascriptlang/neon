@@ -6,7 +6,7 @@ import { VoidSpace, getVoidScopeContext, getVoidAreaContext } from "../../render
 import { AreaLayer, createAreaHub } from "../../render/voidAreaHandle";
 import { Host, HostNode, NeonNode, VoidArea } from "../../render/hostTypes";
 import { RenderState, BlendMode, FilterMode, Wrap } from "../../../../void/src/gpu/state";
-import { PixelFormat, contextGeneration } from "../../../../void/src/gpu/door";
+import { PixelFormat, contextGeneration, originTopLeft } from "../../../../void/src/gpu/door";
 import { RenderTarget, allocate, resize, close } from "../../../../void/src/gpu/target";
 import { Scene2D as VoidScene2D } from "../../../../void/src/void2d/node";
 import { create, prepare, drawTarget, close as closeScene2D } from "../../../../void/src/void2d/scene";
@@ -23,6 +23,8 @@ import { AreaTarget, getAreaTargetContext } from "../../platform/void/areaScope"
 export interface RenderTextureHandle {
 	texture: TextureId;
 	material: MaterialId;
+	// Whether v = 0 is the picture's top row on this device, as geometry that shows a part of it must know.
+	rowsFromTop: boolean;
 }
 
 export interface RenderTextureProps {
@@ -138,7 +140,7 @@ export function RenderTexture(props: RenderTextureProps): NeonNode {
 				dirty = false;
 			});
 			if (props.ref !== null) {
-				(props.ref as (handle: RenderTextureHandle) => void)({ texture: texture, material: material });
+				(props.ref as (handle: RenderTextureHandle) => void)({ texture: texture, material: material, rowsFromTop: originTopLeft() });
 			}
 			const children = props.children;
 			if (children !== null) {
