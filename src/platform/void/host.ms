@@ -639,7 +639,8 @@ export interface VoidHost {
 	commitText: (text: string) => void;
 	composeText: (text: string, cursor: int32) => void;
 	pasteText: (text: string) => void;
-	useClipboard: (clipboard: TextClipboard) => void;
+	// Answers the clipboard it takes the place of, for one that only stands in to be put back.
+	useClipboard: (clipboard: TextClipboard | null) => TextClipboard | null;
 	// Hears what the focused field can do now, each time that changes; a menu then asks for one with editCommand.
 	onEditCommands: (listener: (commands: EditAction[]) => void) => void;
 	editCommand: (action: EditAction) => void;
@@ -3932,7 +3933,11 @@ export function createVoidHostWith(
 		foreignOver,
 		setLayers: (paintOrder: () => AreaLayer[]): void => { layerOrder = paintOrder; },
 		commitText: commit, composeText: compose, pasteText, setWindowFocus, layout: layoutFrame,
-		useClipboard: (c: TextClipboard): void => { clipboard = c; },
+		useClipboard: (c: TextClipboard | null): TextClipboard | null => {
+			const before = clipboard;
+			clipboard = c;
+			return before;
+		},
 		onEditCommands: (listener: (commands: EditAction[]) => void): void => { editListener = listener; },
 		editCommand: (action: EditAction): void => {
 			const f = focusedNode === null ? null : fieldOf(focusedNode as VoidNode);

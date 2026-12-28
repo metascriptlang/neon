@@ -1,5 +1,5 @@
 import { Host, HostNode } from "../render/hostTypes";
-import { VoidHost, VoidNode, GUARD_NESTED } from "../platform/void/host";
+import { VoidHost, VoidNode, TextClipboard, GUARD_NESTED } from "../platform/void/host";
 import { DOM_DELTA_PIXEL } from "../render/event";
 import { AreaKeyAction, AreaKeyEvent, AreaKeyMod } from "../render/voidAreaHandle";
 import { ScriptedKey, scriptedKey, keyEvent, modifierCode } from "./keys";
@@ -129,10 +129,20 @@ export class DevScope {
 	area: DevArea | null;
 	root: VoidNode;
 	issued: VoidNode[] = [];
+	// What a scripted copy, cut or paste works on, so that it leaves the person's clipboard alone.
+	copied: string = "";
+	clipboard: TextClipboard;
 
 	constructor(area: DevArea, root: VoidNode) {
 		this.area = area;
 		this.root = root;
+		this.clipboard = {
+			write: (text: string): boolean => {
+				this.copied = text;
+				return true;
+			},
+			read: (): string => this.copied,
+		};
 	}
 }
 
@@ -279,12 +289,15 @@ class EdgeOutcome {
 
 function runEdge(scope: DevScope, area: DevArea, deliver: () => EdgeStop | null): EdgeOutcome {
 	const out = new EdgeOutcome();
+	const theirs = area.vh.useClipboard(scope.clipboard);
 	try {
 		const blocked = area.vh.guarded(scope.root, false, (): void => { out.stop = deliver(); });
 		if (blocked === GUARD_NESTED) { out.nested = true; } else { out.blocked = blocked; }
 	} catch (e) {
 		if (e instanceof Error) { out.thrown = (e as Error).message; } else { out.thrown = NOT_AN_ERROR; }
 		out.blocked = area.vh.lastBlocked();
+	} finally {
+		const _ours = area.vh.useClipboard(theirs);
 	}
 	return out;
 }
