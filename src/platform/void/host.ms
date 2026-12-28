@@ -606,6 +606,11 @@ export interface FirstPointer {
 	by: string;
 }
 
+export interface StatusBarLook {
+	hidden: boolean;
+	barStyle: string;
+}
+
 export interface VoidHost {
 	host: Host;
 	root: HostNode;
@@ -653,6 +658,8 @@ export interface VoidHost {
 	setEditingState: (node: VoidNode, value: TextEditingValue) => void;
 	onDirty: (fn: () => void) => void;
 	onCursor: (fn: (cursor: Cursor) => void) => void;
+	// What the app's <StatusBar>s ask for; null until one is mounted, so an app without any keeps the bar its settings chose.
+	statusBar: () => StatusBarLook | null;
 	lockPointerThrough: (window: WindowPointerLock) => void;
 	// The node that holds the pointer, after asking the window whether it still does.
 	pointerLock: () => VoidNode | null;
@@ -1385,6 +1392,7 @@ export function createVoidHostWith(
 	let windowFocused = true;
 	let dirtyListener: (() => void) | null = null;
 	let cursorListener: ((cursor: Cursor) => void) | null = null;
+	let statusBar: StatusBarLook | null = null;
 	let pointerLock: AreaPointerLock | null = null;
 
 	// A frame has been asked for and its layout has not come. The scene's own dirt cannot stand for it: a font another
@@ -2504,6 +2512,10 @@ export function createVoidHostWith(
 				n.focusAttr = value === "true";
 			} else if (name === "accessibilityLabel") {
 				n.accessibilityLabel = value;
+			} else if (name === "statusBarStyle") {
+				statusBar = { hidden: statusBar !== null && (statusBar as StatusBarLook).hidden, barStyle: value };
+			} else if (name === "statusBarHidden") {
+				statusBar = { hidden: value === "true", barStyle: statusBar === null ? "default" : (statusBar as StatusBarLook).barStyle };
 			} else if (name === "cellWidth") {
 				if (!n.isText) { throw new Error("void host: cellWidth belongs on a Text"); }
 				const cell = parseFloat(value) as float32;
@@ -3953,6 +3965,7 @@ export function createVoidHostWith(
 		},
 		onDirty: (fn: () => void): void => { dirtyListener = fn; },
 		onCursor: (fn: (cursor: Cursor) => void): void => { cursorListener = fn; },
+		statusBar: (): StatusBarLook | null => statusBar,
 		lockPointerThrough: (window: WindowPointerLock): void => {
 			pointerLock = new AreaPointerLock(window, lockMoved);
 			host.pointerLock = (pointerLock as AreaPointerLock).host();

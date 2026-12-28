@@ -16,6 +16,7 @@ import {
 	AreaResize,
 } from "../../src/render/voidAreaHandle";
 import { Void, View, Text, Pressable, TextInput, ScrollView } from "../../src/components/primitives";
+import { StatusBar } from "../../src/components/statusBar";
 import { Image } from "../../src/components/image";
 import { imagesLoading, settleImageLoads } from "../../src/render/imageLoads";
 import { holdClock, releaseClock, settleClockUntil } from "std/clock";
@@ -43,6 +44,7 @@ import {
 	logicalWidth,
 	logicalHeight,
 	drawArea,
+	syncStatusBar,
 } from "../../src/platform/void/windowHost";
 import { areaPointer, setWindowTitle, desktopOptions, windowOptionsOf, windowTitleBarInset, startWindowDrag } from "../../src/platform/ion/window";
 import { PointerEvent, PointerKind, DeltaMode, KeyMod, TitleBarStandard, TitleBarOverlay } from "../../../ion/src/index";
@@ -189,6 +191,34 @@ test "a tree change inside the area wakes the window, and disposing the owner re
 	assert p.log.slice(mark).join(",") === "dirty", "one wake: " + p.log.join(",");
 	dispose();
 	assert p.log.slice(mark).join(",") === "dirty,released", "released: " + p.log.join(",");
+}
+
+test "the topmost StatusBar reaches the window's bar once per change, the one below comes back, and an app without any leaves the bar alone" {
+	const p = probe();
+	const [launcher, setLauncher] = createSignal(false);
+	const [duel, setDuel] = createSignal(false);
+	const dispose = render(element(<Void>
+		<Show when={launcher()}><StatusBar barStyle="light-content" /></Show>
+		<Show when={duel()}><StatusBar hidden /></Show>
+	</Void>), windowHost(p.window), windowNode("window"));
+	const told: string[] = [];
+	const frame = (): void => {
+		flush();
+		syncStatusBar(p.areas[0], (hidden: boolean, barStyle: string): void => { told.push(`${barStyle} ${hidden ? "hidden" : "shown"}`); });
+	};
+	frame();
+	assert told.length === 0, `no StatusBar is mounted: ${told.join(", ")}`;
+	setLauncher(true);
+	frame();
+	frame();
+	setDuel(true);
+	frame();
+	setDuel(false);
+	frame();
+	setLauncher(false);
+	frame();
+	assert told.join(", ") === "light-content shown, light-content hidden, light-content shown, default shown", told.join(", ");
+	dispose();
 }
 
 function windowOnly(child: NeonNode): () => void {

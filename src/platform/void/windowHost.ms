@@ -44,7 +44,7 @@ import { doorReadScreenRect } from "../../../../void/src/gpu/doorGpu.ms";
 import { Color, rgba, vec2 } from "../../../../void/src/void2d/types";
 import { EditAction } from "../../render/editKeys";
 import { TouchPhase } from "../../render/responder";
-import { TextClipboard, VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
+import { StatusBarLook, TextClipboard, VoidHost, VoidNode, createVoidHostWith, asFlexStyle, parseColor } from "./host";
 import { registerDevArea, EdgeStop, AreaFrame, AreaCapture, AreaReadRefusal, CaptureKind, captureInput, takePointer, endHover, TouchStep } from "../../devtools/scope";
 when (hcr || testBuild) {
 	import { DevNode, setDevDriver } from "../../devtools/driver";
@@ -68,6 +68,7 @@ export interface WindowArea {
 	held: int32;
 	composing: boolean;
 	textInput: boolean;
+	statusBar: StatusBarLook | null;
 	painted: NodeRef[];
 	queued: AreaPointerEvent[];
 	inputFrame: int32;
@@ -225,6 +226,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		held: 0 as int32,
 		composing: false,
 		textInput: false,
+		statusBar: null,
 		painted: [],
 		queued: [],
 		inputFrame: 0 as int32,
@@ -906,6 +908,16 @@ export function syncTextInput(a: WindowArea, set: (on: boolean) => void): void {
 	if (wants === a.textInput) { return; }
 	a.textInput = wants;
 	set(wants);
+}
+
+export function syncStatusBar(a: WindowArea, set: (hidden: boolean, barStyle: string) => void): void {
+	const wants = a.vh.statusBar();
+	if (wants === null) { return; }
+	const { hidden, barStyle } = wants as StatusBarLook;
+	const told = a.statusBar;
+	if (told !== null && (told as StatusBarLook).hidden === hidden && (told as StatusBarLook).barStyle === barStyle) { return; }
+	a.statusBar = wants;
+	set(hidden, barStyle);
 }
 
 export function deliverFocus(a: WindowArea, focused: boolean): void {

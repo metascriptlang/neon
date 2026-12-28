@@ -3,6 +3,7 @@ import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
 import {
 	AppEvent, onAppEvent, setTextInput, setImeRect, safeArea, keyboardHeight, setClipboard, clipboard, lockMouse, mouseLocked, mouseLockRefused,
+	setStatusBar, StatusBarStyle,
 } from "../../../../void/src/host/window";
 import { publishKeyboard, publishSafeArea } from "../../render/environment";
 import { canvasFont } from "./canvasFont";
@@ -23,6 +24,7 @@ import {
 	logicalWidth,
 	logicalHeight,
 	syncTextInput,
+	syncStatusBar,
 } from "../void/windowHost";
 import { SokolInput, sokolInput, deliverAppEvent, flushKey } from "./input";
 when (hcr) {
@@ -81,6 +83,11 @@ when (ios || android) {
 } else {
 	function startTextInput(): void { setTextInput(true); }
 	function followTextFocus(area: WindowArea): void {}
+}
+
+function showStatusBar(hidden: boolean, barStyle: string): void {
+	setStatusBar(hidden, barStyle === "light-content" ? StatusBarStyle.LightContent
+		: barStyle === "dark-content" ? StatusBarStyle.DarkContent : StatusBarStyle.Default);
 }
 
 function writeClipboard(text: string): boolean {
@@ -225,6 +232,7 @@ function frameCanvas(): void {
 	const area = c.area as WindowArea;
 	flush((): void => { area.vh.pointerLock(); });
 	followTextFocus(area);
+	syncStatusBar(area, showStatusBar);
 	const width = fbWidth();
 	const height = fbHeight();
 	const scale = dpiScale();
