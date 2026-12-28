@@ -188,6 +188,19 @@ test "a Text whose family is still on its way draws in the host's font, and is l
 	dispose();
 }
 
+test "a family that comes after its host has closed draws nothing" {
+	const url = "https://fonts.test/closed.ttf";
+	const vh = host();
+	render(element(<FontFaces faces={[{ family: "Closed", src: url }]}><Text style={{ fontFamily: "Closed" }}>a</Text></FontFaces>), vh.host, vh.root);
+	vh.layout(400.0, 200.0, 1.0);
+	const text = vh.tree.childrenOf(vh.root as VoidNode)[0];
+	assert text.awaitedFont !== null, "the Text waits for its family";
+	vh.close();
+	heldFile(url).arrive(MONO);
+	await until((): boolean => text.awaitedFont === null);
+	assert text.awaitedFont === null, "the wait ends";
+}
+
 test "a TextInput takes its family once the file is in" {
 	const url = "https://fonts.test/field.ttf";
 	const vh = host();

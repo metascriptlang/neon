@@ -140,6 +140,20 @@ test "a Scene2D in the window's Void draws its Label and Text in the window font
 	dispose();
 }
 
+test "a window that closes lets go of the picture it still waits for" {
+	const p = probe();
+	const before = imagesLoading();
+	const dispose = render(element(
+		<Void><Image source={{ uri: "tests/device/assets/green.png" }} style={{ width: 20, height: 20 }} /></Void>
+	), windowHost(p.window), windowNode("window"));
+	const vh = p.areas[0].vh;
+	vh.layout(640.0, 360.0, 1.0);
+	const image = vh.tree.childrenOf(vh.root as VoidNode)[0];
+	assert image.awaitedImage !== null, "the picture is on its way";
+	dispose();
+	assert image.awaitedImage === null && imagesLoading() === before, `${imagesLoading() - before} images still count as loading`;
+}
+
 test "a wait on a held clock hears the picture that has come, with no frame drawn" {
 	const p = probe();
 	const heard: string[] = [];

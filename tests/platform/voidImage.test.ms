@@ -3,6 +3,7 @@ import { HostNode } from "../../src/render/hostTypes";
 import { render } from "../../src/render/host";
 import { NeonEvent } from "../../src/render/event";
 import { View } from "../../src/components/primitives";
+import { Style } from "../../src/render/style";
 import { Image } from "../../src/components/image";
 import { createVoidHost, VoidHost, VoidNode } from "../../src/platform/void/host";
 import { imageCache, loadImage, releaseImage } from "../../../void/src/assets/imageLoad";
@@ -94,6 +95,34 @@ test "a new source leaves the image before it on screen until it arrives, and th
 	const shownTile = (vh.tree.childrenOf(vh.root as VoidNode)[0].image as ImageTexture).entry;
 	dispose();
 	assert green.holders === 0 && shownTile.holders === 0, `${green.holders} and ${shownTile.holders} holds left`;
+}
+
+test "a host that closes lets go of the pictures it shows and awaits, and one that comes later finds nothing to draw on" {
+	const vh = createVoidHost();
+	const before = imagesLoading();
+	const heard: string[] = [];
+	const [late, setLate] = createSignal<string>(GREEN);
+	const onLoad = (e: NeonEvent): void => { heard.push("shown"); };
+	// A size no other test asks for, so neither file is in the cache.
+	const size: Style = { width: 37, height: 37 };
+	render(element(<>
+		<Image source={{ uri: GREEN }} style={size} onLoad={onLoad} />
+		<Image source={{ uri: late() }} style={size} onLoad={onLoad} />
+	</>), vh.host, vh.root as HostNode);
+	await laidOutUntil(vh, (): boolean => heard.length === 2);
+	setLate(TILE);
+	flush();
+	vh.layout(200.0, 200.0, 1.0);
+	const [first, second] = vh.tree.childrenOf(vh.root as VoidNode);
+	assert first.image !== null && second.awaitedImage !== null, "one picture is shown and one is on its way";
+	const shown = (first.image as ImageTexture).entry;
+	const awaited = (second.awaitedImage as ImageTexture).entry;
+	assert shown.holders > 0 && awaited.holders > 0, `held ${shown.holders} and ${awaited.holders} times`;
+	vh.close();
+	assert shown.holders === 0 && awaited.holders === 0, `${shown.holders} and ${awaited.holders} holds left`;
+	assert imagesLoading() === before, `${imagesLoading() - before} images still count as loading`;
+	await sleepAsync(60);
+	assert second.image === null, "the late picture was shown on a closed scene";
 }
 
 test "an Image removed while its file loads says nothing and holds nothing" {
