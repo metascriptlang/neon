@@ -277,6 +277,48 @@ test "a scope's tree walks only its own subtree and stops at the limit while wal
 	f.dispose();
 }
 
+function longList(): NeonNode {
+	const rows: NeonNode[] = [];
+	for (let i = 0; i < 60; i += 1) {
+		rows.push(<Show when={appShown()}><Show when={appShown()}><Text>{`row ${i}`}</Text></Show></Show>);
+	}
+	return <View style={{ flexDirection: "column" }}>
+		<View style={{ flexDirection: "row" }}>
+			{editorPane()}
+			<View style={{ width: 200 }}>
+				<View>{rows}</View>
+				<View accessibilityLabel="After the list" style={{ height: 10 }}><Show when={swapped()}><Text>hidden</Text></Show></View>
+			</View>
+		</View>
+	</View>;
+}
+
+function emptyTexts(area: WindowArea, n: VoidNode): int32 {
+	const kids = area.vh.tree.childrenOf(n);
+	let total: int32 = n.tag === "" && kids.length === 0 && area.vh.describe(n).text === "" ? 1 : 0;
+	for (const c of kids) { total += emptyTexts(area, c); }
+	return total;
+}
+
+test "a region's empty markers take no place in a scope's tree, neither against the node limit nor at the depth limit" {
+	const f = mount(false, longList);
+	laid(f);
+	const markers = emptyTexts(f.area, f.app.root);
+	assert markers > 140, `the list places enough markers to pass the limit: ${markers}`;
+	const t = scopeTree(f.app, { maxNodes: 200 as int32, maxDepth: 10 as int32 });
+	if (!t.ok) { throw new Error(t.error.detail); }
+	assert !t.value.truncated, `the whole list fits: ${count(t.value.root)} nodes`;
+	assert find(t.value.root, (n: ScopeNode): boolean => n.text === "row 59") !== null, "the last row is read";
+	const after = find(t.value.root, (n: ScopeNode): boolean => n.label === "After the list");
+	assert after !== null, "what stands after the list is read";
+	assert find(t.value.root, (n: ScopeNode): boolean => n.tag === "" && n.text === "" && n.children.length === 0) === null, "no marker is handed out";
+	const below = openDevScope(f.area.vh.host, (after as DevRef).node as unknown as HostNode);
+	if (!below.ok) { throw new Error("the scope below did not open"); }
+	const flat = scopeTree(below.value, { maxNodes: 10 as int32, maxDepth: 0 as int32 });
+	assert flat.ok && !flat.value.truncated, "a node that holds only markers hides nothing at the depth limit";
+	f.dispose();
+}
+
 test "a node carries the accessibility label its app gave it, and null for one without" {
 	const f = mount(false);
 	laid(f);

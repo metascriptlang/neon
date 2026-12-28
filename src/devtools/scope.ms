@@ -228,6 +228,14 @@ export function scopeVersion(scope: DevScope): Result<int32, DevActRefusal> {
 	return Result.ok(opened.value.vh.version());
 }
 
+function isRegionMarker(vh: VoidHost, n: VoidNode): boolean {
+	return n.tag === "" && vh.tree.childrenOf(n).length === 0 && vh.describe(n).text === "";
+}
+
+function readableChildren(vh: VoidHost, n: VoidNode): VoidNode[] {
+	return vh.tree.childrenOf(n).filter((c: VoidNode): boolean => !c.disposed && !isRegionMarker(vh, c));
+}
+
 export function scopeTree(scope: DevScope, limits: ScopeLimits): Result<ScopeTree, DevActRefusal> {
 	const opened = openArea(scope);
 	if (!opened.ok) { return Result.err(opened.error); }
@@ -248,15 +256,14 @@ export function scopeTree(scope: DevScope, limits: ScopeLimits): Result<ScopeTre
 		const d = vh.describe(n);
 		const children: ScopeNode[] = [];
 		if (depth < limits.maxDepth) {
-			for (const c of vh.tree.childrenOf(n)) {
-				if (c.disposed) { continue; }
+			for (const c of readableChildren(vh, n)) {
 				if (issued.length >= limits.maxNodes) {
 					truncated = true;
 					break;
 				}
 				children.push(visit(c, depth + 1));
 			}
-		} else if (vh.tree.childrenOf(n).length > 0) {
+		} else if (readableChildren(vh, n).length > 0) {
 			truncated = true;
 		}
 		return {
