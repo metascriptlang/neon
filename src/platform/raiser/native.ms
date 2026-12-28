@@ -65,6 +65,7 @@ const STYLE_KINDS: Map<string, string> = new Map<string, string>(styleTable().ma
 
 interface HeldAsset {
 	bytes: Buffer;
+	stamp: string;
 	url: string;
 }
 
@@ -789,16 +790,23 @@ function assetUrls(p: GuestProgram): AssetUrl {
 	return (path: string): string => {
 		if (isAddress(path)) { return path; }
 		if (p.system === null) { return projectPath(p, path); }
-		const bytes = assetReader(p)(path);
+		const stamp = settledStamp(p.system as System, projectPath(p, path));
 		const known = p.assetUrls.get(path);
-		if (known !== null) {
-			if (sameBytes(known.bytes, bytes)) { return known.url; }
-			revokeObjectURL(known.url);
-		}
-		const url = createObjectURL(bytes);
-		p.assetUrls.set(path, { bytes, url });
+		if (known !== null && stamp !== "" && known.stamp === stamp) { return known.url; }
+		const bytes = assetReader(p)(path);
+		const same = known !== null && sameBytes(known.bytes, bytes);
+		if (known !== null && !same) { revokeObjectURL(known.url); }
+		const url = same ? (known as HeldAsset).url : createObjectURL(bytes);
+		p.assetUrls.set(path, { bytes, stamp, url });
 		return url;
 	};
+}
+
+const SETTLED_SECONDS = 2;
+
+// Two saves within one tick of the file system's clock leave the same stamp, so a file saved just now has none.
+function settledStamp(system: System, file: string): string {
+	return system.changedTime(file) <= Date.now() / 1000 - SETTLED_SECONDS ? system.changeStamp(file) : "";
 }
 
 function boxNumbers(call: HostCall, sent: number[]): RaiserValue {
