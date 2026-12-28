@@ -242,35 +242,35 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 	});
 	const unregister = registerDevArea({
 		vh,
-		pointer: (x: float32, y: float32, pressed: boolean): EdgeStop | null => {
+		pointer: (x: float32, y: float32, pressed: boolean, button: int32, mods: BitSet<AreaKeyMod>): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
 			if (listensItself(area)) { return { busy: false, detail: AREA_LISTENS }; }
-			deliverFramePointer(area, { kind: AreaPointerKind.Button, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 1 as int32, pressed, dx: 0.0, dy: 0.0 });
+			deliverFramePointer(area, { kind: AreaPointerKind.Button, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button, pressed, dx: 0.0, dy: 0.0, mods });
 			w.requestFrame();
 			return null;
 		},
-		move: (x: float32, y: float32): EdgeStop | null => {
+		move: (x: float32, y: float32, button: int32, mods: BitSet<AreaKeyMod>): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
 			if (listensItself(area)) { return { busy: false, detail: AREA_LISTENS }; }
-			deliverFramePointer(area, { kind: AreaPointerKind.Motion, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 1 as int32, pressed: true, dx: 0.0, dy: 0.0 });
+			deliverFramePointer(area, { kind: AreaPointerKind.Motion, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button, pressed: true, dx: 0.0, dy: 0.0, mods });
 			w.requestFrame();
 			return null;
 		},
-		touch: (phase: TouchStep, x: float32, y: float32, at: float64 | null): EdgeStop | null => {
+		touch: (phase: TouchStep, x: float32, y: float32, at: float64 | null, mods: BitSet<AreaKeyMod>): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
 			if (listensItself(area)) { return { busy: false, detail: AREA_LISTENS }; }
 			const deliver = scriptedTouchOf(area);
 			if (deliver === null) { return { busy: false, detail: "this area takes no touches: its window has no touch gesture" }; }
-			(deliver as (phase: TouchStep, x: float32, y: float32, at: float64 | null) => void)(phase, x, y, at);
+			(deliver as ScriptedTouchDelivery)(phase, x, y, at, mods);
 			w.requestFrame();
 			return null;
 		},
-		wheel: (x: float32, y: float32, dx: float32, dy: float32): EdgeStop | null => {
+		wheel: (x: float32, y: float32, dx: float32, dy: float32, mods: BitSet<AreaKeyMod>): EdgeStop | null => {
 			if (area.queued.length > 0) { return { busy: true, detail: "physical input arrived during the operation and waits for its frame; it is left queued" }; }
 			if (listensItself(area)) { return { busy: false, detail: AREA_LISTENS }; }
 			deliverFramePointer(area, {
 				kind: AreaPointerKind.Wheel, pixelX: (x * area.scale) as float64, pixelY: (y * area.scale) as float64, button: 0 as int32, pressed: false,
-				dx: (dx * area.scale) as float64, dy: (dy * area.scale) as float64, deltaMode: DOM_DELTA_PIXEL,
+				dx: (dx * area.scale) as float64, dy: (dy * area.scale) as float64, deltaMode: DOM_DELTA_PIXEL, mods,
 			});
 			w.requestFrame();
 			return null;
@@ -680,20 +680,22 @@ function captureKind(e: AreaPointerEvent): CaptureKind | null {
 	return null;
 }
 
+type ScriptedTouchDelivery = (phase: TouchStep, x: float32, y: float32, at: float64 | null, mods: BitSet<AreaKeyMod>) => void;
+
 interface ScriptedTouch {
 	area: WindowArea;
-	deliver: (phase: TouchStep, x: float32, y: float32, at: float64 | null) => void;
+	deliver: ScriptedTouchDelivery;
 }
 
 let scriptedTouches: ScriptedTouch[] = [];
 
 // An area's touch gesture (sokol touch.ms) says how a scripted touch reaches it, so a dev scope can drive one.
-export function setScriptedTouch(a: WindowArea, deliver: (phase: TouchStep, x: float32, y: float32, at: float64 | null) => void): void {
+export function setScriptedTouch(a: WindowArea, deliver: ScriptedTouchDelivery): void {
 	scriptedTouches = scriptedTouches.filter((entry: ScriptedTouch): boolean => entry.area !== a);
 	scriptedTouches.push({ area: a, deliver });
 }
 
-function scriptedTouchOf(a: WindowArea): ((phase: TouchStep, x: float32, y: float32, at: float64 | null) => void) | null {
+function scriptedTouchOf(a: WindowArea): ScriptedTouchDelivery | null {
 	for (const entry of scriptedTouches) {
 		if (entry.area === a) { return entry.deliver; }
 	}

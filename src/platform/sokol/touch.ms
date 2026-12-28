@@ -227,7 +227,10 @@ export class TouchGesture {
 
 	constructor(area: WindowArea) {
 		this.area = area;
-		setScriptedTouch(area, (phase: TouchStep, x: float32, y: float32, at: float64 | null): void => { this.scripted(phase, x, y, at); });
+		setScriptedTouch(area, (phase: TouchStep, x: float32, y: float32, at: float64 | null, mods: BitSet<AreaKeyMod>): void => {
+			this.mods = mods;
+			this.scripted(phase, x, y, at);
+		});
 	}
 
 	// A dev scope's touch contact, in logical points, at an explicit event time when the caller gives one: a held clock

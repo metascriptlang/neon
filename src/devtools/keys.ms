@@ -17,12 +17,12 @@ const SYMBOLS_SHIFTED = "_+{}|:\"~<>?";
 const MODIFIERS: AreaKeyMod[] = [AreaKeyMod.Shift, AreaKeyMod.Ctrl, AreaKeyMod.Alt, AreaKeyMod.Super];
 const MODIFIER_NAMES = ["Shift", "Control", "Alt", "Meta"];
 
-function modifierNamed(name: string): AreaKeyMod | null {
+export function modifierNamed(name: string): AreaKeyMod | null {
 	const at = MODIFIER_NAMES.indexOf(name);
 	return at < 0 ? null : MODIFIERS[at];
 }
 
-export function modifierCode(mod: AreaKeyMod): string {
+function modifierCode(mod: AreaKeyMod): string {
 	return `${MODIFIER_NAMES[MODIFIERS.indexOf(mod)]}Left`;
 }
 
@@ -79,12 +79,18 @@ export function scriptedKey(chord: string): Result<ScriptedKey, string> {
 	return Result.ok(key as ScriptedKey);
 }
 
-export function keyEvent(action: AreaKeyAction, key: ScriptedKey, mods: AreaKeyMod[]): AreaKeyEvent {
+export function modifierKey(mod: AreaKeyMod): ScriptedKey { return silentKey(modifierCode(mod), [], mod); }
+
+export function modSet(mods: AreaKeyMod[]): BitSet<AreaKeyMod> {
 	let held = 0 as BitSet<AreaKeyMod>;
 	for (const mod of mods) { held = held.incl(mod); }
+	return held;
+}
+
+export function keyEvent(action: AreaKeyAction, key: ScriptedKey, mods: AreaKeyMod[]): AreaKeyEvent {
 	const none = 0 as BitSet<AreaKeyMod>;
 	return {
-		action, key: 0, scancode: 0, mods: held, consumedMods: none, unshifted: key.unshifted,
+		action, key: 0, scancode: 0, mods: modSet(mods), consumedMods: none, unshifted: key.unshifted,
 		text: action === AreaKeyAction.Release ? "" : key.text, imeHandled: false,
 	};
 }
