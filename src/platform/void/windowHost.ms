@@ -40,7 +40,7 @@ when (voidProfiler) {
 }
 import { fbWidth, fbHeight, dpiScale } from "../../../../void/src/host/gpu";
 import { endPass, commit } from "../../../../void/src/gpu/door";
-import { doorReadScreen } from "../../../../void/src/gpu/doorGpu.ms";
+import { doorReadScreenRect } from "../../../../void/src/gpu/doorGpu.ms";
 import { Color, rgba, vec2 } from "../../../../void/src/void2d/types";
 import { EditAction } from "../../render/editKeys";
 import { TouchPhase } from "../../render/responder";
@@ -314,7 +314,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 			return listens ? "a <Void> outside the scope listens to the pointer at this point" : null;
 		},
 		capture: (capture: AreaCapture): void => { captureNextFrame(area, capture, w.requestFrame); },
-		read: (out: Span<uint8>): AreaReadRefusal | null => readDrawnFrame(area, out),
+		read: (x: int32, y: int32, width: int32, height: int32, out: Span<uint8>): AreaReadRefusal | null => readDrawnRect(area, x, y, width, height, out),
 	});
 	vh.onDirty(w.dirty);
 	if (w.setCursor !== null) { vh.onCursor(w.setCursor as (cursor: Cursor) => void); }
@@ -1131,15 +1131,19 @@ function dropCaptures(a: WindowArea, why: string): void {
 
 
 export function readDrawnFrame(a: WindowArea, out: Span<uint8>): AreaReadRefusal | null {
+	return readDrawnRect(a, 0, 0, fbWidth(), fbHeight(), out);
+}
+
+export function readDrawnRect(a: WindowArea, x: int32, y: int32, width: int32, height: int32, out: Span<uint8>): AreaReadRefusal | null {
 	if (!a.capturing) { return AreaReadRefusal.OutsideDrawn; }
-	if (out.length !== (fbWidth() * fbHeight() * 4)) { return AreaReadRefusal.WrongSize; }
-	return readScreenInFrame(out);
+	if (out.length !== width * height * 4) { return AreaReadRefusal.WrongSize; }
+	return readScreenInFrame(x, y, width, height, out);
 }
 
 when (emcc || js) {
-	function readScreenInFrame(out: Span<uint8>): AreaReadRefusal | null { return AreaReadRefusal.Unsupported; }
+	function readScreenInFrame(x: int32, y: int32, width: int32, height: int32, out: Span<uint8>): AreaReadRefusal | null { return AreaReadRefusal.Unsupported; }
 } else {
-	function readScreenInFrame(out: Span<uint8>): AreaReadRefusal | null {
-		return doorReadScreen(out) === 1 ? null : AreaReadRefusal.ReadFailed;
+	function readScreenInFrame(x: int32, y: int32, width: int32, height: int32, out: Span<uint8>): AreaReadRefusal | null {
+		return doorReadScreenRect(x, y, width, height, out) === 1 ? null : AreaReadRefusal.ReadFailed;
 	}
 }

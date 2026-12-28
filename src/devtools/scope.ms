@@ -23,7 +23,8 @@ export interface DevArea {
 	// What outside `top` would hear a pointer at this point, or null.
 	foreignAt: (top: VoidNode, x: float32, y: float32) => string | null;
 	capture: (capture: AreaCapture) => void;
-	read: (out: Span<uint8>) => AreaReadRefusal | null;
+	// The pixels of a rectangle of the frame being drawn, top row first.
+	read: (x: int32, y: int32, width: int32, height: int32, out: Span<uint8>) => AreaReadRefusal | null;
 }
 
 export interface AreaFrame {
@@ -892,7 +893,7 @@ export function scopeCapture(scope: DevScope, done: (shot: Result<ScopeFrame, De
 function readRefusalText(r: AreaReadRefusal): string {
 	return match (r) {
 		AreaReadRefusal.OutsideDrawn => "outside the frame's drawn callback",
-		AreaReadRefusal.WrongSize => "the buffer is not the framebuffer's size",
+		AreaReadRefusal.WrongSize => "the buffer is not the rectangle's size",
 		AreaReadRefusal.ReadFailed => "the GPU readback failed",
 		AreaReadRefusal.Unsupported => "this target has no in-frame readback yet (Void doorReadFrame)",
 	};
@@ -906,16 +907,10 @@ function shotOf(scope: DevScope, area: DevArea, f: AreaFrame): Result<ScopeFrame
 	const x1 = Math.min(f.pixelWidth, Math.ceil((d.x + d.w) * f.scale)) as int32;
 	const y1 = Math.min(f.pixelHeight, Math.ceil((d.y + d.h) * f.scale)) as int32;
 	if (x1 <= x0 || y1 <= y0) { return Result.err(refusal(DevRefusal.NotLaidOut, `the scope's root covers no pixel of frame ${f.frame}`)); }
-	let whole: Vec<uint8> = new Array(f.pixelWidth * f.pixelHeight * 4);
-	const refused = area.read(whole);
-	if (refused !== null) { return Result.err(refusal(DevRefusal.Unsupported, `reading frame ${f.frame} back was refused: ${readRefusalText(refused as AreaReadRefusal)}`)); }
 	const width = x1 - x0;
 	const height = y1 - y0;
 	let rgba: Vec<uint8> = new Array(width * height * 4);
-	for (let row = 0; row < height; row++) {
-		const from = ((y0 + row) * f.pixelWidth + x0) * 4;
-		const to = row * width * 4;
-		for (let i = 0; i < width * 4; i++) { rgba[to + i] = whole[from + i]; }
-	}
+	const refused = area.read(x0, y0, width, height, rgba);
+	if (refused !== null) { return Result.err(refusal(DevRefusal.Unsupported, `reading frame ${f.frame} back was refused: ${readRefusalText(refused as AreaReadRefusal)}`)); }
 	return Result.ok({ frame: f.frame, scale: f.scale, x: x0, y: y0, width, height, rgba });
 }
