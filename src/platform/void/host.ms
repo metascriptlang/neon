@@ -611,6 +611,7 @@ export interface VoidHost {
 	root: HostNode;
 	tree: VoidTree;
 	scene: Scene2D;
+	close: () => void;
 	clickAt: (x: float32, y: float32) => void;
 	hearsFirst: (name: string) => boolean;
 	pointerFirst: (name: string, at: FirstPointer) => boolean;
@@ -2223,7 +2224,7 @@ export function createVoidHostWith(
 		if (inside) { throw new Error(`${op}: a node cannot be placed inside itself or its own descendant`); }
 	};
 
-	const release = (n: VoidNode): void => {
+	const forget = (n: VoidNode): void => {
 		markDisposed(tree, n);
 		for (let i = events.length - 1; i >= 0; i -= 1) {
 			if (events[i].node.disposed) { events.splice(i, 1); }
@@ -2251,7 +2252,19 @@ export function createVoidHostWith(
 		endFontWaits((waiting: VoidNode): boolean => waiting.disposed);
 		if (focusWaiting !== null && (focusWaiting as VoidNode).disposed) { focusWaiting = null; }
 		if (pointerLock !== null) { (pointerLock as AreaPointerLock).leave((held: HostNode): boolean => (held as VoidNode).disposed); }
+	};
+
+	const release = (n: VoidNode): void => {
+		forget(n);
 		tree.drop(n);
+	};
+
+	// The tree stays, because a handler may close the window it is running in. What still loads finds its node disposed.
+	const close = (): void => {
+		forget(root as VoidNode);
+		unsettledImages -= loads.length as int32;
+		loads = [];
+		scene.close();
 	};
 
 	const settle = (n: VoidNode, source: string, error: string): void => {
@@ -3913,7 +3926,7 @@ export function createVoidHostWith(
 	};
 
 	return {
-		host, root, tree, scene, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, fingerTouch, scrollBlocker: (): VoidNode | null => blocker, wheel, drop, pointerLeave, pointerCancel, textInput, keyDown, keyUp,
+		host, root, tree, scene, close, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, fingerTouch, scrollBlocker: (): VoidNode | null => blocker, wheel, drop, pointerLeave, pointerCancel, textInput, keyDown, keyUp,
 		takesPointer: (n: VoidNode): boolean => takesPointer(tree, n),
 		hearsScripted: owned,
 		foreignOver,

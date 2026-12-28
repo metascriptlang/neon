@@ -342,7 +342,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 			dropQueuedInput(area);
 			hub.handle.exitPointerLock();
 			scriptedTouches = scriptedTouches.filter((entry: ScriptedTouch): boolean => entry.area !== area);
-			vh.scene.close();
+			vh.close();
 			w.released(area);
 		},
 	};
