@@ -114,8 +114,11 @@ export struct GltfRef {
 const ASK_EVERY_MS = 16;
 
 extern function uiGltfMaterials(path: string, pbr: boolean): number[] from "ui.gltfMaterials";
+extern function uiRowsFromTop(): boolean from "ui.rowsFromTop";
 
 export interface MaterialProps {
+	// Set by RenderTexture alone, in the material of its handle: the picture the host drew under this number.
+	picture?: Accessor<int32> | null;
 	unlit?: Accessor<boolean> | null;
 	kind?: Accessor<MaterialKind> | null;
 	doubleSided?: Accessor<boolean> | null;
@@ -319,7 +322,14 @@ export interface Label3DProps extends NodeProps {
 	fontStyle?: Accessor<FontStyle> | null;
 }
 
-const inScene = createContext<boolean>(false);
+export enum GuestSpace {
+	Outside,
+	Scene3D,
+	Picture,
+	Scene2D,
+}
+
+const guestSpace = createContext<GuestSpace>(GuestSpace.Outside);
 
 function same(a: number[], b: number[]): boolean {
 	if (a.length !== b.length) { return false; }
@@ -329,7 +339,7 @@ function same(a: number[], b: number[]): boolean {
 	return true;
 }
 
-function follow<T>(node: HostNode, name: string, kind: PropKind, read: Accessor<T> | null, pack: (value: T) => number[]): void {
+export function follow<T>(node: HostNode, name: string, kind: PropKind, read: Accessor<T> | null, pack: (value: T) => number[]): void {
 	if (read === null) { return; }
 	const get = read as () => T;
 	let sent = pack(untrack(get));
@@ -349,11 +359,11 @@ function num<T>(node: HostNode, name: string, read: Accessor<T> | null, toNumber
 	follow<T>(node, name, PropKind.Number, read, (value: T): number[] => [toNumber(value)]);
 }
 
-function real(node: HostNode, name: string, read: Accessor<float32> | null): void {
+export function real(node: HostNode, name: string, read: Accessor<float32> | null): void {
 	num<float32>(node, name, read, (value: float32): number => value as number);
 }
 
-function whole(node: HostNode, name: string, read: Accessor<int32> | null): void {
+export function whole(node: HostNode, name: string, read: Accessor<int32> | null): void {
 	num<int32>(node, name, read, (value: int32): number => value as number);
 }
 
@@ -377,7 +387,7 @@ function vec4Prop(node: HostNode, name: string, read: Accessor<Vec4> | null): vo
 	follow<Vec4>(node, name, PropKind.Vec4, read, (v: Vec4): number[] => [v.x, v.y, v.z, v.w]);
 }
 
-function colorProp(node: HostNode, name: string, read: Accessor<Color> | null): void {
+export function colorProp(node: HostNode, name: string, read: Accessor<Color> | null): void {
 	follow<Color>(node, name, PropKind.Vec4, read, (c: Color): number[] => [c.r, c.g, c.b, c.a]);
 }
 
@@ -400,7 +410,7 @@ function projectionProp(node: HostNode, read: Accessor<CameraProjection> | null)
 	});
 }
 
-function textProp(node: HostNode, name: string, read: Accessor<string> | null): void {
+export function textProp(node: HostNode, name: string, read: Accessor<string> | null): void {
 	if (read === null) { return; }
 	const get = read as () => string;
 	let sent = untrack(get);
@@ -512,14 +522,22 @@ function shadowProps(
 	}
 }
 
-function element3D(tag: string, bind: (node: HostNode) => void, children: NeonNode | null): NeonNode {
+const PLACES: string[] = ["", "a <Scene3D>", "a <RenderTexture> in a guest", "a <Scene2D>"];
+
+export function elementIn(space: GuestSpace, tag: string, bind: (node: HostNode) => void, children: NeonNode | null, within: GuestSpace = space): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		if (!useContext(inScene)) { throw new Error(`<${tag}> mounts inside a <Scene3D>`); }
+		if (useContext(guestSpace) !== space) { throw new Error(`<${tag}> mounts inside ${PLACES[space as int32]}`); }
 		const node = host.createElement(tag);
 		bind(node);
-		if (children !== null) { (children as NeonNode)(host, node, null); }
+		if (children !== null) {
+			guestSpace.provider({ value: accessor((): GuestSpace => within), children: children as NeonNode })(host, node, null);
+		}
 		place(host, parent, node, before);
 	};
+}
+
+function element3D(tag: string, bind: (node: HostNode) => void, children: NeonNode | null): NeonNode {
+	return elementIn(GuestSpace.Scene3D, tag, bind, children);
 }
 
 export function useTexture(path: string, options: TextureOptions = {}): Accessor<TextureId> {
@@ -598,6 +616,10 @@ function descriptionProps(node: HostNode, read: Accessor<MaterialDescription>): 
 function materialProps(node: HostNode, read: Accessor<MaterialProps> | null): void {
 	if (read === null) { return; }
 	const props = untrack(read as () => MaterialProps);
+	if (props.picture !== null) {
+		whole(node, "material.picture", props.picture);
+		return;
+	}
 	if (props.description !== null) {
 		descriptionProps(node, props.description as Accessor<MaterialDescription>);
 		return;
@@ -638,7 +660,7 @@ export function Scene3D(props: Scene3DProps): NeonNode {
 		if (heard !== null) { addEvent3D(region, "onPrecompile", (e: WireEvent): void => { (heard as (progress: float64) => void)(parseFloat(e.value) as float64); }); }
 		const children = props.children;
 		if (children !== null) {
-			inScene.provider({ value: accessor((): boolean => true), children: children as NeonNode })(scene.host, region, null);
+			guestSpace.provider({ value: accessor((): GuestSpace => GuestSpace.Scene3D), children: children as NeonNode })(scene.host, region, null);
 		}
 		place(host, parent, marker, before);
 		mountScene(scene, marker);
@@ -760,4 +782,38 @@ export function Gltf(props: GltfProps): NeonNode {
 		if (graph !== null && graph !== undefined) { guestGraph(node, graph as (graph: GltfGraph) => void); }
 	}, props.children);
 	return Show({ when: accessor((): boolean => { data(); return true; }), children: model });
+}
+
+export interface RenderTextureHandle {
+	texture: TextureId;
+	material: MaterialProps;
+	rowsFromTop: boolean;
+}
+
+export interface RenderTextureProps {
+	width: Accessor<int32>;
+	height: Accessor<int32>;
+	ref?: ((handle: RenderTextureHandle) => void) | null;
+	children?: NeonNode | null;
+}
+
+const GUEST_PICTURE_STORE: int32 = 2;
+let pictures: int32 = 0;
+
+export function RenderTexture(props: RenderTextureProps): NeonNode {
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const at = pictures;
+		pictures += 1;
+		const picture = accessor((): int32 => at);
+		elementIn(GuestSpace.Scene3D, "renderTexture", (node: HostNode): void => {
+			whole(node, "picture", picture);
+			whole(node, "width", props.width);
+			whole(node, "height", props.height);
+		}, props.children, GuestSpace.Picture)(host, parent, before);
+		if (props.ref !== null) {
+			(props.ref as (handle: RenderTextureHandle) => void)({
+				texture: { store: GUEST_PICTURE_STORE, index: at, generation: 1 }, material: { picture }, rowsFromTop: uiRowsFromTop(),
+			});
+		}
+	};
 }

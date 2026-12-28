@@ -5,7 +5,7 @@ import { AtlasTile } from "../../../../void/src/void3d/billboard";
 import { Accessor, Setter, accessor, createSignal, untrack } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
 import { getOwner, createOwner } from "../../core/runtime";
-import { setContext, useContext } from "../../render/context";
+import { createContext, setContext, useContext } from "../../render/context";
 import { FontFaceScope, fontFaceScope } from "../../render/fontFaceScope";
 import { AreaFace, getAreaFaceContext } from "../void/areaFace";
 import { FontWeight, FontStyle } from "../../render/style";
@@ -29,6 +29,10 @@ import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/ca
 import { ShadowSamplingKind } from "../../../../void/src/void3d/dirShadowMap";
 import { DirectionalLight, PointLight } from "../../components/scene3d/light";
 import { Label3D } from "../../components/scene3d/label3d";
+import { RenderTexture, RenderTextureHandle } from "../../components/scene3d/renderTexture";
+import { Label, Scene2D } from "../../components/scene2d/scene2d";
+import { Local2D } from "../../../../void/src/void2d/node";
+import { Align } from "../../../../void/src/void2d/textStyle";
 import { Gltf, GltfGraph, GltfMorph } from "../../components/scene3d/gltf";
 import { Errored } from "../../macros/ui/flow";
 import { Pointer3DEvent, eventWithoutHit } from "../../components/scene3d/pointer";
@@ -50,7 +54,11 @@ import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
 
 const MARKER = "#marker";
 const SCENE = "scene";
-const TAGS: string[] = ["holder", "group", "mesh", "camera3d", "directionalLight", "pointLight", "label3d", "gltf", "particles"];
+const TAGS: string[] = ["holder", "group", "mesh", "camera3d", "directionalLight", "pointLight", "label3d", "gltf", "particles", "renderTexture", "scene2d", "label"];
+const HEARS: string[] = [SCENE, "group", "mesh", "gltf"];
+
+// What the scene's RenderTextures draw, by the number its guest gave each.
+const guestPictures = createContext<Map<int32, MaterialId> | null>(null);
 
 class Cell<T> {
 	read: Accessor<T>;
@@ -238,7 +246,7 @@ export function setNumbers(node: HostNode, name: string, kind: PropKind, values:
 
 export function setHandler(node: HostNode, name: string, handler: (e: Pointer3DEvent) => void): void {
 	const p = proxyOf(node, "addEvent");
-	if (p.tag === MARKER || p.tag === "holder" || p.tag === "camera3d" || p.tag === "directionalLight" || p.tag === "pointLight" || p.tag === "label3d" || p.tag === "particles") {
+	if (HEARS.indexOf(p.tag) < 0) {
 		throw new Error(`<${p.tag}> ${name}: only a group, mesh or gltf takes 3D pointer events`);
 	}
 	if (p.bag.handlers.has(name)) { throw new Error(`<${p.tag}> ${name}: the guest added a second handler`); }
@@ -459,7 +467,20 @@ function guestMorphs(names: Accessor<string>, weights: Accessor<number[]>): (gra
 	};
 }
 
+function pictureShown(number: int32): MaterialId {
+	const shown = (useContext(guestPictures) as Map<int32, MaterialId>).get(number);
+	if (shown === undefined) { throw new Error("Mesh: its material is a RenderTexture's that is not mounted"); }
+	return shown as MaterialId;
+}
+
 function materialOf(b: PropBag): (() => Accessor<MaterialId>) | null {
+	const picture = b.atMount("material.picture");
+	if (picture !== null) {
+		return (): Accessor<MaterialId> => {
+			const shown = pictureShown(picture as int32);
+			return accessor((): MaterialId => shown);
+		};
+	}
 	const described = b.list("material.description");
 	if (described !== null) {
 		const packed = described as Accessor<number[]>;
@@ -520,6 +541,42 @@ function projectionOf(read: Accessor<Vec4> | null): Accessor<CameraProjection> |
 		if (v.x === (ProjectionKind.Perspective as number)) { return { kind: ProjectionKind.Perspective, fovY: v.y }; }
 		if (v.x === (ProjectionKind.Orthographic as number)) { return { kind: ProjectionKind.Orthographic, worldPerTexel: v.y, snap: v.z !== 0 }; }
 		throw new Error(`<camera3d> projection: kind ${v.x} is neither orthographic nor perspective`);
+	});
+}
+
+function needed<T>(p: Proxy3D, name: string, read: Accessor<T> | null): Accessor<T> {
+	if (read === null) { throw new Error(`<${p.tag}> needs ${name}`); }
+	return read as Accessor<T>;
+}
+
+function localOfGuest(values: number[]): Local2D {
+	arity("label", "local", values, 7);
+	return {
+		x: values[0] as float32, y: values[1] as float32, scaleX: values[2] as float32, scaleY: values[3] as float32,
+		rotation: values[4] as float32, pivotX: values[5] as float32, pivotY: values[6] as float32,
+	};
+}
+
+function pictureOf(p: Proxy3D, children: NeonNode): NeonNode {
+	const b = p.bag;
+	const number = b.atMount("picture") as int32;
+	const pictures = useContext(guestPictures) as Map<int32, MaterialId>;
+	onCleanup((): void => { pictures.delete(number); });
+	return RenderTexture({
+		width: needed<int32>(p, "width", b.whole("width")), height: needed<int32>(p, "height", b.whole("height")), children,
+		ref: (made: RenderTextureHandle): void => { pictures.set(number, made.material); },
+	});
+}
+
+function labelOf(p: Proxy3D): NeonNode {
+	const b = p.bag;
+	const align = b.whole("textAlign");
+	const local = b.list("local");
+	return Label({
+		text: needed<string>(p, "text", b.text("text")), size: needed<float32>(p, "size", b.real("size")), color: needed<Color>(p, "color", b.color("color")),
+		maxWidth: b.real("maxWidth"),
+		textAlign: align === null ? null : accessor((): Align => ((align as () => int32)()) as Align),
+		local: local === null ? null : accessor((): Local2D => localOfGuest((local as () => number[])())),
 	});
 }
 
@@ -660,6 +717,12 @@ function componentOf(p: Proxy3D): NeonNode {
 			shadowNormalBias: b.real("shadowNormalBias"), shadowRadius: b.real("shadowRadius"), shadowOpacity: b.real("shadowOpacity"),
 			shadowFilter: filterOf(b.whole("shadowFilter")),
 		});
+	} else if (p.tag === "renderTexture") {
+		made = pictureOf(p, children);
+	} else if (p.tag === "scene2d") {
+		made = Scene2D({ clear: b.color("clear"), children });
+	} else if (p.tag === "label") {
+		made = labelOf(p);
 	} else {
 		const text = b.text("text");
 		if (text === null) { throw new Error("<label3d> needs text"); }
@@ -793,7 +856,8 @@ export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: Hos
 	if (parent === null) { throw new Error("Scene3D: the guest's scene marker is not in its Void"); }
 	const b = scene.proxy.bag;
 	const heard = b.handler("onPrecompile");
-	const kids = childrenOf(scene.proxy);
+	const pictures = new Map<int32, MaterialId>();
+	const kids = guestPictures.provider({ value: accessor((): Map<int32, MaterialId> | null => pictures), children: childrenOf(scene.proxy) });
 	const view = sceneWithView({
 		ambient: b.vector("ambient"), background: b.vec4("background"), hdr: b.flag("hdr"),
 		exposure: b.real("exposure"), outlineBlend: b.real("outlineBlend"), renderScale: b.real("renderScale"),

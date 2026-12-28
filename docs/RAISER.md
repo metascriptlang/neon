@@ -50,6 +50,7 @@ Decided 2026-11-22 (the person delegated it): the crossing optimizations wait. T
   - The asset reads take R3F/drei's shape: `useTexture(path)`, `useGltf(path)`, through `assetScope`. A guest reads through its System, from its project root.
   - 3D presses come back to the guest with point, distance, ray and uv.
   - Code that reaches `useScene3D().context` directly is native-only.
+  - Raw 2D (2026-12-29): a guest has `Scene2D` and `Label`, inside a `RenderTexture` alone, and no `ref` on either, because Void's `NodeRef` loads native code. What a guest places or aligns it says by props. An app that shares its source with a guest keeps the whole `RenderTextureHandle` and imports no native type for its `material`.
 
 ## Known ceilings of the 3D surface
 

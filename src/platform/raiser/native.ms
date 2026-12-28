@@ -48,6 +48,7 @@ import { readFileBytes } from "../../../../void/src/assets/imageFile";
 import { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
 import { Loads } from "../../render/assetHolder";
 import { GuestSounds, GuestVoice, hostCapture } from "./guestSounds";
+import { originTopLeft } from "../../../../void/src/gpu/door";
 import { createObjectURL, revokeObjectURL } from "../../../../void/src/loader/file";
 import { setAreaClockSource, setNodeClock } from "../../render/voidClock";
 import { setContext } from "../../render/context";
@@ -981,6 +982,7 @@ function uiDeclarations(): HostDeclaration[] {
 		{ name: "clock.frameHeld", signature: "() => boolean" },
 		{ name: "clock.hostMotionEnd", signature: "() => number" },
 		{ name: "ui.gltfMaterials", signature: "(string, boolean) => number[]" },
+		{ name: "ui.rowsFromTop", signature: "() => boolean" },
 		{ name: "ui.holdAssets", signature: "() => int32" },
 		{ name: "ui.addAssets", signature: "(int32, string[], boolean) => void" },
 		{ name: "ui.assetProgress", signature: "(int32) => number[]" },
@@ -1204,6 +1206,7 @@ function implementUi(): void {
 		setAudioMode(callingProgram(), unboxBool(a[0]));
 		return boxVoid();
 	});
+	implementUiRoutine("ui.rowsFromTop", (call: HostCall, a: RaiserValue[]): RaiserValue => boxBool(originTopLeft()));
 	implementUiRoutine("ui.gltfMaterials", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const p = callingProgram();
 		const infos = gltfMaterialsOf(assetUrls(p), unboxString(call, a[0]), unboxBool(a[1]));

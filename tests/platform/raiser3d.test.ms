@@ -417,3 +417,14 @@ when (voidDummy) {
 		doorShutdown();
 	}
 }
+
+test "a guest's Scene2D outside a RenderTexture is refused by name" {
+	const p = program();
+	errors.length = 0;
+	const dispose = render(element(<View><GuestSlot program={p} view="looseScene" args={[]} /></View>), mockHost(), mockNode("root") as unknown as HostNode);
+	flush();
+	const said = errors.join("\n");
+	dispose();
+	errors.length = 0;
+	assert said.includes("<scene2d> mounts inside a <RenderTexture> in a guest"), said;
+}

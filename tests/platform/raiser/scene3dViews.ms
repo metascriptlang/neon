@@ -7,9 +7,11 @@ import { For, Show } from "../../../src/macros/ui/flow";
 import { Void } from "../../../src/components/primitives";
 import {
 	Scene3D, Camera3D, DirectionalLight, Mesh, Group, Label3D, Gltf, useTexture, useGltf, createMaterial, describedMaterial, appSegments, whiteMaterialBlock,
-	gltfMaterials, editGltf, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit, Particles, GltfGraph, Pointer3DEvent,
+	gltfMaterials, editGltf, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit, Particles, GltfGraph, Pointer3DEvent, RenderTexture, RenderTextureHandle,
 } from "../../../src/components/scene3d";
+import { Label, Scene2D } from "../../../src/components/scene2d";
 import { FontFaces } from "../../../src/render/fontFaces";
+import { Align } from "../../../../void/src/void2d/textStyle";
 import { ParticleEffect, ParticleSystemAsset } from "../../../../void/src/particles/asset";
 import { AtlasTile } from "../../../../void/src/void3d/billboard";
 import { FilterMode, Wrap } from "../../../../void/src/gpu/state";
@@ -23,7 +25,7 @@ import { MaterialKind } from "../../../../void/src/void3d/materialKind";
 import { ShadowSamplingKind } from "../../../../void/src/void3d/shadowSamplingKind";
 import { CameraProjection, ProjectionKind } from "../../../../void/src/void3d/camera";
 import { vec3, eulerQuat } from "../../../../void/src/math/math3d";
-import { MeshData, addBox, addPlane } from "../../../../void/src/void3d/meshData";
+import { MeshData, addBox, addPlane, addTexturedVertex, addTriangle, vertexCount } from "../../../../void/src/void3d/meshData";
 import { appMaterial } from "../../../../void/src/void3d/appMaterial";
 import { SurfaceIncoming } from "../../../../void/src/void3d/shader3d";
 import { Vec4f, vec4f } from "../../../../void/src/shader/std";
@@ -252,4 +254,48 @@ export function MorphFlagContent(weights: Accessor<number[]>): NeonNode {
 
 export function BareContent(): NeonNode {
 	return element(<Mesh name={"bare"} geometry={floor()} />);
+}
+
+const INK = rgba(0.0, 0.0, 0.0, 1.0);
+const PICTURE_WIDTH = 128;
+const PICTURE_HEIGHT = 64;
+
+function pictureQuad(rowsFromTop: boolean): MeshData {
+	let mesh = MeshData.withUvs();
+	const first = mesh.vertexCount();
+	for (const [x, y] of [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]) {
+		const made = addTexturedVertex(mesh, vec3((x * 4.0 - 2.0) as float32, (1.0 - y * 2.0) as float32, 0.0), vec3(0.0, 0.0, 1.0),
+			{ u: x as float32, v: (rowsFromTop ? y : 1.0 - y) as float32 }, { red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0 });
+		if (!made.ok) { throw new Error(`the picture's quad: ${made.error}`); }
+	}
+	for (const [b, c] of [[2, 1], [3, 2]]) {
+		const made = addTriangle(mesh, first, (first + b) as int32, (first + c) as int32);
+		if (!made.ok) { throw new Error(`the picture's quad: ${made.error}`); }
+	}
+	return mesh;
+}
+
+function PictureContent(top: Accessor<string>, width: Accessor<int32>): NeonNode {
+	let made: RenderTextureHandle | null = null;
+	return element(<>
+		<Camera3D position={vec3(0.0, 0.0, 5.0)} />
+		<RenderTexture width={width()} height={PICTURE_HEIGHT} ref={(handle: RenderTextureHandle): void => { made = handle; }}>
+			<Scene2D clear={rgba(0.0, 0.0, 0.0, 0.0)}>
+				<Label text={top()} size={20.0} color={INK} maxWidth={PICTURE_WIDTH} textAlign={Align.Center} />
+				<Label text="II" size={20.0} color={INK} maxWidth={PICTURE_WIDTH} textAlign={Align.Right}
+					local={{ x: 0.0, y: 32.0, scaleX: 1.0, scaleY: 1.0, rotation: 0.0, pivotX: 0.0, pivotY: 0.0 }} />
+			</Scene2D>
+		</RenderTexture>
+		<Mesh name="words" geometry={pictureQuad((made as RenderTextureHandle).rowsFromTop)} material={(made as RenderTextureHandle).material} />
+	</>);
+}
+
+export function PictureScene(top: Accessor<string>, width: Accessor<int32>): NeonNode {
+	return element(<Void style={{ flex: 1 }}>
+		<Scene3D background={{ x: 1.0, y: 1.0, z: 1.0, w: 1.0 }}>{PictureContent(top, width)}</Scene3D>
+	</Void>);
+}
+
+export function LooseSceneContent(): NeonNode {
+	return element(<Scene2D><Label text="lost" size={20.0} color={INK} /></Scene2D>);
 }

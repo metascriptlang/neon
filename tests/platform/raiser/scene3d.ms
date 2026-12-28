@@ -2,7 +2,7 @@ import { accessor, createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, RibbonContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, GlowingContent, WarmedScene, MorphFlagContent } from "./scene3dViews";
+import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, RibbonContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, GlowingContent, WarmedScene, MorphFlagContent, PictureScene, LooseSceneContent } from "./scene3dViews";
 import { Pointer3DEvent } from "../../../src/components/scene3d";
 import { stopPropagation } from "../../../src/render/event";
 import { vec3 } from "../../../../void/src/math/math3d";
@@ -24,6 +24,23 @@ export function orbit(root: int32): void {
 
 export function orbitDrawn(root: int32): void {
 	mountGuest(root, (): NeonNode => InScene(DrawnContent(items, height)));
+}
+
+const [words, setWordsValue] = createSignal<string>("words");
+const [pictureWidth, setPictureWidthValue] = createSignal<int32>(128);
+
+export function picture(root: int32): void {
+	mountGuest(root, (): NeonNode => PictureScene(words, pictureWidth));
+}
+
+export function looseScene(root: int32): void {
+	mountGuest(root, (): NeonNode => InScene(LooseSceneContent()));
+}
+
+export function setWords(text: string, width: int32): void {
+	setWordsValue(text);
+	setPictureWidthValue(width);
+	flush();
 }
 
 export function table(root: int32): void {

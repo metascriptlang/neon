@@ -1,7 +1,7 @@
 export { AssetHolder, createAssetHolder, preloadAssets } from "../render/assetHolder";
 when (raiser) {
 	export {
-		Scene3D, Group, Mesh, Camera3D, DirectionalLight, PointLight, Label3D, Gltf, Particles, ParticlesProps, useFrame,
+		Scene3D, Group, Mesh, Camera3D, DirectionalLight, PointLight, Label3D, Gltf, Particles, ParticlesProps, RenderTexture, RenderTextureHandle, useFrame,
 		useTexture, useGltf, gltfMaterials, editGltf, createMaterial, describedMaterial, appSegments, AppSegments, MeshMaterial, TextureOptions, GltfRef, MaterialProps, GltfProps, GltfGraph, GltfMorph, Pointer3DEvent, PointerProps,
 		Scene3DProps, NodeProps, TransformProps, MeshProps, Camera3DProps, DirectionalLightProps, PointLightProps, Label3DProps,
 	} from "../platform/raiser/scene3d";
