@@ -1,8 +1,10 @@
-import { render, mockHost, mockNode, mockToString, HostNode } from "../../src/render/host";
+import { render, mockHost, mockNode, mockToString, fireEventWith, HostNode, MockNode } from "../../src/render/host";
 import { element } from "../../src/macros/ui/element";
 import { mkdir, realpath } from "std/fs";
-import { GuestProgram, GuestSlot, openGuest, compileGuest, openGuestCompiler, callGuest, closeGuest, saveGuest, loadSavedGuest, reloadSavedGuest, refreshSavedGuest, unboxInt } from "../../src/platform/raiser/native";
+import { GuestProgram, GuestSlot, openGuest, compileGuest, openGuestCompiler, callGuest, closeGuest, saveGuest, loadSavedGuest, reloadSavedGuest, refreshSavedGuest, shareSavedGuest, unboxInt, Diagnostic } from "../../src/platform/raiser/native";
 import { saveProgram } from "msc/embed/index";
+import { Host } from "../../src/render/hostTypes";
+import { neonEvent, eventType } from "../../src/render/event";
 import { errors, find, tap, written, messages } from "./guestRig";
 
 // A guest project of its own, built with Neon Refresh's module pass under -d:refresh, as a phone preview's app is.
@@ -272,4 +274,148 @@ test "a guest whose build.ms says nothing of Refresh, opened with refresh, reloa
 test "refresh with a Neon root that holds no converters fails to open, naming the path" {
 	const made = openGuest({ projectRoot: ".", refresh: true, neonRoot: "/nowhere/neon" });
 	assert !made.ok && made.error.includes("/nowhere/neon/src/converters"), made.ok ? "opened" : made.error;
+}
+
+interface Shown {
+	root: MockNode;
+	unmount: () => void;
+}
+
+function shownCounter(p: GuestProgram, host: Host = mockHost()): Shown {
+	const root = mockNode("root");
+	return { root, unmount: render(element(<GuestSlot program={p} view="counter" args={[]} />), host, root as unknown as HostNode) };
+}
+
+function reads(shown: Shown, label: string, count: int32): boolean {
+	const tree = mockToString(shown.root);
+	return tree.includes(`<text>${label}</text>`) && tree.includes(`count ${count}`) && !tree.includes("did not mount");
+}
+
+function done(r: Result<int32, Diagnostic[]>): void {
+	if (!r.ok) { throw new Error(messages(r)); }
+}
+
+function takeRemounted(p: GuestProgram): int32 {
+	const got = callGuest(p, "takeRemounted", []);
+	if (!got.ok) { throw new Error(got.error); }
+	return unboxInt(got.value.root) as int32;
+}
+
+test "guests that share a program keep state of their own, one refresh is done in all of them when it returns, and any may close first" {
+	errors.length = 0;
+	writeHot("v1", "a: int32 = 1;");
+	const editor = hotOpened();
+	const [one, two, late] = [hotOpened(), hotOpened(), hotOpened()];
+	done(loadSavedGuest(one, hotBytes(editor)));
+	done(shareSavedGuest(two, one));
+	const [first, second] = [shownCounter(one), shownCounter(two)];
+	const both = (): string => `${mockToString(first.root)}\n${mockToString(second.root)}\n${errors.join("\n")}`;
+	tap(find(first.root, "pressable", 0));
+	tap(find(first.root, "pressable", 0));
+	tap(find(second.root, "pressable", 0));
+	assert reads(first, "v1", 2) && reads(second, "v1", 1), both();
+
+	writeHot("v2", "a: int32 = 1;", `if (boxed() > 0) { throw new Error("bad edit"); }`);
+	done(refreshSavedGuest(two, hotBytes(editor)));
+	for (const shown of [first, second]) { assert mockToString(shown.root).includes("did not mount: bad edit"), both(); }
+	writeHot("v3", "a: int32 = 1;");
+	done(refreshSavedGuest(one, hotBytes(editor)));
+	assert reads(first, "v3", 2) && reads(second, "v3", 1), both();
+
+	done(shareSavedGuest(late, two));
+	const third = shownCounter(late);
+	assert reads(third, "v3", 0), mockToString(third.root);
+
+	first.unmount();
+	closeGuest(one);
+	tap(find(second.root, "pressable", 0));
+	writeHot("v4", "a: int32 = 1;");
+	done(refreshSavedGuest(late, hotBytes(editor)));
+	assert reads(second, "v4", 2) && reads(third, "v4", 0), `${mockToString(third.root)} ${both()}`;
+	assert errors.length === 0, errors.join("\n");
+	second.unmount();
+	third.unmount();
+	for (const p of [editor, two, late]) { closeGuest(p); }
+}
+
+test "a save rebuilds a component once in each guest that shares it, the same save again rebuilds none, and a guest that comes later starts its module variables over" {
+	errors.length = 0;
+	writeReaders("count v1", "label v1");
+	const editor = hotOpened();
+	const [one, two, late] = [hotOpened(), hotOpened(), hotOpened()];
+	done(loadSavedGuest(one, hotBytes(editor)));
+	done(shareSavedGuest(two, one));
+	const [first, second] = [shownCounter(one), shownCounter(two)];
+	const remounts = (): string => `${takeRemounted(one)} ${takeRemounted(two)}`;
+	remounts();
+	writeReaders("count v2", "label v1");
+	const saved = hotBytes(editor);
+	done(refreshSavedGuest(one, saved));
+	const once = remounts();
+	done(refreshSavedGuest(two, saved));
+	const again = remounts();
+	assert once === "1 1" && again === "0 0", `${once} then ${again}`;
+	writeReaders("count v3", "label v1");
+	done(refreshSavedGuest(two, hotBytes(editor)));
+	done(shareSavedGuest(late, one));
+	assert takeRemounted(late) === 0 && remounts() === "1 1";
+	assert errors.length === 0, errors.join("\n");
+	first.unmount();
+	second.unmount();
+	for (const p of [editor, one, two, late]) { closeGuest(p); }
+}
+
+test "a save that cannot be patched in leaves every guest that shares the program as it was; one starts over and the others share it again" {
+	errors.length = 0;
+	writeHot("v1", "a: int32 = 1;");
+	const editor = hotOpened();
+	const [one, two] = [hotOpened(), hotOpened()];
+	done(loadSavedGuest(one, hotBytes(editor)));
+	done(shareSavedGuest(two, one));
+	const [first, second] = [shownCounter(one), shownCounter(two)];
+	const both = (): string => `${mockToString(first.root)}\n${mockToString(second.root)}\n${errors.join("\n")}`;
+	tap(find(first.root, "pressable", 0));
+	tap(find(second.root, "pressable", 0));
+	writeHot("v2", "a: int32 = 1; b: int32 = 2;");
+	const saved = hotBytes(editor);
+	const refused = refreshSavedGuest(one, saved);
+	assert !refused.ok && messages(refused).includes("Box"), messages(refused);
+	assert reads(first, "v1", 1) && reads(second, "v1", 1), both();
+	done(reloadSavedGuest(one, saved));
+	assert reads(first, "v2", 0) && reads(second, "v1", 1), both();
+	done(shareSavedGuest(two, one));
+	assert reads(second, "v2", 0), both();
+	writeHot("v3", "a: int32 = 1; b: int32 = 2;");
+	done(refreshSavedGuest(two, hotBytes(editor)));
+	assert reads(first, "v3", 0) && reads(second, "v3", 0), both();
+	assert errors.length === 0, errors.join("\n");
+	first.unmount();
+	second.unmount();
+	for (const p of [editor, one, two]) { closeGuest(p); }
+}
+
+test "a press that reaches a guest while a refresh called on another guest of its program runs waits for the refresh" {
+	errors.length = 0;
+	writeHot("v1", "a: int32 = 1;");
+	const editor = hotOpened();
+	const [one, two] = [hotOpened(), hotOpened()];
+	done(loadSavedGuest(one, hotBytes(editor)));
+	done(shareSavedGuest(two, one));
+	const inner = mockHost();
+	let pressed: MockNode | null = null;
+	const pressing: Host = { ...inner, createElement: (tag: string): HostNode => {
+		const target = pressed;
+		pressed = null;
+		if (target !== null) { fireEventWith(target, "onPress", neonEvent(eventType("onPress"))); }
+		return inner.createElement(tag);
+	} };
+	const [first, second] = [shownCounter(one), shownCounter(two, pressing)];
+	pressed = find(second.root, "pressable", 1);
+	writeHot("v2", "a: int32 = 1;");
+	done(refreshSavedGuest(one, hotBytes(editor)));
+	assert pressed === null && reads(second, "v2", 0) && mockToString(second.root).includes("shell 1"), `${mockToString(second.root)}\n${errors.join("\n")}`;
+	assert errors.length === 0, errors.join("\n");
+	first.unmount();
+	second.unmount();
+	for (const p of [editor, one, two]) { closeGuest(p); }
 }

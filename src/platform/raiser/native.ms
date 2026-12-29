@@ -1,11 +1,12 @@
 import {
-	createInterpreter, evalModule, selectRoutine, callRoutine, implementRoutine, saveProgram, loadProgram,
-	reloadProgram, reloadProgramInPlace,
-	runDueTimers, runReadyWork, nextTimerDelayMs, nextTimerDueMs, dropPendingWork, pendingHostPromises, unboxValue, boxValue,
+	createInterpreter, evalModule, selectRoutine, callRoutine, implementRoutine, saveProgram, loadProgram, spawnProgram,
+	reloadProgram, reloadProgramInPlace, closeInterpreter,
+	runDueTimers, runReadyWork, nextTimerDelayMs, nextTimerDueMs, pendingHostPromises, unboxValue, boxValue,
 	Interpreter, Routine, Diagnostic, System, RaiserValue, RaiserValueKind, RaiserHostValue,
 	boxInt, boxFloat, boxBool, boxVoid, unboxInt, unboxFloat, unboxString, unboxBool,
 	hostValue, hostString, hostObject, hostArray, HostCall, HostDeclaration, HostRoutine, declareRoutine, linkNatives,
 } from "msc/embed/index";
+import { LoadError } from "msc/embed/load";
 import { heapObjectFieldCount, heapObjectFieldNameAt, heapObjectFieldValueAt } from "msc/raiser/value";
 import { NativeLibrary } from "msc/raiser/nativeLibrary";
 import { applyProjectConfig, ProjectOverlay } from "msc/compiler/options";
@@ -263,6 +264,7 @@ function endOf(r: BridgeRoot): HostNode | null {
 
 const bridgeRoots = new Map<int32, BridgeRoot>();
 const openSlots: SlotHandle[] = [];
+const openGuests: GuestProgram[] = [];
 let nextKey: int32 = 1;
 let calling: GuestProgram | null = null;
 let registered = false;
@@ -292,6 +294,11 @@ function guestCall<T>(p: GuestProgram, run: () => T): T {
 		}
 		deliverWaiting(p);
 	}
+}
+
+function guestCallOfAll<T>(programs: GuestProgram[], run: () => T): T {
+	if (programs.length === 0) { return run(); }
+	return guestCall(programs[0], (): T => guestCallOfAll(programs.slice(1), run));
 }
 
 // An event the host fires while its guest's own call is on the stack (a scrollTo, measure or focus that settles at
@@ -1054,21 +1061,30 @@ function signaturesOf(declarations: HostDeclaration[]): Map<string, string> {
 	return out;
 }
 
-// The UI routines every guest's interpreter is given (openGuest, loadSavedGuest): a compile and a run read only their
-// own interpreter's routines.
+// The UI routines every guest's interpreter is given (guestRoutines): a compile and a run read only their own
+// interpreter's routines.
 const uiRoutines: HostRoutine[] = [];
 
 function implementUiRoutine(name: string, impl: (call: HostCall, a: RaiserValue[]) => RaiserValue): void {
 	const signature = UI_SIGNATURES.get(name);
 	if (signature === undefined) { throw new Error(`raiser bridge: ${name} has no signature in UI_SIGNATURES`); }
-	uiRoutines.push({ name, signature: signature as string, routine: (call: HostCall, a: RaiserValue[]): RaiserValue => {
+	uiRoutines.push({ name, signature: signature as string, routine: impl });
+}
+
+// Bound to its guest, because one reload in place runs code of every guest that shares the program.
+function uiRoutineOf(p: GuestProgram, ui: HostRoutine): HostRoutine {
+	return { name: ui.name, signature: ui.signature, routine: (call: HostCall, a: RaiserValue[]): RaiserValue => {
+		const outer = calling;
+		calling = p;
 		try {
-			return impl(call, a);
+			return ui.routine(call, a);
 		} catch (error) {
 			const message = error instanceof Error ? (error as Error).message : `${error}`;
-			throw new Error(`${name}: ${message}`);
+			throw new Error(`${ui.name}: ${message}`);
+		} finally {
+			calling = outer;
 		}
-	} });
+	} };
 }
 
 function slotFaceOf(p: GuestProgram, font: string): AreaFace {
@@ -1593,7 +1609,7 @@ function guestRoutines(p: GuestProgram): HostRoutine[] {
 		implementUi();
 		registered = true;
 	}
-	return [...uiRoutines, ...clockRoutines(p), ...p.hostRoutines];
+	return [...uiRoutines.map((ui: HostRoutine): HostRoutine => uiRoutineOf(p, ui)), ...clockRoutines(p), ...p.hostRoutines];
 }
 
 const FIRE_LIMIT: int32 = 4096;
@@ -1814,6 +1830,7 @@ export function openGuest(options: GuestOptions): Result<GuestProgram, string> {
 			return (): void => { p.hostMotions = p.hostMotions.filter((other: () => float64 | null): boolean => other !== end); };
 		},
 	});
+	openGuests.push(p);
 	return Result.ok(p);
 }
 
@@ -1860,11 +1877,24 @@ const SAVED_PROGRAM = "saved program";
 // missing or declared differently) fails with the runtime's message.
 export function loadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "loadSavedGuest");
+	return runAnew(p, () => loadProgram(bytes, p.system, null, guestRoutines(p), p.natives));
+}
+
+// Runs the saved program `from` runs, in its present version, without reading it again: `p` gets module state, a heap
+// and host routines of its own, and mounts every slot as loadSavedGuest does. Either may close first.
+export function shareSavedGuest(p: GuestProgram, from: GuestProgram): Result<int32, Diagnostic[]> {
+	refuseClosed(p, "shareSavedGuest");
+	refuseClosed(from, "shareSavedGuest");
+	return runAnew(p, () => spawnProgram(from.interp, null, guestRoutines(p)));
+}
+
+function runAnew(p: GuestProgram, start: () => Result<Interpreter, LoadError>): Result<int32, Diagnostic[]> {
 	if (p.held) { return Result.err([guestError(SAVED_PROGRAM, "the program's clock is held; releaseGuestClock before reloading it")]); }
 	const ran = startOver(p, (): Result<int32, Diagnostic[]> => {
-		const loaded = loadProgram(bytes, p.system, null, guestRoutines(p), p.natives);
-		if (!loaded.ok) { return Result.err([guestError(SAVED_PROGRAM, loaded.error.message)]); }
-		p.interp = loaded.value;
+		const started = start();
+		if (!started.ok) { return Result.err([guestError(SAVED_PROGRAM, started.error.message)]); }
+		closeInterpreter(p.interp);
+		p.interp = started.value;
 		return Result.ok(0);
 	});
 	return adopt(p, SAVED_PROGRAM, ran);
@@ -1883,13 +1913,16 @@ export function reloadSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int
 // A changed saved program swapped in place: module state and mounted components stay, and the guest's own Neon
 // Refresh patches what changed from the @afterReload handlers its modules carry when built with the refreshPass module
 // pass under -d:refresh. A refusal (a changed class or struct layout, a changed library chunk, a handler that throws)
-// leaves the running guest and its tree as they were.
+// leaves the running guest and its tree as they were. One call refreshes, or leaves, every guest that shares the program
+// (shareSavedGuest); a refused save starts over with reloadSavedGuest on one of them, which the others then share.
 export function refreshSavedGuest(p: GuestProgram, bytes: Uint8Array): Result<int32, Diagnostic[]> {
 	refuseClosed(p, "refreshSavedGuest");
-	const ran = guestCall(p, () => reloadProgramInPlace(p.interp, bytes));
-	arm(p);
+	const program = p.interp.registry;
+	const sharing = program === null ? [p] : openGuests.filter((other: GuestProgram): boolean => other.interp.registry === program);
+	const ran = guestCallOfAll(sharing, () => reloadProgramInPlace(p.interp, bytes));
+	for (const each of sharing) { arm(each); }
 	if (!ran.ok) { return Result.err([guestError(SAVED_PROGRAM, ran.error.message)]); }
-	announce(p);
+	for (const each of sharing) { announce(each); }
 	return Result.ok(p.generation);
 }
 
@@ -2141,6 +2174,7 @@ export function closeGuest(p: GuestProgram): void {
 	p.assetUrls.clear();
 	p.unclock();
 	if (p.hostFrame !== null) { cancelFrame(p.hostFrame as int32); }
-	dropPendingWork(p.interp);
+	closeInterpreter(p.interp);
+	openGuests.splice(openGuests.indexOf(p), 1);
 	disarm(p);
 }
