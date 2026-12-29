@@ -96,6 +96,16 @@ export function installElementMotion(motion: ElementMotion | null): void {
 	elementMotion = motion;
 }
 
+interface ElementPlatform {
+	engine: () => ElementMotion | null;
+	route: (value: AnimatedValue) => TrackRoute | null;
+}
+
+const elementPlatform: ElementPlatform = {
+	engine: (): ElementMotion | null => elementMotion,
+	route: platformRoute,
+};
+
 export function neonClock(): Clock {
 	return {
 		now: (): float64 => frameNow(),
@@ -144,7 +154,7 @@ export function useAnimatedValue(
 ): [Accessor<float64>, AnimatedValue] {
 	requireOwner("useAnimatedValue");
 	const own = bindSignalTarget(target);
-	const motion = elementMotion;
+	const motion = own === null ? null : own.platform.engine();
 	const driven = own !== null && motion !== null && composition === Composition.Replace;
 	const value = driven
 		? motion.value(initial, policy, own.signals.elements, own.slot, own.property, own)
@@ -154,7 +164,7 @@ export function useAnimatedValue(
 		value,
 		own === null ? "" : own.slot,
 		own === null ? "" : own.property,
-		platformRoute,
+		(held: AnimatedValue): TrackRoute | null => own === null ? null : own.platform.route(held),
 	);
 	if (driven) {
 		const demand = new ValueDemand(value);
@@ -303,11 +313,13 @@ function elementsOf(bindings: MotionBinding[]): MotionElements | null {
 
 class SignalTarget extends WatchedTarget {
 	signals: MotionSignals;
+	platform: ElementPlatform;
 	slot: string;
 	property: string;
 
 	constructor(
 		signals: MotionSignals,
+		platform: ElementPlatform,
 		slot: string,
 		property: string,
 		read: () => MotionValue,
@@ -315,6 +327,7 @@ class SignalTarget extends WatchedTarget {
 	) {
 		super(read, write);
 		this.signals = signals;
+		this.platform = platform;
 		this.slot = slot;
 		this.property = property;
 	}
@@ -669,7 +682,7 @@ export class MotionSignals {
 		write: (value: MotionValue) => void,
 		read: () => MotionValue,
 	): SignalTarget {
-		const target = new SignalTarget(this, slot, property, read, write);
+		const target = new SignalTarget(this, elementPlatform, slot, property, read, write);
 		this.bindings.push({ slot, property, write, read, target });
 		return target;
 	}
