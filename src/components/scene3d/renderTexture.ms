@@ -15,7 +15,7 @@ import { Program, ProgramKey, UNLIT_MATERIAL_UNIFORM_LENGTH, UNLIT_MATERIAL_COLO
 import { Material, Phase, UniformBlock } from "../../../../void/src/void3d/material";
 import { TextureId, TextureAlpha } from "../../../../void/src/void3d/texture";
 import {
-	MaterialId, addTargetTexture, releaseMaterial, releaseTexture,
+	MaterialId, addTargetTexture, hasTexture, releaseMaterial, releaseTexture,
 } from "../../../../void/src/void3d/draw";
 import { mountOwned, requireScene, onBeforeRefresh, addUniformMaterial } from "./core";
 import { AreaTarget, getAreaTargetContext } from "../../platform/void/areaScope";
@@ -61,7 +61,7 @@ export function RenderTexture(props: RenderTextureProps): NeonNode {
 			const texture = shown.value;
 			const dropTexture = (): void => {
 				const released = releaseTexture(context, texture);
-				target.close();
+				if (context.hasTexture(texture)) { state.leftTargets.push({ texture, target }); } else { target.close(); }
 				if (!released.ok) { throw new Error("RenderTexture: releaseTexture failed: " + released.error.toString()); }
 			};
 			let values: Vec<float32> = new Array(UNLIT_MATERIAL_UNIFORM_LENGTH);
@@ -77,13 +77,11 @@ export function RenderTexture(props: RenderTextureProps): NeonNode {
 				throw error;
 			}
 			onCleanup((): void => {
-				if (context.materialPins[material.index] > 0) {
-					dropTexture();
-					throw new Error("RenderTexture: a Mesh still shows its material; unmount that Mesh first");
-				}
+				const shown = context.materialPins[material.index] > 0;
 				const released = releaseMaterial(context, material);
 				if (!released.ok) { throw new Error("RenderTexture: releaseMaterial failed: " + released.error.toString()); }
 				dropTexture();
+				if (shown) { throw new Error("RenderTexture: a Mesh still shows its material; unmount that Mesh first"); }
 			});
 			let dirty = true;
 			const into: AreaTarget = { target, drawers: [] };

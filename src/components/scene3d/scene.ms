@@ -30,7 +30,7 @@ import { PixelFormat, contextGeneration, formatRenderable } from "../../../../vo
 import { Scene3D as VoidScene3D, NodeId3D, LightError, closeScene, setAmbient, refresh, collectLights } from "../../../../void/src/void3d/scene";
 import { resolve, writeCameraBlock } from "../../../../void/src/void3d/camera";
 import { Scene3DHandle, SceneState, LightShadow, LightSlot, SCENE_UNIFORM_INITIAL, mountOwned, mountSceneChildren, viewCamera, valueOr } from "./core";
-import { runBeforeRefresh } from "./core";
+import { runBeforeRefresh, closeLeftTargets } from "./core";
 import { useVoidClock } from "../../render/voidClock";
 import { NeonEvent } from "../../render/event";
 import { createPointer3D, providePointer } from "./pointer";
@@ -226,7 +226,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 				invalidate();
 			};
 			const state: SceneState = {
-				handle: handle, defaultMaterial: null, cameras: [], geometries: [], invalidate: invalidate, beforeRefresh: [], cameraFollowers: [],
+				handle: handle, defaultMaterial: null, cameras: [], geometries: [], invalidate: invalidate, beforeRefresh: [], leftTargets: [], cameraFollowers: [],
 				shadowMaterials: [null, null, null, null], shadowOf: shadowOf,
 			};
 			if (hdr) { setToneMode(renderer.core, ToneMode.Filmic); }
@@ -343,6 +343,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 					state.shadowMaterials[i] = null;
 				}
 				closeContext(context);
+				closeLeftTargets(state);
 			});
 			if (props.outlineBlend !== null || props.outlineSettings !== null) {
 				createRenderEffect<[float32, ForwardOutlineSettings]>(

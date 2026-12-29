@@ -15,7 +15,9 @@ import { ShadowSamplingKind } from "../../../../void/src/void3d/dirShadowMap";
 import { Program, MATERIAL_UNIFORM_SLOT } from "../../../../void/src/void3d/gpu3d";
 import { Material, Phase, UniformBlock } from "../../../../void/src/void3d/material";
 import { MeshId } from "../../../../void/src/void3d/draw";
-import { DrawContext, MaterialId, addMaterial, reserveUniforms, writeUniforms, releaseUniforms } from "../../../../void/src/void3d/draw";
+import { DrawContext, MaterialId, addMaterial, reserveUniforms, writeUniforms, releaseUniforms, hasTexture } from "../../../../void/src/void3d/draw";
+import { TextureId } from "../../../../void/src/void3d/texture";
+import { RenderTarget, close } from "../../../../void/src/gpu/target";
 import {
 	Scene3D as VoidScene3D, NodeId3D, Transform3D, NO_NODE_3D, NO_NODE_ID,
 	addGroup, attach, insertBefore, setActiveCamera,
@@ -75,7 +77,14 @@ export interface SceneState {
 	shadowMaterials: Vec<MaterialId | null>;
 	shadowOf: (light: NodeId3D, slot: LightSlot, shadow: LightShadow | null) => void;
 	beforeRefresh: FrameHook[];
+	leftTargets: LeftTarget[];
 	cameraFollowers: (() => void)[];
+}
+
+// The target of a RenderTexture that unmounted under a Mesh still showing it: open while the draw context has its texture.
+export interface LeftTarget {
+	texture: TextureId;
+	target: RenderTarget;
 }
 
 export interface FrameHook {
@@ -495,7 +504,18 @@ export function onBeforeRefresh(state: SceneState, run: (view: CameraView) => vo
 	});
 }
 
+export function closeLeftTargets(state: SceneState): void {
+	if (state.leftTargets.length === 0) { return; }
+	const context = state.handle.context;
+	state.leftTargets = state.leftTargets.filter((left: LeftTarget): boolean => {
+		if (context.hasTexture(left.texture)) { return true; }
+		left.target.close();
+		return false;
+	});
+}
+
 export function runBeforeRefresh(state: SceneState, pixelWidth: int32, pixelHeight: int32): void {
+	closeLeftTargets(state);
 	if (state.beforeRefresh.length === 0) { return; }
 	const synced = syncWorld(state.handle.scene);
 	const world = viewCamera(state.handle);
