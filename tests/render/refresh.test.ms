@@ -276,8 +276,8 @@ test "refresh: a reloaded module rebuilds only what reads a declaration that cha
 		refreshReads("app.ms", id, reads);
 		return refreshRegion("app.ms", id, tmpl, sigFn, false);
 	};
-	refreshDeclared("duel", [["", "class A"], ["SILENCE", "1"], ["duelPace", "calls pace", "pace", "pace"]]);
-	refreshDeclared("pace", [["", ""], ["pace", "calls place", "pace", "place"], ["place", "v1", "std/a", "x"], ["row", "r"]]);
+	refreshDeclared("duel", (): string[][] => [["", "class A"], ["SILENCE", "1"], ["duelPace", "calls pace", "pace", "pace"]]);
+	refreshDeclared("pace", (): string[][] => [["", ""], ["pace", "calls place", "pace", "place"], ["place", "v1", "std/a", "x"], ["row", "r"]]);
 	const silence = region("silence", ["duel", "SILENCE"]);
 	const paced = region("paced", ["duel", "duelPace"]);
 	const dispose = render((host: Host, parent: HostNode, before: HostNode | null): void => {

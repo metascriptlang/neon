@@ -76,7 +76,7 @@ function hotBytes(editor: GuestProgram): Uint8Array {
 	return saved.value;
 }
 
-function writeReaders(counterText: string, label: string): void {
+function writeReaders(counterText: string, label: string, word: string = "word v1"): void {
 	mkdir("out");
 	mkdir(HOT_DIR);
 	written(`${HOT_DIR}/build.ms`, `const config = { deps: { neon: "file:${neonPath("")}" }, globalImports: [{ from: "${neonPath("src/converters")}", modulePass: "refreshPass" }], defines: { refresh: true } };\nexport default config;\n`);
@@ -85,6 +85,8 @@ import { onRefreshDone, RefreshDone } from "${neonPath("src/render/refresh")}";
 import { NeonNode } from "${neonPath("src/render/hostTypes")}";
 import { View, Text } from "${neonPath("src/components/primitives")}";
 import { Counter, LABEL } from "./view";
+import { word } from "./words";
+import { Profile } from "./readForItsType";
 
 export { raiserDispatch, raiserDispose } from "${neonPath("src/platform/raiser/guest")}";
 
@@ -92,8 +94,11 @@ let remounted: int32 = 0;
 onRefreshDone((r: RefreshDone): void => { remounted += r.summary.rebuilt + r.summary.remounted; });
 export function takeRemounted(): int32 { const n = remounted; remounted = 0; return n; }
 
+enum Tab { Cards, Profile }
+function tabOf(who: Profile | null): Tab { return who === null ? Tab.Cards : Tab.Profile; }
+
 function App(): NeonNode {
-	return <View><Text>{LABEL}</Text><Counter /></View>;
+	return <View><Text>{LABEL}</Text><Text>{word()}</Text><Text>{\`tab \${tabOf(null) as int32}\`}</Text><Counter /></View>;
 }
 
 export function counter(root: int32): void {
@@ -109,9 +114,15 @@ export function Counter(): NeonNode {
 	return <Text>${counterText}</Text>;
 }
 `);
+	written(`${HOT_DIR}/readForItsType.ms`, `export struct Profile { level: int32; }
+`);
+	written(`${HOT_DIR}/words.ms`, `import { Node, NodeKind } from "std/meta";
+
+export macro word(): Node { return { kind: NodeKind.StringLiteral, value: "${word}" }; }
+`);
 }
 
-test "an edit inside an imported component remounts that component alone, and an edit to a value its importer reads remounts the importer" {
+test "an edit inside an imported component remounts that component alone, and an edit to a value or a macro its importer reads remounts the importer, from the first save on" {
 	errors.length = 0;
 	writeReaders("count v1", "label v1");
 	const editor = hotOpened();
@@ -131,13 +142,25 @@ test "an edit inside an imported component remounts that component alone, and an
 	assert inside.ok, messages(inside);
 	assert mockToString(root).includes("count v2"), mockToString(root);
 	const insideRemounts = remounts();
-	assert insideRemounts === 1, `only Counter rebuilds, not App that renders it: ${insideRemounts}`;
+	assert insideRemounts === 1, `only Counter rebuilds, not App that renders it and names a type of a module that never ran: ${insideRemounts}`;
 	writeReaders("count v2", "label v2");
 	const value = refreshSavedGuest(phone, hotBytes(editor));
 	assert value.ok, messages(value);
 	assert mockToString(root).includes("label v2"), mockToString(root);
 	const valueRemounts = remounts();
 	assert valueRemounts === 1, `App, which reads LABEL, rebuilds: ${valueRemounts}`;
+	const wordEdited = (word: string): int32 => {
+		writeReaders("count v2", "label v2", word);
+		done(refreshSavedGuest(phone, hotBytes(editor)));
+		assert mockToString(root).includes(word), mockToString(root);
+		return remounts();
+	};
+	const macroRemounts = wordEdited("word v2");
+	assert macroRemounts === 1, `App, which a macro of words.ms writes in, rebuilds: ${macroRemounts}`;
+	done(reloadSavedGuest(phone, hotBytes(editor)));
+	remounts();
+	const firstSaveRemounts = wordEdited("word v3");
+	assert firstSaveRemounts === 1, `the same when it is the first save after the start: ${firstSaveRemounts}`;
 	assert errors.length === 0, errors.join("\n");
 	unmount();
 	closeGuest(editor);

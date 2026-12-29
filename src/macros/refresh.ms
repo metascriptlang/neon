@@ -920,13 +920,14 @@ export macro refreshPass(mod: Node): Node {
 			kind: NodeKind.CallExpr, line: ML, column: MC, arguments: [],
 			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "__refreshDeclared" },
 		});
-		out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
+		const declaresOnce = (): Node => ({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
 			kind: NodeKind.CallExpr,
 			line: ML,
 			column: MC,
 			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshDeclared" },
-			arguments: [text(moduleKey(path)), declaredNow()],
+			arguments: [text(moduleKey(path)), { kind: NodeKind.Identifier, line: ML, column: MC, name: "__refreshDeclared" }],
 		} });
+		out.push(declaresOnce());
 		if (!components) {
 			out.push({ kind: NodeKind.ExprStmt, line: ML, column: MC, expr: {
 				kind: NodeKind.CallExpr,
@@ -952,7 +953,7 @@ export macro refreshPass(mod: Node): Node {
 				declaredNow(),
 			],
 		} }];
-		out.push({
+		const reloadHandler = (macroName: string, fnName: string, statements: Node[]): Node => ({
 			kind: NodeKind.DecoratedDecl,
 			line: ML,
 			column: MC,
@@ -960,7 +961,7 @@ export macro refreshPass(mod: Node): Node {
 				kind: NodeKind.MacroInvocation,
 				line: ML,
 				column: MC,
-				macroName: "afterReload",
+				macroName,
 				macroArgs: [],
 				macroHasParens: false,
 			}],
@@ -968,10 +969,10 @@ export macro refreshPass(mod: Node): Node {
 				kind: NodeKind.FunctionDecl,
 				line: ML,
 				column: MC,
-				fnName: "__refreshAfterReload",
+				fnName,
 				params: [],
 				fnParamTypes: [],
-				fnBody: { kind: NodeKind.BlockStmt, line: ML, column: MC, statements: reloaded },
+				fnBody: { kind: NodeKind.BlockStmt, line: ML, column: MC, statements },
 				fnFlags: "",
 				fnReturnType: "void",
 				fnDefaults: [],
@@ -979,6 +980,9 @@ export macro refreshPass(mod: Node): Node {
 				nameLocation: { line: ML, column: MC },
 			},
 		});
+		// msc runs the reload handlers of every module, but not the top level of one imported for its types alone.
+		out.push(reloadHandler("beforeReload", "__refreshBeforeReload", [declaresOnce()]));
+		out.push(reloadHandler("afterReload", "__refreshAfterReload", reloaded));
 	}
 	when (js) {
 		if (components && !sideEffects) {

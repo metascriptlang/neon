@@ -655,8 +655,8 @@ export function refreshAfterReload(
 }
 
 // Each row is a name the module declares, its text, and the module and name of each thing it reads.
-export function refreshDeclared(moduleKey: string, declared: string[][]): void {
-	if (!declarations.has(moduleKey)) { declare(moduleKey, declared); }
+export function refreshDeclared(moduleKey: string, declared: () => string[][]): void {
+	if (!declarations.has(moduleKey)) { declare(moduleKey, declared()); }
 }
 
 function declare(moduleKey: string, declared: string[][]): void {
