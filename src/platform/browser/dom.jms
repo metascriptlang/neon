@@ -217,8 +217,11 @@ extern class CSSStyleDeclaration {
 // clientX/Y on the mouse ones) — a DOM event object simply lacks the others, and
 // there is no way to probe for absence across the extern boundary.
 extern class DomEvent {
+	type: string;
 	target: Node;
 	timeStamp: number;
+	cancelBubble: boolean;
+	extern composedPath(): Node[];
 	clientX: number;
 	clientY: number;
 	buttons: number;
@@ -930,13 +933,13 @@ interface DomTouchRoute {
 
 const touchRoutes = new Map<Node, DomTouchRoute[]>();
 let touchElements: Node[] = [];
-let touchStamp: number = -1;
 let touchPointer: number = -1;
 let lastPointerUp: number = -1;
 let touchWatching = false;
 
-function fireTouchRoutes(el: Node, type: string, de: DomEvent): void {
-	if (!touchRoutes.has(el)) { return; }
+function fireTouchRoutes(el: Node, type: string, de: DomEvent): boolean {
+	if (!touchRoutes.has(el)) { return false; }
+	let stopped = false;
 	for (const route of (touchRoutes.get(el) as DomTouchRoute[]).slice(0)) {
 		if (route.type !== type) { continue; }
 		const ev = neonEvent(type);
@@ -946,6 +949,14 @@ function fireTouchRoutes(el: Node, type: string, de: DomEvent): void {
 		ev.x = de.clientX;
 		ev.y = de.clientY;
 		route.handler(ev);
+		stopped = stopped || ev.propagationStopped;
+	}
+	return stopped;
+}
+
+function tellTouch(touched: Node[], type: string, de: DomEvent): void {
+	for (const el of touched) {
+		if (fireTouchRoutes(el, type, de)) { return; }
 	}
 }
 
@@ -953,7 +964,36 @@ function endTouches(type: string, de: DomEvent): void {
 	const touched = touchElements;
 	touchElements = [];
 	touchPointer = -1;
-	for (const el of touched) { fireTouchRoutes(el, type, de); }
+	tellTouch(touched, type, de);
+}
+
+function hearTouches(de: DomEvent): void {
+	if (!touchWatching) { return; }
+	if (de.type === "pointerdown") {
+		const touched = de.composedPath().filter((el: Node): boolean => touchRoutes.has(el));
+		if (touched.length === 0) { return; }
+		touchElements = touched;
+		touchPointer = de.pointerId;
+		tellTouch(touched, "touchstart", de);
+	} else if (de.type === "pointermove") {
+		tellTouch(touchElements, "touchmove", de);
+	} else if (de.type === "pointerup") {
+		lastPointerUp = de.timeStamp;
+		endTouches("touchend", de);
+	} else if (de.type === "pointercancel") {
+		endTouches("touchcancel", de);
+	}
+}
+
+extern function isInsideALink(el: Node): boolean from "(el => el.parentElement !== null && el.parentElement.closest('a[href]') !== null)(#)";
+
+// Window hears nothing of an event stopped on its way, so its touches are told here, and a link around the view, which the
+// browser would follow without Router, is not followed, as on the other hosts.
+function stopAt(el: Node, de: DomEvent): void {
+	if (de.cancelBubble) { return; }
+	hearTouches(de);
+	if (de.type === "click" && isInsideALink(el)) { de.preventDefault(); }
+	de.stopPropagation();
 }
 
 // The page moves the focus on the mousedown that follows a press's pointerdown, for a finger only at its tap.
@@ -972,14 +1012,7 @@ function watchFocus(): void {
 function watchTouches(): void {
 	if (touchWatching) { return; }
 	touchWatching = true;
-	window.addEventListener("pointermove", (de: DomEvent): void => {
-		for (const el of touchElements.slice(0)) { fireTouchRoutes(el, "touchmove", de); }
-	});
-	window.addEventListener("pointerup", (de: DomEvent): void => {
-		lastPointerUp = de.timeStamp;
-		endTouches("touchend", de);
-	});
-	window.addEventListener("pointercancel", (de: DomEvent): void => { endTouches("touchcancel", de); });
+	for (const heard of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) { window.addEventListener(heard, hearTouches); }
 }
 
 extern function enterHead(node: Node): void from
@@ -1369,15 +1402,6 @@ export function domHost(): Host {
 				watchTouches();
 				if (!touchRoutes.has(el)) {
 					touchRoutes.set(el, []);
-					listen(el, "pointerdown", (de: DomEvent): void => {
-						if (de.timeStamp !== touchStamp) {
-							touchStamp = de.timeStamp;
-							touchElements = [];
-							touchPointer = de.pointerId;
-						}
-						touchElements.push(el);
-						fireTouchRoutes(el, "touchstart", de);
-					}, false);
 					keep(el, (): void => { touchRoutes.delete(el); });
 				}
 				(touchRoutes.get(el) as DomTouchRoute[]).push({ type, handler });
@@ -1439,6 +1463,7 @@ export function domHost(): Host {
 				if (type === "valuechange") {
 					ev.value = el.checked ? "true" : "false";
 					handler(ev);
+					if (ev.propagationStopped) { stopAt(el, de); }
 					if (switchValues.has(el)) { el.checked = switchValues.get(el) as boolean; }
 					return;
 				}
@@ -1483,6 +1508,7 @@ export function domHost(): Host {
 				handler(ev);
 				if (type === "pointerdown") { keepsFocus = ev.defaultPrevented; }
 				if (type === "keydown" && ev.defaultPrevented) { de.preventDefault(); }
+				if (ev.propagationStopped) { stopAt(el, de); }
 			}, false);
 		},
 		append: (parent: HostNode, child: HostNode): void => {

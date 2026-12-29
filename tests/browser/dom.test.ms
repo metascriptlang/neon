@@ -139,6 +139,7 @@ extern function sheetWrites(): int32 from "(() => { const s = document.querySele
 extern class SheetGroup {}
 extern function sheetGroup(cls: cstring): SheetGroup | null from "(c => [...document.querySelector('style[data-neon-sheet]').sheet.cssRules].find(r => r.cssText.includes('.' + c + ' ')) ?? null)(#)";
 extern function sameRule(a: SheetGroup | null, b: SheetGroup | null): boolean from "((a, b) => a !== null && a === b)(#, #)";
+extern function pageHash(): string from "(() => location.hash)()";
 extern function colorOf(el: Node): string from "(e => getComputedStyle(e).color)(#)";
 
 test "nodes mounting a class the sheet already holds leave the style element alone" {
@@ -750,6 +751,48 @@ test "a key whose onKeyDown prevents its default is kept from the page and submi
 	const page = probe(el).getAttribute("title");
 	assert page === "true false false" && seen === "a false;b true;Enter true;", `${page} ${seen}`;
 	probe(around).remove();
+}
+
+test "an event a handler stops reaches no view around it, and the touch it belongs to still begins, moves and ends for all of them" {
+	const h = domHost();
+	const link = h.createElement("a");
+	h.append(documentBody(), link);
+	h.setAttr(link, "href", "#neon-followed");
+	const around = h.createElement("view");
+	h.append(link, around);
+	const el = h.createElement("view");
+	h.append(around, el);
+	h.setAttr(el, "id", "neon-stop-probe");
+	let seen = "";
+	let stops = true;
+	for (const name of ["onKeyDown", "onPointerDown", "onPointerMove", "onPointerUp", "onClick"]) {
+		h.addEvent(el, name, (e: NeonEvent): void => { seen += `${e.type};`; if (stops) { e.stopPropagation(); } });
+		h.addEvent(around, name, (e: NeonEvent): void => { seen += `around ${e.type};`; });
+	}
+	for (const node of [el, around]) {
+		for (const name of ["onTouchStart", "onTouchMove", "onTouchEnd"]) {
+			h.addEvent(node, name, (e: NeonEvent): void => { seen += `${node === el ? "" : "around "}${e.type};`; });
+		}
+	}
+	const said = (type: string, made: string): string => {
+		seen = "";
+		window.eval(`document.getElementById('neon-stop-probe').dispatchEvent(new ${made}('${type}', { key: 'a', bubbles: true, cancelable: true, composed: true }))`);
+		return seen;
+	};
+	const key = said("keydown", "KeyboardEvent");
+	const down = said("pointerdown", "PointerEvent");
+	const move = said("pointermove", "PointerEvent");
+	const up = said("pointerup", "PointerEvent");
+	const click = said("click", "MouseEvent");
+	assert `${key} ${click}` === "keydown; click;", `${key} ${click}`;
+	assert `${down} ${move} ${up}` === "pointerdown;touchstart;around touchstart; pointermove;touchmove;around touchmove; pointerup;touchend;around touchend;", `${down} ${move} ${up}`;
+	assert pageHash() !== "#neon-followed", "a stopped click follows no link around it";
+	stops = false;
+	const heard = `${said("keydown", "KeyboardEvent")} ${said("pointerdown", "PointerEvent")} ${said("click", "MouseEvent")}`;
+	assert heard === "keydown;around keydown; pointerdown;around pointerdown;touchstart;around touchstart; click;around click;", heard;
+	assert pageHash() === "#neon-followed", "one let through does";
+	window.eval("history.replaceState(null, '', location.pathname + location.search)");
+	probe(link).remove();
 }
 
 test "Switch is a role=switch checkbox whose change reports the new value and then returns to the controlled one" {
