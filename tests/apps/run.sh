@@ -165,6 +165,7 @@ expect_bundle bundlePlainApp "platform/browser/dom" "void2d/types gpu/door rende
 expect_bundle bundleSvgApp "platform/browser/svg components/svg/markup" "platform/browser/media platform/browser/camera platform/browser/captureServices"
 uncalledApis="platform/browser/pointerLock platform/browser/vibration platform/browser/clipboard platform/browser/asyncStorage platform/browser/netInfo platform/browser/permissions platform/browser/geolocation platform/browser/haptics platform/browser/deviceInfo platform/browser/localization platform/browser/notifications platform/browser/captureServices platform/browser/appServices platform/browser/accessibilityInfo api/pageScroll"
 expect_bundle bundleIndexApp "platform/browser/dom" "components/svg/markup platform/browser/media $uncalledApis"
+expect_bundle bundleCollapsibleApp "components/collapsible motion/neon" "motion/wake player"
 expect_guest_free_of guestPlainApp "void|pulse"
 expect_no_void bundlePlainApp
 expect_no_void bundleSvgApp
