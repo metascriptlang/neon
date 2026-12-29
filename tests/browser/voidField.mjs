@@ -90,6 +90,11 @@ await step("a view dragged out of the canvas hears the moves and the release the
 	await page.mouse.up();
 }, () => `${last("dragged")} ${last("released")}`, "404,262 404,262");
 await step("a press asks for the pointer and gets it", () => page.mouse.click(385, 185), () => last("lock"), "given");
+await step("with the clipboard kept from it, the app reads what it wrote itself", press(`${command}+e`), () => last("clipboard"), "|tiếng app");
+await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+await page.evaluate(() => navigator.clipboard.writeText("from the page"));
+await step("given it, the app reads the page's and writes its own", press(`${command}+e`), () => last("clipboard"), "from the page|tiếng app");
+await step("which the page then reads", async () => {}, () => page.evaluate(() => navigator.clipboard.readText()), "tiếng app");
 for (const line of said.filter((l) => l.startsWith("uncaught"))) { failed++; console.log(line); }
 said.length = 0;
 await page.goto(`http://127.0.0.1:${port}/${out}/shipped/framed.html`);

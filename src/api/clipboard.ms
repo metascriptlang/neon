@@ -6,6 +6,8 @@ when (js && !server) {
 	import { nativeClipboardServices as platform } from "../platform/native/clipboard";
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionClipboardServices as platform } from "../platform/ion/clipboard";
+} else when (emcc) {
+	import { pageClipboardServices as platform } from "../platform/sokol/pageClipboard";
 } else {
 	import type { ClipboardServices } from "./clipboardServices";
 	const platform: ClipboardServices | null = null;

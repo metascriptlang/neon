@@ -8,8 +8,15 @@ import { NeonEvent, preventDefault } from "../../src/render/event";
 import { ViewHandle, Void, View, Text, TextInput, TextSelection } from "../../src/components/primitives";
 import { requestPointerLock, exitPointerLock } from "../../src/components/pointerLock";
 import { FontFace, FontFaces } from "../../src/render/fontFaces";
+import { Clipboard } from "../../src/api/clipboard";
 import { asset } from "../../../void/src/loader/asset";
 import { canvasOptions, runCanvas } from "../../src/platform/sokol/canvas";
+
+async function throughClipboard(): Promise<void> {
+	const before = await Clipboard.getString();
+	Clipboard.setString("tiếng app");
+	console.log(`field clipboard ${before}|${await Clipboard.getString()}`);
+}
 
 let pad: ViewHandle | null = null;
 
@@ -53,5 +60,6 @@ function App(): NeonNode {
 const options = canvasOptions(400, 200);
 options.onKey = (e: NeonEvent): void => {
 	if (e.type === "keydown" && e.key === "o" && (e.metaKey || e.ctrlKey)) { console.log("field window o"); e.stopPropagation(); }
+	if (e.type === "keydown" && e.key === "e" && (e.metaKey || e.ctrlKey)) { throughClipboard(); e.stopPropagation(); }
 };
 exit(runCanvas(options, App));
