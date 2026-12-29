@@ -165,7 +165,7 @@ export class InputRouter {
 		if (target !== null) {
 			const down = this.keyEvent("keydown", input);
 			fireTerminalEventWith(target as TerminalNode, "onKeyDown", down);
-			if (down.propagationStopped) { return; }
+			if (down.propagationStopped || down.defaultPrevented) { return; }
 			if (isTextInput(target as TerminalNode)) {
 				const press = this.keyEvent("keypress", input);
 				fireTerminalEventWith(target as TerminalNode, "onKeyPress", press);

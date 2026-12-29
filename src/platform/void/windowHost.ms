@@ -667,6 +667,7 @@ function dispatchKey(a: WindowArea, e: AreaKeyEvent, ev: NeonEvent, goesBack: bo
 		return;
 	}
 	a.vh.keyDown(ev);
+	if (ev.defaultPrevented) { return; }
 	if (goesBack && e.action === AreaKeyAction.Press && !ev.propagationStopped && chordBack(e, ev.code)) {
 		dispatchHardwareBackPress();
 		return;

@@ -58,6 +58,8 @@ test "a Modal in Chrome is a fixed dialog over the viewport in body, and Escape 
 	const box = js("const r = document.querySelector('.neon-modal').getBoundingClientRect(); return `${getComputedStyle(document.querySelector('.neon-modal')).position} ${r.left} ${r.top} ${r.width === innerWidth} ${r.height === innerHeight}`;");
 	assert box === "fixed 0 0 true true", "covers the viewport: " + box;
 	assert (layer as HTMLElement).getAttribute("aria-modal") === "true", "a modal dialog for assistive tech";
+	js("const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); e.preventDefault(); document.dispatchEvent(e); return 1;");
+	assert closes === 0, "an Escape a handler prevented asks for nothing";
 	js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1;");
 	await sleepAsync(50);
 	assert closes === 1 && document.body.querySelector(".neon-modal") === null, "Escape closed it: " + closes.toString();

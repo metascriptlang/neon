@@ -175,11 +175,12 @@ function buttonOf(button: int32): int32 {
 export interface SokolInput {
 	area: WindowArea;
 	pending: AppEvent | null;
+	keyPrevented: boolean;
 	touch: TouchGesture;
 }
 
 export function sokolInput(area: WindowArea): SokolInput {
-	return { area, pending: null, touch: new TouchGesture(area) };
+	return { area, pending: null, keyPrevented: false, touch: new TouchGesture(area) };
 }
 
 // The modifiers that chose the text: Shift, Option on a Mac, and AltGr, which a window reports as Ctrl+Alt.
@@ -206,7 +207,9 @@ function sendKey(s: SokolInput, e: AppEvent, action: AreaKeyAction, text: string
 		text,
 		imeHandled: false,
 	};
-	return deliverKey(s.area, key, name.code);
+	const ev = deliverKey(s.area, key, name.code);
+	s.keyPrevented = ev.defaultPrevented;
+	return ev;
 }
 
 function press(e: AppEvent): AreaKeyAction {
@@ -221,8 +224,8 @@ export function flushKey(s: SokolInput): void {
 }
 
 // A browser and iPadOS act on a key as soon as its event ends, so a chord, which no text follows, is sent inside it, and
-// one a handler stopped is kept from them. A paste is not on a page, which hands over its clipboard only once the browser
-// acts.
+// one a handler stopped or prevented is kept from them. A paste it only stopped is not on a page, which hands over its
+// clipboard only once the browser acts.
 when (emcc || ios) {
 	function isChord(e: AppEvent): boolean {
 		const mods = modsOf(e);
@@ -230,10 +233,10 @@ when (emcc || ios) {
 	}
 
 	function keepFromSystem(ev: NeonEvent): void {
-		if (!ev.propagationStopped || ev.isComposing) { return; }
+		if (ev.isComposing || !(ev.propagationStopped || ev.defaultPrevented)) { return; }
 		when (emcc) {
 			const command = editCommand(targetPlatform(), ev);
-			if (command !== null && command.action === EditAction.Paste) { return; }
+			if (!ev.defaultPrevented && command !== null && command.action === EditAction.Paste) { return; }
 		}
 		consumeEvent();
 	}
@@ -277,7 +280,7 @@ export function deliverAppEvent(s: SokolInput, e: AppEvent): void {
 		AppEventType.Char => {
 			const text = fromCodePoint(e.charCode as number);
 			if (s.pending === null) {
-				if (printable(text) && !isChord(e)) { deliverText(s.area, text); }
+				if (printable(text) && !isChord(e) && !s.keyPrevented) { deliverText(s.area, text); }
 				return;
 			}
 			const typed = s.pending as AppEvent;

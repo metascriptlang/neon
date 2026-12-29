@@ -1,8 +1,8 @@
 import { element } from "../../src/macros/ui/element";
 import { TextInput, View, Void } from "../../src/components/primitives";
-import { AreaPointerDevice, AreaPointerKind } from "../../src/render/voidAreaHandle";
+import { AreaKeyAction, AreaKeyMod, AreaPointerDevice, AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest } from "../../src/platform/raiser/native";
-import { WindowArea, deliverPointer, drainInput } from "../../src/platform/void/windowHost";
+import { WindowArea, deliverKey, deliverPointer, drainInput } from "../../src/platform/void/windowHost";
 import { FakeLock, openLockable } from "./lockWindow";
 import { sleepAsync } from "std/core/promise";
 
@@ -103,6 +103,24 @@ test "a guest's press leaves its host's focus where it is when the guest says so
 	press(area, 20.0, 70.0);
 	const lost = heard(p);
 	assert lost === "around false" && area.vh.focused() !== field, lost;
+	assert errors.length === 0, errors.join(" | ");
+}
+
+test "a key a guest's onKeyDown prevents does not type into the guest's field" {
+	const p = program();
+	assert p !== null, errors.join(" | ");
+	const area = openLockable(element(<Void>
+		<View style={{ height: 100 }}><GuestSlot program={p} view="typing" /></View>
+	</Void>), null);
+	area.vh.layout(area.logicalWidth(), area.logicalHeight());
+	press(area, 20.0, 20.0);
+	const none = 0 as BitSet<AreaKeyMod>;
+	for (const text of ["a", "x", "b"]) {
+		deliverKey(area, { action: AreaKeyAction.Press, key: 0 as int32, scancode: 0 as int32, mods: none, consumedMods: none, unshifted: 0 as int32, text, imeHandled: false }, "");
+		drainInput(area);
+	}
+	const typed = heard(p);
+	assert typed === "a ab", `${typed} ${errors.join(" | ")}`;
 	assert errors.length === 0, errors.join(" | ");
 }
 

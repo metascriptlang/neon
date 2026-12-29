@@ -1356,7 +1356,7 @@ export function domHost(): Host {
 			}
 			if (type === "requestclose") {
 				const escape = (de: DomEvent): void => {
-					if (de.key !== "Escape") { return; }
+					if (de.key !== "Escape" || de.defaultPrevented) { return; }
 					const ev = neonEvent(type);
 					ev.timeStamp = de.timeStamp;
 					handler(ev);
@@ -1426,7 +1426,7 @@ export function domHost(): Host {
 			}
 			if (type === "pointerdown") { watchFocus(); }
 			listen(el, domType, (de: DomEvent): void => {
-				if (type === "submitediting" && (de.key !== "Enter" || de.isComposing)) { return; }
+				if (type === "submitediting" && (de.key !== "Enter" || de.isComposing || de.defaultPrevented)) { return; }
 				if (type === "press") {
 					let owner: Node | null = de.target;
 					while (owner !== null && !presses.has(owner as Node)) { owner = (owner as Node).parentNode; }
@@ -1479,9 +1479,10 @@ export function domHost(): Host {
 				if (type === "press" && ev.pointerOrigin && lastPointerUp >= 0) {
 					ev.timeStamp = lastPointerUp;
 				}
-				ev.defaultPrevented = type === "pointerdown" && keepsFocus;
+				ev.defaultPrevented = type === "pointerdown" ? keepsFocus : type === "keydown" && de.defaultPrevented;
 				handler(ev);
 				if (type === "pointerdown") { keepsFocus = ev.defaultPrevented; }
+				if (type === "keydown" && ev.defaultPrevented) { de.preventDefault(); }
 			}, false);
 		},
 		append: (parent: HostNode, child: HostNode): void => {

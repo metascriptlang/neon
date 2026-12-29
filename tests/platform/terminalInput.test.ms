@@ -1,6 +1,6 @@
 import { createSignal } from "../../src/core/signal";
 import { NeonNode } from "../../src/render/node";
-import { NeonEvent, stopPropagation } from "../../src/render/event";
+import { NeonEvent, stopPropagation, preventDefault } from "../../src/render/event";
 import { View, Text, TextInput, Pressable } from "../../src/components/primitives";
 import { framePending, setFrameDriver } from "../../src/animation/frame";
 import { TerminalRun, runTerminal } from "../../src/platform/terminal/run";
@@ -316,5 +316,27 @@ test "an input that is not editable takes no text and loses none" {
 	press(fake, terminal, "\x7f");
 	press(fake, terminal, "\x1b[200~paste\x1b[201~");
 	assert changes.length === 0 && fake.screen.text(0).startsWith("keep"), changes.join(",");
+	run.stop();
+}
+
+test "onKeyDown that prevents the default keeps a key from the field, and Tab from moving the focus" {
+	const log = new Log();
+	let prevents = false;
+	const [run, fake, terminal] = start(<View>
+		<TextInput onKeyDown={(e: NeonEvent): void => { if (prevents) { e.preventDefault(); } }}
+			onKeyPress={(e: NeonEvent): void => { log.lines.push("key " + e.key); }}
+			onChangeText={(t: string): void => { log.lines.push("text " + t); }}
+			onBlur={(e: NeonEvent): void => { log.lines.push("blur"); }} />
+		<Pressable><Text>go</Text></Pressable>
+	</View>);
+	press(fake, terminal, TAB);
+	press(fake, terminal, "a");
+	prevents = true;
+	press(fake, terminal, "b");
+	press(fake, terminal, TAB);
+	prevents = false;
+	press(fake, terminal, "c");
+	press(fake, terminal, TAB);
+	assert log.lines.join(",") === "key a,text a,key c,text ac,key Tab,blur", log.lines.join(",");
 	run.stop();
 }

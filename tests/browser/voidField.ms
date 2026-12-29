@@ -4,7 +4,7 @@
 import { exit } from "std/process";
 import { element } from "../../src/macros/ui/element";
 import { NeonNode } from "../../src/render/node";
-import { NeonEvent } from "../../src/render/event";
+import { NeonEvent, preventDefault } from "../../src/render/event";
 import { ViewHandle, Void, View, Text, TextInput, TextSelection } from "../../src/components/primitives";
 import { requestPointerLock, exitPointerLock } from "../../src/components/pointerLock";
 import { FontFace, FontFaces } from "../../src/render/fontFaces";
@@ -27,7 +27,10 @@ function App(): NeonNode {
 	const mono: FontFace[] = [{ family: "Fetched", src: asset("../../../void/tests/fonts/cascadiaSubset.ttf") }];
 	return element(<Void style={{ backgroundColor: "#ffffff", padding: 10, alignItems: "flex-start" }}>
 		<TextInput autoFocus={true} style={{ height: 40, width: 360, color: "#000000" }}
-			onKeyDown={(e: NeonEvent): void => { if (e.key !== "k") { e.stopPropagation(); } }}
+			onKeyDown={(e: NeonEvent): void => {
+				if (e.key === "q") { e.preventDefault(); }
+				else if (e.key !== "k") { e.stopPropagation(); }
+			}}
 			onChangeText={(t: string): void => { console.log(`field text ${t}`); }}
 			onSelectionChange={(s: TextSelection): void => { console.log(`field selection ${s.start}-${s.end as number}`); }}
 			onSubmitEditing={(): void => { console.log("field submitted"); }}

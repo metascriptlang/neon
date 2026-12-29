@@ -71,6 +71,7 @@ export function stopPropagation(this e: NeonEvent): void {
 
 // From onPointerDown or onPointerDownCapture: the press leaves the focus, and a field's caret, where they are, as
 // preventDefault() on a page's mousedown does. The nodes around still hear the press.
+// From onKeyDown: the key's own action does not happen, as on a page's keydown; an input method keeps the keys it composes with.
 export function preventDefault(this e: NeonEvent): void {
 	e.defaultPrevented = true;
 }

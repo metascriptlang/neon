@@ -1,6 +1,6 @@
 import { element } from "../../src/macros/ui/element";
 import { render } from "../../src/render/host";
-import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE, stopPropagation } from "../../src/render/event";
+import { NeonEvent, DOM_DELTA_PIXEL, DOM_DELTA_LINE, stopPropagation, preventDefault } from "../../src/render/event";
 import { AreaLayer, VoidAreaHandle, AreaKeyEvent, AreaKeyMod, AreaPointerDevice, AreaPointerEvent, AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { Void, View, ViewHandle, Text, TextInput, ScrollView, Pressable } from "../../src/components/primitives";
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
@@ -1084,4 +1084,27 @@ test "a wrapping grid of 104 Texts with a text stroke settles its frames in a wi
 		assert !framePending(), `the grid settles within 600 frames: ${frames}`;
 		setFrameDriver(null);
 	}
+}
+
+test "a key whose onKeyDown prevents its default does not type, not even the second letter it brings" {
+	const log: string[] = [];
+	const s = openCanvas(element(<Void>
+		<View onKeyDown={(e: NeonEvent): void => { log.push(`around ${e.key} ${e.defaultPrevented}`); }}>
+			<TextInput autoFocus={true} style={{ width: 100, height: 24 }}
+				onKeyDown={(e: NeonEvent): void => { if (e.key === "x" || e.key === "^") { e.preventDefault(); } }}
+				onKeyPress={(e: NeonEvent): void => { log.push(`press ${e.key}`); }}
+				onChangeText={(t: string): void => { log.push(`text ${t}`); }} />
+		</View>
+	</Void>));
+	const strike = (keyCode: int32, chars: string): void => {
+		deliverAppEvent(s, keyDown(keyCode, 0 as uint32));
+		for (let i = 0; i < chars.length; i += 1) { deliverAppEvent(s, typed(chars.charCodeAt(i) as uint32, 0 as uint32)); }
+		deliverAppEvent(s, keyUp(keyCode));
+		flush();
+	};
+	strike(65 as int32, "a");
+	strike(88 as int32, "x");
+	strike(87 as int32, "^w");
+	strike(66 as int32, "b");
+	assert log.join("|") === "around a false|press a|text a|around x true|around ^ true|around b false|press b|text ab", log.join("|");
 }

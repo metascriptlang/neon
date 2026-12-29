@@ -3520,6 +3520,7 @@ export function createVoidHostWith(
 
 	const keyDown = (e: NeonEvent): void => {
 		bubble("onKeyDown", e);
+		if (e.defaultPrevented) { return; }
 		if (e.key === "Escape" && !e.repeat && !e.propagationStopped && !e.isComposing && !e.imeHandled) {
 			const modal = modalHearingKeys();
 			if (modal !== null) {

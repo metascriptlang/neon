@@ -1,6 +1,6 @@
 import { flush } from "../../src/core/runtime";
 import { NeonNode } from "../../src/render/node";
-import { NeonEvent, stopPropagation } from "../../src/render/event";
+import { NeonEvent, stopPropagation, preventDefault } from "../../src/render/event";
 import { render } from "../../src/render/host";
 import { AreaKeyAction, AreaKeyEvent, AreaKeyMod, AreaPointerKind } from "../../src/render/voidAreaHandle";
 import { Void, View, Text, TextInput } from "../../src/components/primitives";
@@ -27,8 +27,10 @@ function Page(props: ScreenProps<StackParams>): NeonNode {
 	return <View style={{ width: 200, height: 100 }}><Text>page</Text></View>;
 }
 
+let prevents = false;
+
 function Field(props: ScreenProps<StackParams>): NeonNode {
-	return <TextInput style={{ width: 200, height: 40 }} onKeyDown={(e: NeonEvent): void => { stopPropagation(e); }} />;
+	return <TextInput style={{ width: 200, height: 40 }} onKeyDown={(e: NeonEvent): void => { if (prevents) { e.preventDefault(); } else { e.stopPropagation(); } }} />;
 }
 
 function loadedFont(): FontId {
@@ -141,7 +143,7 @@ test "a BackHandler listener that returns true consumes the mapped input" {
 	stop();
 }
 
-test "a keydown handler that stops propagation keeps the chord from going back, with the field mounted in place so the click lands on it" {
+test "a keydown handler that stops propagation or prevents the default keeps the chord from going back, with the field mounted in place so the click lands on it" {
 	const areas: WindowArea[] = [];
 	const ref = createNavigationContainerRef();
 	const stop = openArea((): NeonNode => <NavigationContainer ref={ref}>
@@ -156,7 +158,10 @@ test "a keydown handler that stops propagation keeps the chord from going back, 
 	mouse(areas[0], 1 as int32, true);
 	mouse(areas[0], 1 as int32, false);
 	const chord = backChord();
-	press(areas[0], chord.code, chord.mods);
-	assert ref.currentPath() === "Detail", ref.currentPath();
+	for (const prevented of [false, true]) {
+		prevents = prevented;
+		press(areas[0], chord.code, chord.mods);
+		assert ref.currentPath() === "Detail", `${prevented} ${ref.currentPath()}`;
+	}
 	stop();
 }

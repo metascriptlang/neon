@@ -1,4 +1,4 @@
-import { Pressable, View, ViewHandle, Void } from "../../../src/components/primitives";
+import { Pressable, TextInput, View, ViewHandle, Void } from "../../../src/components/primitives";
 import { requestPointerLock, exitPointerLock, hasPointerLock } from "../../../src/components/pointerLock";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { NeonEvent, preventDefault } from "../../../src/render/event";
@@ -35,6 +35,7 @@ export function leaveScene(): void { (scene as VoidAreaHandle).exitPointerLock()
 export function panes(root: int32): void { mountGuest(root, Panes); }
 export function bar(root: int32): void { mountGuest(root, Bar); }
 export function button(root: int32): void { mountGuest(root, Button); }
+export function typing(root: int32): void { mountGuest(root, Typing); }
 
 function Panes(): NeonNode {
 	return element(<View style={{ flexDirection: "row" }}>
@@ -61,4 +62,10 @@ function Bar(): NeonNode {
 		<View style={{ width: 100, height: 50 }} onPointerDown={(e: NeonEvent): void => { e.preventDefault(); }} />
 		<View style={{ width: 100, height: 50 }} />
 	</View>);
+}
+
+function Typing(): NeonNode {
+	return element(<TextInput style={{ width: 100, height: 40 }}
+		onKeyDown={(e: NeonEvent): void => { if (e.key === "x") { e.preventDefault(); } }}
+		onChangeText={(t: string): void => { heard.push(t); }} />);
 }

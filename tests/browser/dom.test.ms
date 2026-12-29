@@ -2,7 +2,7 @@ import { requestFrame } from "../../src/animation/frame";
 import { domHost, documentBody } from "../../src/platform/browser/dom";
 import { HostNode } from "../../src/render/hostTypes";
 import { Style, emptyStyle, setStyleField } from "../../src/render/style";
-import { NeonEvent } from "../../src/render/event";
+import { NeonEvent, preventDefault } from "../../src/render/event";
 import { bindAttr } from "../../src/render/host";
 import { createSignal } from "../../src/core/signal";
 import { createRoot } from "../../src/core/owner";
@@ -734,6 +734,22 @@ test "Enter submits a TextInput with its value, and the focus capability moves t
 	}
 	assert seen === "submitediting neon;focus;blur;", "events: " + seen;
 	probe(el).remove();
+}
+
+test "a key whose onKeyDown prevents its default is kept from the page and submits nothing, and the node around hears that" {
+	const h = domHost();
+	const around = mount("view");
+	const el = h.createElement("textinput");
+	h.append(around, el);
+	h.setAttr(el, "id", "neon-prevent-probe");
+	let seen = "";
+	h.addEvent(el, "onKeyDown", (e: NeonEvent): void => { if (e.key !== "a") { e.preventDefault(); } });
+	h.addEvent(el, "onSubmitEditing", (e: NeonEvent): void => { seen += "submitted;"; });
+	h.addEvent(around, "onKeyDown", (e: NeonEvent): void => { seen += `${e.key} ${e.defaultPrevented};`; });
+	window.eval("{ const el = document.getElementById('neon-prevent-probe'); el.title = ['a', 'b', 'Enter'].map((key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))).join(' '); }");
+	const page = probe(el).getAttribute("title");
+	assert page === "true false false" && seen === "a false;b true;Enter true;", `${page} ${seen}`;
+	probe(around).remove();
 }
 
 test "Switch is a role=switch checkbox whose change reports the new value and then returns to the controlled one" {

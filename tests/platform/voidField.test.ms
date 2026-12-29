@@ -2,7 +2,7 @@ import { createSignal, Accessor } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
 import { flush } from "../../src/core/runtime";
 import { render } from "../../src/render/host";
-import { NeonEvent, neonEvent, DOM_DELTA_PIXEL } from "../../src/render/event";
+import { NeonEvent, neonEvent, preventDefault, DOM_DELTA_PIXEL } from "../../src/render/event";
 import { NeonNode } from "../../src/render/node";
 import { View, TextInput, TextInputHandle, TextSelection } from "../../src/components/primitives";
 import { Show } from "../../src/macros/ui/flow";
@@ -737,4 +737,26 @@ test "a field draws in its style's family and weight, and in the area's own face
 	setNamed(false);
 	flush();
 	assert labelOf(top(vh)).textStyle().font !== font, "the area's face again";
+}
+
+test "onKeyDown that prevents the default keeps the key's edit, submit and paste from the field" {
+	const vh = host();
+	const log: string[] = [];
+	let prevents = true;
+	const _none = vh.useClipboard({ write: (t: string): boolean => true, read: (): string => "pasted" });
+	render(element(<View onKeyDown={(e: NeonEvent): void => { if (prevents) { e.preventDefault(); } }}>
+		<TextInput defaultValue="ab" onChangeText={(t: string): void => { log.push(t); }}
+			onSubmitEditing={(): void => { log.push("submitted"); }} />
+	</View>), vh.host, vh.root);
+	vh.focus(field(vh, 0));
+	const keys = (): void => {
+		vh.keyDown(key("Backspace"));
+		vh.keyDown(command("v"));
+		vh.keyDown(key("Enter"));
+	};
+	keys();
+	assert log.length === 0 && shown(field(vh, 0)) === "ab", log.join("|");
+	prevents = false;
+	keys();
+	assert log.join("|") === "a|apasted|submitted", log.join("|");
 }
