@@ -40,7 +40,7 @@ import {
 	AreaResize, AreaPointerEvent, AreaKeyEvent, AreaPreedit, Unsubscribe,
 } from "../../render/voidAreaHandle";
 import {
-	GuestScene3D, gltfMaterialsOf, sceneRegion, mountGuestScene, closeGuestScene, setNumbers, setText as setPropText, setMesh, setHandler,
+	GuestScene3D, gltfMaterialsOf, sceneRegion, mountGuestScene, closeGuestScene, settleLeaving, setNumbers, setText as setPropText, setMesh, setHandler,
 } from "./scene3dHost";
 import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { homeDir } from "std/os";
@@ -285,6 +285,7 @@ function guestCall<T>(p: GuestProgram, run: () => T): T {
 	} finally {
 		p.running = false;
 		calling = outer;
+		if (outer === null) { settleLeaving(); }
 		if (p.wokeRunning) {
 			p.wokeRunning = false;
 			arm(p);

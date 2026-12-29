@@ -2,7 +2,7 @@ import { accessor, createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, RibbonContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, GlowingContent, WarmedScene, MorphFlagContent, PictureScene, LooseSceneContent } from "./scene3dViews";
+import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, RibbonContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, GlowingContent, WarmedScene, MorphFlagContent, PictureScene, ShownPicture, OrphanedPicture, PictureList, LooseSceneContent } from "./scene3dViews";
 import { Pointer3DEvent } from "../../../src/components/scene3d";
 import { stopPropagation } from "../../../src/render/event";
 import { vec3 } from "../../../../void/src/math/math3d";
@@ -31,6 +31,25 @@ const [pictureWidth, setPictureWidthValue] = createSignal<int32>(128);
 
 export function picture(root: int32): void {
 	mountGuest(root, (): NeonNode => PictureScene(words, pictureWidth));
+}
+
+const [pictureShown, setPictureShownValue] = createSignal<boolean>(true);
+
+export function shownPicture(root: int32): void {
+	mountGuest(root, (): NeonNode => ShownPicture(words, pictureWidth, pictureShown));
+}
+
+export function orphanedPicture(root: int32): void {
+	mountGuest(root, (): NeonNode => OrphanedPicture(words, pictureWidth, pictureShown));
+}
+
+export function pictureList(root: int32): void {
+	mountGuest(root, (): NeonNode => PictureList(items, pictureWidth));
+}
+
+export function showPicture(shown: boolean): void {
+	setPictureShownValue(shown);
+	flush();
 }
 
 export function looseScene(root: int32): void {

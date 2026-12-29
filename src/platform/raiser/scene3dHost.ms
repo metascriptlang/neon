@@ -288,8 +288,10 @@ export function setMesh(node: HostNode, name: string, vertices: number[], indice
 
 function childrenOf(p: Proxy3D): NeonNode {
 	return (host: Host, node: HostNode, before: HostNode | null): void => {
-		p.inner = new Inner(host, node, getOwner());
+		const inner = new Inner(host, node, getOwner());
+		p.inner = inner;
 		onCleanup((): void => {
+			if (p.inner !== inner) { return; }
 			p.inner = null;
 			for (const child of p.children) { forgetMount(child); }
 		});
@@ -561,10 +563,17 @@ function pictureOf(p: Proxy3D, children: NeonNode): NeonNode {
 	const b = p.bag;
 	const number = b.atMount("picture") as int32;
 	const pictures = useContext(guestPictures) as Map<int32, MaterialId>;
-	onCleanup((): void => { pictures.delete(number); });
+	let mine: MaterialId | null = null;
+	onCleanup((): void => {
+		const shown = pictures.get(number);
+		if (shown !== undefined && mine !== null && shown.index === mine.index && shown.generation === mine.generation) { pictures.delete(number); }
+	});
 	return RenderTexture({
 		width: needed<int32>(p, "width", b.whole("width")), height: needed<int32>(p, "height", b.whole("height")), children,
-		ref: (made: RenderTextureHandle): void => { pictures.set(number, made.material); },
+		ref: (made: RenderTextureHandle): void => {
+			mine = made.material;
+			pictures.set(number, made.material);
+		},
 	});
 }
 
@@ -774,10 +783,53 @@ function mountChild(p: Proxy3D): void {
 	});
 }
 
+interface Leaving {
+	dispose: Dispose;
+	report: (message: string) => void;
+}
+
+// A guest removes a row's nodes first to last, one call each, where an owner lets go last to first. So what holds a
+// RenderTexture is let go once the guest's call is over, after the Mesh that shows it.
+const leaving: Leaving[] = [];
+
+function holdsPicture(p: Proxy3D): boolean {
+	return p.tag === "renderTexture" || p.children.some(holdsPicture);
+}
+
+// The guest may place the same nodes again before their first mount has let go, as a move in a list does.
+function forgetMounts(p: Proxy3D): void {
+	p.inner = null;
+	for (const child of p.children) {
+		forgetMount(child);
+		forgetMounts(child);
+	}
+}
+
+function reportOf(p: Proxy3D): (message: string) => void {
+	let top = p;
+	while (top.parent !== null) { top = top.parent as Proxy3D; }
+	for (const scene of mounted) {
+		if (scene.proxy === top) { return scene.report; }
+	}
+	throw new Error(`<${p.tag}> left a scene that is not mounted`);
+}
+
+export function settleLeaving(): void {
+	while (leaving.length > 0) {
+		const left = leaving.pop() as Leaving;
+		try { left.dispose(); } catch (error) { left.report(`Scene3D: ${error.message}`); }
+	}
+}
+
 function unmount(p: Proxy3D): void {
 	const dispose = p.dispose;
 	p.dispose = null;
-	if (dispose !== null) { dispose(); }
+	if (dispose !== null) {
+		if (holdsPicture(p)) {
+			leaving.push({ dispose, report: reportOf(p) });
+			forgetMounts(p);
+		} else { dispose(); }
+	}
 	const marker = p.marker;
 	p.marker = null;
 	const parent = p.parent;

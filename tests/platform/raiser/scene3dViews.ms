@@ -275,25 +275,60 @@ function pictureQuad(rowsFromTop: boolean): MeshData {
 	return mesh;
 }
 
-function PictureContent(top: Accessor<string>, width: Accessor<int32>): NeonNode {
+interface PictureProps {
+	top: Accessor<string>;
+	width: Accessor<int32>;
+	y?: float32 | null;
+}
+
+function Picture(props: PictureProps & { made: (handle: RenderTextureHandle) => void }): NeonNode {
+	return <RenderTexture width={props.width()} height={PICTURE_HEIGHT} ref={props.made}>
+		<Scene2D clear={rgba(0.0, 0.0, 0.0, 0.0)}>
+			<Label text={props.top()} size={20.0} color={INK} maxWidth={PICTURE_WIDTH} textAlign={Align.Center} />
+			<Label text="II" size={20.0} color={INK} maxWidth={PICTURE_WIDTH} textAlign={Align.Right}
+				local={{ x: 0.0, y: 32.0, scaleX: 1.0, scaleY: 1.0, rotation: 0.0, pivotX: 0.0, pivotY: 0.0 }} />
+		</Scene2D>
+	</RenderTexture>;
+}
+
+function Words(props: PictureProps): NeonNode {
 	let made: RenderTextureHandle | null = null;
-	return element(<>
-		<Camera3D position={vec3(0.0, 0.0, 5.0)} />
-		<RenderTexture width={width()} height={PICTURE_HEIGHT} ref={(handle: RenderTextureHandle): void => { made = handle; }}>
-			<Scene2D clear={rgba(0.0, 0.0, 0.0, 0.0)}>
-				<Label text={top()} size={20.0} color={INK} maxWidth={PICTURE_WIDTH} textAlign={Align.Center} />
-				<Label text="II" size={20.0} color={INK} maxWidth={PICTURE_WIDTH} textAlign={Align.Right}
-					local={{ x: 0.0, y: 32.0, scaleX: 1.0, scaleY: 1.0, rotation: 0.0, pivotX: 0.0, pivotY: 0.0 }} />
-			</Scene2D>
-		</RenderTexture>
-		<Mesh name="words" geometry={pictureQuad((made as RenderTextureHandle).rowsFromTop)} material={(made as RenderTextureHandle).material} />
-	</>);
+	return <>
+		<Picture top={props.top()} width={props.width()} made={(handle: RenderTextureHandle): void => { made = handle; }} />
+		<Mesh name="words" geometry={pictureQuad((made as RenderTextureHandle).rowsFromTop)} material={(made as RenderTextureHandle).material}
+			position={vec3(0.0, props.y ?? 0.0, 0.0)} />
+	</>;
+}
+
+function OnWhite(props: { children: NeonNode }): NeonNode {
+	return <Void style={{ flex: 1 }}>
+		<Scene3D background={{ x: 1.0, y: 1.0, z: 1.0, w: 1.0 }}>
+			<Camera3D position={vec3(0.0, 0.0, 5.0)} />
+			{props.children}
+		</Scene3D>
+	</Void>;
 }
 
 export function PictureScene(top: Accessor<string>, width: Accessor<int32>): NeonNode {
-	return element(<Void style={{ flex: 1 }}>
-		<Scene3D background={{ x: 1.0, y: 1.0, z: 1.0, w: 1.0 }}>{PictureContent(top, width)}</Scene3D>
-	</Void>);
+	return element(<OnWhite><Words top={top()} width={width()} /></OnWhite>);
+}
+
+export function ShownPicture(top: Accessor<string>, width: Accessor<int32>, shown: Accessor<boolean>): NeonNode {
+	return element(<OnWhite><Show when={shown()}><Words top={top()} width={width()} /></Show></OnWhite>);
+}
+
+export function OrphanedPicture(top: Accessor<string>, width: Accessor<int32>, shown: Accessor<boolean>): NeonNode {
+	let made: RenderTextureHandle | null = null;
+	return element(<OnWhite>
+		<Show when={shown()}><Picture top={top()} width={width()} made={(handle: RenderTextureHandle): void => { made = handle; }} /></Show>
+		<Mesh name="words" geometry={pictureQuad((made as RenderTextureHandle).rowsFromTop)} material={(made as RenderTextureHandle).material} />
+	</OnWhite>);
+}
+
+export function PictureList(names: Accessor<string[]>, width: Accessor<int32>): NeonNode {
+	return element(<OnWhite>
+		<For each={names()}>{(name: string, at: Accessor<number>): NeonNode => <Words top={name} width={width()} y={name === "a" ? 1.0 : -1.0} />}</For>
+	</OnWhite>);
 }
 
 export function LooseSceneContent(): NeonNode {

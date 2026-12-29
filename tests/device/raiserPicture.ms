@@ -1,15 +1,17 @@
 // A guest's RenderTexture on a Mesh draws, pixel for pixel, what the same component compiled draws, before and after its words
-// and its size change; the words stand the right way up, the second line at the right.
+// and its size change; the words stand the right way up, the second line at the right. Hidden, shown again and moved in a
+// list, it leaves with its Mesh and says nothing; taken away from under a Mesh, it tells the guest and the host draws on.
 //   msc build tests/device/raiserPicture.ms --output=out/raiserPicture && out/raiserPicture   (from the Neon checkout, beside ../void)
-import { createSignal } from "../../src/core/signal";
+import { Accessor, createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
-import { Show } from "../../src/macros/ui/flow";
+import { For } from "../../src/macros/ui/flow";
 import { render } from "../../src/render/host";
+import { NeonNode } from "../../src/render/node";
 import { Void } from "../../src/components/primitives";
 import { AreaFrame } from "../../src/devtools/scope";
 import { AreaWindow, WindowArea, windowHost, windowNode, captureNextFrame, deliverResize, drawArea, readDrawnFrame } from "../../src/platform/void/windowHost";
-import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString, hostValue, boxInt } from "../../src/platform/raiser/native";
+import { GuestProgram, GuestSlot, openGuest, loadGuest, callGuest, hostString, hostValue, boxBool, boxInt, RaiserHostValue } from "../../src/platform/raiser/native";
 import { PictureScene } from "../platform/raiser/scene3dViews";
 import { DEFAULT_FONT } from "../../../void/src/void2d/font";
 import { setup2d, preparePipelines } from "../../../void/src/void2d/draw";
@@ -20,21 +22,54 @@ import { gfxSetup, fbWidth, fbHeight } from "../../../void/src/host/gpu";
 extern function voidRunConfigured(w: int32, h: int32, sampleCount: int32, highDpi: int32, init: () => void, frame: () => void): void;
 
 interface Stage {
-	guest: boolean;
-	words: string;
-	width: int32;
+	name: string;
+	view: string;
+	act?: () => void;
+	// The stage whose picture this one equals.
+	same?: int32;
+	dark?: (quarters: int32[]) => boolean;
+	says?: string;
 }
 
-const STAGES: Stage[] = [
-	{ guest: false, words: "words", width: 128 },
-	{ guest: true, words: "words", width: 128 },
-	{ guest: true, words: "others", width: 256 },
-	{ guest: false, words: "others", width: 256 },
-];
-
-const [guest, setGuest] = createSignal(false);
+const COMPILED = "";
+const [view, setView] = createSignal(COMPILED);
 const [words, setWords] = createSignal("words");
 const [width, setWidth] = createSignal<int32>(128);
+
+function guest(name: string, args: RaiserHostValue[]): void {
+	const told = callGuest(program, name, args);
+	if (!told.ok) { fail(`${name}: ${told.error}`); }
+}
+
+function write(text: string, wide: int32): void {
+	setWords(text);
+	setWidth(wide);
+	guest("setWords", [hostString(text), hostValue(boxInt(wide))]);
+}
+
+function show(shown: boolean): void { guest("showPicture", [hostValue(boxBool(shown))]); }
+
+const upright = (q: int32[]): boolean => q[0] > 20 && q[1] > 20 && q[2] === 0 && q[3] > 20;
+const inked = (q: int32[]): boolean => q[0] > 20;
+const blank = (q: int32[]): boolean => q[0] + q[1] + q[2] + q[3] === 0;
+
+const STAGES: Stage[] = [
+	{ name: "compiled", view: COMPILED, dark: upright },
+	{ name: "its guest", view: "picture", same: 0 },
+	{ name: "other words in a wider picture", view: "picture", act: (): void => { write("others", 256); }, dark: inked },
+	{ name: "the same, compiled", view: COMPILED, same: 2 },
+	{ name: "in a Show", view: "shownPicture", act: (): void => { write("words", 128); }, same: 0 },
+	{ name: "hidden", view: "shownPicture", act: (): void => { show(false); }, dark: blank },
+	{ name: "shown again", view: "shownPicture", act: (): void => { show(true); }, same: 0 },
+	{ name: "two in a list", view: "pictureList", act: (): void => { guest("setItems", [hostString("a,b")]); }, dark: (q: int32[]): boolean => q[0] > 0 && q[2] > 0 },
+	{ name: "the list turned round", view: "pictureList", act: (): void => { guest("setItems", [hostString("b,a")]); }, same: 7 },
+	{ name: "one of them gone", view: "pictureList", act: (): void => { guest("setItems", [hostString("b")]); }, dark: (q: int32[]): boolean => q[0] + q[1] === 0 && q[2] > 0 },
+	{ name: "beside a Mesh of its own", view: "orphanedPicture", same: 0 },
+	{ name: "gone from under the Mesh", view: "orphanedPicture", act: (): void => { show(false); }, same: 0, says: "RenderTexture: a Mesh still shows its material" },
+	{ name: "and a frame later", view: "orphanedPicture", same: 0 },
+	{ name: "after that scene closed", view: "picture", act: (): void => { show(true); }, same: 0 },
+];
+
 const areas: WindowArea[] = [];
 const errors: string[] = [];
 const pictures: Vec<uint8>[] = [];
@@ -64,7 +99,7 @@ function init(): void {
 		opened: (area: WindowArea): void => { areas.push(area); }, released: (area: WindowArea): void => {},
 	};
 	render(element(<Void style={{ backgroundColor: "#ffffff" }}>
-		<Show when={guest()} fallback={PictureScene(words, width)}><GuestSlot program={program} view="picture" args={[]} /></Show>
+		<For each={[view()]}>{(name: string, at: Accessor<number>): NeonNode => name === COMPILED ? PictureScene(words, width) : <GuestSlot program={program} view={name} args={[]} />}</For>
 	</Void>), windowHost(window), windowNode("window"));
 }
 
@@ -89,39 +124,40 @@ function check(frame: AreaFrame): void {
 	const refused = readDrawnFrame(areas[0], pixels);
 	if (refused !== null) { fail(`the frame was not read: ${refused}`); return; }
 	const at = STAGES[pictures.length];
-	const inked = [dark(pixels, frame, false, false), dark(pixels, frame, false, true), dark(pixels, frame, true, false), dark(pixels, frame, true, true)];
-	// The words wrap at 128, so in a wider picture they stand in its left part.
-	if (at.width === 128 && (inked[0] < 20 || inked[1] < 20 || inked[2] !== 0 || inked[3] < 20)) {
-		fail(`${at.guest ? "guest" : "compiled"} "${at.words}": dark pixels by quarter ${inked.join(", ")}; the first line is centred above, the second at the right below`);
+	const quarters = [dark(pixels, frame, false, false), dark(pixels, frame, false, true), dark(pixels, frame, true, false), dark(pixels, frame, true, true)];
+	if (at.dark !== null && !(at.dark as (quarters: int32[]) => boolean)(quarters)) { fail(`${at.name}: dark pixels by quarter ${quarters.join(", ")}`); }
+	if (at.same !== null) {
+		const other = at.same as int32;
+		const off = differing(pictures[other], pixels);
+		if (off !== 0) { fail(`${at.name}: ${off} bytes differ from "${STAGES[other].name}", dark pixels by quarter ${quarters.join(", ")}`); }
 	}
-	if (inked[0] < 20) { fail(`${at.guest ? "guest" : "compiled"} "${at.words}": no words in the picture`); }
 	pictures.push(pixels);
 }
 
 function frame(): void {
-	if (errors.length > 0) { fail(errors.join(" | ")); return; }
 	const area = areas[0];
 	if (frames === 0) { deliverResize(area, fbWidth(), fbHeight(), 1.0); }
+	const at = STAGES[frames / 4];
 	const turn = frames % 4;
 	if (turn === 0) {
-		const at = STAGES[frames / 4];
-		setWords(at.words);
-		setWidth(at.width);
-		setGuest(at.guest);
-		const told = callGuest(program, "setWords", [hostString(at.words), hostValue(boxInt(at.width))]);
-		if (!told.ok) { fail(told.error); return; }
+		setView(at.view);
+		flush();
+		if (at.act !== null) { (at.act as () => void)(); }
 		flush();
 	}
 	if (turn === 2) {
 		captureNextFrame(area, { drawn: check, committed: (): void => {}, dropped: (why: string): void => { fail(why); } }, (): void => {});
 	}
 	drawArea(area);
+	if (turn === 3) {
+		const said = errors.join(" | ");
+		errors.length = 0;
+		const wanted = at.says;
+		if (wanted === null ? said !== "" : !said.includes(wanted as string)) { fail(`${at.name}: the guest heard "${said}"`); }
+	}
 	frames += 1;
 	if (frames < STAGES.length * 4) { return; }
-	const same = [differing(pictures[0], pictures[1]), differing(pictures[2], pictures[3])];
-	if (same[0] !== 0 || same[1] !== 0) { fail(`the guest and its compiled twin differ in ${same.join(" and ")} bytes`); return; }
-	if (differing(pictures[0], pictures[2]) === 0) { fail("other words drew the same picture"); return; }
-	console.log("PASS raiserPicture device: a guest's RenderTexture draws what its compiled twin draws, and follows its words and its size");
+	console.log(`PASS raiserPicture device: a guest's RenderTexture draws what its compiled twin draws, and leaves in step with its Mesh, ${STAGES.length} stages`);
 	process.exit(0);
 }
 
