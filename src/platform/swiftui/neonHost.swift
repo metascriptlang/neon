@@ -16,6 +16,31 @@ typealias NativeFont = UIFont
 
 enum ModelKind { case view, text, image, scroll, input }
 
+final class Picture {
+	let pixels: CGImage, orientation: Image.Orientation
+	init?(_ file: Data) {
+		guard let source = CGImageSourceCreateWithData(file as CFData, nil), let pixels = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
+		let kept = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+		self.pixels = pixels
+		orientation = switch (kept?[kCGImagePropertyOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init) {
+		case .upMirrored: .upMirrored
+		case .down: .down
+		case .downMirrored: .downMirrored
+		case .left: .left
+		case .leftMirrored: .leftMirrored
+		case .right: .right
+		case .rightMirrored: .rightMirrored
+		default: .up
+		}
+	}
+	var size: CGSize {
+		switch orientation {
+		case .left, .leftMirrored, .right, .rightMirrored: CGSize(width: pixels.height, height: pixels.width)
+		default: CGSize(width: pixels.width, height: pixels.height)
+		}
+	}
+}
+
 // What only a TextInput has.
 final class Field {
 	let multiline: Bool
@@ -64,7 +89,10 @@ final class Model {
 	@ObservationIgnored var size: CGFloat = 17
 	@ObservationIgnored var bold = false
 	@ObservationIgnored var align = TextAlignment.leading
-	@ObservationIgnored var image: CGImage?
+	@ObservationIgnored var image: Picture?
+	@ObservationIgnored var source = ""
+	@ObservationIgnored var resizes = "cover"
+	@ObservationIgnored var blur: CGFloat = 0
 	@ObservationIgnored var field: Field?
 	@ObservationIgnored var contentSize = CGSize.zero
 	@ObservationIgnored var children: [Model] = []
@@ -234,7 +262,41 @@ private func unwritten(_ what: String) {
 	if told.insert(what).inserted { FileHandle.standardError.write(Data("neon swiftui host: \(what) is not written yet\n".utf8)) }
 }
 
-@_cdecl("niImagesLoading") func niImagesLoading() -> Int32 { 0 }
+private let pictures = NSCache<NSString, Picture>()
+private var loading: Int32 = 0
+@_cdecl("niImagesLoading") func niImagesLoading() -> Int32 { loading }
+
+// Tells the program of each picture or failure in a later turn, as the UIKit host does.
+private func load(_ m: Model, _ source: String) {
+	if source == m.source { return }
+	m.source = source
+	m.image = nil
+	m.redraw()
+	if source.isEmpty { return }
+	func show(_ picture: Picture?, _ failure: String) {
+		guard m.source == source else { return }
+		m.image = picture
+		m.redraw()
+		neonControl(m.tag, picture == nil ? 6 : 5, failure, Float(picture?.size.width ?? 0), Float(picture?.size.height ?? 0))
+	}
+	if let kept = pictures.object(forKey: source as NSString) {
+		m.image = kept
+		return DispatchQueue.main.async { show(kept, "") }
+	}
+	guard let url = URL(string: source) else { return DispatchQueue.main.async { show(nil, "malformed URI") } }
+	loading += 1
+	URLSession.shared.dataTask(with: url) { file, response, error in
+		let picture = file.flatMap(Picture.init), status = (response as? HTTPURLResponse)?.statusCode ?? 200
+		let failure = error?.localizedDescription ?? (200..<300 ~= status ? picture == nil ? "cannot decode image" : "" : "HTTP \(status)")
+		DispatchQueue.main.async {
+			loading -= 1
+			if failure.isEmpty, let picture { pictures.setObject(picture, forKey: source as NSString) }
+			show(failure.isEmpty ? picture : nil, failure)
+		}
+	}.resume()
+}
+
+
 @_cdecl("niSetProp") func niSetProp(_ view: UnsafeMutableRawPointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>?) {
 	let m = model(view), text = value.map { String(cString: $0) } ?? ""
 	if let field = m.field, setField(m, field, String(cString: name), text) { return }
@@ -245,11 +307,9 @@ private func unwritten(_ what: String) {
 	case "accessibilityHint": m.set(\.hint, text.isEmpty ? nil : text)
 	case "accessibilityRole", "role": m.set(\.header, text == "header")
 	case "textAlign": m.set(\.align, text == "center" ? .center : text == "right" ? .trailing : .leading)
-	case "source":
-		guard text.hasPrefix("data:"), let comma = text.firstIndex(of: ","), let bytes = Data(base64Encoded: String(text[text.index(after: comma)...])),
-			let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return unwritten("image source " + text.prefix(24)) }
-		m.image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-		m.redraw()
+	case "source": load(m, text)
+	case "resizeMode": m.set(\.resizes, text)
+	case "blurRadius": m.set(\.blur, CGFloat(Double(text) ?? 0))
 	case let other: unwritten("prop " + other)
 	}
 }
@@ -460,8 +520,12 @@ struct LeafView: View {
 				.fixedSize(horizontal: false, vertical: true)
 				.frame(maxWidth: model.align == .leading ? nil : .infinity, alignment: Alignment(horizontal: model.align.edge, vertical: .top))
 		case .image:
-			if let image = model.image {
-				Image(decorative: image, scale: 1).resizable().scaledToFill().frame(width: model.frame.width, height: model.frame.height).clipShape(outline)
+			if let picture = model.image {
+				resized(Image(decorative: picture.pixels, scale: 1, orientation: picture.orientation))
+					.blur(radius: model.blur, opaque: model.blur > 0)
+					.frame(width: model.frame.width, height: model.frame.height)
+					.clipShape(outline)
+					.contentShape(outline)
 			}
 		case .scroll:
 			// A ScrollView draws and takes touches past its frame, up to the edge of the screen.
@@ -473,6 +537,16 @@ struct LeafView: View {
 				.buttonStyle(PressStyle { touch($0 ? 0 : 1) })
 		case .view:
 			if model.whole { Plane(model: model) } else { Color.clear }
+		}
+	}
+
+	@ViewBuilder private func resized(_ image: Image) -> some View {
+		switch model.resizes {
+		case "contain": image.resizable().scaledToFit()
+		case "stretch": image.resizable()
+		case "repeat": image.resizable(resizingMode: .tile)
+		case "center": image
+		default: image.resizable().scaledToFill()
 		}
 	}
 
