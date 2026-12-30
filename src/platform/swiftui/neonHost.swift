@@ -387,7 +387,11 @@ private func load(_ m: Model, _ source: String) {
 		m.image = kept
 		return DispatchQueue.main.async { show(kept, "") }
 	}
-	guard let url = URL(string: source) else { return DispatchQueue.main.async { show(nil, "malformed URI") } }
+	fetch(source, show)
+}
+
+private func fetch(_ source: String, _ done: @escaping (Picture?, String) -> Void) {
+	guard let url = URL(string: source) else { return DispatchQueue.main.async { done(nil, "malformed URI") } }
 	loading += 1
 	URLSession.shared.dataTask(with: url) { file, response, error in
 		let picture = file.flatMap(Picture.init), status = (response as? HTTPURLResponse)?.statusCode ?? 200
@@ -395,7 +399,7 @@ private func load(_ m: Model, _ source: String) {
 		DispatchQueue.main.async {
 			loading -= 1
 			if failure.isEmpty, let picture { pictures.setObject(picture, forKey: source as NSString) }
-			show(failure.isEmpty ? picture : nil, failure)
+			done(failure.isEmpty ? picture : nil, failure)
 		}
 	}.resume()
 }
@@ -1021,10 +1025,99 @@ struct ScrollerView: View {
 	}
 }
 
+private struct Dialog: Identifiable {
+	struct Choice: Identifiable { let id: Int, name: String, role: ButtonRole? }
+	let id: String, title: String, message: String, choices: [Choice]
+}
+
+// What the program asks of the app, and what the window last said of itself.
+@Observable private final class AppDesk {
+	var dialogs: [Dialog] = []
+	@ObservationIgnored var phase = "active"
+	@ObservationIgnored var pixels = 1.0
+	@ObservationIgnored var letters = 1.0
+	@ObservationIgnored var screen = CGSize.zero
+}
+private let desk = AppDesk()
+private let fieldMark = "\u{1f}", recordMark = "\u{1e}"
+
+@_cdecl("neonAppCall") func neonAppCall(_ name: UnsafePointer<CChar>, _ arg: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? { strdup(answer(String(cString: name), String(cString: arg))) }
+private func answer(_ name: String, _ arg: String) -> String {
+	switch name {
+	case "platform":
+		let version = ProcessInfo.processInfo.operatingSystemVersion
+		return "\(version.majorVersion).\(version.minorVersion)" + (version.patchVersion > 0 ? ".\(version.patchVersion)" : "")
+	case "isPad":
+		#if os(iOS)
+		return UIDevice.current.userInterfaceIdiom == .pad ? "1" : "0"
+		#else
+		return "0"
+		#endif
+	case "pixelRatio": return "\(desk.pixels)"
+	case "fontScale": return "\(desk.letters)"
+	case "screen": return "\(desk.screen.width)\(fieldMark)\(desk.screen.height)"
+	case "appState": return desk.phase
+	case "keyboard.dismiss": if let typing { focus(typing, false) }
+	case "exitApp": break
+	case "a11y.announce": AccessibilityNotification.Announcement(arg).post()
+	case "alert":
+		let records = arg.components(separatedBy: recordMark), head = records[0].components(separatedBy: fieldMark)
+		desk.dialogs.append(Dialog(id: head[0], title: head[1], message: head[2], choices: records.dropFirst().enumerated().map { at, record in
+			let button = record.components(separatedBy: fieldMark)
+			return .init(id: at, name: button[0], role: button[1] == "cancel" ? .cancel : button[1] == "destructive" ? .destructive : nil)
+		}))
+	case "image.size":
+		let asked = arg.components(separatedBy: fieldMark)
+		func tell(_ picture: Picture?, _ failure: String) {
+			neonAppEvent(8, [asked[0], "\(picture?.pixels.width ?? 0)", "\(picture?.pixels.height ?? 0)", failure].joined(separator: fieldMark))
+		}
+		if let kept = pictures.object(forKey: asked[1] as NSString) { DispatchQueue.main.async { tell(kept, "") } } else { fetch(asked[1], tell) }
+	default: unwritten("app call " + name)
+	}
+	return ""
+}
+
+private struct Dialogs: ViewModifier {
+	func body(content: Content) -> some View {
+		let shown = desk.dialogs.first
+		content.alert(Text(verbatim: shown?.title ?? ""), isPresented: Binding(get: { shown != nil }, set: { _ in }), presenting: shown) { dialog in
+			ForEach(dialog.choices) { choice in
+				Button(role: choice.role) {
+					desk.dialogs.removeAll { $0.id == dialog.id }
+					neonAppEvent(2, dialog.id + fieldMark + String(choice.id))
+				} label: { Text(verbatim: choice.name) }
+			}
+		} message: { if !$0.message.isEmpty { Text(verbatim: $0.message) } }
+	}
+}
+
+private extension DynamicTypeSize {
+	// The scale of each size on the UIKit host (src/platform/ios/app.m fontScale).
+	var scale: Double {
+		switch self {
+		case .xSmall: 0.823
+		case .small: 0.882
+		case .medium: 0.941
+		case .xLarge: 1.118
+		case .xxLarge: 1.235
+		case .xxxLarge: 1.353
+		case .accessibility1: 1.786
+		case .accessibility2: 2.143
+		case .accessibility3: 2.643
+		case .accessibility4: 3.143
+		case .accessibility5: 3.571
+		default: 1
+		}
+	}
+}
+
 // The program's window. It fills the screen and tells the program what the system covers of it.
 public struct NeonWindow: View {
 	@State private var root: Model?
 	@Environment(\.colorScheme) private var scheme
+	@Environment(\.scenePhase) private var phase
+	@Environment(\.displayScale) private var pixels
+	@Environment(\.dynamicTypeSize) private var letters
 	public init() {}
 
 	public var body: some View {
@@ -1035,6 +1128,11 @@ public struct NeonWindow: View {
 			.background { GeometryReader { screen in Color.clear.onAppear { show(screen) }.onChange(of: Shape(screen)) { show(screen) } }.ignoresSafeArea(.keyboard) }
 			.background { FrameClock() }
 			.onChange(of: scheme) { neonScheme(scheme == .dark ? 1 : 0) }
+			.onChange(of: phase) {
+				desk.phase = phase == .active ? "active" : phase == .inactive ? "inactive" : "background"
+				neonAppEvent(0, desk.phase)
+			}
+			.modifier(Dialogs())
 			#if os(iOS)
 			.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
 				guard let root, let keys = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
@@ -1051,6 +1149,7 @@ public struct NeonWindow: View {
 	private func show(_ screen: GeometryProxy) {
 		let edges = screen.safeAreaInsets
 		let size = CGSize(width: screen.size.width + edges.leading + edges.trailing, height: screen.size.height + edges.top + edges.bottom)
+		(desk.pixels, desk.letters, desk.screen) = (Double(pixels), letters.scale, size)
 		neonScheme(scheme == .dark ? 1 : 0)
 		neonSafeArea(Float(edges.top), Float(edges.trailing), Float(edges.bottom), Float(edges.leading))
 		if let root {

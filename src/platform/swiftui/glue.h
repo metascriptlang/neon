@@ -18,9 +18,14 @@ void neonScheme(int32_t dark);
 void neonFrame(double untilShownMs);
 void neonTouch(int32_t tag, int32_t phase, float x, float y);
 void neonScrolled(int32_t tag, int32_t phase, float x, float y, float w, float h, float contentW, float contentH);
+// A kind of src/platform/native/app.h.
+void neonAppEvent(int32_t kind, const char *value);
 void neonControl(int32_t tag, int32_t phase, const char *value, float w, float h);
 
 // What neonHost.swift gives back: called when the program has finished a turn.
 void neonSettle(void);
+
+// Answers a command of src/platform/native/appServices.ms with a string the caller frees.
+char *neonAppCall(const char *name, const char *arg);
 
 #endif

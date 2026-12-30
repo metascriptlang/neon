@@ -104,6 +104,12 @@ void niAppEmit(int kind, NSString *value) {
 	s_event = kind;
 	call(s_app);
 }
+void neonAppEvent(int32_t kind, const char *value) { niAppEmit(kind, @(value)); }
+const char *niAppCall(const char *name, const char *arg) {
+	static char *reply;
+	free(reply);
+	return reply = neonAppCall(name, arg ? arg : "");
+}
 int niLastAppEvent(void) { return s_event; }
 const char *niLastAppValue(void) { return s_eventValue ? s_eventValue : ""; }
 
@@ -196,5 +202,4 @@ static void missing(const char *what) { fprintf(stderr, "neon swiftui host: %s i
 void niSetResponder(void *view, int block) { (void)view; (void)block; }
 void niClearResponder(void) {}
 void niAccessibilityFocus(void *view) { (void)view; missing("accessibility focus"); }
-const char *niAppCall(const char *name, const char *arg) { (void)name; (void)arg; return ""; }
 void niSetAppEventResult(int result) { (void)result; }
