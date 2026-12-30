@@ -1,8 +1,9 @@
-// A counter over a list, sized for a watch. Drawn by Void on the CPU inside the SwiftUI shell of
+// A counter over a list, sized for a watch. Drawn by Void through SceneKit inside the SwiftUI shell of
 // void/src/platform/watchos; void/scripts/watch-sim.sh builds and runs it on the simulator.
 import { createSignal } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
 import { NeonNode } from "../../src/render/node";
+import { useSafeAreaInsets } from "../../src/render/environment";
 import { Pressable, ScrollView, Text, View, Void } from "../../src/components/primitives";
 import { canvasOptions, runCanvas } from "../../src/platform/sokol/canvas";
 
@@ -28,9 +29,10 @@ function Card(props: { index: number }): NeonNode {
 
 function App(): NeonNode {
 	const [count, setCount] = createSignal(0);
+	const insets = useSafeAreaInsets();
 	return element(
-		<Void style={{ backgroundColor: "#000000", paddingTop: 4, paddingLeft: 6, paddingRight: 6 }}>
-			<View style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 32, paddingLeft: 6 }}>
+		<Void style={{ backgroundColor: "#000000", paddingLeft: 6, paddingRight: 6 }}>
+			<View style={{ flexDirection: "row", alignItems: "center", height: insets().top, paddingLeft: 6 }}>
 				<Pressable
 					style={{ paddingLeft: 10, paddingRight: 10, height: 26, borderRadius: 13, justifyContent: "center", backgroundColor: "#fab387" }}
 					onPress={(): void => { setCount(count() + 1); }}
@@ -49,6 +51,7 @@ function App(): NeonNode {
 				<Card index={7} />
 				<Card index={8} />
 				<Card index={9} />
+				<View style={{ height: insets().bottom }} />
 			</ScrollView>
 		</Void>
 	);
