@@ -8,7 +8,7 @@ import {
 	lockPointer, unlockPointer, isPointerLocked, setFullscreen, isFullscreen,
 } from "../../../../ion/src/index";
 import { readClipboardText, writeClipboardText } from "../../../../ion/src/clipboard";
-import { embedRegister, viewsDeviceEnsure, viewCreate, viewResize, viewReady, viewFrame, viewDestroy, viewSwapChain, currentView, gfxSetup, ViewId, ViewInvalid } from "../../../../void/src/host/gpu";
+import { embedRegister, viewsDeviceEnsure, viewCreate, viewResize, viewReady, viewFrame, viewShows, viewDestroy, viewSwapChain, currentView, gfxSetup, ViewId, ViewInvalid } from "../../../../void/src/host/gpu";
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
 import { commit as commitFrame } from "../../../../void/src/gpu/door";
@@ -101,7 +101,6 @@ interface Area {
 	area: WindowArea;
 	touch: TouchGesture;
 	owed: boolean;
-	shown: boolean;
 }
 
 // [frames the scene's dirty wake requested, frames drawn], since the process began.
@@ -111,6 +110,8 @@ let drawnFrames = 0;
 export function frameCounts(): number[] { return [requestedFrames, drawnFrames]; }
 
 export type OptionAsAlt = "neither" | "left" | "right" | "both";
+
+const HELD_FRAME_MS = 16;
 
 let mainWindow: Window | null = null;
 let optionAsAlt: OptionAsAlt = "neither";
@@ -223,10 +224,6 @@ function drawCurrent(): void {
 		commitFrame();
 		return;
 	}
-	if (!owner.shown) {
-		owner.shown = true;
-		show(owner.win);
-	}
 	const r = area.vh.imeRect();
 	if (r !== null) {
 		const s = area.scale;
@@ -319,11 +316,22 @@ function showWithFirstFrame(win: Window): void {
 		show(win);
 		return;
 	}
-	if (owner.view !== ViewInvalid && !viewFrame(owner.view)) { requestFrame(owner.win); }
-	if (!owner.shown) {
-		owner.shown = true;
-		show(win);
+	const drawn = owner.view !== ViewInvalid && viewFrame(owner.view);
+	if (drawn && !viewShows(owner.view)) {
+		setTimeout((): void => { drawHeldFrame(win); }, HELD_FRAME_MS);
+		return;
 	}
+	owner.owed = true;
+	show(win);
+	requestFrame(win);
+}
+
+// Ion gives a hidden window no frame of its own, and what holdFirstFrame waits for may load or run in one.
+function drawHeldFrame(win: Window): void {
+	if (areaOfWindow(win.id) === null) { return; }
+	runFrameFires(performance.now());
+	flush();
+	showWithFirstFrame(win);
 }
 
 function wireInput(): void {
@@ -443,7 +451,7 @@ function ionWindowHost(win: Window): Host {
 		},
 		opened: (area: WindowArea): void => {
 			setFramePolicy(win, FrameOnDemand);
-			const owner: Area = { win, view: ViewInvalid, visual: null, area, touch: new TouchGesture(area), owed: true, shown: false };
+			const owner: Area = { win, view: ViewInvalid, visual: null, area, touch: new TouchGesture(area), owed: true };
 			areas.push(owner);
 			if (pixelWidth(win) > (0 as int32) && pixelHeight(win) > (0 as int32)) {
 				attachView(owner, pixelWidth(win), pixelHeight(win));

@@ -1,4 +1,5 @@
 export { AssetHolder, createAssetHolder, preloadAssets } from "../render/assetHolder";
+export { holdFirstFrame } from "../../../void/src/host/firstFrame";
 when (raiser) {
 	export {
 		Scene3D, Group, Mesh, Camera3D, DirectionalLight, PointLight, Label3D, Gltf, Particles, ParticlesProps, RenderTexture, RenderTextureHandle, useFrame,
