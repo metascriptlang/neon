@@ -14,7 +14,7 @@ import { setAttr } from "../../render/hostAttrs";
 import { addEvent } from "../../render/hostEvents";
 import { svgTag } from "../../render/hostSvg";
 
-when (c && !server && ((ios && !voidWatch) || android || (macos && !testBuild))) {
+when (c && !server && ((ios && !neonSwiftUI) || android || (macos && !testBuild))) {
 	import "../../platform/native/svg";
 }
 

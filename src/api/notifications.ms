@@ -7,7 +7,7 @@ import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
 	import { browserNotificationServices as platform } from "../platform/browser/notifications";
-} else when (!raiser && ((ios && !voidWatch) || android)) {
+} else when (!raiser && ((ios && !neonSwiftUI) || android)) {
 	import { nativeNotificationServices as platform } from "../platform/native/notifications";
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionNotifications as platform } from "../platform/ion/notifications";

@@ -3,7 +3,7 @@ import { AppCommand, FIELD, appCall } from "./appBridge";
 import { niVibrationCommand } from "./commands.h";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/vibration.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 	@passL("-framework AudioToolbox");
@@ -11,7 +11,7 @@ when (ios) {
 	@compile("../android/app.c");
 }
 
-when (ios || android) {
+when ((ios && !neonSwiftUI) || android) {
 	function command(name: string, arg: string): string {
 		return niVibrationCommand(name, arg) as string;
 	}

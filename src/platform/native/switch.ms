@@ -3,7 +3,7 @@ import { androidLibrary } from "../../../../ion/src/android";
 import { niSwitchCreate } from "./components.h";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/switch.m", "-fobjc-arc");
 	@compile("../ios/css.m", "-fobjc-arc");
 	@compile("../ios/layerTracks.m", "-fobjc-arc");

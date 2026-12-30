@@ -4,7 +4,7 @@ import { niStorageCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/storage.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 } else when (android) {
@@ -12,7 +12,7 @@ when (ios) {
 	@compile("../android/app.c");
 }
 
-when (ios || android) {
+when ((ios && !neonSwiftUI) || android) {
 	function command(name: string, arg: string): string {
 		return niStorageCommand(name, arg) as string;
 	}

@@ -5,7 +5,7 @@ import { AppCommand, appCall } from "./appBridge";
 import { androidLibrary } from "../../../../ion/src/android";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/device.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 } else when (android) {
@@ -13,7 +13,7 @@ when (ios) {
 	@compile("../android/app.c");
 }
 
-when (ios || android) {
+when ((ios && !neonSwiftUI) || android) {
 	function command(name: string, arg: string): string {
 		return niLocaleCommand(name, arg) as string;
 	}

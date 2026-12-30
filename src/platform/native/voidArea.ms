@@ -19,7 +19,7 @@ import { TouchGesture } from "../sokol/touch";
 import { canvasFont } from "../sokol/canvasFont";
 import { AreaFace } from "../void/areaFace";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/voidArea.m", "-fobjc-arc");
 }
 

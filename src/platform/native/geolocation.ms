@@ -4,7 +4,7 @@ import { niLocationCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/location.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 	@passL("-framework CoreLocation");
@@ -13,7 +13,7 @@ when (ios) {
 	@compile("../android/app.c");
 }
 
-when (ios || android) {
+when ((ios && !neonSwiftUI) || android) {
 	function command(name: string, arg: string): string {
 		return niLocationCommand(name, arg) as string;
 	}

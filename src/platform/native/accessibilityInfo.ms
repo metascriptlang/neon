@@ -6,14 +6,14 @@ import { AppCommand, AppEvent, FIELD, appCall, flagText, onNativeAppEvent, onNat
 import { niAccessibilityCommand } from "./commands.h";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/accessibility.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 } else when (android) {
 	@compile("../android/app.c");
 }
 
-when (ios || android) {
+when ((ios && !neonSwiftUI) || android) {
 	function command(name: string, arg: string): string {
 		return niAccessibilityCommand(name, arg) as string;
 	}

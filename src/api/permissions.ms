@@ -3,7 +3,7 @@ import { Alert, AlertButton } from "./alert";
 
 when (js && !server) {
 	import { browserPermissionServices as platform } from "../platform/browser/permissions";
-} else when (!raiser && ((ios && !voidWatch) || android)) {
+} else when (!raiser && ((ios && !neonSwiftUI) || android)) {
 	import { nativePermissionServices as platform } from "../platform/native/permissions";
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionPermissionServices as platform } from "../platform/ion/permissions";

@@ -6,7 +6,7 @@ import { niNetInfoCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/netinfo.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 	@passL("-framework Network");
@@ -15,7 +15,7 @@ when (ios) {
 	@compile("../android/app.c");
 }
 
-when (ios || android) {
+when ((ios && !neonSwiftUI) || android) {
 	function command(name: string, arg: string): string {
 		return niNetInfoCommand(name, arg) as string;
 	}

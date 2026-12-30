@@ -3,7 +3,7 @@ import { androidLibrary } from "../../../../ion/src/android";
 import { niCameraCreate } from "./components.h";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/camera.m", "-fobjc-arc");
 	@compile("../ios/layerTracks.m", "-fobjc-arc");
 	@passL("-framework AVFoundation");

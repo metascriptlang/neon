@@ -8,7 +8,7 @@ import {
 } from "./appBridge";
 import { installCaptureServices } from "../../api/captureServices";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/app.m", "-fobjc-arc");
 	@compile("../ios/linking.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");

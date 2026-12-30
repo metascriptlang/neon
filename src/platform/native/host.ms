@@ -31,7 +31,7 @@ when (hcr || testBuild) {
 
 @passC("-I./");
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/bridge.m", "-fobjc-arc");
 	@compile("../apple/fontFace.m", "-fobjc-arc");
 	@compile("../ios/layerTracks.m", "-fobjc-arc");
@@ -343,7 +343,7 @@ export function nativeLayerEngine(): LayerEngine {
 	};
 }
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	import { installLayerEngine } from "./layerEngine";
 
 	installLayerEngine(nativeLayerEngine());
@@ -1908,7 +1908,7 @@ function closeRoot(r: NativeRoot): void {
 }
 
 function declaredStatusBar(): void {
-	when (ios) {
+	when (ios && !neonSwiftUI) {
 		const view = niContainerView();
 		when (statusBarLight) { niSetProp(view, "statusBarStyle", "light-content"); }
 		when (statusBarDark) { niSetProp(view, "statusBarStyle", "dark-content"); }

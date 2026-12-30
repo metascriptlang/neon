@@ -10,7 +10,7 @@ import { setAttr } from "../render/hostAttrs";
 
 when (js && !server) {
 	import "../platform/browser/camera";
-} else when (c && !server && ((ios && !voidWatch) || android || (macos && !testBuild))) {
+} else when (c && !server && ((ios && !neonSwiftUI) || android || (macos && !testBuild))) {
 	import "../platform/native/camera";
 }
 

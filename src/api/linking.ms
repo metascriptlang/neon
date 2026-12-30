@@ -3,7 +3,7 @@ import { linkingServices, listenUrls } from "./linkingServices";
 
 when (js && !server) {
 	import { browserLinkingServices as platform } from "../platform/browser/linking";
-} else when (!raiser && ((ios && !voidWatch) || android)) {
+} else when (!raiser && ((ios && !neonSwiftUI) || android)) {
 	import { nativeLinkingServices as platform } from "../platform/native/linking";
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionLinkingServices as platform } from "../platform/ion/linking";

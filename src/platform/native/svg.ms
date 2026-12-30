@@ -3,7 +3,7 @@ import { androidLibrary } from "../../../../ion/src/android";
 import { niSvgCreate } from "./components.h";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/svg.m", "-fobjc-arc");
 	@compile("../ios/layerTracks.m", "-fobjc-arc");
 } else when (android) {

@@ -1,7 +1,7 @@
 import { registerNativeElement } from "./elements";
 import { niInputAccessoryViewCreate } from "./components.h";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/inputAccessoryView.m", "-fobjc-arc");
 	@compile("../ios/css.m", "-fobjc-arc");
 }

@@ -2,7 +2,7 @@ import { i18nServices } from "./i18nServices";
 
 when (js && !server) {
 	import { browserI18nServices as platform } from "../platform/browser/i18n";
-} else when (!raiser && ((ios && !voidWatch) || android)) {
+} else when (!raiser && ((ios && !neonSwiftUI) || android)) {
 	import { nativeI18nServices as platform } from "../platform/native/i18n";
 } else {
 	import type { I18nServices } from "./i18nServices";

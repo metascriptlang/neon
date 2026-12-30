@@ -3,7 +3,7 @@ import { androidLibrary } from "../../../../ion/src/android";
 import { niModalCreate } from "./components.h";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/modal.m", "-fobjc-arc");
 } else when (android) {
 	androidLibrary("../android/modal");

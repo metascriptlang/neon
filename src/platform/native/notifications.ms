@@ -8,7 +8,7 @@ import { niNotificationCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
 import "../android/library";
 
-when (ios) {
+when (ios && !neonSwiftUI) {
 	@compile("../ios/notifications.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 	@passL("-framework UserNotifications");
@@ -17,7 +17,7 @@ when (ios) {
 	@compile("../android/app.c");
 }
 
-when (ios || android) {
+when ((ios && !neonSwiftUI) || android) {
 	function command(name: string, arg: string): string {
 		return niNotificationCommand(name, arg) as string;
 	}
