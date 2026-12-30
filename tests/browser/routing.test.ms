@@ -27,6 +27,7 @@ import { Dispose } from "../../src/core/types";
 import { PreloadArgs } from "../../src/navigation/route";
 import { A, NavigateOptions, RouterProvider, createRouter, createRoutes } from "../../src/navigation/router";
 import { createRoutingDemo, RoutingDemo } from "../../examples/components/routing";
+import { travelled } from "./travelled";
 
 extern function js(code: cstring): string from "String((0, eval)(#))";
 
@@ -38,23 +39,6 @@ extern class HTMLElement {
 extern class document {
 	static body: HTMLElement;
 	static extern createElement(tag: cstring): HTMLElement;
-}
-
-js("window.__pops = 0; window.addEventListener('popstate', () => { window.__pops += 1; })");
-
-function pops(): number {
-	return Number(js("window.__pops"));
-}
-
-async function travelled(go: () => void, moves: int32 = 1): Promise<void> {
-	const target = pops() + moves;
-	go();
-	const deadline = performance.now() + 5000;
-	while (pops() < target) {
-		if (performance.now() > deadline) { throw new Error(`the browser made ${pops() - target + moves} of ${moves} history moves in 5 s`); }
-		await sleepAsync(5);
-	}
-	await sleepAsync(0);
 }
 
 function press(label: string): void {
@@ -379,11 +363,11 @@ test "opening a drawer adds a browser entry that browser back closes" {
 		assert history.read().url === "/one", history.read().url;
 		await sleepAsync(400);
 		assert drawerShown(), "the drawer opened";
-		assert history.go(-1);
+		await travelled((): void => { assert history.go(-1); });
 		await sleepAsync(400);
 		assert !drawerShown(), "browser back closed the drawer";
 		assert app.session.index() === start, app.session.index().toString();
-		assert history.go(1);
+		await travelled((): void => { assert history.go(1); });
 		await sleepAsync(400);
 		assert drawerShown(), "browser forward opened it again";
 		ref.closeDrawer();

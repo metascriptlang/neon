@@ -1,4 +1,3 @@
-import { sleepAsync } from "std/core/promise";
 import { flush } from "../../src/core/runtime";
 import { NeonNode } from "../../src/render/hostTypes";
 import { element } from "../../src/macros/ui/element";
@@ -16,6 +15,7 @@ import {
 	useParams,
 } from "../../src/navigation/index";
 import { visibleText } from "../navigation/navHarness";
+import { landedOn, travelled } from "./travelled";
 
 function Shell(props: LayoutProps): NeonNode {
 	return <main>{props.children}</main>;
@@ -71,23 +71,20 @@ test "back and forward walk each tab's stack in real browser history" {
 		assert router.navigate("/feed/1");
 		flush();
 		assert history.read().url === "/feed/1", history.read().url;
-		assert history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(-1); });
 		assert history.read().url === "/feed", history.read().url;
 		assert visibleText(root) === "feed", visibleText(root);
-		assert history.go(1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(1); });
 		assert visibleText(root) === "post 1", visibleText(root);
 
 		assert router.navigate("/inbox/7");
 		flush();
-		await sleepAsync(100);
+		await landedOn("/inbox/7");
 		assert history.read().url === "/inbox/7", history.read().url;
 		assert router.navigate("/inbox/8");
 		flush();
 		assert history.read().url === "/inbox/8", history.read().url;
-		assert history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(-1); });
 		assert history.read().url === "/inbox/7", history.read().url;
 		assert router.location().pathname === "/inbox/7", router.location().pathname;
 		assert visibleText(root) === "thread 7", visibleText(root);
@@ -95,22 +92,19 @@ test "back and forward walk each tab's stack in real browser history" {
 
 		assert router.navigate("/feed/1");
 		flush();
-		await sleepAsync(100);
+		await landedOn("/feed/1");
 		assert history.read().url === "/feed/1", history.read().url;
 		assert visibleText(root) === "post 1", visibleText(root);
 
 		assert router.navigate("/inbox/7");
-		await sleepAsync(100);
+		await landedOn("/inbox/7");
 		assert history.read().url === "/inbox/7", history.read().url;
-		assert history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(-1); });
 		assert visibleText(root) === "inbox", visibleText(root);
-		assert history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(-1); });
 		assert history.read().url === "/feed/1", history.read().url;
 		assert visibleText(root) === "post 1", visibleText(root);
-		assert history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(-1); });
 		assert history.read().url === "/feed", history.read().url;
 		assert visibleText(root) === "feed", visibleText(root);
 	} finally {
@@ -132,22 +126,20 @@ test "a navigation issued right after a tab switch lands after the switch's go" 
 	try {
 		assert router.navigate("/inbox/7");
 		flush();
-		await sleepAsync(100);
+		await landedOn("/inbox/7");
 		assert router.navigate("/inbox/8");
 		flush();
 		assert router.navigate("/feed/1");
 		flush();
 		assert router.navigate("/feed/2");
 		flush();
-		await sleepAsync(200);
+		await landedOn("/feed/2");
 		assert history.read().url === "/feed/2", history.read().url;
 		assert visibleText(root) === "post 2", visibleText(root);
-		assert history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(-1); });
 		assert history.read().url === "/feed/1", history.read().url;
 		assert visibleText(root) === "post 1", visibleText(root);
-		assert history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(-1); });
 		assert history.read().url === "/feed", history.read().url;
 		assert visibleText(root) === "feed", visibleText(root);
 	} finally {

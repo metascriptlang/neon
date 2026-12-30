@@ -1,5 +1,4 @@
 import { Accessor } from "../../src/core/signal";
-import { sleepAsync } from "std/core/promise";
 import { createBrowserRoutingHistory } from "../../src/platform/browser/routingHistory";
 import {
 	ChildPages,
@@ -20,6 +19,7 @@ import {
 	createWebHistory,
 	webNavigationNode,
 } from "../../src/navigation/index";
+import { travelled } from "./travelled";
 
 interface Section {
 	pages: ChildPages<string, string> | null;
@@ -115,34 +115,29 @@ test "a stack holding pages mirrors into real browser history and follows back a
 			assert history.read().url === "/detail", history.read().url;
 			assert session.index() === 1, session.index().toString();
 
-			assert history.go(-1);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(-1); });
 			assert names(stack) === "tabs", names(stack);
 			assert history.read().url === "/tabs/inbox", history.read().url;
-			assert history.go(1);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(1); });
 			assert names(stack) === "tabs,detail", names(stack);
 			assert history.read().url === "/detail", history.read().url;
 
 			gate.allowed = false;
-			assert history.go(-1);
-			await sleepAsync(200);
+			await travelled((): void => { assert history.go(-1); }, 2);
 			assert history.read().url === "/detail", "a refusal returns the browser: " +
 				history.read().url;
 			assert session.index() === 1, session.index().toString();
 			assert names(stack) === "tabs,detail", names(stack);
 			gate.allowed = true;
 
-			assert stack.pop();
-			await sleepAsync(100);
+			await travelled((): void => { assert stack.pop(); });
 			assert history.read().url === "/tabs/inbox", history.read().url;
 			assert session.index() === 0, session.index().toString();
 
 			pagesOf(stack).select(0);
 			assert history.read().url === "/tabs/feed", history.read().url;
 			assert session.index() === 0, session.index().toString();
-			assert history.go(1);
-			await sleepAsync(100);
+			await travelled((): void => { assert history.go(1); });
 			assert names(stack) === "tabs,detail", names(stack);
 			assert selectedPage(stack) === "inbox", selectedPage(stack);
 			assert history.read().url === "/detail", history.read().url;

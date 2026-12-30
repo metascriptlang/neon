@@ -8,6 +8,7 @@ import { RoutingHistory } from "../../src/navigation/routingHistory";
 import { Router, RouterProvider, createRouter, createRoutes } from "../../src/navigation/router";
 import { Dispose } from "../../src/core/types";
 import { sleepAsync } from "std/core/promise";
+import { travelled } from "./travelled";
 
 extern function reach(code: cstring): string from "String((0, eval)(#))";
 
@@ -86,8 +87,7 @@ test "a client navigation announces the new page title in an assertive alert reg
 		assert app.router.navigate("/second");
 		await sleepAsync(50);
 		assert announced() === "Second page", announced();
-		assert app.history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert app.history.go(-1); });
 		assert announced() === "First page", "back: " + announced();
 	} finally {
 		close(app);

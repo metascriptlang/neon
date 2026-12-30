@@ -1,4 +1,3 @@
-import { sleepAsync } from "std/core/promise";
 import { flush } from "../../src/core/runtime";
 import { NeonNode } from "../../src/render/hostTypes";
 import { element } from "../../src/macros/ui/element";
@@ -17,6 +16,7 @@ import {
 	useParams,
 } from "../../src/navigation/index";
 import { visibleText } from "../navigation/navHarness";
+import { landedOn, travelled } from "./travelled";
 
 function Shell(props: LayoutProps): NeonNode { return <main>{props.children}</main>; }
 function Home(): NeonNode { return <h1>home</h1>; }
@@ -59,14 +59,12 @@ test "a link to a tab root with a retained stack writes the root to the browser 
 		flush();
 		assert router.navigate("/feed");
 		flush();
-		await sleepAsync(100);
+		await landedOn("/feed");
 		assert history.read().url === "/feed", history.read().url;
-		assert history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(-1); });
 		assert history.read().url === "/feed/1", history.read().url;
 		assert visibleText(root) === "post 1", visibleText(root);
-		assert history.go(1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(1); });
 		assert history.read().url === "/feed", history.read().url;
 		assert visibleText(root) === "feed", visibleText(root);
 	} finally {
@@ -87,7 +85,7 @@ test "a reload at a tab root pushed over a retained stack keeps the root" {
 		flush();
 		assert router.navigate("/feed");
 		flush();
-		await sleepAsync(100);
+		await landedOn("/feed");
 		router.dispose();
 		const root: MockNode = mockNode("root");
 		const again = start(history, root);

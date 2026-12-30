@@ -1,4 +1,3 @@
-import { sleepAsync } from "std/core/promise";
 import { flush } from "../../src/core/runtime";
 import { NeonNode } from "../../src/render/hostTypes";
 import { element } from "../../src/macros/ui/element";
@@ -15,6 +14,7 @@ import {
 	useParams,
 } from "../../src/navigation/index";
 import { visibleText } from "../navigation/navHarness";
+import { landedOn, travelled } from "./travelled";
 
 function Feed(): NeonNode { return <h1>feed</h1>; }
 function Post(): NeonNode { return <h1>{"post " + (useParams().get("post") ?? "")}</h1>; }
@@ -56,13 +56,12 @@ test "a back onto an entry written before a reload shows its address alone, not 
 		flush();
 		assert router.navigate("/feed/2");
 		flush();
-		await sleepAsync(100);
+		await landedOn("/feed/2");
 		router.dispose();
 		const root: MockNode = mockNode("root");
 		const again = start(history, root);
 		assert pages(root) === "post 2", pages(root);
-		assert history.go(-1);
-		await sleepAsync(100);
+		await travelled((): void => { assert history.go(-1); });
 		assert history.read().url === "/feed/1", history.read().url;
 		assert visibleText(root) === "post 1", visibleText(root);
 		assert pages(root) === "post 1", pages(root);

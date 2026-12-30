@@ -5,7 +5,7 @@ import { render } from "../../src/render/host";
 import { NeonNode } from "../../src/render/node";
 import { BeforeLeaveEvent, RouterProvider, createRouter, createRoutes, useBeforeLeave } from "../../src/navigation/router";
 import { flush } from "../../src/core/runtime";
-import { sleepAsync } from "std/core/promise";
+import { travelled } from "./travelled";
 
 extern function js(code: cstring): string from "String((0, eval)(#))";
 
@@ -54,13 +54,11 @@ test "the browser back button is blocked by a before-leave listener and goes thr
 		assert router.navigate("/form");
 		flush();
 		assert history.read().url === "/form", history.read().url;
-		assert history.go(-1);
-		await sleepAsync(150);
+		await travelled((): void => { assert history.go(-1); }, 2);
 		assert asked.join(" | ") === "go -1", asked.join(" | ");
 		assert js("location.pathname") === "/form", js("location.pathname");
 		assert router.location().pathname === "/form", router.location().pathname;
-		(held as BeforeLeaveEvent).retry(true);
-		await sleepAsync(150);
+		await travelled((): void => { (held as BeforeLeaveEvent).retry(true); });
 		assert js("location.pathname") === "/one", js("location.pathname");
 		assert router.location().pathname === "/one", router.location().pathname;
 		assert asked.length === 1, asked.join(" | ");

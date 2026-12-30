@@ -10,6 +10,7 @@ import { createAsync } from "../../src/navigation/data";
 import { Loading } from "../../src/macros/ui/flow";
 import { Dispose } from "../../src/core/types";
 import { sleepAsync } from "std/core/promise";
+import { travelled } from "./travelled";
 
 extern function reach(code: cstring): string from "String((0, eval)(#))";
 
@@ -172,11 +173,11 @@ test "back and forward restore the offset of the entry they land on" {
 		await settle();
 		scrollTo(300);
 		await settle();
-		assert app.history.go(-1);
+		await travelled((): void => { assert app.history.go(-1); });
 		await settle();
 		assert app.history.read().url === "/a", app.history.read().url;
 		assert scrolledTo() === 800, "back " + scrolledTo().toString();
-		assert app.history.go(1);
+		await travelled((): void => { assert app.history.go(1); });
 		await settle();
 		assert app.history.read().url === "/b", app.history.read().url;
 		assert scrolledTo() === 300, "forward " + scrolledTo().toString();
@@ -192,14 +193,14 @@ test "a push drops the offsets of the entries it cuts off" {
 		await settle();
 		scrollTo(900);
 		await settle();
-		assert app.history.go(-1);
+		await travelled((): void => { assert app.history.go(-1); });
 		await settle();
 		assert scrolledTo() === 0, "back to the start " + scrolledTo().toString();
 		assert app.router.navigate("/b");
 		await settle();
-		assert app.history.go(-1);
+		await travelled((): void => { assert app.history.go(-1); });
 		await settle();
-		assert app.history.go(1);
+		await travelled((): void => { assert app.history.go(1); });
 		await settle();
 		assert scrolledTo() === 0, "the new entry " + scrolledTo().toString();
 	} finally {
@@ -243,7 +244,7 @@ test "back restores the offset on a page whose content arrives after the navigat
 		assert scrolledTo() === 900, "at " + scrolledTo().toString();
 		assert app.router.navigate("/b");
 		await settle();
-		assert app.history.go(-1);
+		await travelled((): void => { assert app.history.go(-1); });
 		await settle();
 		assert scrolledTo() === 0, "while the content is late " + scrolledTo().toString();
 		await sleepAsync(400);
@@ -261,8 +262,7 @@ test "a restore still waiting for late content gives way to the next navigation"
 		await settle();
 		assert app.router.navigate("/b");
 		await settle();
-		assert app.history.go(-1);
-		await sleepAsync(30);
+		await travelled((): void => { assert app.history.go(-1); });
 		assert app.history.read().url === "/late", app.history.read().url;
 		assert app.router.navigate("/b");
 		await sleepAsync(500);
