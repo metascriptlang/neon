@@ -9,6 +9,8 @@ void neonMount(void *container, float width, float height);
 void neonResize(float width, float height);
 // Points the system covers at each edge; may come before neonMount.
 void neonSafeArea(float top, float right, float bottom, float left);
+// Points the software keyboard covers of the window's bottom.
+void neonKeyboard(float covered);
 // The frame niRequestFrame asked for, and how long until it shows.
 void neonFrame(double untilShownMs);
 void neonTouch(int32_t tag, int32_t phase, float x, float y);

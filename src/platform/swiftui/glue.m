@@ -12,7 +12,7 @@ static msClosure s_mount, s_touch, s_resize, s_scroll, s_teardown, s_loop, s_fra
 static void *s_container;
 static float s_width, s_height;
 static CFRunLoopTimerRef s_timer;
-static float s_covered[4];
+static float s_covered[4], s_keyboard;
 static double s_frameTime;
 
 static struct { int32_t tag, phase; float x, y; double time; } s_touched;
@@ -86,6 +86,14 @@ void neonSafeArea(float top, float right, float bottom, float left) {
 	if (s_container) call(s_resize);
 }
 float niSafeAreaInset(int edge) { return s_covered[edge]; }
+
+void neonKeyboard(float covered) {
+	const float height = covered > s_covered[2] ? covered - s_covered[2] : 0;
+	if (height == s_keyboard) return;
+	s_keyboard = height;
+	call(s_environment);
+}
+float niKeyboardHeight(void) { return s_keyboard; }
 
 extern double msTimeMonotonic(void);
 void neonFrame(double untilShownMs) {
@@ -166,11 +174,9 @@ float niLastControlHeight(void) { return s_controlled.h; }
 
 // Not written yet: each says so once, or answers "nothing".
 static void missing(const char *what) { fprintf(stderr, "neon swiftui host: %s is not written yet\n", what); }
-float niKeyboardHeight(void) { return 0; }
 int niColorScheme(void) { return 1; }
 void niSetResponder(void *view, int block) { (void)view; (void)block; }
 void niClearResponder(void) {}
-void niSetFocused(void *control, int focused) { (void)control; (void)focused; missing("focus"); }
 void niAccessibilityFocus(void *view) { (void)view; missing("accessibility focus"); }
 int niRegisterFace(const char *family, int weight, int italic, const uint8_t *file, int32_t length) {
 	(void)family; (void)weight; (void)italic; (void)file; (void)length;

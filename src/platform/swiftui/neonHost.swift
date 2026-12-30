@@ -14,7 +14,31 @@ import UIKit
 typealias NativeFont = UIFont
 #endif
 
-enum ModelKind { case view, text, image, scroll }
+enum ModelKind { case view, text, image, scroll, input }
+
+// What only a TextInput has.
+final class Field {
+	let multiline: Bool
+	var placeholder = ""
+	var placeholderColor = Color.gray
+	var editable = true
+	var secure = false
+	var keyboard = ""
+	var returnKey = ""
+	var corrects: Bool?
+	var capitalize = ""
+	var blursOnSubmit: Bool
+	var maxLength: Int?
+	var insets = EdgeInsets()
+	var selection: TextSelection?
+	var toldSelection = ""
+	// A text the limit refused, shown for one update: SwiftUI writes a field again only when its value differs from the last.
+	var refused: String?
+	// The focus asked for before SwiftUI has made the view.
+	var wanted = false
+	var focus: ((Bool) -> Void)?
+	init(multiline: Bool) { (self.multiline, blursOnSubmit) = (multiline, !multiline) }
+}
 
 @Observable
 final class Model {
@@ -41,6 +65,7 @@ final class Model {
 	@ObservationIgnored var bold = false
 	@ObservationIgnored var align = TextAlignment.leading
 	@ObservationIgnored var image: CGImage?
+	@ObservationIgnored var field: Field?
 	@ObservationIgnored var contentSize = CGSize.zero
 	@ObservationIgnored var children: [Model] = []
 	@ObservationIgnored weak var parent: Model?
@@ -78,14 +103,19 @@ final class Model {
 
 private func model(_ view: UnsafeMutableRawPointer) -> Model { Unmanaged<Model>.fromOpaque(view).takeUnretainedValue() }
 private func made(_ kind: ModelKind) -> UnsafeMutableRawPointer { Unmanaged.passRetained(Model(kind)).toOpaque() }
+private func madeInput(_ field: Field) -> UnsafeMutableRawPointer {
+	let input = Model(.input)
+	input.field = field
+	return Unmanaged.passRetained(input).toOpaque()
+}
 private func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Color(.sRGB, red: Double(r), green: Double(g), blue: Double(b), opacity: Double(a)) }
 
 @_cdecl("niViewCreate") func niViewCreate() -> UnsafeMutableRawPointer { made(.view) }
 @_cdecl("niTextCreate") func niTextCreate() -> UnsafeMutableRawPointer { made(.text) }
 @_cdecl("niImageCreate") func niImageCreate() -> UnsafeMutableRawPointer { made(.image) }
 @_cdecl("niScrollCreate") func niScrollCreate() -> UnsafeMutableRawPointer { made(.scroll) }
-@_cdecl("niInputCreate") func niInputCreate() -> UnsafeMutableRawPointer { fatalError("neon swiftui host: TextInput is not written yet") }
-@_cdecl("niTextAreaCreate") func niTextAreaCreate() -> UnsafeMutableRawPointer { fatalError("neon swiftui host: TextInput is not written yet") }
+@_cdecl("niInputCreate") func niInputCreate() -> UnsafeMutableRawPointer { madeInput(Field(multiline: false)) }
+@_cdecl("niTextAreaCreate") func niTextAreaCreate() -> UnsafeMutableRawPointer { madeInput(Field(multiline: true)) }
 @_cdecl("niViewRelease") func niViewRelease(_ view: UnsafeMutableRawPointer) {
 	detach(model(view))
 	Unmanaged<Model>.fromOpaque(view).release()
@@ -123,7 +153,7 @@ private func detach(_ child: Model) {
 	let m = model(view)
 	if m.frame == frame { return }
 	m.frame = frame
-	if m.kind == .image || m.kind == .scroll { m.redraw() }
+	if m.kind == .image || m.kind == .scroll || m.kind == .input { m.redraw() }
 	if m.whole { relist(from: m) }
 	relist(from: m.parent)
 }
@@ -149,10 +179,16 @@ private func detach(_ child: Model) {
 private var measured = CGSize.zero
 @_cdecl("niMeasureText") func niMeasureText(_ view: UnsafeMutableRawPointer, _ maxWidth: Float) {
 	let m = model(view)
-	let text = NSAttributedString(string: m.text, attributes: [.font: m.native])
-	let setter = CTFramesetterCreateWithAttributedString(text)
-	let fit = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil, CGSize(width: CGFloat(maxWidth), height: .greatestFiniteMagnitude), nil)
-	measured = CGSize(width: fit.width.rounded(.up), height: fit.height.rounded(.up))
+	guard let field = m.field else { return measured = fit(m.text, m.native, CGFloat(maxWidth)) }
+	let sides = field.insets.leading + field.insets.trailing, ends = field.insets.top + field.insets.bottom
+	// Core Text gives no line to an empty text or after a last line break, where the caret stands.
+	let text = !field.multiline ? " " : m.text.isEmpty || m.text.hasSuffix("\n") ? m.text + " " : m.text
+	measured = CGSize(width: CGFloat(maxWidth), height: fit(text, m.native, max(0, CGFloat(maxWidth) - sides)).height + ends)
+}
+private func fit(_ text: String, _ font: NativeFont, _ width: CGFloat) -> CGSize {
+	let setter = CTFramesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+	let size = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil, CGSize(width: width, height: .greatestFiniteMagnitude), nil)
+	return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
 }
 @_cdecl("niMeasuredW") func niMeasuredW() -> Float { Float(measured.width) }
 @_cdecl("niMeasuredH") func niMeasuredH() -> Float { Float(measured.height) }
@@ -201,6 +237,7 @@ private func unwritten(_ what: String) {
 @_cdecl("niImagesLoading") func niImagesLoading() -> Int32 { 0 }
 @_cdecl("niSetProp") func niSetProp(_ view: UnsafeMutableRawPointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>?) {
 	let m = model(view), text = value.map { String(cString: $0) } ?? ""
+	if let field = m.field, setField(m, field, String(cString: name), text) { return }
 	switch String(cString: name) {
 	case "overflow": m.place(\.clips, text == "hidden")
 	case "accessibilityLabel": m.place(\.label, text.isEmpty ? nil : text)
@@ -216,6 +253,63 @@ private func unwritten(_ what: String) {
 	case let other: unwritten("prop " + other)
 	}
 }
+
+private func setField(_ m: Model, _ field: Field, _ name: String, _ text: String) -> Bool {
+	switch name {
+	case "value": if m.text != text { m.write(text) }
+	case "defaultValue": if m.text.isEmpty { m.write(text) }
+	case "placeholder": field.placeholder = text
+	case "placeholderTextColor": field.placeholderColor = cssColor(text) ?? .gray
+	case "editable": field.editable = text != "false"
+	case "secureTextEntry": field.secure = text == "true"
+	case "keyboardType": field.keyboard = text
+	case "returnKeyType": field.returnKey = text
+	case "autoCorrect": field.corrects = text.isEmpty ? nil : text == "true"
+	case "autoCapitalize": field.capitalize = text
+	case "blurOnSubmit": field.blursOnSubmit = text.isEmpty ? !field.multiline : text == "true"
+	case "maxLength": field.maxLength = Int(text)
+	case "autoFocus": if text == "true" { focus(m, true) }
+	case "multiline": break
+	case "textInsets":
+		let side = text.split(separator: ",").compactMap { Double($0) }
+		guard side.count == 4 else { return false }
+		field.insets = EdgeInsets(top: side[1], leading: side[0], bottom: side[3], trailing: side[2])
+	case "selection":
+		#if os(watchOS)
+		return false
+		#else
+		let ends = text.split(separator: ",").compactMap { Int($0) }
+		guard ends.count == 2 else { return false }
+		let units = m.text.utf16
+		let from = units.index(units.startIndex, offsetBy: max(0, ends[0]), limitedBy: units.endIndex) ?? units.endIndex
+		let to = units.index(units.startIndex, offsetBy: max(0, ends[1]), limitedBy: units.endIndex) ?? units.endIndex
+		field.selection = from < to ? TextSelection(range: from..<to) : TextSelection(insertionPoint: from)
+		field.toldSelection = selected(m, field) ?? ""
+		#endif
+	default: return false
+	}
+	m.redraw()
+	return true
+}
+
+private func cssColor(_ css: String) -> Color? {
+	guard css.hasPrefix("#") else { return nil }
+	var hex = String(css.dropFirst())
+	if hex.count == 3 || hex.count == 4 { hex = hex.map { "\($0)\($0)" }.joined() }
+	if hex.count == 6 { hex += "ff" }
+	guard hex.count == 8, let rgba = UInt32(hex, radix: 16) else { return nil }
+	func part(_ shift: UInt32) -> Double { Double((rgba >> shift) & 255) / 255 }
+	return Color(.sRGB, red: part(24), green: part(16), blue: part(8), opacity: part(0))
+}
+
+@_cdecl("niSetFocused") func niSetFocused(_ view: UnsafeMutableRawPointer, _ focused: Int32) { focus(model(view), focused != 0) }
+private func focus(_ m: Model, _ focused: Bool) {
+	guard let field = m.field else { return }
+	if let act = field.focus { act(focused) } else { field.wanted = focused }
+}
+
+// The input being typed in. It stays in its plane when it scrolls away, or the keyboard would close under it.
+private weak var typing: Model?
 
 // Planes whose views may be others or stand elsewhere; neonSettle works each out once the program's turn is over.
 private var stale: [Model] = []
@@ -242,10 +336,11 @@ private let steps: CGFloat = 4
 private func showing(_ plane: Model) -> [Model] {
 	let w = plane.frame.width, h = plane.frame.height
 	let seen = plane.kind == .scroll ? CGRect(x: (plane.page.x - 1) * w / steps, y: (plane.page.y - 1) * h / steps, width: w + 3 * w / steps, height: h + 3 * h / steps) : .infinite
-	var out: [Model] = []
+	var out: [Model] = [], kept: [Model] = [], above = typing
+	while let m = above { kept.append(m); above = m.parent }
 	func walk(_ m: Model, _ x: CGFloat, _ y: CGFloat) {
 		let at = CGRect(x: x + m.frame.minX, y: y + m.frame.minY, width: m.frame.width, height: m.frame.height)
-		if m.shows, at.intersects(seen) { out.append(m) }
+		if m.shows, at.intersects(seen) || kept.contains(where: { $0 === m }) { out.append(m) }
 		if !m.whole { for child in m.children { walk(child, at.minX, at.minY) } }
 	}
 	for m in plane.children { walk(m, 0, 0) }
@@ -334,7 +429,7 @@ struct LeafView: View {
 	@ViewBuilder private var described: some View {
 		if model.label != nil || model.hint != nil || model.header {
 			painted
-				.accessibilityLabel(Text(verbatim: model.label ?? model.text))
+				.accessibilityLabel(Text(verbatim: model.label ?? model.field?.placeholder ?? model.text))
 				.accessibilityHint(Text(verbatim: model.hint ?? ""))
 				.accessibilityAddTraits(model.header ? .isHeader : [])
 		} else {
@@ -371,6 +466,8 @@ struct LeafView: View {
 		case .scroll:
 			// A ScrollView draws and takes touches past its frame, up to the edge of the screen.
 			ScrollerView(model: model).frame(width: model.frame.width, height: model.frame.height).clipped().contentShape(Rectangle())
+		case .input:
+			if let field = model.field { FieldView(model: model, field: field) }
 		case .view where model.pressable:
 			Button { touch(2) } label: { Plane(model: model).contentShape(Rectangle()) }
 				.buttonStyle(PressStyle { touch($0 ? 0 : 1) })
@@ -394,6 +491,185 @@ struct PressStyle: ButtonStyle {
 	func makeBody(configuration: Configuration) -> some View {
 		configuration.label.onChange(of: configuration.isPressed) { _, down in changed(down) }
 	}
+}
+
+private extension Model {
+	func write(_ text: String) {
+		self.text = text
+		field?.selection = nil
+		redraw()
+	}
+
+	func tell(_ phase: Int32, _ value: String) { neonControl(tag, phase, value, 0, 0) }
+}
+
+// Offsets in UTF-16, as every Apple host counts them.
+private func selected(_ m: Model, _ field: Field) -> String? {
+	guard case .selection(let range)? = field.selection?.indices, range.upperBound <= m.text.endIndex else { return nil }
+	return "\(range.lowerBound.utf16Offset(in: m.text)),\(range.upperBound.utf16Offset(in: m.text))"
+}
+
+struct FieldView: View {
+	let model: Model
+	let field: Field
+	@FocusState private var focused: Bool
+
+	var body: some View {
+		let _ = model.drawn
+		placed
+			.autocorrectionDisabled(field.corrects == false)
+			.submitLabel(returnKey)
+			.focused($focused)
+			.onSubmit(submit)
+			.disabled(!field.editable)
+			.onChange(of: focused) { _, now in
+				// SwiftUI may tell the new field before the old one; the program hears a blur first, as from UIKit.
+				if now == (typing === model) { return }
+				if let left = typing {
+					typing = nil
+					relist(from: left.parent)
+					left.tell(2, left.text)
+				}
+				guard now else { return }
+				typing = model
+				model.tell(1, model.text)
+				tellSelection()
+			}
+			.onAppear {
+				field.focus = { focused = $0 }
+				if field.wanted {
+					field.wanted = false
+					DispatchQueue.main.async { focused = true }
+				}
+			}
+			.onDisappear { field.focus = nil }
+	}
+
+	#if os(watchOS)
+	// A watch types on a screen of its own and draws a field as a button wider than its text, in every style. That button
+	// lies unseen over the text, where it takes the tap.
+	private var placed: some View {
+		inFrame(written.accessibilityHidden(true))
+			.overlay { entry.textInputAutocapitalization(capitals).textFieldStyle(.plain).foregroundStyle(.clear).opacity(0.02).frame(width: model.frame.width, height: model.frame.height).clipped().contentShape(Rectangle()) }
+	}
+
+	private var written: some View {
+		let empty = model.text.isEmpty
+		let text = empty ? field.placeholder : field.secure ? String(repeating: "\u{2022}", count: model.text.count) : model.text
+		return lettered(Text(verbatim: text).foregroundStyle(empty ? field.placeholderColor : model.color)).lineLimit(field.multiline ? nil : 1)
+	}
+	#else
+	private var placed: some View {
+		inFrame(lettered(styled.textFieldStyle(.plain)).foregroundStyle(model.color)).contentShape(Rectangle()).onTapGesture { focused = true }
+	}
+
+	private var styled: some View {
+		#if os(iOS)
+		entry.keyboardType(keyboard).textInputAutocapitalization(capitals)
+		#else
+		entry
+		#endif
+	}
+	#endif
+
+	private func lettered(_ view: some View) -> some View { view.font(Font(model.native as CTFont)).multilineTextAlignment(model.align) }
+
+	private func inFrame(_ view: some View) -> some View {
+		view.frame(maxWidth: .infinity, alignment: Alignment(horizontal: model.align.edge, vertical: .center))
+			.padding(field.insets)
+			.frame(width: model.frame.width, height: model.frame.height, alignment: field.multiline ? .top : .center)
+	}
+
+	@ViewBuilder private var entry: some View {
+		let text = Binding(get: { field.refused ?? model.text }, set: typed)
+		#if os(watchOS)
+		let prompt = Text(verbatim: "")
+		#else
+		let prompt = Text(verbatim: field.placeholder).foregroundStyle(field.placeholderColor)
+		#endif
+		if field.secure {
+			SecureField(text: text, prompt: prompt) { EmptyView() }
+		} else {
+			#if os(watchOS)
+			TextField(text: text, prompt: prompt, axis: field.multiline ? .vertical : .horizontal) { EmptyView() }
+			#else
+			TextField(text: text, selection: Binding(get: { field.selection }, set: select), prompt: prompt, axis: field.multiline ? .vertical : .horizontal) { EmptyView() }
+			#endif
+		}
+	}
+
+	private func typed(_ text: String) {
+		if text == model.text { return }
+		model.redraw()
+		if field.multiline, field.blursOnSubmit, text.count == model.text.count + 1, text.filter(\.isNewline).count > model.text.filter(\.isNewline).count {
+			submit()
+			focused = false
+			return
+		}
+		if let most = field.maxLength, text.utf16.count > most, text.utf16.count > model.text.utf16.count {
+			field.refused = text
+			DispatchQueue.main.async {
+				field.refused = nil
+				model.redraw()
+			}
+			return
+		}
+		model.text = text
+		model.tell(0, text)
+		tellSelection()
+	}
+
+	private func select(_ selection: TextSelection?) {
+		field.selection = selection
+		tellSelection()
+	}
+
+	private func tellSelection() {
+		guard typing === model, let now = selected(model, field), now != field.toldSelection else { return }
+		field.toldSelection = now
+		model.tell(9, now)
+	}
+
+	// SwiftUI takes the focus from a field of one line once this returns.
+	private func submit() {
+		model.tell(3, model.text)
+		if !field.blursOnSubmit { focused = true }
+	}
+
+	private var returnKey: SubmitLabel {
+		switch field.returnKey {
+		case "go": .go
+		case "next": .next
+		case "search": .search
+		case "send": .send
+		case "done": .done
+		default: field.multiline ? .return : .done
+		}
+	}
+
+	#if !os(macOS)
+	private var capitals: TextInputAutocapitalization {
+		switch field.capitalize {
+		case "none": .never
+		case "words": .words
+		case "characters": .characters
+		default: .sentences
+		}
+	}
+	#endif
+
+	#if os(iOS)
+	private var keyboard: UIKeyboardType {
+		switch field.keyboard {
+		case "numeric", "number-pad": .numberPad
+		case "decimal-pad": .decimalPad
+		case "phone-pad": .phonePad
+		case "email-address": .emailAddress
+		case "url": .URL
+		default: .default
+		}
+	}
+	#endif
 }
 
 struct ScrollerView: View {
@@ -445,8 +721,14 @@ public struct NeonWindow: View {
 			.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
 			.ignoresSafeArea()
 			// Outside ignoresSafeArea, inside which every inset reads as zero.
-			.background { GeometryReader { screen in Color.clear.onAppear { show(screen) }.onChange(of: Shape(screen)) { show(screen) } } }
+			.background { GeometryReader { screen in Color.clear.onAppear { show(screen) }.onChange(of: Shape(screen)) { show(screen) } }.ignoresSafeArea(.keyboard) }
 			.background { FrameClock() }
+			#if os(iOS)
+			.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+				guard let root, let keys = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+				neonKeyboard(Float(max(0, root.frame.height - keys.minY)))
+			}
+			#endif
 	}
 
 	private struct Shape: Equatable {
