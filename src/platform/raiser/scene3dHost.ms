@@ -42,7 +42,7 @@ import { TextureId } from "../../../../void/src/void3d/texture";
 import { describedMaterial } from "../../components/scene3d/describedMaterial";
 import { MaterialDescription, ShadowCasting, ShadowCulling } from "../../../../void/src/void3d/materialDescription";
 import { Program } from "../../../../void/src/void3d/program";
-import { AssetRead, AssetUrl, assetScope, assetUrlScope, useTexture, useGltf, editGltf, gltfMaterials } from "../../components/scene3d/assets";
+import { AssetUrl, assetUrlScope, useTexture, useGltf, editGltf, gltfMaterials } from "../../components/scene3d/assets";
 import { GltfNodeEdit, packInfos, unpackEdits, unpackNodes } from "../../components/scene3d/gltfEdit";
 import { GltfData, GltfMaterialImport } from "../../../../void/src/void3d/gltf";
 import { gltfCache } from "../../../../void/src/void3d/gltfLoad";
@@ -860,15 +860,13 @@ function no3D(op: string): Error {
 export class GuestScene3D {
 	proxy: Proxy3D = new Proxy3D(SCENE);
 	host: Host;
-	read: AssetRead;
 	urls: AssetUrl;
 	report: (message: string) => void;
 	dispose: Dispose | null = null;
 	handle: Scene3DHandle | null = null;
 
-	constructor(read: AssetRead, urls: AssetUrl, report: (message: string) => void) {
+	constructor(urls: AssetUrl, report: (message: string) => void) {
 		this.host = proxyHost();
-		this.read = read;
 		this.urls = urls;
 		this.report = report;
 	}
@@ -920,10 +918,7 @@ export function mountGuestScene(scene: GuestScene3D, area: VoidArea, marker: Hos
 			(heard as (e: Pointer3DEvent) => void)(e);
 		},
 		ref: (handle: Scene3DHandle): void => { scene.handle = handle; },
-		children: assetScope.provider({
-			value: accessor((): AssetRead => scene.read),
-			children: assetUrlScope.provider({ value: accessor((): AssetUrl => scene.urls), children: face === null ? kids : getAreaFaceContext().provider({ value: accessor((): AreaFace | null => face), children: kids }) }),
-		}),
+		children: assetUrlScope.provider({ value: accessor((): AssetUrl => scene.urls), children: face === null ? kids : getAreaFaceContext().provider({ value: accessor((): AreaFace | null => face), children: kids }) }),
 	}, sceneView);
 	checkUsed(scene.proxy);
 	area.hub.enter((): void => {

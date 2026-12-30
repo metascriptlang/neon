@@ -17,7 +17,7 @@ import { MeshData, copy, stride, vertexCount } from "../../../../void/src/void3d
 import { GltfLoad, GltfMaterialEdit, GltfMaterialInfo } from "./gltfEdit";
 import { SceneState, requireScene } from "./core";
 
-export { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
+export { AssetUrl, assetUrlScope } from "../../render/assetScope";
 
 export interface TextureOptions {
 	filter?: FilterMode | null;

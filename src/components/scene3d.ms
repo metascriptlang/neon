@@ -38,6 +38,6 @@ when (raiser) {
 	export { PointerLockControls, PointerLockControlsProps, PointerLockControlsHandle } from "./scene3d/pointerLockControls";
 	export { Decal, DecalProps, DecalNormalFade } from "./scene3d/decal";
 	export { Line, LineProps } from "./scene3d/line";
-	export { useTexture, useGltf, gltfMaterials, editGltf, assetScope, assetUrlScope, AssetRead, AssetUrl, TextureOptions } from "./scene3d/assets";
+	export { useTexture, useGltf, gltfMaterials, editGltf, assetUrlScope, AssetUrl, TextureOptions } from "./scene3d/assets";
 	export { GltfLoad, GltfMaterialEdit, GltfMaterialInfo, GltfNodeEdit } from "./scene3d/gltfEdit";
 }

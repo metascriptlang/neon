@@ -7,8 +7,6 @@ import { NodeRef, DrawKind, Scene2D, kind, text, numChildren, getChildAt } from 
 import { create } from "../../../void/src/void2d/scene";
 import { rgba } from "../../../void/src/void2d/types";
 import { FontId, DEFAULT_FONT, FontStyle as FaceStyle, addFont, registerFace } from "../../../void/src/void2d/font";
-import { readFileBytes } from "../../../void/src/assets/imageFile";
-import { MockNode, mockHost, mockNode, mockToString } from "../../src/render/host";
 
 const errors: string[] = [];
 let shared: GuestProgram | null = null;
@@ -57,16 +55,6 @@ test "a guest Text naming an undeclared family is the program's error, and the w
 test "a guest face whose file cannot be read is the program's error at the declaration, naming the face" {
 	laidOut("unreadable");
 	assert errors.length === 1 && errors[0].includes(`FontFaces: face "Gone" 400 normal: src "missing/gone.ttf" cannot be read`), errors.join(" | ");
-}
-
-test "a guest component that asks assetScope for a file itself gets its bytes, with no provider in the guest" {
-	errors.splice(0, errors.length);
-	const root: MockNode = mockNode("root");
-	const unmount = render(element(<GuestSlot program={program()} view="ownRead" />), mockHost(), root as unknown as HostNode);
-	assert errors.length === 0, errors.join(" | ");
-	const size = readFileBytes("tests/ios/voidArea/assets/font.ttf").length;
-	assert mockToString(root).includes(`read ${size}`), mockToString(root);
-	unmount();
 }
 
 const FONT = "tests/ios/voidArea/assets/font.ttf";

@@ -47,7 +47,7 @@ Decided 2026-11-22 (the person delegated it): the crossing optimizations wait. T
 - **3D in a guest** (ask 5, approved 2026-12-02 through re-ur under the person's delegation "ultrathink rồi chọn hướng solid nhất, tốt nhất"):
   - Every Scene3D component calls void3d directly when it mounts, so no import split lets a guest draw 3D.
   - Scene3D tags and `<Void>` are host elements on this bridge, and their props cross as values. The native side mounts the existing components unchanged, each prop read from a signal, as the paragraph's span feed already does. This is RN Fabric's host-component shape.
-  - The asset reads take R3F/drei's shape: `useTexture(path)`, `useGltf(path)`, through `assetScope`. A guest reads through its System, from its project root.
+  - The asset reads take R3F/drei's shape: `useTexture(path)`, `useGltf(path)`, through `assetUrlScope`. A guest reads through its System, from its project root.
   - 3D presses come back to the guest with point, distance, ray and uv.
   - Code that reaches `useScene3D().context` directly is native-only.
   - Raw 2D (2026-12-29): a guest has `Scene2D` and `Label`, inside a `RenderTexture` alone, and no `ref` on either, because Void's `NodeRef` loads native code. What a guest places or aligns it says by props. An app that shares its source with a guest keeps the whole `RenderTextureHandle` and imports no native type for its `material`.

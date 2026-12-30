@@ -46,7 +46,7 @@ import {
 import { Pointer3DEvent } from "../../components/scene3d/pointer";
 import { homeDir } from "std/os";
 import { readFileBytes } from "../../../../void/src/assets/imageFile";
-import { AssetRead, AssetUrl, assetScope, assetUrlScope } from "../../render/assetScope";
+import { AssetUrl, assetUrlScope } from "../../render/assetScope";
 import { Loads } from "../../render/assetHolder";
 import { GuestSounds, GuestVoice, hostCapture } from "./guestSounds";
 import { originTopLeft } from "../../../../void/src/gpu/door";
@@ -874,7 +874,7 @@ function assetHoldOf(a: RaiserValue[]): Loads {
 	return loads as Loads;
 }
 
-function assetReader(p: GuestProgram): AssetRead {
+function assetReader(p: GuestProgram): (path: string) => Buffer {
 	return (path: string): Buffer => {
 		const full = projectPath(p, path);
 		const system = p.system;
@@ -1107,7 +1107,6 @@ function inSlotFace<T>(r: BridgeRoot, make: () => T): T {
 function withGuestAssets(r: BridgeRoot, make: () => HostNode): HostNode {
 	const scope = createOwner();
 	return runWithOwner(scope, (): HostNode => {
-		setContext(assetScope, assetReader(r.program));
 		setContext(assetUrlScope, assetUrls(r.program));
 		return make();
 	});
@@ -1465,7 +1464,7 @@ function implementUi(): void {
 	implementUiRoutine("ui.openScene", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		areaOf(r, "Scene3D");
-		const scene = new GuestScene3D(assetReader(r.program), assetUrls(r.program), (message: string): void => { r.program.onError(message); });
+		const scene = new GuestScene3D(assetUrls(r.program), (message: string): void => { r.program.onError(message); });
 		const sub = openSub(r, scene.host, sceneRegion(scene));
 		sub.scene = scene;
 		return boxInt(sub.key);
