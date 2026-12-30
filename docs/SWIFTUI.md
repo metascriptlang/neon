@@ -79,11 +79,11 @@ On a watch the system types on a screen of its own, and the program hears the te
 
 `examples/watch/services.ms` keeps a count in `AsyncStorage` between launches and shows `useNetInfo()`, on both simulators. The device, the time zone and, on iOS, the clipboard read right there too; the haptics and the vibration were called, and a simulator plays neither. `Geolocation` and `Notifications` build for both and were not run. A watch has one tap for every haptic impact and no clipboard: calling it stops the program and says so. A new service opens in two places, `src/platform/native/<name>.ms` and `src/api/<name>.ms`: left shut in the second, its call throws.
 
-`examples/watch/alerts.ms` was answered by touch on both simulators: an alert is SwiftUI's own, shown one at a time, and `AppState` told inactive, background and active on iOS. `Platform.OS` reads `ios` on a watch.
+`examples/watch/alerts.ms` was answered by touch on both simulators: an alert is SwiftUI's own, shown one at a time, and `AppState` told inactive, background and active on iOS. A notification permission was asked and granted on iOS, and a link opened the app there both running and from cold. `Linking.getInitialURL()` is empty while the app mounts: SwiftUI hands the first link over later, so the `url` event brings it. On a watch the permission and the links were built and not run; it opens `tel:` and `sms:` alone, and has no camera to ask for. `Platform.OS` reads `ios` on a watch.
 
 ## Not written
 
-- `thumbColor`, `hidesWhenStopped={false}`, `keyboardShouldPersistTaps`, the colour and title of a refresh, `writingDirection`, `hitSlop`, `accessibilityActions`, `accessibilityViewIsModal`, `accessible` on a plain view, the other app services (permissions, linking, accessibility, share, action sheets, settings), void areas, and the components of `src/platform/native/elements.ms` other than `<Switch>` and `<ActivityIndicator>`. The host names a prop or call it lacks once on stderr.
+- `thumbColor`, `hidesWhenStopped={false}`, `keyboardShouldPersistTaps`, the colour and title of a refresh, `writingDirection`, `hitSlop`, `accessibilityActions`, `accessibilityViewIsModal`, `accessible` on a plain view, the other app services (accessibility, share, action sheets, settings, capture, sound), void areas, and the components of `src/platform/native/elements.ms` other than `<Switch>` and `<ActivityIndicator>`. The host names a prop or call it lacks once on stderr.
 - `<FontFaces>` on a watch: it reads its files through `void2d/fontLoad`, which brings Void's Metal backend into the build, and the watch's SDK has no Metal header. An installed family works.
 - Borders and shadows: no native host draws them, UIKit and AppKit included.
 
