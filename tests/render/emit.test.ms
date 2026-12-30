@@ -1294,3 +1294,18 @@ test "a nullable NeonNode child mounts in place when present and mounts nothing 
 	optChildBare(null)(host, directRoot as unknown as HostNode, null);
 	assert mockToString(directRoot) === "<root><div><p>a</p><b>k</b><p>z</p></div><div><p>a</p><p>z</p></div></root>", "golden: " + mockToString(directRoot);
 }
+
+function Flagged(props: { flag?: Accessor<boolean> | null; }): NeonNode {
+	return element(<div>{props.flag && <b>on</b>}{!props.flag && <i>off</i>}{props.flag ? <u>yes</u> : <s>no</s>}</div>);
+}
+
+test "a nullable Accessor as a condition is read when present and false when null" {
+	const [flag, setFlag] = createSignal(false);
+	const root = mockNode("root");
+	render(element(<div><Flagged flag={flag()} /><Flagged /></div>), mockHost(), root as unknown as HostNode);
+	const off = "<div><i>off</i><s>no</s></div>";
+	assert mockToString(root) === `<root><div>${off}${off}</div></root>`, mockToString(root);
+	setFlag(true);
+	flush();
+	assert mockToString(root) === `<root><div><div><b>on</b><u>yes</u></div>${off}</div></root>`, mockToString(root);
+}

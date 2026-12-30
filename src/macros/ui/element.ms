@@ -990,8 +990,27 @@ export macro element(node: Node): Node {
 		}
 		return false;
 	}
+	function isNullableAccessor(n: Node): boolean {
+		const t = peelHidden(n).nodeType;
+		return t !== null && t.kind === NodeKind.TypeUnion && accessorSlot(t as Node) === 1;
+	}
+	function conditionOf(n: Node): Node {
+		const p = peelHidden(n);
+		if (p.kind === NodeKind.BinaryExpr && (p.operator === "&&" || p.operator === "||")) {
+			return { kind: NodeKind.BinaryExpr, line: p.line, column: p.column, operator: p.operator, left: conditionOf(p.left), right: conditionOf(p.right) };
+		}
+		if (p.kind === NodeKind.UnaryExpr && p.unaryOp === "!") {
+			return { kind: NodeKind.UnaryExpr, line: p.line, column: p.column, unaryOp: "!", operand: conditionOf(p.operand) };
+		}
+		if (!isNullableAccessor(p)) { return n; }
+		return {
+			kind: NodeKind.BinaryExpr, line: p.line, column: p.column, operator: "&&",
+			left: { kind: NodeKind.BinaryExpr, line: p.line, column: p.column, operator: "!==", left: p, right: { kind: NodeKind.NullLiteral, line: p.line, column: p.column } },
+			right: { kind: NodeKind.CallExpr, line: p.line, column: p.column, callee: p, arguments: [] },
+		};
+	}
 	function showOf(when: Node, child: Node, fallback: Node | null, ln: int32, col: int32): Node {
-		let attrs: Node[] = [{ kind: NodeKind.JSXAttribute, line: ln, column: col, jsxAttrName: "when", jsxAttrValue: when }];
+		let attrs: Node[] = [{ kind: NodeKind.JSXAttribute, line: ln, column: col, jsxAttrName: "when", jsxAttrValue: conditionOf(when) }];
 		if (fallback !== null) {
 			attrs.push({ kind: NodeKind.JSXAttribute, line: ln, column: col, jsxAttrName: "fallback", jsxAttrValue: fallback as Node });
 		}
