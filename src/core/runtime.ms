@@ -101,6 +101,7 @@ export function asServer<T>(run: () => T): T {
 }
 
 export function isStaged(el: Source): boolean { return (el.config & CONFIG_STAGED) !== 0; }
+export function isParked(node: Computation): boolean { return (node.flags & REACTIVE_PARKED) !== 0; }
 export function isDisposed(node: Computation): boolean { return (node.flags & REACTIVE_DISPOSED) !== 0; }
 
 export function newSource(config: int32): Source {

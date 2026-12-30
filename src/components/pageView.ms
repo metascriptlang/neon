@@ -149,7 +149,8 @@ export function PageView<T>(props: {
 
 	let reported: int32 = pageIndex(initial, count(), untrack<boolean>(loops));
 	const [selected, setSelected] = createSignal<number>(reported as number);
-	controller.reader = (): number => selected();
+	const reader = (): number => selected();
+	controller.reader = reader;
 	let pending: int32 | null = null;
 	let state: PageScrollState = "idle";
 	let dragStart = 0.0;
@@ -185,8 +186,9 @@ export function PageView<T>(props: {
 	});
 	const stopMotion = (): void => { position.cancel(); };
 	onCleanup((): void => {
-		stopMotion();
 		unsubscribe();
+		if (controller.reader !== reader) { return; }
+		stopMotion();
 		controller.mover = null;
 		controller.reader = null;
 	});

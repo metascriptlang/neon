@@ -178,6 +178,6 @@ if [ "$(uname)" = Darwin ]; then
 	expect_size bundleTerminalApp native 655360
 	expect_macos_app bundleMacosApp "NeonSwitch NeonSwitchControl NeonIndicator NeonModal NeonWebView NeonWebKitView NeonScriptProxy NeonVideo NeonCamera NeonPhotoCapture NeonSvgView NeonSvgCanvas" "niSwitchCreate niIndicatorCreate niModalCreate niWebViewCreate niVideoCreate niCameraCreate niSvgCreate" "AVKit CoreMedia"
 	expect_native_modules bundleMacosApp "platform/native/host" "$voidModules platform/ion/audio"
-	expect_size bundleMacosApp native 1900544
+	expect_size bundleMacosApp native 1916928
 fi
 exit $fail

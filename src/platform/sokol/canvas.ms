@@ -180,11 +180,13 @@ function canvasHost(c: Canvas): Host {
 		pointerLock: canvasPointerLock(),
 		onKey: c.onKey,
 		opened: (area: WindowArea): void => {
+			if (c.input !== null) { (c.input as SokolInput).touch.stop(); }
 			c.area = area;
 			c.input = sokolInput(area);
 			c.owed = true;
 		},
 		released: (area: WindowArea): void => {
+			if (c.area !== area) { return; }
 			if (c.input !== null) { (c.input as SokolInput).touch.stop(); }
 			c.area = null;
 			c.input = null;

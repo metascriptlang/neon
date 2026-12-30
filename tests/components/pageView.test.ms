@@ -1,6 +1,8 @@
 import { flush } from "../../src/core/runtime";
 import { createRoot } from "../../src/core/owner";
+import { createSignal } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
+import { Show } from "../../src/macros/ui/flow";
 import { neonEvent } from "../../src/render/event";
 import { NeonNode } from "../../src/render/node";
 import { HostNode, MockNode, mockNode, mockHost, render, mockToString, fireEvent, fireEventWith, fireTouch } from "../../src/render/host";
@@ -236,4 +238,18 @@ test "the page indicator widens the selected dot and reports a press" {
 	fireEvent(dots[1], "onPress");
 	flush();
 	assert presses.join(",") === "1", presses.join(",");
+}
+
+test "a PageView that takes another's place under the same controller is the one the controller moves" {
+	const controller = new PageController();
+	const log: string[] = [];
+	const [first, setFirst] = createSignal(true);
+	mount((): NeonNode => element(
+		<Show when={first()} fallback={pager(log, controller, false, 1)}>{pager([], controller, false, 1)}</Show>
+	));
+	setFirst(false);
+	flush();
+	controller.setPageWithoutAnimation(2);
+	flush();
+	assert controller.selectedPage() === 2 && log.join(",").includes("page 2"), `${controller.selectedPage()} ${log.join(",")}`;
 }

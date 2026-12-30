@@ -50,7 +50,8 @@ when (hcr || testBuild) {
 	import { DevNode, setDevDriver } from "../../devtools/driver";
 }
 import { accessor } from "../../core/signal";
-import { flush } from "../../core/runtime";
+import { createOwner, flush, isParked } from "../../core/runtime";
+import { Computation } from "../../core/types";
 import { requestInputFrame, cancelFrame } from "../../animation/frame";
 import { ImageMaker, getAreaImageContext } from "./areaScope";
 import { WindowPointerLock } from "./pointerLock";
@@ -488,6 +489,7 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 
 export function windowHost(w: AreaWindow): Host {
 	let current: WindowArea | null = null;
+	let openedBy: Computation | null = null;
 	let pendingStyle: Style | null = null;
 
 	const refuse = (what: string): void => {
@@ -501,7 +503,8 @@ export function windowHost(w: AreaWindow): Host {
 	};
 
 	const openArea = (node: HostNode): VoidArea => {
-		if (current !== null) { refuse("a second <Void> was mounted"); }
+		if (current !== null && (openedBy === null || !isParked(openedBy))) { refuse("a second <Void> was mounted"); }
+		openedBy = createOwner();
 		return openWindowArea({
 			...w,
 			opened: (area: WindowArea): void => {
@@ -530,9 +533,11 @@ export function windowHost(w: AreaWindow): Host {
 				}
 			},
 			released: (area: WindowArea): void => {
-				current = null;
-				when (hcr || testBuild) {
-					setDevDriver(null);
+				if (current === area) {
+					current = null;
+					when (hcr || testBuild) {
+						setDevDriver(null);
+					}
 				}
 				w.released(area);
 			},
