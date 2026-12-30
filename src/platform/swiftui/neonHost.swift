@@ -509,6 +509,7 @@ struct LeafView: View {
 		}
 	}
 
+	// One view in every case: Placed pairs the views with the models in order, so an empty one would shift all after it.
 	@ViewBuilder private var content: some View {
 		switch model.kind {
 		case .text:
@@ -526,12 +527,14 @@ struct LeafView: View {
 					.frame(width: model.frame.width, height: model.frame.height)
 					.clipShape(outline)
 					.contentShape(outline)
+			} else {
+				Color.clear
 			}
 		case .scroll:
 			// A ScrollView draws and takes touches past its frame, up to the edge of the screen.
 			ScrollerView(model: model).frame(width: model.frame.width, height: model.frame.height).clipped().contentShape(Rectangle())
 		case .input:
-			if let field = model.field { FieldView(model: model, field: field) }
+			FieldView(model: model, field: model.field!)
 		case .view where model.pressable:
 			Button { touch(2) } label: { Plane(model: model).contentShape(Rectangle()) }
 				.buttonStyle(PressStyle { touch($0 ? 0 : 1) })
