@@ -1373,6 +1373,31 @@ export macro element(node: Node): Node {
 		const setter = childAt(pattern, 1);
 		return setter.kind === NodeKind.Identifier && setter.name === f.name && pathName(init.callee) === "createSignal" && !givesOwnedWrite(init);
 	}
+	function liveReadIn(n: Node): Node | null {
+		if (isFunctionNode(n) || isJsxNode(n) || n.kind === NodeKind.MacroInvocation) { return null; }
+		if (n.kind === NodeKind.CallExpr) {
+			const read = accessorRead(n);
+			if (read !== null) { return read; }
+			if (isStoreRead(n)) { return n; }
+		}
+		for (let i = 0; i < childCount(n); i = i + 1) {
+			const found = liveReadIn(childAt(n, i));
+			if (found !== null) { return found; }
+		}
+		return null;
+	}
+	function refuseFrozenProp(c: Node, name: string, slot: Node, given: Node): void {
+		const read = typedBase(given) === "Accessor" && !isFunctionSlot(slot) ? given : liveReadIn(given);
+		if (read === null) { return; }
+		const value = pathName(read as Node);
+		error("[STRICT_READ_UNTRACKED] Reactive value " + (value === "" ? "" : "\"" + value + "\" ") + "given to the prop '" + name + "' of <" + c.jsxTag + "> will not update: the prop is not declared Accessor<…>. Declare it Accessor<…>, or read the value once inside untrack(() => ...).", read as Node);
+	}
+	function isFunctionSlot(t: Node): boolean {
+		const d = peelTypeRef(t);
+		if (d.kind !== NodeKind.TypeUnion) { return d.kind === NodeKind.TypeFunction; }
+		for (const m of d.typExprMembers) { if (peelTypeRef(m).kind === NodeKind.TypeFunction) { return true; } }
+		return false;
+	}
 	function refuseReactiveMisuse(c: Node): void {
 		const fn = componentFn(c);
 		if (fn === null) { return; }
@@ -1385,10 +1410,7 @@ export macro element(node: Node): Node {
 			if (n.kind === NodeKind.CallExpr) {
 				const f = peelHidden(n.callee);
 				if (mode === 0) {
-					let read: Node | null = null;
-					if (typedBase(f) === "Accessor") { read = f; }
-					if (f.kind === NodeKind.MemberExpr && f.property === "valueOf" && typedBase(f.object) === "Accessor") { read = f.object; }
-					if (f.kind === NodeKind.Identifier && f.name === "valueOf" && n.arguments.length > 0 && typedBase(n.arguments[0]) === "Accessor") { read = n.arguments[0]; }
+					const read = accessorRead(n);
 					if (read !== null) {
 						const name = pathName(read as Node);
 						error("[STRICT_READ_UNTRACKED] Reactive value " + (name === "" ? "" : "\"" + name + "\" ") + "read directly in <" + c.jsxTag + "> will not update. Move it into a tracking scope (JSX, a memo, or an effect's compute function), or read it once inside untrack(() => ...)." + home, read as Node);
@@ -1455,6 +1477,7 @@ export macro element(node: Node): Node {
 				}
 				if (a.jsxAttrName === "style" && given.kind === NodeKind.ObjectLiteral) { given = ownStyle(given); }
 				if (a.jsxAttrName === "ref") { given = refSource(given); }
+				if (reactive === 0 && a.jsxAttrName !== "ref" && c.jsxTag !== "Match" && !nodeSlot(slot as Node)) { refuseFrozenProp(c, a.jsxAttrName, slot as Node, given); }
 				if (reactive === 0 || isAccessorTyped(given)) {
 					values.push(nodeSlot(slot as Node) ? lowerNodeSlot(given) : given);
 				} else {

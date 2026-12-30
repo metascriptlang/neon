@@ -113,10 +113,10 @@ test "an on-named Accessor prop takes a reactive expression" {
 	assert mockToString(root) === "<root><p>NEON 5</p></root>", "after set: " + mockToString(root);
 }
 
-test "a reactive expression given to a function prop is read once, when the props are built" {
+test "an untracked expression given to a function prop is read once, when the props are built" {
 	const [loud, setLoud] = createSignal(true);
 	const root = mockNode("root");
-	render(element(<Picked data={words} format={loud() ? shout : quiet} />), mockHost(), root as unknown as HostNode);
+	render(element(<Picked data={words} format={untrack(() => loud() ? shout : quiet)} />), mockHost(), root as unknown as HostNode);
 	assert mockToString(root) === "<root><p>NEON none</p></root>", "initial: " + mockToString(root);
 	setLoud(false);
 	flush();
