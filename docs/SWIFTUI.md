@@ -56,6 +56,18 @@ iPhone 17 Pro simulator on an M3 Max, tree dd74e64a1, one pair at load 240. Two 
 - A `ScrollView` draws and takes touches past its frame, up to the edge of the screen, so the host clips it.
 - Insets read as zero inside `ignoresSafeArea`, and wrong (8.5 points for 53) around a view that cannot shrink.
 
+## Text input
+
+`TextInput` is SwiftUI's `TextField`, vertical when `multiline`, and `SecureField` for a password. `examples/watch/inputs.ms` was typed into through XCTest on both simulators, 2026-12-31: a text the program rewrites, a limit, a submit that moves the focus, line breaks, and on iOS a field scrolled off the screen that goes on taking keys.
+
+- **A field writes its text again only when the value it reads differs from the last.** A text the limit refuses is therefore given back for one update and then taken away; without that the field goes on showing it.
+- **A field being typed in stays in its plane when it scrolls away,** or the keyboard would close.
+- **The keyboard** is reported from UIKit's notification on iOS, as on the UIKit host, and kept out of the safe area.
+
+On a watch the system types on a screen of its own, and the program hears the text and the submit when it closes. Seen there: no focus or blur event, and `focus()` opens nothing. Its SDK has no `TextEditor`, caret or keyboard type, so `selection` is named as unwritten and `keyboardType` does nothing. A field draws itself there as a button wider than its text in every style, so the host draws the text and lays the field over it unseen.
+
+`onKeyPress` and `inputAccessoryViewID` are not written. Not tried: an input method that composes, macOS.
+
 ## Not written
 
-TextInput and focus, borders and shadows, image sources other than `data:`, registered fonts, scroll options, light and dark changes, app services, void areas, and the components of `src/platform/native/elements.ms` (`<Switch>` and the rest). The host names a prop or call it lacks once on stderr. msc has no watchOS target, so a watch app builds as iOS code against the watch's SDK and `when (ios)` holds there.
+Borders and shadows, image sources other than `data:`, registered fonts, scroll options, light and dark changes, app services, void areas, and the components of `src/platform/native/elements.ms` (`<Switch>` and the rest). The host names a prop or call it lacks once on stderr. msc has no watchOS target, so a watch app builds as iOS code against the watch's SDK and `when (ios)` holds there.
