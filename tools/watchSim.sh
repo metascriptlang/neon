@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds an app for the SwiftUI host and runs it on an Apple Watch simulator:
 #   bash tools/watchSim.sh examples/watch/app.ms      saves out/watch/<name>.png
+# `swift` after the app keeps the program of the last build and compiles the Swift files alone.
 # WATCH_HOST is the ssh name of the Mac with the simulator, m1m when unset; the device "void-watch 46mm" is made on
 # first use. msc has no watchOS target, so the program is built as iOS code against the watch's SDK.
 set -eu
@@ -9,7 +10,7 @@ entry=${1:?an app} host=${WATCH_HOST:-m1m} device="void-watch 46mm"
 name=$(basename "$entry" .ms) h=src/platform/swiftui target=arm64-apple-watchos11.0-simulator
 b=out/watch/$name app=out/watch/$name/$name.app
 mkdir -p "$app"
-msc build "$entry" --release --lto=off --os=ios --cpu=arm64 --app=staticlib -d:neonSwiftUI --cache-dir="$b/cache" "--cc=$(xcrun --find clang)" \
+[ "${2:-}" = swift ] || msc build "$entry" --release --lto=off --os=ios --cpu=arm64 --app=staticlib -d:neonSwiftUI --cache-dir="$b/cache" "--cc=$(xcrun --find clang)" \
 	"--passC=-target $target -isysroot \"$(xcrun -sdk watchsimulator --show-sdk-path)\"" --output="$b/program.a" > "$b/build.log" 2>&1 \
 	|| { grep -A6 error "$b/build.log" | head -40; exit 1; }
 xcrun -sdk watchsimulator swiftc -swift-version 5 -target $target -O -parse-as-library -import-objc-header $h/glue.h $h/neonHost.swift $h/app.swift \
