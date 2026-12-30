@@ -68,9 +68,9 @@ On a watch the system types on a screen of its own, and the program hears the te
 
 `onKeyPress` and `inputAccessoryViewID` are not written. Not tried: an input method that composes, macOS.
 
-## Pictures and text
+## Pictures, text and controls
 
-`examples/watch/images.ms` and `texts.ms`, looked at on both simulators, 2026-12-31.
+`examples/watch/images.ms`, `texts.ms` and `controls.ms`, looked at on both simulators, 2026-12-31.
 
 - **Each node is one SwiftUI view, whatever it holds.** `Placed` pairs views with nodes by their order. A picture that had not loaded gave no view, and all after it stood one place too early.
 - A picture is fetched by `URLSession` (`file:`, `data:`, `https:`) and decoded away from the main thread. `blurRadius` is SwiftUI's blur, in points; the UIKit host blurs in the picture's own pixels, so a large picture shown small is softer here.
@@ -79,7 +79,7 @@ On a watch the system types on a screen of its own, and the program hears the te
 
 ## Not written
 
-- `keyboardShouldPersistTaps`, the colour and title of a refresh, `writingDirection`, `hitSlop`, `accessibilityActions`, `accessibilityViewIsModal`, `accessible` on a plain view, app services, void areas, and the components of `src/platform/native/elements.ms` (`<Switch>` and the rest). The host names a prop or call it lacks once on stderr.
+- `thumbColor`, `hidesWhenStopped={false}`, `keyboardShouldPersistTaps`, the colour and title of a refresh, `writingDirection`, `hitSlop`, `accessibilityActions`, `accessibilityViewIsModal`, `accessible` on a plain view, app services, void areas, and the components of `src/platform/native/elements.ms` other than `<Switch>` and `<ActivityIndicator>`. The host names a prop or call it lacks once on stderr.
 - `<FontFaces>` on a watch: it reads its files through `void2d/fontLoad`, which brings Void's Metal backend into the build, and the watch's SDK has no Metal header. An installed family works.
 - Borders and shadows: no native host draws them, UIKit and AppKit included.
 
