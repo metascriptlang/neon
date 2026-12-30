@@ -1,7 +1,7 @@
 // What the element macro emits, pinned on the mock host by hand-written goldens:
 // the flat tier, the template-clone tier, and the spots each one keeps live.
 
-import { createSignal, accessor, Accessor } from "../../src/core/signal";
+import { createSignal, accessor, Accessor, untrack } from "../../src/core/signal";
 import { onCleanup } from "../../src/core/cleanup";
 import { element } from "../../src/macros/ui/element";
 import { NeonNode, VEvent, hostElement, evt, el, attr } from "../../src/render/node";
@@ -15,7 +15,11 @@ import { createStyles, styleOf } from "../../src/macros/ui/style";
 import { createTemplate, mountTemplate, childOf, siblingOf } from "../../src/render/template";
 import { NeonEvent, neonEvent } from "../../src/render/event";
 import { registerCss, resetCss, cssRuleCount } from "../../src/render/sheet";
-import { flush } from "../../src/core/runtime";
+import { flush, getOwner } from "../../src/core/runtime";
+import { createRoot } from "../../src/core/owner";
+import { Computation } from "../../src/core/types";
+import { createStore } from "../../src/core/store";
+import { place } from "../../src/render/reconcile";
 
 type PhaseEventProbe = VEvent;
 type PhaseHostProbe = Host;
@@ -1293,6 +1297,84 @@ test "a nullable NeonNode child mounts in place when present and mounts nothing 
 	optChildBare(<b>k</b>)(host, directRoot as unknown as HostNode, null);
 	optChildBare(null)(host, directRoot as unknown as HostNode, null);
 	assert mockToString(directRoot) === "<root><div><p>a</p><b>k</b><p>z</p></div><div><p>a</p><p>z</p></div></root>", "golden: " + mockToString(directRoot);
+}
+
+test "a child call that returns nodes follows the signals it reads" {
+	const [names, setNames] = createSignal<string[]>(["a"]);
+	const rows = (): NeonNode[] => names().map((name: string): NeonNode => <b>{name}</b>);
+	function last(): NeonNode | null {
+		if (names().length > 1) { return <i>{names().length + ""}</i>; }
+		return null;
+	}
+	const root = mockNode("root");
+	render(element(<div><p>{rows()}</p>{last()}</div>), mockHost(), root as unknown as HostNode);
+	assert mockToString(root) === "<root><div><p><b>a</b></p></div></root>", mockToString(root);
+	setNames(["a", "c"]);
+	flush();
+	assert mockToString(root) === "<root><div><p><b>a</b><b>c</b></p><i>2</i></div></root>", mockToString(root);
+	setNames(["d"]);
+	flush();
+	assert mockToString(root) === "<root><div><p><b>d</b></p></div></root>", mockToString(root);
+}
+
+test "a node a child call returns again stays mounted" {
+	let mounts = 0;
+	const held: NeonNode = (h: Host, p: HostNode, b: HostNode | null): void => { mounts += 1; place(h, p, h.createText("held"), b); };
+	const [extra, setExtra] = createSignal(false);
+	function both(): NeonNode[] {
+		if (extra()) { return [<i>new</i>, held]; }
+		return [held];
+	}
+	const root = mockNode("root");
+	render(element(<div>{both()}</div>), mockHost(), root as unknown as HostNode);
+	setExtra(true);
+	flush();
+	assert mockToString(root) === "<root><div><i>new</i>held</div></root>" && mounts === 1, `${mockToString(root)} ${mounts}`;
+}
+
+function ownedAfterMount(v: NeonNode): int32 {
+	let owned: int32 = 0;
+	createRoot((dispose) => {
+		v(mockHost(), mockNode("root") as unknown as HostNode, null);
+		for (let c = (getOwner() as Computation).firstChild; c !== null; c = c.nextSibling) { owned += 1; }
+		dispose();
+	});
+	return owned;
+}
+
+test "a child call that reads no signal is mounted once and keeps nothing alive" {
+	const [n, setN] = createSignal(0);
+	const same = (v: NeonNode): NeonNode => v;
+	const bold = (s: string): NeonNode => <b>{s.toUpperCase()}</b>;
+	function rows(): NeonNode[] { return ["a", "b"].map((s: string): NeonNode => bold(s)); }
+	function reads(): NeonNode { const v = n(); return <b>{v}</b>; }
+	const given = (view: () => NeonNode): NeonNode => <p>{view()}</p>;
+	const once = (view: () => NeonNode): NeonNode => <p>{untrack(() => view())}</p>;
+	assert ownedAfterMount(<p>{same(<i>x</i>)}</p>) === 0, "a node passed through";
+	assert ownedAfterMount(<p>{bold("x")}</p>) === 0, "a node built from a plain value";
+	assert ownedAfterMount(<p>{rows()}</p>) === 0, "nodes built from plain values";
+	assert ownedAfterMount(once(reads)) === 0, "a call inside untrack";
+	assert ownedAfterMount(<p>{reads()}</p>) > 0, "a call that reads is followed";
+	const look = (view: () => string): string => view();
+	function Quiet(p: { view: () => string }): NeonNode { const v = look(p.view); return <b>{v}</b>; }
+	function Loud(p: { view: () => string }): NeonNode { const v = look(p.view) + n().toString(); return <b>{v}</b>; }
+	assert ownedAfterMount(<p>{Quiet({ view: () => "x" })}</p>) === 0, "a component called by hand runs its body once";
+	assert ownedAfterMount(<p>{Loud({ view: () => "x" })}</p>) > 0, "a component called by hand that reads is followed";
+	assert ownedAfterMount(given(reads)) > 0, "a call the macro cannot look into is followed";
+}
+
+interface Listed { title: string; items: string[]; }
+
+test "state.items.map(row) over a store follows the store and keeps its rows" {
+	const [state, setState] = createStore<Listed>({ title: "t", items: ["x"] });
+	let built = 0;
+	const row = (item: string): NeonNode => { built += 1; return <li>{item}</li>; };
+	const root = mockNode("root");
+	render(element(<ul>{state.items.map((item: string): NeonNode => row(item))}</ul>), mockHost(), root as unknown as HostNode);
+	assert mockToString(root) === "<root><ul><li>x</li></ul></root>", mockToString(root);
+	setState((s) => { s.items.push("y"); });
+	flush();
+	assert mockToString(root) === "<root><ul><li>x</li><li>y</li></ul></root>" && built === 2, `${mockToString(root)} ${built}`;
 }
 
 function Flagged(props: { flag?: Accessor<boolean> | null; }): NeonNode {

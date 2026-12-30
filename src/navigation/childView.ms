@@ -1,4 +1,4 @@
-import { Accessor, accessor } from "../core/signal";
+import { Accessor, accessor, untrack } from "../core/signal";
 import { createMemo } from "../core/memo";
 import { Host, HostNode, NeonNode } from "../render/hostTypes";
 import { Style } from "../render/style";
@@ -44,7 +44,7 @@ function activeFrame<C, T>(
 			flexDirection: "column",
 			display: child.active() ? "flex" : "none",
 		}));
-		return <View style={frame}>{render(child)}</View>;
+		return <View style={frame}>{untrack(() => render(child))}</View>;
 	};
 }
 
@@ -80,7 +80,7 @@ export function renderStack<C, T>(
 			right: overlay ? 0 : null,
 			bottom: overlay ? 0 : null,
 		}));
-		return <View style={frame}>{render(child)}</View>;
+		return <View style={frame}>{untrack(() => render(child))}</View>;
 	});
 }
 
@@ -141,7 +141,7 @@ function panelFrame<C, T>(
 			flexDirection: "column",
 			display: child.active() ? "flex" : "none",
 		}));
-		return <View style={frame}>{render(child)}</View>;
+		return <View style={frame}>{untrack(() => render(child))}</View>;
 	};
 }
 

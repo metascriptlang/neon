@@ -10,7 +10,7 @@
 // Component tags, Show and For do NOT flatten: their structure changes at
 // runtime, so they stay runtime calls through createComponent.
 
-import { Node, NodeKind, DeclKind, NodeFlag, childCount, childAt, bindSym, getType, getTypeImpl, getImpl, define, expansionFile, resolveType, stringValue, intValue, isFloatLiteral, typeKind, TypeKind } from "std/meta";
+import { Node, NodeKind, DeclKind, NodeFlag, childCount, childAt, bindSym, getType, getTypeImpl, getImpl, SymbolKind, define, expansionFile, resolveType, stringValue, intValue, isFloatLiteral, typeKind, TypeKind } from "std/meta";
 import { foreignTagNames, hyphenatedAttributeNames, refusedAttributeNames } from "../../render/htmlTags";
 import { isReactiveExpr, isEventName, peelHidden } from "./reactive";
 import { mountChild } from "../../render/node";
@@ -536,6 +536,12 @@ export macro element(node: Node): Node {
 	let errNodes: Node[] = [];
 	let errMsgs: string[] = [];
 	let componentHome = "";
+	const followed: string[] = [];
+	let inComponent = false;
+	const readsNothing = [
+		"accessor", "createAsyncMemo", "createComponent", "createEffect", "createMemo", "createRenderEffect", "createSignal", "createStore",
+		"createTemplate", "getOwner", "mountTemplate", "onCleanup", "onSettled",
+	];
 	let optIdx = 0;
 	function presentKind(n: Node): string {
 		const t = peelHidden(n).nodeType;
@@ -1027,7 +1033,94 @@ export macro element(node: Node): Node {
 	function isJsx(n: Node): boolean {
 		return n.kind === NodeKind.JSXElement || n.kind === NodeKind.JSXFragment;
 	}
+	function typedBase(n: Node): string {
+		const t = peelHidden(n).nodeType;
+		if (t === null) { return ""; }
+		const g = peelTypeRef(t as Node);
+		if (g.kind !== NodeKind.TypeGeneric) { return ""; }
+		const base = g.typExprBase;
+		return base.kind === NodeKind.Identifier ? base.name : "";
+	}
+	function isFunctionNode(n: Node): boolean {
+		return n.kind === NodeKind.ArrowFunction || n.kind === NodeKind.FunctionExpr || n.kind === NodeKind.FunctionDecl;
+	}
+	function isJsxNode(n: Node): boolean {
+		const k = n.kind;
+		return k === NodeKind.JSXElement || k === NodeKind.JSXFragment || k === NodeKind.JSXText
+			|| k === NodeKind.JSXExpressionContainer || k === NodeKind.JSXAttribute || k === NodeKind.JSXSpreadAttribute;
+	}
+	function accessorRead(call: Node): Node | null {
+		const f = peelHidden(call.callee);
+		if (typedBase(f) === "Accessor") { return f; }
+		if (f.kind === NodeKind.MemberExpr && f.property === "valueOf" && typedBase(f.object) === "Accessor") { return f.object; }
+		if (f.kind === NodeKind.Identifier && f.name === "valueOf" && call.arguments.length > 0 && typedBase(call.arguments[0]) === "Accessor") { return call.arguments[0]; }
+		return null;
+	}
+	function isStoreRead(call: Node): boolean {
+		const f = peelHidden(call.callee);
+		return f.kind === NodeKind.Identifier && f.name.startsWith("proxy") && f.resolvedSym !== null && f.resolvedSym.modulePath.indexOf("/std/core/proxy/") >= 0;
+	}
+	function bodyMayRead(n: Node): boolean {
+		for (let i = 0; i < childCount(n); i = i + 1) { if (mayRead(childAt(n, i))) { return true; } }
+		return false;
+	}
+	function mayRead(n: Node): boolean {
+		if (n === null || isFunctionNode(n) || isJsxNode(n) || n.kind === NodeKind.MacroInvocation) { return false; }
+		if (n.kind !== NodeKind.CallExpr) { return bodyMayRead(n); }
+		if (accessorRead(n) !== null || isStoreRead(n)) { return true; }
+		const f = peelHidden(n.callee);
+		const name = f.kind === NodeKind.Identifier ? f.name : "";
+		const home = f.resolvedSym === null ? "" : f.resolvedSym.modulePath;
+		if (name === "untrack" && home.endsWith("/src/core/signal.ms")) { return false; }
+		return calleeMayRead(n, f, name, home) || bodyMayRead(n);
+	}
+	function calleeMayRead(call: Node, f: Node, name: string, home: string): boolean {
+		if (isFunctionNode(f)) { return bodyMayRead(f); }
+		if (isNodeTyped(f)) { return false; }
+		if (home.indexOf("/std/") >= 0) {
+			for (const a of call.arguments) { if (isFunctionNode(peelHidden(a)) && bodyMayRead(peelHidden(a))) { return true; } }
+			return false;
+		}
+		if (readsNothing.includes(name) && (home.indexOf("/src/core/") >= 0 || home.indexOf("/src/render/") >= 0)) { return false; }
+		const sym = f.resolvedSym;
+		if (sym === null || (sym.symbolKind !== SymbolKind.Function && sym.symbolKind !== SymbolKind.Variable)) { return !inComponent; }
+		const key = home + "#" + name;
+		if (followed.includes(key)) { return false; }
+		followed.push(key);
+		const impl = getImpl(f);
+		if (impl === null) { return !inComponent; }
+		const decl = impl as Node;
+		const body = decl.kind === NodeKind.VariableDecl && decl.declKind === DeclKind.Const && childCount(decl) > 0 ? childAt(decl, 0) : decl;
+		if (!isFunctionNode(body)) { return !inComponent; }
+		const outer = inComponent;
+		if (name.charAt(0) >= "A" && name.charAt(0) <= "Z") { inComponent = true; }
+		const reads = bodyMayRead(body);
+		inComponent = outer;
+		return reads;
+	}
+	function liveNodes(n: Node, ln: int32, col: int32): Node | null {
+		if (!isNodeValued(n) || !isReactiveExpr(n) || isReactiveSelection(n)) { return null; }
+		while (followed.length > 0) { followed.pop(); }
+		if (!mayRead(n)) { return null; }
+		return {
+			kind: NodeKind.JSXElement, line: ln, column: col, jsxTag: isNodeArrayTyped(n) ? "LiveNodes" : "LiveNode",
+			jsxAttrs: [{ kind: NodeKind.JSXAttribute, line: ln, column: col, jsxAttrName: "of", jsxAttrValue: n }],
+			jsxChildren: [], jsxSelfClosing: true,
+		};
+	}
+	function isStoreMap(call: Node): boolean {
+		const f = peelHidden(call.callee);
+		return f.kind === NodeKind.Identifier && f.name === "proxyMap" && isNodeArrayTyped(call) && isFunctionValued(peelHidden(call.arguments[call.arguments.length - 1]));
+	}
 	const mapIndexRowMsg = "a .map row that takes an index is written <For each={xs}>{(x, i) => …}</For>, where the index is an Accessor<number> that follows the row";
+	function storeRows(call: Node): Node {
+		const row = peelHidden(call.arguments[call.arguments.length - 1]);
+		if (rowArity(row) > 1) { errNodes.push(row); errMsgs.push(mapIndexRowMsg); }
+		const args: Node[] = [];
+		for (let i = 0; i < call.arguments.length - 1; i = i + 1) { args.push(call.arguments[i]); }
+		args.push({ kind: NodeKind.ArrowFunction, line: call.line, column: call.column, arrowParams: ["item"], arrowParamTypes: [""], arrowBody: ident("item", call.line, call.column), arrowFlags: "", arrowReturnType: "" });
+		return forOf({ kind: NodeKind.CallExpr, line: call.line, column: call.column, callee: call.callee, arguments: args }, row, call.line, call.column);
+	}
 	const reactiveNodeMsg = "a NeonNode child picked by a reactive condition would mount once and never switch — use <Show> or a JSX branch: {cond() ? <A/> : <B/>}";
 	function lowerFlowTree(elNode: Node): Node {
 		let kids: Node[] = [];
@@ -1059,6 +1152,8 @@ export macro element(node: Node): Node {
 						const not: Node = { kind: NodeKind.UnaryExpr, line: c.line, column: c.column, unaryOp: "!", operand: ex.ternaryCondition };
 						lowered = showOf(not, lowerFlowTree(no), null, c.line, c.column);
 					}
+				} else if (ex.kind === NodeKind.CallExpr && isStoreMap(ex)) {
+					lowered = storeRows(ex);
 				} else if (ex.kind === NodeKind.CallExpr && ex.arguments.length === 1) {
 					const callee = peelHidden(ex.callee);
 					const row = peelHidden(ex.arguments[0]);
@@ -1068,6 +1163,7 @@ export macro element(node: Node): Node {
 					}
 				}
 			}
+			if (lowered === null && c.kind === NodeKind.JSXExpressionContainer) { lowered = liveNodes(c.jsxExpr, c.line, c.column); }
 			if (lowered !== null) { const picked = lowered as Node; kids.push(picked); } else { kids.push(c); }
 		}
 		if (elNode.kind === NodeKind.JSXFragment) {
@@ -1225,14 +1321,6 @@ export macro element(node: Node): Node {
 		}
 		return { kind: NodeKind.JSXElement, line: given.line, column: given.column, jsxTag: given.jsxTag + ".provider", jsxAttrs: given.jsxAttrs, jsxChildren: given.jsxChildren, jsxSelfClosing: given.jsxSelfClosing };
 	}
-	function typedBase(n: Node): string {
-		const t = peelHidden(n).nodeType;
-		if (t === null) { return ""; }
-		const g = peelTypeRef(t as Node);
-		if (g.kind !== NodeKind.TypeGeneric) { return ""; }
-		const base = g.typExprBase;
-		return base.kind === NodeKind.Identifier ? base.name : "";
-	}
 	function pathName(n: Node): string {
 		const p = peelHidden(n);
 		if (p.kind === NodeKind.Identifier) { return p.name; }
@@ -1255,14 +1343,6 @@ export macro element(node: Node): Node {
 		if (decl.kind !== NodeKind.VariableDecl || childCount(decl) === 0) { return null; }
 		const init = childAt(decl, 0);
 		return init.kind === NodeKind.ArrowFunction || init.kind === NodeKind.FunctionExpr ? init : null;
-	}
-	function isFunctionNode(n: Node): boolean {
-		return n.kind === NodeKind.ArrowFunction || n.kind === NodeKind.FunctionExpr || n.kind === NodeKind.FunctionDecl;
-	}
-	function isJsxNode(n: Node): boolean {
-		const k = n.kind;
-		return k === NodeKind.JSXElement || k === NodeKind.JSXFragment || k === NodeKind.JSXText
-			|| k === NodeKind.JSXExpressionContainer || k === NodeKind.JSXAttribute || k === NodeKind.JSXSpreadAttribute;
 	}
 	function isComputeArg(call: Node, at: int32): boolean {
 		const f = peelHidden(call.callee);

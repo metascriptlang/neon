@@ -638,3 +638,36 @@ export function Match(props: {
 		});
 	});
 }
+
+class HeldNode {
+	node: NeonNode;
+
+	constructor(node: NeonNode) { this.node = node; }
+}
+
+function liveRows(read: () => NeonNode[]): NeonNode {
+	let held: HeldNode[] = [];
+	const follow = (): HeldNode[] => {
+		const left = held.slice(0, held.length);
+		held = read().map((node: NeonNode): HeldNode => {
+			const at = left.findIndex((h: HeldNode): boolean => h.node === node);
+			if (at < 0) { return new HeldNode(node); }
+			const again = left[at];
+			left.splice(at, 1);
+			return again;
+		});
+		return held;
+	};
+	return regionNode((h, home) => mapArray<HeldNode, Row>(follow, (row: HeldNode, index: Accessor<number>): Row => builtRow(h, home, row.node), null, false));
+}
+
+export function LiveNodes(props: { of: Accessor<NeonNode[]> }): NeonNode {
+	return liveRows((): NeonNode[] => props.of());
+}
+
+export function LiveNode(props: { of: Accessor<NeonNode | null> }): NeonNode {
+	return liveRows((): NeonNode[] => {
+		const node = props.of();
+		return node === null ? [] : [node];
+	});
+}

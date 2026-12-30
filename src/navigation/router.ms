@@ -1383,7 +1383,7 @@ function placeView(routes: Routes, child: NavigationChild<Stop, Place>, steer: S
 
 export function RouterProvider(props: { router: Router }): NeonNode {
 	const router = props.router;
-	return <RouterContext value={router}>{router.view()}</RouterContext>;
+	return <RouterContext value={router}>{untrack(() => router.view())}</RouterContext>;
 }
 
 export function routerInScope(): Router | null {
