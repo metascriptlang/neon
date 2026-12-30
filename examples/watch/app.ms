@@ -1,11 +1,12 @@
-// A counter over a list, sized for a watch. Drawn by Void through SceneKit inside the SwiftUI shell of
-// void/src/platform/watchos; void/scripts/watch-sim.sh builds and runs it on the simulator.
+// A counter over a list, sized for a watch, on the SwiftUI host (src/platform/swiftui). tools/watchSim.sh builds and runs
+// it on the simulator.
 import { createSignal } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
 import { NeonNode } from "../../src/render/node";
 import { useSafeAreaInsets } from "../../src/render/environment";
-import { Pressable, ScrollView, Text, View, Void } from "../../src/components/primitives";
-import { canvasOptions, runCanvas } from "../../src/platform/sokol/canvas";
+import { Pressable, ScrollView, Text, View } from "../../src/components/primitives";
+import { runApp } from "../../src/platform/native/host";
+import "../../src/platform/swiftui/library";
 
 function Card(props: { index: number }): NeonNode {
 	const [marked, setMarked] = createSignal(false);
@@ -21,7 +22,7 @@ function Card(props: { index: number }): NeonNode {
 			<View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: "#f38ba8" }} />
 			<View>
 				<Text style={{ fontSize: 16, color: "#ffffff" }}>Message {String(props.index + 1)}</Text>
-				<Text style={{ fontSize: 12, color: "#a8b2c7" }}>{marked() ? "Marked" : "Drawn by Neon"}</Text>
+				<Text style={{ fontSize: 12, color: "#a8b2c7" }}>{marked() ? "Marked" : "Drawn by SwiftUI"}</Text>
 			</View>
 		</Pressable>
 	);
@@ -31,7 +32,7 @@ function App(): NeonNode {
 	const [count, setCount] = createSignal(0);
 	const insets = useSafeAreaInsets();
 	return element(
-		<Void style={{ backgroundColor: "#000000", paddingLeft: 6, paddingRight: 6 }}>
+		<View style={{ flex: 1, backgroundColor: "#000000", paddingLeft: 6, paddingRight: 6 }}>
 			<View style={{ flexDirection: "row", alignItems: "center", height: insets().top, paddingLeft: 6 }}>
 				<Pressable
 					style={{ paddingLeft: 10, paddingRight: 10, height: 26, borderRadius: 13, justifyContent: "center", backgroundColor: "#fab387" }}
@@ -53,8 +54,8 @@ function App(): NeonNode {
 				<Card index={9} />
 				<View style={{ height: insets().bottom }} />
 			</ScrollView>
-		</Void>
+		</View>
 	);
 }
 
-runCanvas(canvasOptions(208, 248), App);
+runApp(App);
