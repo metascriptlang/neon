@@ -11,16 +11,18 @@ let failed = 0;
 try {
 	const page = await browser.newPage();
 	page.on("pageerror", (e) => { failed++; console.log(`uncaught ${e}`); });
+	await page.clock.install({ time: 0 });
 	await page.goto(`http://127.0.0.1:${port}/tests/browser/pressableActivation.html`);
 	const gesture = page.locator('[aria-label="Gesture"]');
 	await gesture.waitFor();
+	await page.clock.pauseAt(60_000);
 	const log = () => page.locator('#activation-log').textContent();
 	async function check(action, expected, why) {
 		await page.reload();
 		await gesture.waitFor();
 		await page.evaluate(() => document.addEventListener("click", (e) => console.log("click metadata " + JSON.stringify({ class: e.constructor.name, pointerType: e.pointerType ?? null, ownPointerType: Object.hasOwn(e, "pointerType"), detail: e.detail })), true));
 		await action();
-		await page.waitForTimeout(220);
+		await page.clock.runFor(220);
 		const got = await log();
 		if (got === expected) console.log(`ok ${why}: ${got}`);
 		else { failed++; console.log(`FAIL ${why}: expected ${expected}, got ${got}`); }
@@ -33,13 +35,14 @@ try {
 	await check(async () => {
 		const b = await gesture.boundingBox();
 		await page.mouse.move(b.x + 20, b.y + 20);
-		await page.mouse.down(); await page.waitForTimeout(300); await page.mouse.up();
+		await page.mouse.down(); await page.clock.runFor(300); await page.mouse.up();
 	}, "in;long;out;", "physical long click suppressed");
 	await check(async () => {
 		const b = await gesture.boundingBox();
 		await page.mouse.move(b.x + 20, b.y + 20); await page.mouse.down();
-		await page.mouse.move(b.x + 80, b.y + 20, { steps: 6 }); await page.mouse.up();
-		await page.waitForTimeout(160);
+		for (let step = 1; step <= 6; step++) { await page.clock.runFor(10); await page.mouse.move(b.x + 20 + step * 10, b.y + 20); }
+		await page.mouse.up();
+		await page.clock.runFor(160);
 		await gesture.focus(); await page.keyboard.press("Enter");
 	}, "in;out;press;", "claimed drag then independent keyboard activation");
 	await check(() => page.locator('[aria-label="Cheap"]').click(), "cheap;", "cheap physical control");
