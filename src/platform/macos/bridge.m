@@ -8,6 +8,7 @@
 #include "../native/layerMotion.h"
 #include "handoff.h"
 #import "view.h"
+#import "../apple/fontFace.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -450,6 +451,8 @@ static NSFont *labelFont(NSString *family, CGFloat size, BOOL bold, BOOL italic)
 	if ([family isEqualToString:@"monospace"]) {
 		font = [NSFont monospacedSystemFontOfSize:size weight:bold ? NSFontWeightBold : NSFontWeightRegular];
 	} else if (family.length) {
+		font = (__bridge_transfer NSFont *)neonDeclaredFont(family, size, bold, italic);
+		if (font) return font;
 		font = [NSFont fontWithName:family size:size];
 		if (!font) {
 			char message[192];

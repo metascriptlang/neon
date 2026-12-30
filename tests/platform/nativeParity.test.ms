@@ -12,11 +12,12 @@ import { StatusBar } from "../../src/components/statusBar";
 import { SafeAreaView } from "../../src/components/safeAreaView";
 import { useSafeAreaInsets } from "../../src/render/environment";
 import { NeonNode } from "../../src/render/node";
-import { nmTeardown, nmSystemInsets, nmTextVisualY, nmTextWidth, nmLabelProp, nmHasLabel, nmAnyProp, nmViewsCreated, nmTagWithProp, nmTouch, nmTap, nmLastInputTag, nmLayoutHeight, nmControl, nmProp, nmAppLog, nmAppLogClear, nmAppEvent, nmLastPressableTag, nmTextVisualX, nmLoop } from "./nativeBridgeMock.h";
+import { nmTeardown, nmSystemInsets, nmTextVisualY, nmTextWidth, nmLabelProp, nmHasLabel, nmAnyProp, nmViewsCreated, nmFacesRegistered, nmTagWithProp, nmTouch, nmTap, nmLastInputTag, nmLayoutHeight, nmControl, nmProp, nmAppLog, nmAppLogClear, nmAppEvent, nmLastPressableTag, nmTextVisualX, nmLoop } from "./nativeBridgeMock.h";
 import { ImageLoader } from "../../src/components/image";
 import { Dialog } from "../../src/components/dialog";
 import { Button } from "../../src/components/button";
 import { TouchableNativeFeedback, NativeFeedback } from "../../src/components/touchable";
+import { FontFace, FontFaces } from "../../src/render/fontFaces";
 import { GalleryApp } from "../../examples/components/gallery";
 
 test "the native host publishes how far the unsafe areas reach into its root, and a translucent StatusBar takes the root edge to edge" {
@@ -160,6 +161,30 @@ test "a native Text sends its fontFamily to its label, a span may not change the
 	nmTeardown();
 	resetErrorHalt();
 	assert refused.indexOf("is a family list") >= 0, "a family list: " + refused;
+}
+
+test "a family FontFaces declares reaches the platform once, under a name of its own, and only inside it" {
+	const files: FontFace[] = [{ family: "Vollkorn", src: "../void/assets/font.ttf" }];
+	const before = nmFacesRegistered();
+	const app = (): NeonNode => <View>
+		<FontFaces faces={files}><View>
+			<Text style={{ fontFamily: "Vollkorn" }}>first</Text>
+			<Text style={{ fontFamily: "Vollkorn" }}>second</Text>
+			<Text style={{ fontFamily: "Georgia" }}>installed</Text>
+		</View></FontFaces>
+		<Text style={{ fontFamily: "Vollkorn" }}>outside</Text>
+	</View>;
+	runApp(app);
+	const first = labelProp("first", "fontFamily");
+	const second = labelProp("second", "fontFamily");
+	const others = `${labelProp("installed", "fontFamily")} ${labelProp("outside", "fontFamily")}`;
+	nmTeardown();
+	runApp(app);
+	const again = labelProp("first", "fontFamily");
+	nmTeardown();
+	assert first.startsWith("Vollkorn ") && second === first && again === first, `one name: ${first} ${second} ${again}`;
+	assert others === "Georgia Vollkorn", others;
+	assert nmFacesRegistered() - before === 1, `registered ${nmFacesRegistered() - before} times`;
 }
 
 test "a native multiline TextInput without a height grows with its text up to maxHeight" {

@@ -373,6 +373,16 @@ void niSetTextColor(void *label, float r, float g, float b, float a) {
 	live(label, "niSetTextColor");
 }
 
+static int32_t g_facesRegistered = 0;
+int32_t nmFacesRegistered(void) { return g_facesRegistered; }
+
+int niRegisterFace(const char *family, int weight, int italic, const uint8_t *file, int32_t length) {
+	(void)family; (void)weight; (void)italic;
+	if (length < 4 || file[0] != 0 || file[1] != 1) return 0;
+	g_facesRegistered += 1;
+	return 1;
+}
+
 void niSetFont(void *label, float size, int bold) {
 	(void)bold;
 	live(label, "niSetFont")->size = size;

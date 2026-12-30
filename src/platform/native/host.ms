@@ -33,11 +33,13 @@ when (hcr || testBuild) {
 
 when (ios) {
 	@compile("../ios/bridge.m", "-fobjc-arc");
+	@compile("../apple/fontFace.m", "-fobjc-arc");
 	@compile("../ios/layerTracks.m", "-fobjc-arc");
 	@compile("../ios/css.m", "-fobjc-arc");
 	@passL("-framework UIKit");
 	@passL("-framework Foundation");
 	@passL("-framework CoreGraphics");
+	@passL("-framework CoreText");
 	@passL("-framework QuartzCore");
 	@passL("-framework CoreImage");
 } else when (android) {
@@ -53,7 +55,7 @@ when (ios) {
 import {
 	niViewCreate, niTextCreate, niAddChild, niBringChildToFront, niRemoveFromParent, niViewRelease, niSetFrame,
 	niSetBackgroundColor, niSetCornerRadius, niSetOpacity, niSetTransform, niSetRotation,
-	niSetText, niSetTextColor, niSetFont, niMeasureText, niMeasuredW, niMeasuredH,
+	niSetText, niSetTextColor, niSetFont, niRegisterFace, niMeasureText, niMeasuredW, niMeasuredH,
 	niMeasureInWindow, niMeasurementX, niMeasurementY, niMeasurementW, niMeasurementH,
 	niContainerView, niScreenWidth, niScreenHeight, niViewSetTag, niViewSetPressable,
 	niLastTouchTag, niLastTouchPhase, niLastTouchX, niLastTouchY, niLastTouchTime, niProgramTime, niSetResponder, niClearResponder,
@@ -67,6 +69,8 @@ import {
 } from "./bridge.h";
 import { flush, getOwner } from "../../core/runtime";
 import { countImageLoads } from "../../render/imageLoads";
+import { useContext } from "../../render/context";
+import { DeclaredFamilies, declaredFamilies } from "../../render/declaredFamilies";
 import { niLoopRun } from "./loop.h";
 
 extern function niRegisterApp(mount: () => void): void;
@@ -138,6 +142,7 @@ class NativeNode {
 	textAlign: string = "";
 	writingDirection: string = "";
 	fontFamily: string = "";
+	families: DeclaredFamilies | null = null;
 	contentH: float32 = -1.0;
 	horizontal: boolean = false;
 	visibleContent: VisibleContentPosition | null = null;
@@ -822,7 +827,35 @@ when (android) {
 		if (family !== "") { throw `native host: fontFamily "${family}" is not wired to this platform's text stack yet`; }
 	}
 } else {
-	function sendFontFamily(n: NativeNode, family: string): void {
+	function registerFace(name: string, weight: int32, italic: boolean, file: Readonly<Span<uint8>>): void {
+		when (windows && !testBuild) {
+			throw new Error("the Windows native host registers no font file yet");
+		} else {
+			if (niRegisterFace(name, weight, italic ? 1 : 0, file[0], file.length as int32) === 0) {
+				throw new Error("the platform reads no font in it");
+			}
+		}
+	}
+
+	function platformFamily(n: NativeNode, family: string): string {
+		if (n.families === null || family === "") { return family; }
+		const families = n.families as DeclaredFamilies;
+		const name = families.nameOf(family, registerFace);
+		if (name === "") { families.whenIn(family, (): void => { familyArrived(n, family); }); }
+		return name === null ? family : name;
+	}
+
+	function familyArrived(n: NativeNode, family: string): void {
+		const style = n.isString ? tree.parentOf(n)?.styleCache : n.styleCache;
+		if (n.freed || style?.fontFamily !== family) { return; }
+		sendFontFamily(n, family);
+		if (n.isText) { remeasureText(n); }
+		const r = rootOf(n);
+		if (r !== null) { requestLayout(r); }
+	}
+
+	function sendFontFamily(n: NativeNode, declared: string): void {
+		const family = platformFamily(n, declared);
 		if (family.indexOf(",") >= 0) { throw `native host: fontFamily "${family}" is a family list; this host draws one installed family and takes no fallback list yet`; }
 		if (family === n.fontFamily || n.view === null) { return; }
 		n.fontFamily = family;
@@ -998,6 +1031,7 @@ function materializeString(r: NativeRoot, child: NativeNode, parent: NativeNode)
 		const size = ps.fontSize !== null ? (ps.fontSize as number) : 17.0;
 		const bold = isBoldWeight(ps.fontWeight);
 		niSetFont(child.view, size as float32, bold ? 1 : 0);
+		child.families = parent.families;
 		sendFontFamily(child, ps.fontFamily !== null ? ps.fontFamily as string : "");
 	}
 	remeasureText(child);
@@ -1364,6 +1398,7 @@ function nativeHostOf(r: NativeRoot): NativeHost {
 			let n: NativeNode;
 			if (kind === NativeElementKind.Text) {
 				n = nativeNode(niTextCreate(), true, false);
+				if (getOwner() !== null) { n.families = useContext(declaredFamilies); }
 				r.textNodes.push(n);
 			} else if (kind === NativeElementKind.Scroll) {
 				n = nativeNode(niScrollCreate(), false, false);
@@ -1372,6 +1407,7 @@ function nativeHostOf(r: NativeRoot): NativeHost {
 			} else if (kind === NativeElementKind.Input) {
 				n = nativeNode(tag === "multilinetextinput" ? niTextAreaCreate() : niInputCreate(), false, false);
 				n.isInput = true;
+				if (getOwner() !== null) { n.families = useContext(declaredFamilies); }
 				n.multiline = tag === "multilinetextinput";
 				if (n.multiline) { r.inputNodes.push(n); }
 			} else if (kind === NativeElementKind.Image) {

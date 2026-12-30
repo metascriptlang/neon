@@ -1,4 +1,4 @@
-import { DeclaredFace, FontFaceScope, declaringScope } from "../../render/fontFaces";
+import { DeclaredFace, FontFaceScope, declaringScope, familyKey } from "../../render/fontFaces";
 import { AreaFace } from "./areaFace";
 import { LoadState } from "../../../../void/src/loader/load";
 import { FontFileEntry } from "../../../../void/src/void2d/fontLoad";
@@ -34,7 +34,7 @@ const familyIds: Map<string, int32> = new Map<string, int32>();
 
 // One name for every scope that declares the family with the same files, so a remount draws with the faces and glyphs Void already holds.
 function registeredFamily(family: string, faces: DeclaredFace[]): string {
-	const key = [family, ...faces.map((face: DeclaredFace): string => `${face.request.weight} ${face.request.italic} ${face.font.url}`)].join("\u001f");
+	const key = familyKey(family, faces);
 	const known = familyIds.get(key);
 	if (known !== null) { return `${family}\u001f${known}`; }
 	const id = familyIds.size as int32;

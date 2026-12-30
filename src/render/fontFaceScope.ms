@@ -10,6 +10,7 @@ import { LoadState } from "../../../void/src/loader/load";
 import { FontFileEntry, loadFont } from "../../../void/src/void2d/fontLoad";
 when (!emcc) {
 	import { finishLoad, loadFile, releaseFile, resolvedUrl } from "../../../void/src/loader/file";
+	import { DeclaredFamilies, RegisterFace, declaredFamilies } from "./declaredFamilies";
 }
 
 export interface DeclaredFace {
@@ -41,6 +42,60 @@ export function declaringScope(scope: FontFaceScope | null, family: string): Fon
 		at = here.parent;
 	}
 	return null;
+}
+
+export function familyKey(family: string, faces: DeclaredFace[]): string {
+	return [family, ...faces.map((face: DeclaredFace): string => `${face.request.weight} ${face.request.italic} ${face.font.url}`)].join("\u001f");
+}
+
+when (!emcc) {
+	// One name for every scope that declares the family with the same files, as Void's registry has it (platform/void/fontFaces.ms).
+	const platformNames: Map<string, string> = new Map<string, string>();
+
+	function registerFamily(family: string, faces: DeclaredFace[], register: RegisterFace): string {
+		const key = familyKey(family, faces);
+		const known = platformNames.get(key);
+		if (known !== null) { return known; }
+		const name = `${family} ${platformNames.size}`;
+		for (const face of faces) {
+			const file = loadFile(face.font.url);
+			try {
+				finishLoad(file);
+				register(name, face.request.weight, face.request.italic, file.bytes());
+			} catch (error) {
+				throw new Error(unreadable(face.request, error.message));
+			} finally { releaseFile(file); }
+		}
+		platformNames.set(key, name);
+		return name;
+	}
+
+	async function afterFaces(faces: DeclaredFace[], then: () => void): Promise<void> {
+		for (const face of faces) {
+			try { await face.font.loaded; } catch (error) {}
+		}
+		then();
+	}
+
+	function familiesOf(scope: FontFaceScope): DeclaredFamilies {
+		const facesOf = (family: string, state: LoadState): DeclaredFace[] => {
+			const owner = declaringScope(scope, family);
+			if (owner === null) { return []; }
+			return owner.faces.filter((face: DeclaredFace): boolean => face.request.family === family && face.font.loadState() === state);
+		};
+		return {
+			nameOf: (family: string, register: RegisterFace): string | null => {
+				if (declaringScope(scope, family) === null) { return null; }
+				const ready = facesOf(family, LoadState.Ready);
+				if (ready.length === 0 || facesOf(family, LoadState.Pending).length > 0) { return ""; }
+				return registerFamily(family, ready, register);
+			},
+			whenIn: (family: string, then: () => void): void => {
+				const pending = facesOf(family, LoadState.Pending);
+				if (pending.length > 0) { const _waiting = afterFaces(pending, then); }
+			},
+		};
+	}
 }
 
 // Void never unloads a font (void2d/fontLoad.ms), so a declaration keeps its hold. A file of this machine is read before
@@ -97,9 +152,11 @@ export function FontFaces(props: { faces: FontFace[]; children?: NeonNode | null
 		const scope = declareFaces(useContext(assetUrlScope), faceRequests(props.faces), useContext(fontFaceScope));
 		for (const face of pendingFaces(scope)) { awaitFace(face); }
 		const kids = props.children;
-		fontFaceScope.provider({
-			value: accessor((): FontFaceScope | null => scope),
-			children: kids === null ? (h: Host, p: HostNode, b: HostNode | null): void => {} : kids as NeonNode,
-		})(host, parent, before);
+		let content: NeonNode = kids === null ? (h: Host, p: HostNode, b: HostNode | null): void => {} : kids as NeonNode;
+		when (!emcc) {
+			const families = familiesOf(scope);
+			content = declaredFamilies.provider({ value: accessor((): DeclaredFamilies | null => families), children: content });
+		}
+		fontFaceScope.provider({ value: accessor((): FontFaceScope | null => scope), children: content })(host, parent, before);
 	};
 }

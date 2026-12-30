@@ -43,6 +43,8 @@ float niScrollOffsetY(void *scroll);
 void  niSetText(void *label, const char *s);
 void  niSetTextColor(void *label, float r, float g, float b, float a);
 void  niSetFont(void *label, float size, int bold);
+// A font file under a name of the app's own, for fontFamily to give: 0 when the platform reads no font in it.
+int   niRegisterFace(const char *family, int weight, int italic, const uint8_t *file, int32_t length);
 void  niMeasureText(void *label, float maxWidth);
 float niMeasuredW(void);
 float niMeasuredH(void);

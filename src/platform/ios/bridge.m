@@ -7,6 +7,7 @@
 #import "component.h"
 #import "modules.h"
 #import "layerTracks.h"
+#import "../apple/fontFace.h"
 #include "../native/loop.h"
 #include "../native/layerMotion.h"
 #include <stdio.h>
@@ -165,6 +166,8 @@ static UIFont *neonFont(NSString *family, CGFloat size, BOOL bold, BOOL italic) 
 		font = [UIFont monospacedSystemFontOfSize:size weight:bold ? UIFontWeightBold : UIFontWeightRegular];
 		bold = NO;
 	} else if (family.length) {
+		font = (__bridge_transfer UIFont *)neonDeclaredFont(family, size, bold, italic);
+		if (font) return font;
 		font = [UIFont fontWithName:family size:size];
 		if (!font) {
 			char message[192];
