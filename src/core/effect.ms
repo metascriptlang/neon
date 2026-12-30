@@ -79,6 +79,19 @@ function serverEffect<T>(compute: (prev: T | null) => T, effect: ((value: T, pre
 	}
 }
 
+/** A host binding: `compute` keeps its value in its own closure and `write` applies it. */
+export function bindEffect(compute: () => void, write: () => void): void {
+	startEffect(createEffectNode(
+		(self: Computation, create: boolean): int32 => { compute(); return RUN_UNCHANGED; },
+		(self: Computation): void => {
+			const failure = (self.status & STATUS_ERROR) !== 0 ? self.error : null;
+			if (failure === null) { write(); } else { console.error(failure); }
+		},
+		EFFECT_RENDER,
+		true,
+	), false);
+}
+
 export function createEffect<T>(
 	compute: (prev: T | null) => T,
 	effect: ((value: T, prev: T | null) => Cleanup | null) | EffectBundle<T>,

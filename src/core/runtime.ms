@@ -793,11 +793,18 @@ export function createEffectNode(
 	return node;
 }
 
+/** Whether an applied effect can never run again and holds nothing: it read no source and has no child, cleanup, error or pending read. */
+function isSettled(node: Computation): boolean {
+	return node.deps === null && node.status === 0 && (node.config & CONFIG_MODIFIED) === 0
+		&& node.firstChild === null && node.cleanup === null && node.disposal === null;
+}
+
 export function startEffect(node: Computation, defer: boolean): void {
 	recompute(node, true);
 	if (defer || (node.flags & REACTIVE_DISPOSED) !== 0) { return; }
 	if (node.type === EFFECT_RENDER) {
 		runEffectNode(node, true);
+		if (isSettled(node)) { disposeChildren(node, true); }
 	} else {
 		userQueue.push(node);
 		schedule();

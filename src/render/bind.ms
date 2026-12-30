@@ -1,4 +1,4 @@
-import { createRenderEffect } from "../core/effect";
+import { createRenderEffect, bindEffect } from "../core/effect";
 import { Cleanup } from "../core/types";
 import { untrack } from "../core/signal";
 import { getOwner, isServer, asServer } from "../core/runtime";
@@ -61,18 +61,14 @@ export function runHoles(ctx: ServerContext, holes: Hole[]): int32 {
 
 function followText(host: Host, node: HostNode, get: () => string): void {
 	let prev = "";
+	let next = "";
 	let bound = false;
-	createRenderEffect<string>(
-		(last: string | null): string => get(),
-		(v: string, before: string | null): Cleanup | null => {
-			if (bound && v === prev) { return null; }
-			bound = true;
-			prev = v;
-			host.setText(node, v);
-			return null;
-		},
-		{ transparent: true },
-	);
+	bindEffect((): void => { next = get(); }, (): void => {
+		if (bound && next === prev) { return; }
+		bound = true;
+		prev = next;
+		host.setText(node, next);
+	});
 }
 
 export function writeAttr(host: Host, node: HostNode, name: string, value: string | null): void {
@@ -90,18 +86,14 @@ export function bindAttr(host: Host, node: HostNode, name: string, get: () => st
 
 function followAttr(host: Host, node: HostNode, name: string, get: () => string | null): void {
 	let prev: string | null = null;
+	let next: string | null = null;
 	let bound = false;
-	createRenderEffect<string | null>(
-		(last: string | null): string | null => get(),
-		(v: string | null, before: string | null): Cleanup | null => {
-			if (bound && v === prev) { return null; }
-			bound = true;
-			prev = v;
-			writeAttr(host, node, name, v);
-			return null;
-		},
-		{ transparent: true },
-	);
+	bindEffect((): void => { next = get(); }, (): void => {
+		if (bound && next === prev) { return; }
+		bound = true;
+		prev = next;
+		writeAttr(host, node, name, next);
+	});
 }
 
 function writeStyleProp(host: Host, node: HostNode, own: Style, name: string, v: StyleValue): void {
