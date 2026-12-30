@@ -75,6 +75,11 @@ async function waitFor(what: string, ready: () => boolean, ms: number): Promise<
 	}
 }
 
+function topIn(scroller: HTMLElement, selector: string): number {
+	const found = scroller.querySelectorAll(selector);
+	return found.length === 0 ? NaN : found.item(0).getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+}
+
 test "a 10000-row FlatList mounts a window, keeps the full scroll height and follows scrollToIndex" {
 	const handles: FlatListHandle<Item>[] = [];
 	render(element(<FlatList data={items(10000)} style={{ height: 300 }} getItemLayout={fixed}
@@ -108,9 +113,9 @@ test "horizontal FlatList virtualizes on x and retains its complete scroll width
 	const scroller = (documentBody() as unknown as HTMLElement).lastElementChild;
 	assert scroller.scrollWidth === 10000 * ROW, "spacers preserve every row's width";
 	handles[0].scrollToIndex({ index: 3000, animated: false });
-	await sleepAsync(200);
+	await waitFor("the horizontal window to reach row 3000", (): boolean => scroller.textContent.includes("<3000>"), 3000);
 	assert scroller.scrollLeft === 3000 * ROW && scroller.scrollTop === 0, "index scroll uses x only";
-	assert scroller.textContent.includes("<3000>") && !scroller.textContent.includes("<1000>"), "the horizontal window follows the viewport";
+	assert !scroller.textContent.includes("<1000>"), "the horizontal window follows the viewport";
 	assert rowsIn(scroller.textContent) < 200, "only the render window remains mounted";
 	dispose();
 	scroller.remove();
@@ -181,7 +186,7 @@ test "an inverted measured list keeps logical indices and scroll offsets while p
 	await sleepAsync(100);
 	assert scroller.scrollTop === 126, "row 3 retains its logical measured offset, including separators";
 	handles[0].scrollToEnd({ animated: false });
-	await sleepAsync(100);
+	await waitFor("the end callback", (): boolean => ends > 0, 3000);
 	assert scroller.scrollTop === 160 && ends === 1, "end scrolling and callback retain logical direction";
 	dispose();
 	scroller.remove();
@@ -206,20 +211,14 @@ test "sticky rows collide with their successor and the nearest header survives o
 	const dispose = render(element(<FlatList data={items(30)} getItemLayout={fixed} renderItem={stickyRows}
 		style={{ height: 100 }} stickyHeaderIndices={[0, 3, 6, 9, 12, 15, 18, 21, 24, 27]}
 		initialNumToRender={1} windowSize={1} updateCellsBatchingPeriod={0} />), domHost(), documentBody());
-	await sleepAsync(200);
 	const scroller = (documentBody() as unknown as HTMLElement).lastElementChild;
-	const top = scroller.getBoundingClientRect().top;
+	await waitFor("the full scroll height", (): boolean => scroller.scrollHeight === 30 * ROW, 3000);
 	scroller.scrollTop = 120;
-	await sleepAsync(100);
-	const first = scroller.querySelectorAll(".sticky-row-0").item(0).getBoundingClientRect();
-	const next = scroller.querySelectorAll(".sticky-row-3").item(0).getBoundingClientRect();
-	assert first.top + first.height === next.top && first.top === top - 20, "the following header pushes the first one out";
+	await waitFor("the following header to push the first one out", (): boolean => topIn(scroller, ".sticky-row-0") === -20 && topIn(scroller, ".sticky-row-3") === ROW - 20, 3000);
 	scroller.scrollTop = 200;
-	await sleepAsync(100);
-	assert scroller.querySelectorAll(".sticky-row-3").item(0).getBoundingClientRect().top === top, "the next header now sticks";
+	await waitFor("the next header to stick", (): boolean => topIn(scroller, ".sticky-row-3") === 0, 3000);
 	scroller.scrollTop = 1000;
-	await sleepAsync(200);
-	assert scroller.querySelectorAll(".sticky-row-18").item(0).getBoundingClientRect().top === top, "the closest preceding header remains at the viewport edge";
+	await waitFor("the closest preceding header at the viewport edge", (): boolean => topIn(scroller, ".sticky-row-18") === 0, 3000);
 	dispose();
 	scroller.remove();
 }
@@ -228,17 +227,12 @@ test "measured sticky headers count the list header slot and push it out before 
 	const dispose = render(element(<FlatList data={items(6)} renderItem={stickyRows}
 		style={{ height: 100 }} stickyHeaderIndices={[0, 2, 4]} initialNumToRender={6}
 		ListHeaderComponent={<View class="list-sticky-header" style={{ height: 40 }}><Text>Header</Text></View>} />), domHost(), documentBody());
-	await sleepAsync(200);
 	const scroller = (documentBody() as unknown as HTMLElement).lastElementChild;
-	const top = scroller.getBoundingClientRect().top;
+	await waitFor("the header and six rows", (): boolean => scroller.scrollHeight === 40 + 6 * ROW, 3000);
 	scroller.scrollTop = 80;
-	await sleepAsync(100);
-	const header = scroller.querySelectorAll(".list-sticky-header").item(0).getBoundingClientRect();
-	const first = scroller.querySelectorAll(".sticky-row-1").item(0).getBoundingClientRect();
-	assert header.top === top - 30 && header.top + header.height === first.top, "indices include the header slot and its collision uses measured row positions";
+	await waitFor("row 1 to push the 40 px list header out by its measured position", (): boolean => topIn(scroller, ".list-sticky-header") === -30 && topIn(scroller, ".sticky-row-1") === 10, 3000);
 	scroller.scrollTop = 100;
-	await sleepAsync(100);
-	assert scroller.querySelectorAll(".sticky-row-1").item(0).getBoundingClientRect().top === top, "a measured item takes over at its actual offset";
+	await waitFor("the measured item to take over at its actual offset", (): boolean => topIn(scroller, ".sticky-row-1") === 0, 3000);
 	dispose();
 	scroller.remove();
 }
@@ -252,20 +246,19 @@ test "a measured two-column grid lays rows side by side, applies columnWrapperSt
 	const dispose = render(element(<FlatList data={items(41)} renderItem={gridCell} numColumns={2}
 		columnWrapperStyle={{ gap: 10 }} style={{ height: 120 }} updateCellsBatchingPeriod={0}
 		ref={(h: FlatListHandle<Item>): void => { handles.push(h); }} />), domHost(), documentBody());
-	await sleepAsync(200);
 	const scroller = (documentBody() as unknown as HTMLElement).lastElementChild;
+	await waitFor("all 21 rows", (): boolean => scroller.scrollHeight === 21 * ROW, 3000);
 	const a = scroller.querySelectorAll(".grid-cell-0").item(0).getBoundingClientRect();
 	const b = scroller.querySelectorAll(".grid-cell-1").item(0).getBoundingClientRect();
 	const c = scroller.querySelectorAll(".grid-cell-2").item(0).getBoundingClientRect();
 	assert a.top === b.top && b.left === a.left + 70, "one row, 60 px cells 10 px apart: " + `${a.left} ${b.left}`;
 	assert c.top === a.top + ROW && c.left === a.left, "the third item opens the second row";
-	handles[0].scrollToIndex({ index: 10, animated: false });
-	await sleepAsync(200);
-	assert scroller.scrollTop === 10 * ROW, "row 10 holds items 20 and 21: " + scroller.scrollTop.toString();
-	assert scroller.querySelectorAll(".grid-cell-20").length === 1, "item 20 mounted at row 10";
+	await waitFor("row 10 to be measured", (): boolean => {
+		try { handles[0].scrollToIndex({ index: 10, animated: false }); return true; } catch (e) { return false; }
+	}, 3000);
+	await waitFor("item 20 at row 10", (): boolean => scroller.scrollTop === 10 * ROW && topIn(scroller, ".grid-cell-20") === 0, 3000);
 	handles[0].scrollToEnd({ animated: false });
-	await sleepAsync(200);
-	assert scroller.scrollTop === 21 * ROW - 120, "21 rows, the last holding item 40 alone: " + scroller.scrollTop.toString();
+	await waitFor("the end of 21 rows, the last holding item 40 alone", (): boolean => scroller.scrollTop === 21 * ROW - 120, 3000);
 	dispose();
 	scroller.remove();
 }
