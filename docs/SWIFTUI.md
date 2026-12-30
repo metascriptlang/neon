@@ -29,7 +29,7 @@ SwiftUI by itself, no Neon, same simulator: 200 idle views cost nothing over an 
 
 ## Against UIKit
 
-iPhone 17 Pro simulator on an M3 Max, tree dd74e64a1, one pair at load 240; four earlier pairs at load 35 to 110 agree. Main thread, ms a frame:
+iPhone 17 Pro simulator on an M3 Max, tree dd74e64a1, one pair at load 240. Two pairs before it, at load 35 to 70, gave SwiftUI 1.46 to 1.65 for a scroll and 1.30 to 1.31 for one label, and otherwise the same order. Main thread, ms a frame:
 
 | | UIKit | SwiftUI |
 |---|---|---|
@@ -55,7 +55,6 @@ iPhone 17 Pro simulator on an M3 Max, tree dd74e64a1, one pair at load 240; four
 
 - A `ScrollView` draws and takes touches past its frame, up to the edge of the screen, so the host clips it.
 - Insets read as zero inside `ignoresSafeArea`, and wrong (8.5 points for 53) around a view that cannot shrink.
-- For seconds after launch a background thread looks up the types of the views (`TypeDescriptorCache`) and fills a core on the simulator: leave it out of a measurement.
 
 ## Not written
 
