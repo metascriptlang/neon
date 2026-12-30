@@ -8,6 +8,15 @@ static NSString *reply(NSString *status, BOOL canAskAgain) {
 	return [@[status, canAskAgain ? @"1" : @"0"] componentsJoinedByString:NIField];
 }
 
+#if TARGET_OS_WATCH
+static NSString *microphoneStatus(void) {
+	switch (AVAudioApplication.sharedInstance.recordPermission) {
+	case AVAudioApplicationRecordPermissionUndetermined: return reply(@"undetermined", YES);
+	case AVAudioApplicationRecordPermissionGranted: return reply(@"granted", NO);
+	default: return reply(@"denied", NO);
+	}
+}
+#else
 static NSString *mediaStatus(AVMediaType type) {
 	switch ([AVCaptureDevice authorizationStatusForMediaType:type]) {
 	case AVAuthorizationStatusNotDetermined: return reply(@"undetermined", YES);
@@ -15,6 +24,7 @@ static NSString *mediaStatus(AVMediaType type) {
 	default: return reply(@"denied", NO);
 	}
 }
+#endif
 
 static NSString *missingUsage(NSString *name, NSString *key) {
 	if ([NSBundle.mainBundle objectForInfoDictionaryKey:key]) return nil;
@@ -36,8 +46,13 @@ static NSString *notificationStatus(UNAuthorizationStatus status) {
 }
 
 static NSString *check(NSString *requestId, NSString *name) {
+#if TARGET_OS_WATCH
+	if ([name isEqualToString:@"camera"]) return @"!Permissions: a watch has no camera";
+	if ([name isEqualToString:@"microphone"]) return microphoneStatus();
+#else
 	if ([name isEqualToString:@"camera"]) return mediaStatus(AVMediaTypeVideo);
 	if ([name isEqualToString:@"microphone"]) return mediaStatus(AVMediaTypeAudio);
+#endif
 	if ([name isEqualToString:@"location"]) return niLocationPermission();
 	if ([name isEqualToString:@"notifications"]) {
 		[UNUserNotificationCenter.currentNotificationCenter getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
@@ -48,6 +63,16 @@ static NSString *check(NSString *requestId, NSString *name) {
 	return [NSString stringWithFormat:@"!Permissions: unknown permission %@", name];
 }
 
+#if TARGET_OS_WATCH
+static NSString *requestMicrophone(NSString *requestId, NSString *name) {
+	NSString *now = microphoneStatus();
+	if (![now hasPrefix:@"undetermined"]) return now;
+	NSString *missing = missingUsage(name, @"NSMicrophoneUsageDescription");
+	if (missing) return missing;
+	[AVAudioApplication requestRecordPermissionWithCompletionHandler:^(BOOL granted) { answer(requestId, microphoneStatus()); }];
+	return @"";
+}
+#else
 static NSString *requestMedia(NSString *requestId, NSString *name, AVMediaType type, NSString *key) {
 	NSString *now = mediaStatus(type);
 	if (![now hasPrefix:@"undetermined"]) return now;
@@ -58,10 +83,16 @@ static NSString *requestMedia(NSString *requestId, NSString *name, AVMediaType t
 	}];
 	return @"";
 }
+#endif
 
 static NSString *request(NSString *requestId, NSString *name) {
+#if TARGET_OS_WATCH
+	if ([name isEqualToString:@"camera"]) return check(requestId, name);
+	if ([name isEqualToString:@"microphone"]) return requestMicrophone(requestId, name);
+#else
 	if ([name isEqualToString:@"camera"]) return requestMedia(requestId, name, AVMediaTypeVideo, @"NSCameraUsageDescription");
 	if ([name isEqualToString:@"microphone"]) return requestMedia(requestId, name, AVMediaTypeAudio, @"NSMicrophoneUsageDescription");
+#endif
 	if ([name isEqualToString:@"location"]) {
 		NSString *now = niLocationPermission();
 		if (![now hasPrefix:@"undetermined"]) return now;

@@ -10,6 +10,9 @@ import SwiftUI
 import AppKit
 typealias NativeFont = NSFont
 #else
+#if os(watchOS)
+import WatchKit
+#endif
 import UIKit
 typealias NativeFont = UIFont
 #endif
@@ -1034,6 +1037,9 @@ private struct Dialog: Identifiable {
 @Observable private final class AppDesk {
 	var dialogs: [Dialog] = []
 	@ObservationIgnored var phase = "active"
+	@ObservationIgnored var shown = false
+	// The URL that started the app: one that comes before the app was ever active.
+	@ObservationIgnored var launchedBy = ""
 	@ObservationIgnored var pixels = 1.0
 	@ObservationIgnored var letters = 1.0
 	@ObservationIgnored var screen = CGSize.zero
@@ -1059,6 +1065,17 @@ private func answer(_ name: String, _ arg: String) -> String {
 	case "appState": return desk.phase
 	case "keyboard.dismiss": if let typing { focus(typing, false) }
 	case "exitApp": break
+	case "linking.initial": return desk.launchedBy
+	case "linking.canOpen": return opens(arg) ? "1" : "0"
+	case "linking.open":
+		guard opens(arg), let url = URL(string: arg) else { return "0" }
+		open(url)
+		return "1"
+	#if os(iOS)
+	case "linking.settings":
+		open(URL(string: UIApplication.openSettingsURLString)!)
+		return "1"
+	#endif
 	case "a11y.announce": AccessibilityNotification.Announcement(arg).post()
 	case "alert":
 		let records = arg.components(separatedBy: recordMark), head = records[0].components(separatedBy: fieldMark)
@@ -1075,6 +1092,27 @@ private func answer(_ name: String, _ arg: String) -> String {
 	default: unwritten("app call " + name)
 	}
 	return ""
+}
+
+// A watch opens calls and messages alone, and a Mac answers for every URL some app takes.
+private func opens(_ link: String) -> Bool {
+	guard let url = URL(string: link), let scheme = url.scheme else { return false }
+	#if os(watchOS)
+	return ["tel", "sms"].contains(scheme)
+	#elseif os(iOS)
+	return !scheme.isEmpty && UIApplication.shared.canOpenURL(url)
+	#else
+	return !scheme.isEmpty && NSWorkspace.shared.urlForApplication(toOpen: url) != nil
+	#endif
+}
+private func open(_ url: URL) {
+	#if os(watchOS)
+	WKApplication.shared().openSystemURL(url)
+	#elseif os(iOS)
+	UIApplication.shared.open(url)
+	#else
+	NSWorkspace.shared.open(url)
+	#endif
 }
 
 private struct Dialogs: ViewModifier {
@@ -1129,10 +1167,15 @@ public struct NeonWindow: View {
 			.background { FrameClock() }
 			.onChange(of: scheme) { neonScheme(scheme == .dark ? 1 : 0) }
 			.onChange(of: phase) {
+				if phase == .active { desk.shown = true }
 				desk.phase = phase == .active ? "active" : phase == .inactive ? "inactive" : "background"
 				neonAppEvent(0, desk.phase)
 			}
 			.modifier(Dialogs())
+			.onOpenURL { url in
+				if !desk.shown { desk.launchedBy = url.absoluteString }
+				neonAppEvent(4, url.absoluteString)
+			}
 			#if os(iOS)
 			.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
 				guard let root, let keys = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }

@@ -4,7 +4,7 @@ import { niPermissionCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
 import "../android/library";
 
-when (ios && !neonSwiftUI) {
+when (ios) {
 	@compile("../ios/permissions.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 	@compile("../ios/location.m", "-fobjc-arc");
@@ -16,7 +16,7 @@ when (ios && !neonSwiftUI) {
 	@compile("../android/app.c");
 }
 
-when ((ios && !neonSwiftUI) || android) {
+when (ios || android) {
 	function command(name: string, arg: string): string {
 		return niPermissionCommand(name, arg) as string;
 	}
