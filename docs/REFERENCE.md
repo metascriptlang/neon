@@ -161,6 +161,15 @@ at `d604b18`); an entry there names it in an **R3F** field.
 - **Pin:** `tests/render/component.test.ms` "a destructured props parameter reads bare and stays reactive"
 - **Checked:** 2026-10-16, read.
 
+### PR-4 · A live value given to a prop that is not an `Accessor` does not build
+
+- **Verdict:** DIVERGE-INTENTIONAL
+- **Solid:** every live prop becomes a getter (`t.objectMethod("get", …)`, `packages/babel-plugin/src/shared/component.ts:320`), so the component follows it whatever type the prop declares
+- **MS:** `refuseFrozenProp` in `src/macros/ui/element.ms` refuses it with `[STRICT_READ_UNTRACKED]` and names the prop. The author declares the prop `Accessor<T>`, or writes `untrack(() => …)` where one read is meant.
+- **Why:** Neon's props are plain objects (PR-2), so such a prop kept its first value for ever and said nothing. A getter alone would not mend it, because a component reads a plain prop once, and making every prop live costs an effect at each use (the person, 2026-12-30).
+- **Pin:** `tests/macros/frozenPropRejected.ms`, `frozenAccessorPropRejected.ms`, `frozenStorePropRejected.ms`; `tests/render/element.test.ms` "an untracked expression given to a function prop is read once, when the props are built"
+- **Checked:** 2026-12-31, Solid read at `3b6f839ec`.
+
 ## Reactivity
 
 ### SR-1 · An accessor is read without a call where its value is asked for
