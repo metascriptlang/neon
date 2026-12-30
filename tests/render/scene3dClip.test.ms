@@ -136,11 +136,11 @@ test "Clips under one Gltf blend by weight, fade, and leave untouched nodes at r
 	try {
 		frames.advance(500);
 		assert near(armX(handle), 0.0), "walk +5 and run -5 at equal weight: " + armX(handle).toString();
-		assert near(legScale(handle), 1.5), "run alone scales the leg, at half weight: " + legScale(handle).toString();
+		assert near(legScale(handle), 2.0), "run alone scales the leg, so walk takes no share of it: " + legScale(handle).toString();
 		setRunWeight(0.0); flush();
 		frames.advance(50);
 		assert near(armX(handle), 5.5 / 3.0), "run at half weight: " + armX(handle).toString();
-		assert near(legScale(handle), 1.0 + 1.1 / 3.0), "leg: " + legScale(handle).toString();
+		assert near(legScale(handle), 1.0 + 1.1 / 2.0), "leg, half run and half rest: " + legScale(handle).toString();
 		frames.advance(100);
 		assert near(armX(handle), 6.5), "run faded out, walk alone: " + armX(handle).toString();
 		assert near(legScale(handle), 1.0), "the leg returns to rest: " + legScale(handle).toString();
@@ -227,6 +227,6 @@ test "Clips follow a Gltf whose data is replaced and keep blending on the new no
 		assert near(localOf(handle, "hip").position.x, 7.0), "the new graph is mounted";
 		frames.advance(250);
 		assert near(armX(handle), (2.5 * 1.0 - 2.5 * 0.5) / 1.5), "both clips restart on the new nodes: " + armX(handle).toString();
-		assert near(legScale(handle), (1.0 + 1.5 * 0.5) / 1.5), "leg: " + legScale(handle).toString();
+		assert near(legScale(handle), 1.0 + 0.5 / 2.0), "leg, half run and half rest: " + legScale(handle).toString();
 	} finally { dispose(); setFrameDriver(null); }
 }

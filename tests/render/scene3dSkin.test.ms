@@ -112,7 +112,10 @@ function skinnedActor(data: GltfData, handle: Scene3DHandle, held: Skinned[]): N
 			{ mesh, material: made.value, skinMesh: mesh, skinMaterial: made.value },
 		]);
 		if (!mapped.ok) { throw new Error("fixture: addGltfBoundNodes " + mapped.error.toString()); }
-		const instance: GltfMount = { data, root: handle.scene.rootId(), nodes: mapped.value.nodes };
+		const instance: GltfMount = {
+			data, root: handle.scene.rootId(), bound: mapped.value, ownsAssets: false,
+			assets: { context, bindings: [], meshes: [], materials: [], textures: [], physical: [], closed: false },
+		};
 		const provided: GltfScope = { mount: accessor((): GltfMount | null => instance) };
 		gltfScope.provider({
 			value: accessor(() => provided),

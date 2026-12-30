@@ -27,13 +27,13 @@ import {
 } from "../../../../void/src/void3d/animation";
 import { GltfData, GltfAnimation } from "../../../../void/src/void3d/gltf";
 import { GltfPose, bind, samplePose, stageTrsChild } from "../../../../void/src/void3d/gltfPose";
-import {
-	AnimationCompose, AnimationRestTarget, AnimationChildSample, create, stageSmoothCompose,
-} from "../../../../void/src/void3d/animationCompose";
+import { GltfPointerPose, addPointerClip, applyPointers, bindPointerPose, mixPointers } from "../../../../void/src/void3d/gltfPointerPose";
+import { AnimationComponent, AnimationRestTarget } from "../../../../void/src/void3d/animationCompose";
 import { sampleWeights } from "../../../../void/src/void3d/gltfCurve";
+import { Vec3, nlerp, vec3 } from "../../../../void/src/math/math3d";
 import { GltfMorphPose, bindMorphPose } from "../../../../void/src/void3d/gltfScene";
 import {
-	Scene3D as VoidScene3D, NodeId3D, SceneMorph, Transform3D, setLocal, setMorphWeights, isLive,
+	Scene3D as VoidScene3D, SceneMorph, Transform3D, setLocal, setMorphWeights, isLive,
 } from "../../../../void/src/void3d/scene";
 import { NodeScope, mountOwned, requireScene, valueOr } from "./core";
 import { GltfMount, GltfScope, gltfScope } from "./gltf";
@@ -310,6 +310,9 @@ interface ClipRun {
 	handle: ClipHandle;
 	pose: GltfPose | null;
 	morphs: GltfMorphPose | null;
+	animation: GltfAnimation | null;
+	mount: GltfMount | null;
+	pointerClip: int32;
 	duration: float64;
 	seconds: float64;
 	playing: boolean;
@@ -329,14 +332,15 @@ interface WeightTarget {
 }
 
 // The clips under one Gltf share its nodes: each frame they compose into one pose, in the
-// first clip effect of the flush that sees the new tick.
+// first clip effect of the flush that sees the new tick. A property is mixed over the clips that have a
+// track for it, and what their weights leave of one is the file's value, as in three.js' PropertyMixer.
 interface ClipMixer {
 	scope: GltfScope;
 	runs: ClipRun[];
-	nodes: Vec<NodeId3D>;
+	mount: GltfMount | null;
 	targets: Vec<AnimationRestTarget>;
 	weightTargets: Vec<WeightTarget>;
-	compose: AnimationCompose;
+	pointers: GltfPointerPose | null;
 	posed: boolean;
 	mixed: boolean;
 	ticks: int32;
@@ -358,11 +362,9 @@ function mixerOf(scope: GltfScope): ClipMixer {
 	for (const mixer of mixers) {
 		if (mixer.scope === scope) { return mixer; }
 	}
-	const empty = AnimationCompose.create([]);
-	if (!empty.ok) { throw new Error("Clip: AnimationCompose.create failed: " + empty.error.toString()); }
 	const [tick, setTick] = createSignal<int32>(0, { ownedWrite: true });
 	const mixer: ClipMixer = {
-		scope, runs: [], nodes: [], targets: [], weightTargets: [], compose: empty.value, posed: false, mixed: false,
+		scope, runs: [], mount: null, targets: [], weightTargets: [], pointers: null, posed: false, mixed: false,
 		ticks: 0, committed: -1, failedBy: null, tick, setTick,
 	};
 	mixers.push(mixer);
@@ -414,9 +416,10 @@ function restOf(data: GltfData, source: int32): Transform3D {
 }
 
 function writeRest(mixer: ClipMixer, scene: VoidScene3D, targets: Vec<AnimationRestTarget>): void {
-	if (scene.closed) { return; }
+	const mount = mixer.mount;
+	if (scene.closed || mount === null) { return; }
 	for (const target of targets) {
-		const node = mixer.nodes[target.sourceNode];
+		const node = mount.bound.nodes[target.sourceNode];
 		if (scene.isLive(node)) { setLocal(scene, node, target.rest); }
 	}
 }
@@ -426,32 +429,113 @@ function publishWeights(target: WeightTarget, weights: Vec<float32>): void {
 	if (!published.ok) { throw new Error("Clip: setMorphWeights failed: " + published.error.toString()); }
 }
 
-function writeRestWeights(mixer: ClipMixer): void {
+// Every property the clips move, back at the value of the file.
+function writeRests(mixer: ClipMixer, scene: VoidScene3D): void {
+	writeRest(mixer, scene, mixer.targets);
 	for (const target of mixer.weightTargets) { publishWeights(target, target.rest); }
+	const pointers = mixer.pointers;
+	if (pointers !== null && !scene.closed && !pointers.assets.closed) { writePointers(pointers, []); }
 }
 
-function weightsAt(run: ClipRun, target: WeightTarget): Vec<float32> {
-	for (const track of (run.morphs as GltfMorphPose).tracks) {
-		if (track.sourceNode !== target.sourceNode) { continue; }
-		const sampled = track.curve.sampleWeights(run.seconds);
-		if (!sampled.ok) { throw new Error("Clip: sampleWeights failed: " + sampled.error.toString()); }
-		return sampled.value;
-	}
-	return target.rest;
+function shareOf(weight: float64, held: float64): float32 { return (weight / held) as float32; }
+
+function mixNumbers(ref into: Vec<float32>, values: Vec<float32>, share: float32): void {
+	for (let i = 0; i < into.length; i++) { into[i] += (values[i] - into[i]) * share; }
 }
 
-function blendWeights(mixer: ClipMixer, contributing: ClipRun[], total: float64): void {
+function mixWeights(mixer: ClipMixer, contributing: ClipRun[]): void {
 	for (const target of mixer.weightTargets) {
 		let blend: Vec<float32> = [...target.rest];
-		let gathered: float64 = Math.max(0.0, 1.0 - total);
+		let held: float64 = 0.0;
 		for (const run of contributing) {
-			const weights = weightsAt(run, target);
-			gathered += run.current;
-			const share = (run.current / gathered) as float32;
-			for (let i = 0; i < blend.length; i++) { blend[i] += (weights[i] - blend[i]) * share; }
+			for (const track of (run.morphs as GltfMorphPose).tracks) {
+				if (track.sourceNode !== target.sourceNode) { continue; }
+				const sampled = track.curve.sampleWeights(run.seconds);
+				if (!sampled.ok) { throw new Error("Clip: sampleWeights failed: " + sampled.error.toString()); }
+				held += run.current;
+				mixNumbers(blend, sampled.value, shareOf(run.current, held));
+			}
 		}
+		if (held < 1.0) { mixNumbers(blend, target.rest, (1.0 - held) as float32); }
 		publishWeights(target, blend);
 	}
+}
+
+function mixedVector(from: Vec3, to: Vec3, share: float32): Vec3 {
+	return vec3(from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share, from.z + (to.z - from.z) * share);
+}
+
+interface NodeMix {
+	value: Transform3D;
+	position: float64;
+	rotation: float64;
+	scale: float64;
+}
+
+function mixNodes(mixer: ClipMixer, scene: VoidScene3D, contributing: ClipRun[]): void {
+	const mixes = mixer.targets.map((target: AnimationRestTarget): NodeMix => ({ value: target.rest, position: 0.0, rotation: 0.0, scale: 0.0 }));
+	for (const run of contributing) {
+		const child = (run.pose as GltfPose).stageTrsChild(mixer.targets, run.seconds);
+		if (!child.ok) { throw new Error("Clip: stageTrsChild failed: " + child.error.toString()); }
+		let at: int32 = 0;
+		for (const sample of child.value.samples) {
+			while (mixer.targets[at].sourceNode !== sample.sourceNode) { at += 1; }
+			const mix = mixes[at];
+			if (sample.present.has(AnimationComponent.Translation)) {
+				mix.position += run.current;
+				mix.value.position = mixedVector(mix.value.position, sample.value.position, shareOf(run.current, mix.position));
+			}
+			if (sample.present.has(AnimationComponent.Rotation)) {
+				mix.rotation += run.current;
+				mix.value.rotation = mix.value.rotation.nlerp(sample.value.rotation, shareOf(run.current, mix.rotation));
+			}
+			if (sample.present.has(AnimationComponent.Scale)) {
+				mix.scale += run.current;
+				mix.value.scale = mixedVector(mix.value.scale, sample.value.scale, shareOf(run.current, mix.scale));
+			}
+		}
+	}
+	const nodes = (mixer.mount as GltfMount).bound.nodes;
+	for (let i = 0; i < mixes.length; i++) {
+		const { value, position, rotation, scale } = mixes[i];
+		const rest = mixer.targets[i].rest;
+		setLocal(scene, nodes[mixer.targets[i].sourceNode], {
+			position: position < 1.0 ? mixedVector(value.position, rest.position, (1.0 - position) as float32) : value.position,
+			rotation: rotation < 1.0 ? value.rotation.nlerp(rest.rotation, (1.0 - rotation) as float32) : value.rotation,
+			scale: scale < 1.0 ? mixedVector(value.scale, rest.scale, (1.0 - scale) as float32) : value.scale,
+		});
+	}
+}
+
+function writePointers(pose: GltfPointerPose, contributing: ClipRun[]): void {
+	for (const run of contributing) {
+		if (run.pointerClip < 0) { continue; }
+		const mixed = pose.mixPointers(run.pointerClip, run.seconds, run.current);
+		if (!mixed.ok) { throw new Error("Clip: mixPointers failed: " + mixed.error.toString()); }
+	}
+	const applied = pose.applyPointers();
+	if (!applied.ok) { throw new Error("Clip: applyPointers failed, the Gltf's assets are closed: " + applied.error.toString()); }
+}
+
+// One pose for every clip of the Gltf, because each pose holds its own copy of the materials it writes.
+function pointersOf(mixer: ClipMixer, scene: VoidScene3D, mount: GltfMount): GltfPointerPose | null {
+	let pose: GltfPointerPose | null = null;
+	for (const run of mixer.runs) {
+		run.pointerClip = -1;
+		const animation = run.animation;
+		if (animation === null || run.mount !== mount || animation.pointerTracks.length === 0) { continue; }
+		if (pose === null) {
+			const bound = GltfPointerPose.bindPointerPose(scene, mount.data, mount.assets, mount.bound, animation.pointerTracks);
+			if (!bound.ok) { throw new Error(`Clip: bindPointerPose failed for "${animation.name}": ${bound.error}`); }
+			pose = bound.value;
+			run.pointerClip = 0;
+			continue;
+		}
+		const added = pose.addPointerClip(mount.data, animation.pointerTracks);
+		if (!added.ok) { throw new Error(`Clip: addPointerClip failed for "${animation.name}": ${added.error}`); }
+		run.pointerClip = added.value;
+	}
+	return pose;
 }
 
 function weightTargetsOf(mixer: ClipMixer, mount: GltfMount): Vec<WeightTarget> {
@@ -460,8 +544,8 @@ function weightTargetsOf(mixer: ClipMixer, mount: GltfMount): Vec<WeightTarget> 
 		if (run.morphs === null) { continue; }
 		for (const track of (run.morphs as GltfMorphPose).tracks) {
 			const source = track.sourceNode;
-			if (source >= mount.morphs.length || targets.some((target) => target.sourceNode === source)) { continue; }
-			const morph = mount.morphs[source];
+			if (source >= mount.bound.morphs.length || targets.some((target) => target.sourceNode === source)) { continue; }
+			const morph = mount.bound.morphs[source];
 			if (morph !== null) { targets.push({ sourceNode: source, morph, rest: mount.data.nodes[source].weights }); }
 		}
 	}
@@ -469,53 +553,41 @@ function weightTargetsOf(mixer: ClipMixer, mount: GltfMount): Vec<WeightTarget> 
 }
 
 function retarget(mixer: ClipMixer, scene: VoidScene3D, mount: GltfMount | null): void {
-	writeRest(mixer, scene, mixer.targets);
-	writeRestWeights(mixer);
+	writeRests(mixer, scene);
 	let targets: Vec<AnimationRestTarget> = [];
+	mixer.mount = mount;
 	mixer.weightTargets = [];
+	mixer.pointers = null;
 	if (mount !== null) {
-		const { data, nodes } = mount as GltfMount;
-		mixer.nodes = nodes;
-		mixer.weightTargets = weightTargetsOf(mixer, mount as GltfMount);
+		mixer.weightTargets = weightTargetsOf(mixer, mount);
+		mixer.pointers = mount.assets.closed ? null : pointersOf(mixer, scene, mount);
 		for (const run of mixer.runs) {
 			const pose = run.pose;
 			if (pose === null) { continue; }
 			for (const track of pose.tracks) {
-				let known = track.sourceNode >= nodes.length;
-				for (const target of targets) {
-					if (target.sourceNode === track.sourceNode) { known = true; }
-				}
-				if (!known) { targets.push({ sourceNode: track.sourceNode, rest: restOf(data, track.sourceNode) }); }
+				const known = track.sourceNode >= mount.bound.nodes.length || targets.some((target) => target.sourceNode === track.sourceNode);
+				if (!known) { targets.push({ sourceNode: track.sourceNode, rest: restOf(mount.data, track.sourceNode) }); }
 			}
 		}
 	}
-	const compose = AnimationCompose.create(targets);
-	if (!compose.ok) { throw new Error("Clip: AnimationCompose.create failed: " + compose.error.toString()); }
 	mixer.targets = targets;
-	mixer.compose = compose.value;
 	mixer.posed = false;
 	mixer.mixed = false;
 }
 
-// Weights below a total of one leave the rest pose that share, as three.js' mixer does.
 function commitMixer(mixer: ClipMixer, scene: VoidScene3D): boolean {
-	let contributing: ClipRun[] = [];
-	let total: float64 = 0.0;
-	for (const run of mixer.runs) {
-		if (run.pose !== null && run.current > 0.0) {
-			contributing.push(run);
-			total += run.current;
-		}
-	}
+	if (mixer.mount !== mixer.scope.mount()) { return false; }
+	const contributing = mixer.runs.filter((run) => run.pose !== null && run.current > 0.0);
 	if (contributing.length === 0) {
 		if (!mixer.posed) { return false; }
-		writeRest(mixer, scene, mixer.targets);
-		writeRestWeights(mixer);
+		writeRests(mixer, scene);
 		mixer.posed = false;
 		return true;
 	}
 	mixer.posed = true;
-	blendWeights(mixer, contributing, total);
+	mixWeights(mixer, contributing);
+	const pointers = mixer.pointers;
+	if (pointers !== null) { writePointers(pointers, contributing); }
 	if (contributing.length === 1 && contributing[0].current === 1.0) {
 		if (mixer.mixed) { writeRest(mixer, scene, mixer.targets); }
 		mixer.mixed = false;
@@ -523,19 +595,7 @@ function commitMixer(mixer: ClipMixer, scene: VoidScene3D): boolean {
 		if (!sampled.ok) { throw new Error("Clip: samplePose failed: " + sampled.error.toString()); }
 		return true;
 	}
-	let blend: AnimationChildSample = { seconds: 0.0, samples: [] };
-	let gathered: float64 = Math.max(0.0, 1.0 - total);
-	for (const run of contributing) {
-		const child = (run.pose as GltfPose).stageTrsChild(mixer.targets, run.seconds);
-		if (!child.ok) { throw new Error("Clip: stageTrsChild failed: " + child.error.toString()); }
-		gathered += run.current;
-		const staged = stageSmoothCompose(mixer.compose, blend, child.value, (run.current / gathered) as float32);
-		if (!staged.ok) { throw new Error("Clip: stageSmoothCompose failed: " + staged.error.toString()); }
-		blend = { seconds: 0.0, samples: mixer.compose.output };
-	}
-	for (let i = 0; i < mixer.targets.length; i++) {
-		setLocal(scene, mixer.nodes[mixer.targets[i].sourceNode], mixer.compose.output[i].value);
-	}
+	mixNodes(mixer, scene, contributing);
 	mixer.mixed = true;
 	return true;
 }
@@ -568,7 +628,7 @@ export function Clip(props: ClipProps): NeonNode {
 			const scene = scope.state.handle.scene;
 			const mixer = mixerOf(owner as GltfScope);
 			const run: ClipRun = {
-				pose: null, morphs: null, duration: 0.0, seconds: 0.0, playing: true, enabled: true,
+				pose: null, morphs: null, animation: null, mount: null, pointerClip: -1, duration: 0.0, seconds: 0.0, playing: true, enabled: true,
 				speed: 1.0, loop: true, weight: 1.0, current: 1.0, fadeSeconds: 0.0, wake: (): void => {},
 				handle: {
 					play: (): void => { run.playing = true; run.enabled = true; settleWeight(run); touched(mixer, run); },
@@ -603,7 +663,6 @@ export function Clip(props: ClipProps): NeonNode {
 				if (mixer.failedBy === run) { mixer.failedBy = null; }
 				retarget(mixer, scene, owner.mount());
 				if (mixer.runs.length === 0) {
-					writeRest(mixer, scene, mixer.targets);
 					mixers.splice(mixers.indexOf(mixer), 1);
 				} else {
 					bump(mixer);
@@ -684,12 +743,14 @@ export function Clip(props: ClipProps): NeonNode {
 					}
 					if (found === null) { throw new Error("Clip: the Gltf has no animation named \"" + value[1] + "\""); }
 					const clip = found as GltfAnimation;
-					const bound = GltfPose.bind(scene, (mount as GltfMount).nodes, clip.tracks);
+					const bound = GltfPose.bind(scene, (mount as GltfMount).bound.nodes, clip.tracks);
 					if (!bound.ok) { throw new Error("Clip: GltfPose.bind failed: " + bound.error.toString()); }
-					const morphs = GltfMorphPose.bindMorphPose((mount as GltfMount).morphs, clip.weightTracks);
+					const morphs = GltfMorphPose.bindMorphPose((mount as GltfMount).bound.morphs, clip.weightTracks);
 					if (!morphs.ok) { throw new Error("Clip: GltfMorphPose.bindMorphPose failed: " + morphs.error.toString()); }
 					run.pose = bound.value;
 					run.morphs = morphs.value;
+					run.animation = clip;
+					run.mount = mount;
 					run.duration = clip.clipSeconds();
 					run.seconds = props.time === null ? 0.0 : placed(run, (props.time as () => float64)());
 					retarget(mixer, scene, mount as GltfMount);

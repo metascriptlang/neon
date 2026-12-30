@@ -1,6 +1,7 @@
 import { Accessor, accessor, createSignal } from "../../core/signal";
 import { createContext } from "../../render/context";
 import { createRenderEffect } from "../../core/effect";
+import { onCleanup } from "../../core/cleanup";
 import { Show } from "../../macros/ui/flow";
 import { Cleanup } from "../../core/types";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
@@ -11,7 +12,7 @@ import {
 import { GltfNodeEdit } from "./gltfEdit";
 import { GltfData, GltfDiagnostic, describe, validateGltfGraph } from "../../../../void/src/void3d/gltf";
 import {
-	GltfAssets, GltfMaterialSetup, GltfSceneError, addGltfAssets, addGltfBoundNodes, closeGltfAssets,
+	GltfAssets, GltfMaterialSetup, GltfNodeBinding, GltfSceneError, addGltfAssets, addGltfBoundNodes, closeGltfAssets,
 } from "../../../../void/src/void3d/gltfScene";
 import { RenderState } from "../../../../void/src/gpu/state";
 import { PointerProps, bindPointer } from "./pointer";
@@ -41,8 +42,9 @@ export interface GltfProps extends PointerProps {
 export interface GltfMount {
 	data: GltfData;
 	root: NodeId3D;
-	nodes: Vec<NodeId3D>;
-	morphs: Vec<SceneMorph | null>;
+	bound: GltfNodeBinding;
+	assets: GltfAssets;
+	ownsAssets: boolean;
 }
 
 export interface GltfScope {
@@ -65,38 +67,45 @@ function sceneFailure(call: string, error: GltfSceneError, data: GltfData): Erro
 	return new Error("Gltf: " + call + " failed: " + detail);
 }
 
-function mountGraph(scene: VoidScene3D, parent: NodeId3D, data: GltfData, assets: GltfAssets): GltfMount {
+function mountGraph(scene: VoidScene3D, parent: NodeId3D, data: GltfData, assets: GltfAssets, ownsAssets: boolean): GltfMount {
 	const staging = addGroup(scene, parent, Transform3D.identity());
 	const mounted = addGltfBoundNodes(scene, staging, data, assets.bindings);
 	if (!mounted.ok) {
 		remove(scene, staging);
 		throw sceneFailure("addGltfBoundNodes", mounted.error, data);
 	}
-	return { data: data, root: staging, nodes: mounted.value.nodes, morphs: mounted.value.morphs };
+	return { data: data, root: staging, bound: mounted.value, assets, ownsAssets };
 }
 
 function ownedGraph(scene: VoidScene3D, parent: NodeId3D, data: GltfData, setup: GltfMaterialSetup): GltfMount {
 	const added = addGltfAssets(scene.context, data, setup);
 	if (!added.ok) { throw sceneFailure("addGltfAssets", added.error, data); }
 	try {
-		return mountGraph(scene, parent, data, added.value);
-	} finally { closeGltfAssets(added.value); }
+		return mountGraph(scene, parent, data, added.value, true);
+	} catch (error) {
+		closeGltfAssets(added.value);
+		throw error;
+	}
+}
+
+function closeOwned(mount: GltfMount): void {
+	if (mount.ownsAssets && !mount.assets.context.closed) { closeGltfAssets(mount.assets); }
 }
 
 function borrowedGraph(scene: VoidScene3D, parent: NodeId3D, data: GltfData, assets: GltfAssets): GltfMount {
 	if (assets.closed) { throw new Error("Gltf: borrowed assets were closed by their owner"); }
 	if (assets.context !== scene.context) { throw new Error("Gltf: borrowed assets belong to another Scene3D context"); }
-	return mountGraph(scene, parent, data, assets);
+	return mountGraph(scene, parent, data, assets, false);
 }
 
 function morphOf(scene: VoidScene3D, mount: GltfMount | null, name: string): SceneMorph {
 	if (mount === null) { throw new Error(`Gltf: morph("${name}") before the graph mounted`); }
 	const found = scene.findByName((mount as GltfMount).root, name);
 	if (!found.ok) { throw new Error(`Gltf: morph("${name}"): the graph has no node of that name`); }
-	const nodes = (mount as GltfMount).nodes;
+	const { nodes, morphs } = (mount as GltfMount).bound;
 	for (let i = 0; i < nodes.length; i++) {
 		if (nodes[i] != found.value) { continue; }
-		const morph = (mount as GltfMount).morphs[i];
+		const morph = morphs[i];
 		if (morph === null) { throw new Error(`Gltf: morph("${name}"): the node's mesh has no morph targets`); }
 		return morph as SceneMorph;
 	}
@@ -240,20 +249,24 @@ function loadedGltf(props: GltfProps): NeonNode {
 			bindNode(scope.state, wrapper, props, local);
 			bindPointer(scope.state, wrapper, props);
 			const [root, setRoot] = createSignal<NodeId3D>(NO_NODE_ID, { ownedWrite: true });
-			let imported: NodeId3D | null = null;
+			let imported: GltfMount | null = null;
 			const [mount, setMount] = createSignal<GltfMount | null>(null, { ownedWrite: true });
 			const replace = (instance: GltfMount): void => {
-				const next = instance.root;
 				const previous = imported;
 				if (previous !== null) {
-					insertBefore(scene, wrapper, next, previous);
-					remove(scene, previous);
+					insertBefore(scene, wrapper, instance.root, previous.root);
+					remove(scene, previous.root);
+					closeOwned(previous);
 				}
-				imported = next;
-				setRoot(next);
+				imported = instance;
+				setRoot(instance.root);
 				setMount(instance);
 				scope.state.invalidate();
 			};
+			onCleanup((): void => {
+				const last = imported;
+				if (last !== null) { closeOwned(last); }
+			});
 			if (props.assets !== null) {
 				const assets = props.assets as () => GltfAssets;
 				createRenderEffect<[GltfData, GltfAssets]>(
