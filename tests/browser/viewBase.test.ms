@@ -12,6 +12,7 @@ import { NeonEvent } from "../../src/render/event";
 import { For } from "../../src/macros/ui/flow";
 import { Accessor, createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
+import { Style } from "../../src/render/style";
 import { ScrollView, Text, View, Pressable } from "../../src/components/primitives";
 
 extern class HTMLElement {
@@ -148,4 +149,45 @@ test "a View whose style moves between sheet entries and an inline style keeps o
 	setPick(0);
 	flush();
 	assert shape() === "neon-view " + row + "|", shape();
+}
+
+const kit = createStyles({ box: { width: 77, height: 5 } });
+
+test "a live style field and a narrower one beside it keep the narrower, on a tag as on a View" {
+	const [edge, setEdge] = createSignal<number | null>(10);
+	render(element(<div id="overlap">
+		<view id="lowConst" style={{ padding: edge(), paddingTop: 4 }} />
+		<View nativeID="upConst" style={{ padding: edge(), paddingTop: 4 }} />
+		<view id="lowLive" style={{ paddingTop: edge(), padding: 6 }} />
+	</div>), domHost(), mountPoint("overlapRoot") as unknown as HostNode);
+	const pads = (id: string): string => js(`const s = getComputedStyle(document.getElementById('${id}')); return s.paddingTop + ' ' + s.paddingLeft;`);
+	assert pads("lowConst") === "4px 10px", pads("lowConst");
+	assert pads("lowLive") === "10px 6px", pads("lowLive");
+	setEdge(20);
+	flush();
+	assert pads("lowConst") === "4px 20px" && pads("upConst") === "4px 20px", `${pads("lowConst")} ${pads("upConst")}`;
+	assert pads("lowLive") === "20px 6px", pads("lowLive");
+	setEdge(null);
+	flush();
+	assert pads("lowLive") === "6px 6px", pads("lowLive");
+}
+
+test "a live class keeps the sheet style, and a field written after a spread sheet entry applies" {
+	const [name, setName] = createSignal("a");
+	const base: Style = { height: 9 };
+	render(element(<div>
+		<view id="lowClass" style={kit.box} class={name()} />
+		<View nativeID="upClass" style={kit.box} class={name()} />
+		<View nativeID="upSpread" style={{ ...kit.box, width: 30 }} />
+		<view id="lowSpread" style={{ ...kit.box, width: 30 }} />
+		<view id="lowPlain" style={{ ...base, width: 3 }} />
+	</div>), domHost(), mountPoint("classRoot") as unknown as HostNode);
+	const size = (id: string): string => js(`const s = getComputedStyle(document.getElementById('${id}')); return s.width + ' ' + s.height;`);
+	assert size("lowClass") === "77px 5px" && size("upClass") === "77px 5px", `${size("lowClass")} ${size("upClass")}`;
+	setName("b");
+	flush();
+	assert size("lowClass") === "77px 5px" && size("upClass") === "77px 5px", `${size("lowClass")} ${size("upClass")}`;
+	assert js("return document.getElementById('lowClass').classList.contains('b')") === "true";
+	assert size("upSpread") === "30px 5px" && size("lowSpread") === "30px 5px", `${size("upSpread")} ${size("lowSpread")}`;
+	assert size("lowPlain") === "3px 9px", size("lowPlain");
 }

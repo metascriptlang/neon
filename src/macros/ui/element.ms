@@ -19,6 +19,7 @@ import { place } from "../../render/reconcile";
 import { childOf, createTemplate, mountTemplate, siblingOf } from "../../render/template";
 import { createComponent } from "../../render/component";
 import { emptyStyle, layerStyles } from "../../render/style";
+import { stylesOverlap } from "../style/fields";
 
 function trimEdgeSpaces(s: string, fromStart: boolean, fromEnd: boolean): string {
 	let lo = 0;
@@ -674,6 +675,11 @@ export macro element(node: Node): Node {
 		pushIfPresent(into, name, value, bind, otherwise, ln, col);
 	}
 	const optChangeTextMsg = "a nullable onChangeText handler is not supported yet — pass a handler that is always present";
+	function ownStyle(sv: Node): Node {
+		if (sv.keys.length < 2 || !sv.keys.includes("...")) { return sv; }
+		const nil: Node = { kind: NodeKind.NullLiteral, line: sv.line, column: sv.column };
+		return { kind: NodeKind.ObjectLiteral, line: sv.line, column: sv.column, properties: [...sv.properties, nil, nil], keys: [...sv.keys, "cssId", "css"] };
+	}
 	function pushStyleConst(into: Node[], init: Node, nodeVar: string, tempName: string, ln: int32, col: int32): void {
 		into.push({
 			kind: NodeKind.VariableDecl, line: ln, column: col,
@@ -720,11 +726,11 @@ export macro element(node: Node): Node {
 					reactive = true;
 					fields.push({ kind: NodeKind.CallExpr, line: fv.line, column: fv.column, callee: fv, arguments: [] });
 				} else {
-					if (isReactiveExpr(fv)) { reactive = true; }
+					if (isLiveValue(fv)) { reactive = true; }
 					fields.push(fv);
 				}
 			}
-			read.push({ kind: NodeKind.ObjectLiteral, line: layer.line, column: layer.column, properties: fields, keys: layer.keys });
+			read.push(ownStyle({ kind: NodeKind.ObjectLiteral, line: layer.line, column: layer.column, properties: fields, keys: layer.keys }));
 		}
 		if (reactive) {
 			into.push({
@@ -784,7 +790,23 @@ export macro element(node: Node): Node {
 		}
 		pushStyleConst(into, { kind: NodeKind.ObjectLiteral, line: ln, column: col, properties: mergedValues, keys: mergedKeys }, nodeVar, tempName, ln, col);
 	}
+	function isLiveValue(v: Node): boolean {
+		return isAccessorTyped(v) || isReactiveExpr(v.kind === NodeKind.SpreadExpr ? childAt(v, 0) : v);
+	}
+	function liveFieldOverlaps(sv: Node): boolean {
+		for (let i = 0; i < sv.keys.length; i = i + 1) {
+			if (!isLiveValue(sv.properties[i])) { continue; }
+			for (let j = 0; j < sv.keys.length; j = j + 1) {
+				if (j !== i && stylesOverlap(sv.keys[i], sv.keys[j])) { return true; }
+			}
+		}
+		return false;
+	}
 	function pushStyleObject(into: Node[], sv: Node, nodeVar: string, tempName: string, ln: int32, col: int32): void {
+		if (sv.keys.includes("...") || liveFieldOverlaps(sv)) {
+			pushStyleLayers(into, { kind: NodeKind.ArrayLiteral, line: sv.line, column: sv.column, elements: [sv] }, nodeVar, tempName, ln, col);
+			return;
+		}
 		const staticKeys: string[] = [];
 		const staticProps: Node[] = [];
 		const dynNames: string[] = [];
@@ -1332,6 +1354,7 @@ export macro element(node: Node): Node {
 				if (a.jsxAttrName === "style" && given.kind === NodeKind.ArrayLiteral) {
 					given = { kind: NodeKind.CallExpr, line: a.line, column: a.column, callee: boundLayerStyles, arguments: [given] };
 				}
+				if (a.jsxAttrName === "style" && given.kind === NodeKind.ObjectLiteral) { given = ownStyle(given); }
 				if (a.jsxAttrName === "ref") { given = refSource(given); }
 				if (reactive === 0 || isAccessorTyped(given)) {
 					values.push(nodeSlot(slot as Node) ? lowerNodeSlot(given) : given);

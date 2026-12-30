@@ -169,6 +169,97 @@ import { Node, NodeKind, DeclKind, NodeFlag, stringValue } from "std/meta";
 	};
 }
 
+function sideParts(side: string): string {
+	return match (side) {
+		"" => "TRBLSE",
+		"Horizontal" => "RLSE",
+		"Vertical" => "TB",
+		"Top" => "T",
+		"Right" => "R",
+		"Bottom" => "B",
+		"Left" => "L",
+		"Start" => "S",
+		"End" => "E",
+		_ => "",
+	};
+}
+
+function cornerParts(corner: string): string {
+	return match (corner) {
+		"" => "LRSElrse",
+		"TopLeft" => "L",
+		"TopRight" => "R",
+		"TopStart" => "S",
+		"TopEnd" => "E",
+		"BottomLeft" => "l",
+		"BottomRight" => "r",
+		"BottomStart" => "s",
+		"BottomEnd" => "e",
+		_ => "",
+	};
+}
+
+function styleParts(field: string): string[] {
+	for (const family of ["margin", "padding"]) {
+		if (field.startsWith(family)) { return [family, sideParts(field.slice(family.length))]; }
+	}
+	if (field.startsWith("border")) {
+		for (const kind of ["Width", "Color"]) {
+			if (field.endsWith(kind)) { return ["border" + kind, sideParts(field.slice(6, field.length - kind.length))]; }
+		}
+		if (field.endsWith("Radius")) { return ["borderRadius", cornerParts(field.slice(6, field.length - 6))]; }
+	}
+	return match (field) {
+		"inset" => ["inset", "TRBLSE"],
+		"top" => ["inset", "T"],
+		"right" => ["inset", "R"],
+		"bottom" => ["inset", "B"],
+		"left" => ["inset", "L"],
+		"start" => ["inset", "S"],
+		"end" => ["inset", "E"],
+		"gap" => ["gap", "RC"],
+		"rowGap" => ["gap", "R"],
+		"columnGap" => ["gap", "C"],
+		"flex" => ["flex", "GHB"],
+		"flexGrow" => ["flex", "G"],
+		"flexShrink" => ["flex", "H"],
+		"flexBasis" => ["flex", "B"],
+		"overflow" => ["overflow", "XY"],
+		"overflowX" => ["overflow", "X"],
+		"overflowY" => ["overflow", "Y"],
+		"gridArea" => ["gridArea", "1234"],
+		"gridRowStart" => ["gridArea", "1"],
+		"gridColumnStart" => ["gridArea", "2"],
+		"gridRowEnd" => ["gridArea", "3"],
+		"gridColumnEnd" => ["gridArea", "4"],
+		"direction" | "writingDirection" => ["direction", "D"],
+		_ => ["", ""],
+	};
+}
+
+function sameEdge(a: string, b: string): boolean {
+	if (a === b) { return true; }
+	for (const edges of ["LRSE", "lrse"]) {
+		const i = edges.indexOf(a);
+		const j = edges.indexOf(b);
+		if (i >= 0 && j >= 0) { return (i < 2) !== (j < 2); }
+	}
+	return false;
+}
+
+/** Whether two style fields set one CSS property between them, where a left or right edge may be the start or the end one. */
+export function stylesOverlap(a: string, b: string): boolean {
+	const one = styleParts(a);
+	const other = styleParts(b);
+	if (one[0] === "" || one[0] !== other[0]) { return false; }
+	for (let i = 0; i < one[1].length; i = i + 1) {
+		for (let j = 0; j < other[1].length; j = j + 1) {
+			if (sameEdge(one[1].charAt(i), other[1].charAt(j))) { return true; }
+		}
+	}
+	return false;
+}
+
 @comptime export function styleClassFields(): string[][] {
 	return [
 		["cssId", "string"],
