@@ -40,14 +40,12 @@ export function mapArray<T, U>(
 	fallback: (() => U) | null = null,
 	usesIndex: boolean = true,
 ): Accessor<U[]> {
-	return mapRows<T, T, U>(
+	return mapRows<U>(rowSide<T, T, U>(
 		list,
-		MapMode.Identity,
-		usesIndex,
+		false,
 		(items: T[]): T[] => items.slice(0, items.length),
 		(item: T, pos: number, cell: Signal<T> | null, index: Accessor<number>): U => mapFn(item, index),
-		fallback,
-	);
+	), MapMode.Identity, usesIndex, fallback);
 }
 
 export function mapArrayKeyedBy<T, K, U>(
@@ -57,10 +55,9 @@ export function mapArrayKeyedBy<T, K, U>(
 	fallback: (() => U) | null = null,
 	usesIndex: boolean = true,
 ): Accessor<U[]> {
-	return mapRows<T, K, U>(
+	return mapRows<U>(rowSide<T, K, U>(
 		list,
-		MapMode.Keyed,
-		usesIndex,
+		true,
 		(items: T[]): K[] => {
 			const ks: K[] = new Array(items.length);
 			for (let j = 0; j < items.length; j += 1) { ks[j] = keyOf(items[j]); }
@@ -70,8 +67,7 @@ export function mapArrayKeyedBy<T, K, U>(
 			const c = cell as Signal<T>;
 			return mapFn(accessor((): T => c.get()), index);
 		},
-		fallback,
-	);
+	), MapMode.Keyed, usesIndex, fallback);
 }
 
 export function mapArrayByPosition<T, U>(
@@ -79,22 +75,20 @@ export function mapArrayByPosition<T, U>(
 	mapFn: (item: Accessor<T>, index: number) => U,
 	fallback: (() => U) | null = null,
 ): Accessor<U[]> {
-	return mapRows<T, number, U>(
+	return mapRows<U>(rowSide<T, number, U>(
 		list,
-		MapMode.Position,
-		false,
+		true,
 		(items: T[]): number[] => [],
 		(item: T, pos: number, cell: Signal<T> | null, index: Accessor<number>): U => {
 			const c = cell as Signal<T>;
 			return mapFn(accessor((): T => c.get()), pos);
 		},
-		fallback,
-	);
+	), MapMode.Position, false, fallback);
 }
 
 const smallMoveMinWindow = 64;
-const smallMoveMaxDisplaced = 32;
-const smallMoveCompareBudget = 256;
+const smallMoveMaxDisplaced: int32 = 32;
+const smallMoveCompareBudget: int32 = 256;
 
 let smallMoveCount = 0;
 
@@ -114,36 +108,115 @@ class SmallMove<U> {
 	}
 }
 
-function smallMove<K, U>(
-	oldKeys: K[],
-	oldLen: number,
-	newKeys: K[],
-	newLen: number,
-	start: number,
-	end: number,
-	newEnd: number,
+interface RowSide<U> {
+	load: () => int32;
+	readKeys: () => void;
+	same: (old: int32, next: int32) => boolean;
+	prefix: (limit: int32, hasKeys: boolean) => int32;
+	suffix: (start: int32, end: int32, newEnd: int32) => int32;
+	twins: (a: int32, b: int32) => boolean;
+	pair: (start: int32, end: int32, newEnd: int32) => int32[];
+	build: (pos: int32, index: Accessor<number>) => U;
+	carry: (from: int32, to: int32) => void;
+	write: (pos: int32) => void;
+	stage: () => void;
+	commit: (cellsToo: boolean) => void;
+}
+
+function rowSide<T, K, U>(
+	list: () => T[],
+	hasCells: boolean,
+	keysOf: (items: T[]) => K[],
+	make: (item: T, pos: number, cell: Signal<T> | null, index: Accessor<number>) => U,
+): RowSide<U> {
+	let items: T[] = [];
+	let keys: K[] = [];
+	let newKeys: K[] = [];
+	let cells: Signal<T>[] = [];
+	let staged: Signal<T>[] = [];
+	return {
+		load: (): int32 => { items = list(); return items.length; },
+		readKeys: (): void => { newKeys = keysOf(items); },
+		same: (old: int32, next: int32): boolean => keys[old] === newKeys[next],
+		prefix: (limit: int32, hasKeys: boolean): int32 => {
+			let start: int32 = 0;
+			while (start < limit && (!hasKeys || keys[start] === newKeys[start])) {
+				if (hasCells) { cells[start].set(items[start]); }
+				start += 1;
+			}
+			return start;
+		},
+		suffix: (start: int32, end: int32, newEnd: int32): int32 => {
+			let same: int32 = 0;
+			while (end - same >= start && newEnd - same >= start && keys[end - same] === newKeys[newEnd - same]) { same += 1; }
+			return same;
+		},
+		twins: (a: int32, b: int32): boolean => keys[a] === keys[b],
+		pair: (start: int32, end: int32, newEnd: int32): int32[] => {
+			const to: int32[] = [];
+			const at = new Map<K, int32>();
+			const after: int32[] = new Array(newEnd + 1);
+			for (let j = newEnd; j >= start; j -= 1) {
+				const k = newKeys[j];
+				after[j] = at.has(k) ? (at.get(k) as int32) : -1;
+				at.set(k, j);
+			}
+			for (let i = start; i <= end; i += 1) {
+				const k = keys[i];
+				const j = at.has(k) ? (at.get(k) as int32) : -1;
+				to.push(j);
+				if (j !== -1) { at.set(k, after[j]); }
+			}
+			return to;
+		},
+		build: (pos: int32, index: Accessor<number>): U => {
+			let cell: Signal<T> | null = null;
+			if (hasCells) {
+				const c = new Signal<T>(items[pos], null, true);
+				staged[pos] = c;
+				cell = c;
+			}
+			return make(items[pos], pos, cell, index);
+		},
+		carry: (from: int32, to: int32): void => { staged[to] = cells[from]; },
+		write: (pos: int32): void => {
+			staged[pos].set(items[pos]);
+		},
+		stage: (): void => { staged = new Array(hasCells ? items.length : 0); },
+		commit: (cellsToo: boolean): void => {
+			keys = newKeys;
+			if (cellsToo) { cells = staged; }
+		},
+	};
+}
+
+function smallMove<U>(
+	rows: RowSide<U>,
+	oldLen: int32,
+	newLen: int32,
+	start: int32,
+	end: int32,
+	newEnd: int32,
 	oldMapped: U[],
 	oldNodes: Computation[],
 ): SmallMove<U> | null {
-	const mid = start + Math.floor((newEnd - start) / 2);
+	const mid = start + (((newEnd - start) / 2) as int32);
 	const probeHi = Math.min(end, mid + smallMoveMaxDisplaced);
 	let at = Math.max(start, mid - smallMoveMaxDisplaced);
-	while (at <= probeHi && oldKeys[at] !== newKeys[mid]) { at += 1; }
+	while (at <= probeHi && !rows.same(at, mid)) { at += 1; }
 	if (at > probeHi) { return null; }
 
 	const oldEnd = oldLen - 1;
 	const lastNew = newLen - 1;
-	const srcPos: number[] = [];
-	const dstPos: number[] = [];
-	const runs: number[] = [];
-	let budget: number = smallMoveCompareBudget;
-	let i = start;
+	const srcPos: int32[] = [];
+	const dstPos: int32[] = [];
+	const runs: int32[] = [];
+	let budget: int32 = smallMoveCompareBudget;
+	let i: int32 = start;
 	let j = start;
 	let inRun = false;
 	while (i <= oldEnd && j <= lastNew) {
-		const oldKey = oldKeys[i];
-		const newKey = newKeys[j];
-		if (oldKey === newKey) {
+		if (rows.same(i, j)) {
 			if (!inRun) {
 				runs.push(i);
 				runs.push(j);
@@ -156,24 +229,24 @@ function smallMove<K, U>(
 			continue;
 		}
 		inRun = false;
-		let del: number = -1;
+		let del: int32 = -1;
 		let lim = Math.min(Math.min(smallMoveMaxDisplaced - srcPos.length, oldEnd - i), budget);
-		for (let a = 1; a <= lim; a += 1) {
-			if (oldKeys[i + a] === newKey) { del = a; break; }
+		for (let a: int32 = 1; a <= lim; a += 1) {
+			if (rows.same(i + a, j)) { del = a; break; }
 		}
 		budget -= del === -1 ? lim : del;
-		let ins: number = -1;
+		let ins: int32 = -1;
 		lim = Math.min(Math.min(smallMoveMaxDisplaced - dstPos.length, lastNew - j), budget);
-		for (let a = 1; a <= lim; a += 1) {
-			if (newKeys[j + a] === oldKey) { ins = a; break; }
+		for (let a: int32 = 1; a <= lim; a += 1) {
+			if (rows.same(i, j + a)) { ins = a; break; }
 		}
 		budget -= ins === -1 ? lim : ins;
 		if (del !== -1 && (ins === -1 || del <= ins)) {
-			for (let a = 0; a < del; a += 1) { srcPos.push(i); i += 1; }
+			for (let a: int32 = 0; a < del; a += 1) { srcPos.push(i); i += 1; }
 			continue;
 		}
 		if (ins !== -1) {
-			for (let a = 0; a < ins; a += 1) { dstPos.push(j); j += 1; }
+			for (let a: int32 = 0; a < ins; a += 1) { dstPos.push(j); j += 1; }
 			continue;
 		}
 		if (budget <= 0 || srcPos.length === smallMoveMaxDisplaced || dstPos.length === smallMoveMaxDisplaced) { return null; }
@@ -194,24 +267,22 @@ function smallMove<K, U>(
 	}
 
 	const consumed: boolean[] = [];
-	for (let a = 0; a < srcPos.length; a += 1) { consumed.push(false); }
-	const pairedSrc: number[] = [];
-	for (let b = 0; b < dstPos.length; b += 1) {
-		const want = newKeys[dstPos[b]];
-		let found: number = -1;
-		for (let a = 0; a < srcPos.length; a += 1) {
-			if (!consumed[a] && oldKeys[srcPos[a]] === want) { found = a; break; }
+	for (let a: int32 = 0; a < srcPos.length; a += 1) { consumed.push(false); }
+	const pairedSrc: int32[] = [];
+	for (let b: int32 = 0; b < dstPos.length; b += 1) {
+		let found: int32 = -1;
+		for (let a: int32 = 0; a < srcPos.length; a += 1) {
+			if (!consumed[a] && rows.same(srcPos[a], dstPos[b])) { found = a; break; }
 		}
 		if (found === -1) { return null; }
 		consumed[found] = true;
 		pairedSrc.push(found);
 	}
-	for (let a = 0; a < srcPos.length; a += 1) {
-		const displaced = oldKeys[srcPos[a]];
-		for (let r = 0; r < runs.length; r += 3) {
+	for (let a: int32 = 0; a < srcPos.length; a += 1) {
+		for (let r: int32 = 0; r < runs.length; r += 3) {
 			const runEnd = runs[r] + runs[r + 2];
 			for (let p = runs[r]; p < runEnd; p += 1) {
-				if (oldKeys[p] === displaced) { return null; }
+				if (rows.twins(p, srcPos[a])) { return null; }
 			}
 		}
 	}
@@ -219,50 +290,44 @@ function smallMove<K, U>(
 	smallMoveCount += 1;
 	const mapped = oldMapped.slice(0, newLen);
 	const nodes = oldNodes.slice(0, newLen);
-	for (let r = 0; r < runs.length; r += 3) {
+	for (let r: int32 = 0; r < runs.length; r += 3) {
 		if (runs[r] === runs[r + 1]) { continue; }
-		for (let a = 0; a < runs[r + 2]; a += 1) {
+		for (let a: int32 = 0; a < runs[r + 2]; a += 1) {
 			mapped[runs[r + 1] + a] = oldMapped[runs[r] + a];
 			nodes[runs[r + 1] + a] = oldNodes[runs[r] + a];
 		}
 	}
-	for (let b = 0; b < dstPos.length; b += 1) {
+	for (let b: int32 = 0; b < dstPos.length; b += 1) {
 		mapped[dstPos[b]] = oldMapped[srcPos[pairedSrc[b]]];
 		nodes[dstPos[b]] = oldNodes[srcPos[pairedSrc[b]]];
 	}
 	const leavers: Computation[] = [];
-	for (let a = 0; a < srcPos.length; a += 1) {
+	for (let a: int32 = 0; a < srcPos.length; a += 1) {
 		if (!consumed[a]) { leavers.push(oldNodes[srcPos[a]]); }
 	}
 	return new SmallMove<U>(mapped, nodes, leavers);
 }
 
-function mapRows<T, K, U>(
-	list: () => T[],
+function mapRows<U>(
+	rows: RowSide<U>,
 	mode: MapMode,
 	usesIndex: boolean,
-	keysOf: (items: T[]) => K[],
-	make: (item: T, pos: number, cell: Signal<T> | null, index: Accessor<number>) => U,
 	fallback: (() => U) | null,
 ): Accessor<U[]> {
 	const owner = createOwner();
 	const hasKeys = mode !== MapMode.Position;
 	const hasCells = mode !== MapMode.Identity;
 	const hasIdx = mode !== MapMode.Position && usesIndex;
-	let keys: K[] = [];
 	let mapped: U[] = [];
 	let nodes: Computation[] = [];
-	let cells: Signal<T>[] = [];
 	let idxs: IndexCell[] = [];
-	let len = 0;
+	let len: int32 = 0;
 	let fbNode: Computation | null = null;
 
 	function makeRowInto(
-		item: T,
-		pos: number,
+		pos: int32,
 		mapStore: U[],
 		nodeStore: Computation[],
-		cellStore: Signal<T>[],
 		idxStore: IndexCell[],
 		fresh: Computation[],
 	): void {
@@ -270,19 +335,13 @@ function mapRows<T, K, U>(
 		nodeStore[pos] = node;
 		fresh.push(node);
 		mapStore[pos] = runWithOwner<U>(node, (): U => {
-			let cell: Signal<T> | null = null;
-			if (hasCells) {
-				const c = new Signal<T>(item, null, true);
-				cellStore[pos] = c;
-				cell = c;
-			}
 			let index: Accessor<number> = noIndex;
 			if (hasIdx) {
 				const ic = new IndexCell(pos);
 				idxStore[pos] = ic;
 				index = accessor((): number => ic.read());
 			}
-			return make(item, pos, cell, index);
+			return rows.build(pos, index);
 		});
 	}
 
@@ -293,15 +352,15 @@ function mapRows<T, K, U>(
 
 	return createMemo<U[]>((): U[] => {
 		owner.parentComputed = getOwner();
-		const newItems = list();
-		const newLen = newItems.length;
+		const newLen = rows.load();
 		return runWithOwner<U[]>(owner, (): U[] => {
 			if (newLen === 0) {
 				if (len !== 0) {
-					keys = [];
+					rows.readKeys();
+					rows.stage();
+					rows.commit(true);
 					mapped = [];
 					nodes = [];
-					cells = [];
 					idxs = [];
 					len = 0;
 					disposeChildren(owner, false);
@@ -324,17 +383,17 @@ function mapRows<T, K, U>(
 				return mapped;
 			}
 
-			const newKeys = keysOf(newItems);
+			rows.readKeys();
 
 			if (len === 0) {
 				const firstMapped: U[] = new Array(newLen);
 				const firstNodes: Computation[] = new Array(newLen);
-				const firstCells: Signal<T>[] = new Array(hasCells ? newLen : 0);
+				rows.stage();
 				const firstIdxs: IndexCell[] = new Array(hasIdx ? newLen : 0);
 				const fresh: Computation[] = [];
 				try {
 					for (let j = 0; j < newLen; j += 1) {
-						makeRowInto(newItems[j], j, firstMapped, firstNodes, firstCells, firstIdxs, fresh);
+						makeRowInto(j, firstMapped, firstNodes, firstIdxs, fresh);
 					}
 				} catch (e) {
 					disposeAll(fresh);
@@ -343,39 +402,29 @@ function mapRows<T, K, U>(
 				dropFallback();
 				mapped = firstMapped;
 				nodes = firstNodes;
-				cells = firstCells;
 				idxs = firstIdxs;
-				keys = newKeys;
+				rows.commit(true);
 				len = newLen;
 				return mapped;
 			}
 
-			let start = 0;
-			const minLen = len < newLen ? len : newLen;
-			while (start < minLen && (!hasKeys || keys[start] === newKeys[start])) {
-				if (hasCells) { cells[start].set(newItems[start]); }
-				start += 1;
-			}
-
-			let end = len - 1;
-			let newEnd = newLen - 1;
-			while (hasKeys && end >= start && newEnd >= start && keys[end] === newKeys[newEnd]) {
-				end -= 1;
-				newEnd -= 1;
-			}
+			const start = rows.prefix(len < newLen ? len : newLen, hasKeys);
+			const tail: int32 = hasKeys ? rows.suffix(start, len - 1, newLen - 1) : 0;
+			const end = len - 1 - tail;
+			const newEnd = newLen - 1 - tail;
 
 			if (start === newLen && len === newLen) {
-				keys = newKeys;
+				rows.commit(false);
 				return mapped;
 			}
 
 			if (!hasCells && !hasIdx && newLen <= len && end - start > smallMoveMinWindow) {
-				const moved = smallMove<K, U>(keys, len, newKeys, newLen, start, end, newEnd, mapped, nodes);
+				const moved = smallMove<U>(rows, len, newLen, start, end, newEnd, mapped, nodes);
 				if (moved !== null) {
 					const done = moved as SmallMove<U>;
 					mapped = done.mapped;
 					nodes = done.nodes;
-					keys = newKeys;
+					rows.commit(false);
 					len = newLen;
 					disposeAll(done.leavers);
 					return mapped;
@@ -386,36 +435,22 @@ function mapRows<T, K, U>(
 			const temp: U[] = new Array(newLen);
 			const tempFilled: boolean[] = new Array(newLen);
 			const tempNodes: Computation[] = new Array(newLen);
-			const tempCells: Signal<T>[] = new Array(hasCells ? newLen : 0);
+			rows.stage();
 			const tempIdxs: IndexCell[] = new Array(hasIdx ? newLen : 0);
 			for (let k = 0; k < newLen; k += 1) { tempFilled[k] = false; }
 
-			const newIndices = new Map<K, number>();
-			const newIndicesNext: number[] = new Array(newEnd + 1);
-			if (hasKeys) {
-				for (let j = newEnd; j >= start; j -= 1) {
-					const k = newKeys[j];
-					newIndicesNext[j] = newIndices.has(k) ? (newIndices.get(k) as number) : -1;
-					newIndices.set(k, j);
-				}
-			}
+			const to: int32[] = hasKeys ? rows.pair(start, end, newEnd) : [];
 
 			const removed: Computation[] = [];
 			for (let i = start; i <= end; i += 1) {
-				if (hasKeys) {
-					const k = keys[i];
-					if (newIndices.has(k)) {
-						const j = newIndices.get(k) as number;
-						if (j !== -1) {
-							temp[j] = mapped[i];
-							tempFilled[j] = true;
-							tempNodes[j] = nodes[i];
-							if (hasCells) { tempCells[j] = cells[i]; }
-							if (hasIdx) { tempIdxs[j] = idxs[i]; }
-							newIndices.set(k, newIndicesNext[j]);
-							continue;
-						}
-					}
+				const j = hasKeys ? to[i - start] : (-1 as int32);
+				if (j !== -1) {
+					temp[j] = mapped[i];
+					tempFilled[j] = true;
+					tempNodes[j] = nodes[i];
+					if (hasCells) { rows.carry(i, j); }
+					if (hasIdx) { tempIdxs[j] = idxs[i]; }
+					continue;
 				}
 				removed.push(nodes[i]);
 			}
@@ -424,7 +459,7 @@ function mapRows<T, K, U>(
 			try {
 				for (let j = start; j <= newEnd; j += 1) {
 					if (tempFilled[j]) { continue; }
-					makeRowInto(newItems[j], j, temp, tempNodes, tempCells, tempIdxs, fresh);
+					makeRowInto(j, temp, tempNodes, tempIdxs, fresh);
 				}
 			} catch (e) {
 				disposeAll(fresh);
@@ -434,19 +469,19 @@ function mapRows<T, K, U>(
 			for (let i = 0; i < start; i += 1) {
 				temp[i] = mapped[i];
 				tempNodes[i] = nodes[i];
-				if (hasCells) { tempCells[i] = cells[i]; }
+				if (hasCells) { rows.carry(i, i); }
 				if (hasIdx) { tempIdxs[i] = idxs[i]; }
 			}
 			for (let j = start; j <= newEnd; j += 1) {
-				if (hasCells) { tempCells[j].set(newItems[j]); }
+				if (hasCells) { rows.write(j); }
 				if (hasIdx) { tempIdxs[j].write(j); }
 			}
 			for (let j = newEnd + 1; j < newLen; j += 1) {
 				temp[j] = mapped[j - dif];
 				tempNodes[j] = nodes[j - dif];
 				if (hasCells) {
-					tempCells[j] = cells[j - dif];
-					tempCells[j].set(newItems[j]);
+					rows.carry(j - dif, j);
+					rows.write(j);
 				}
 				if (hasIdx) {
 					tempIdxs[j] = idxs[j - dif];
@@ -456,9 +491,8 @@ function mapRows<T, K, U>(
 
 			mapped = temp;
 			nodes = tempNodes;
-			cells = tempCells;
 			idxs = tempIdxs;
-			keys = newKeys;
+			rows.commit(true);
 			len = newLen;
 			disposeAll(removed);
 			return mapped;
