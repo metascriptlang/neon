@@ -96,6 +96,17 @@ void neonKeyboard(float covered) {
 }
 float niKeyboardHeight(void) { return s_keyboard; }
 
+static int s_event;
+static char *s_eventValue;
+void niAppEmit(int kind, NSString *value) {
+	free(s_eventValue);
+	s_eventValue = strdup(value.UTF8String ?: "");
+	s_event = kind;
+	call(s_app);
+}
+int niLastAppEvent(void) { return s_event; }
+const char *niLastAppValue(void) { return s_eventValue ? s_eventValue : ""; }
+
 void neonScheme(int32_t dark) {
 	if (dark == s_dark) return;
 	s_dark = dark;
@@ -186,6 +197,4 @@ void niSetResponder(void *view, int block) { (void)view; (void)block; }
 void niClearResponder(void) {}
 void niAccessibilityFocus(void *view) { (void)view; missing("accessibility focus"); }
 const char *niAppCall(const char *name, const char *arg) { (void)name; (void)arg; return ""; }
-int niLastAppEvent(void) { return 0; }
-const char *niLastAppValue(void) { return ""; }
 void niSetAppEventResult(int result) { (void)result; }

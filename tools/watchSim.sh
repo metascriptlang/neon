@@ -14,7 +14,7 @@ mkdir -p "$app"
 	"--passC=-target $target -isysroot \"$(xcrun -sdk watchsimulator --show-sdk-path)\"" --output="$b/program.a" > "$b/build.log" 2>&1 \
 	|| { grep -A6 error "$b/build.log" | head -40; exit 1; }
 xcrun -sdk watchsimulator swiftc -swift-version 5 -target $target -O -parse-as-library -import-objc-header $h/glue.h $h/neonHost.swift $h/app.swift \
-	"$b/program.a" -framework CoreText -lc++ -o "$app/$name"
+	"$b/program.a" -framework CoreText -framework CoreLocation -framework Network -framework UserNotifications -lc++ -o "$app/$name"
 plutil -create xml1 "$app/Info.plist"
 for pair in "CFBundleExecutable=$name" "CFBundleIdentifier=dev.neon.watch.$name" "CFBundleName=$name" CFBundlePackageType=APPL CFBundleShortVersionString=1.0 CFBundleVersion=1 MinimumOSVersion=11.0; do
 	plutil -insert "${pair%%=*}" -string "${pair#*=}" "$app/Info.plist"

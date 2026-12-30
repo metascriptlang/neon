@@ -4,7 +4,7 @@ import { Permissions, PermissionResponse } from "./permissions";
 
 when (js && !server) {
 	import { browserLocationServices as platform } from "../platform/browser/geolocation";
-} else when (!raiser && ((ios && !neonSwiftUI) || android)) {
+} else when (!raiser && (ios || android)) {
 	import { nativeLocationServices as platform } from "../platform/native/geolocation";
 } else {
 	import type { LocationServices } from "./locationServices";

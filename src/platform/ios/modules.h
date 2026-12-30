@@ -15,7 +15,9 @@ void niLinkingActive(void);
 const char *niAppReply(NSString *reply);
 NSString *niModuleCall(NSString *name, NSString *arg);
 
+#if !TARGET_OS_WATCH
 UIViewController *niPresenter(void);
+#endif
 NSString *niActionSheetCall(NSString *name, NSString *arg);
 NSString *niSettingsCall(NSString *name, NSString *arg);
 
