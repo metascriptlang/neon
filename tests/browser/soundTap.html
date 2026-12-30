@@ -14,6 +14,25 @@ window.heard = () => {
 	meter.getFloatTimeDomainData(samples);
 	return `${meter.context.state} ${samples.at(-1).toFixed(2)}`;
 };
+// The longest silence, in ms, while a steady sound plays for `ms`.
+window.longestGap = (ms) => new Promise((done) => {
+	const tape = meter.context.createScriptProcessor(1024, 1, 1);
+	let quiet = 0, longest = 0;
+	tape.onaudioprocess = (e) => {
+		for (const sample of e.inputBuffer.getChannelData(0)) {
+			quiet = Math.abs(sample) < window.steady * 0.6 ? quiet + 1 : 0;
+			longest = Math.max(longest, quiet);
+		}
+	};
+	window.steady = Math.abs(Number(heard().split(" ")[1]));
+	connect.call(meter, tape);
+	connect.call(tape, meter.context.destination);
+	setTimeout(() => {
+		meter.disconnect(tape);
+		tape.disconnect();
+		done(longest / meter.context.sampleRate * 1000);
+	}, ms);
+});
 setInterval(() => { if (window.meter) console.log(`heard ${heard()}`); }, 100);
 const script = document.createElement("script");
 if (!location.search.startsWith("?wasm")) script.type = "module";

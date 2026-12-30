@@ -229,59 +229,53 @@ when (raiser) {
 		}
 	}
 
-	// One play of a `StaticSound`. A pause of the app's stays apart from a held clock: a release starts nothing it paused.
-	class EffectPlay extends Playing {
-		private sound: StaticSound;
-		private table: SoundTable;
+	async function decoded(url: string, mixer: Mixer): Promise<AudioBuffer> {
+		const file = loadFile(url);
+		try {
+			await file.loaded;
+			return await mixer.context.decodeAudioData(Buffer.from(file.bytes()).buffer);
+		} finally { releaseFile(file); }
+	}
+
+	// A decoded file at a place it keeps while it is silent.
+	class BufferPlay {
+		offset: number = 0;
 		private context: BaseAudioContext;
+		private loop: boolean;
 		private rate: number;
-		private volume: number;
 		private into: AudioNode;
-		private own: GainNode | null;
 		private source: AudioBufferSourceNode | null = null;
 		private startedAt: number = 0;
-		private offset: number = 0;
-		private paused: boolean = false;
+		private seconds: number = 0;
 
-		constructor(sound: StaticSound, table: SoundTable, context: BaseAudioContext, rate: number, volume: number, output: AudioNode) {
-			super();
-			this.sound = sound;
-			this.table = table;
+		constructor(context: BaseAudioContext, loop: boolean, rate: number, into: AudioNode) {
 			this.context = context;
+			this.loop = loop;
 			this.rate = rate;
-			this.volume = volume;
-			this.into = output;
-			this.own = null;
-			if (volume === 1) { return; }
-			const own = context.createGain();
-			own.gain.value = volume;
-			own.connect(output);
-			this.own = own;
-			this.into = own;
+			this.into = into;
 		}
 
-		begin(): void {
-			const buffer = this.sound.buffer;
-			if (buffer === null || this.paused || this.table.held || this.source !== null) { return; }
+		begin(buffer: AudioBuffer, ended: () => void): void {
+			if (this.source !== null) { return; }
 			const source = this.context.createBufferSource();
 			source.buffer = buffer;
-			source.loop = this.sound.loops;
+			source.loop = this.loop;
 			source.playbackRate.value = this.rate;
 			source.connect(this.into);
-			source.onended = (): void => { this.sound.end(this, "end"); };
+			source.onended = ended;
 			source.start(0, this.offset);
 			this.source = source;
 			this.startedAt = this.context.currentTime;
+			this.seconds = buffer.duration;
 		}
 
-		private get place(): number {
-			const buffer = this.sound.buffer;
-			if (this.source === null || buffer === null) { return this.offset; }
+		get place(): number {
+			if (this.source === null) { return this.offset; }
 			const place = this.offset + (this.context.currentTime - this.startedAt) * this.rate;
-			return this.sound.loops ? place % buffer.duration : place;
+			return this.loop ? place % this.seconds : place;
 		}
 
-		private silence(): void {
+		silence(): void {
 			const source = this.source;
 			if (source === null) { return; }
 			this.source = null;
@@ -289,8 +283,47 @@ when (raiser) {
 			source.stop();
 		}
 
-		close(): void {
+		hold(): void {
+			this.offset = this.place;
 			this.silence();
+		}
+	}
+
+	// One play of a `StaticSound`. A pause of the app's stays apart from a held clock: a release starts nothing it paused.
+	class EffectPlay extends Playing {
+		private sound: StaticSound;
+		private table: SoundTable;
+		private rate: number;
+		private volume: number;
+		private own: GainNode | null = null;
+		private track: BufferPlay;
+		private paused: boolean = false;
+
+		constructor(sound: StaticSound, table: SoundTable, context: BaseAudioContext, rate: number, volume: number, output: AudioNode) {
+			super();
+			this.sound = sound;
+			this.table = table;
+			this.rate = rate;
+			this.volume = volume;
+			let into = output;
+			if (volume !== 1) {
+				const own = context.createGain();
+				own.gain.value = volume;
+				own.connect(output);
+				this.own = own;
+				into = own;
+			}
+			this.track = new BufferPlay(context, sound.loops, rate, into);
+		}
+
+		begin(): void {
+			const buffer = this.sound.buffer;
+			if (buffer === null || this.paused || this.table.held) { return; }
+			this.track.begin(buffer, (): void => { this.sound.end(this, "end"); });
+		}
+
+		close(): void {
+			this.track.silence();
 			this.own?.disconnect();
 		}
 
@@ -299,23 +332,20 @@ when (raiser) {
 			return {
 				volume: this.volume * this.sound.volume, rate: this.rate, loop: this.sound.loops,
 				state: buffer === null ? "waiting" : this.paused ? "paused" : "sounding",
-				leftMs: buffer === null || this.sound.loops ? null : Math.max(0, buffer.duration - this.place) / this.rate * 1000,
+				leftMs: buffer === null || this.sound.loops ? null : Math.max(0, buffer.duration - this.track.place) / this.rate * 1000,
 			};
 		}
 
-		hold(): void {
-			this.offset = this.place;
-			this.silence();
-		}
+		hold(): void { this.track.hold(); }
 
 		advance(ms: number): void {
 			const buffer = this.sound.buffer;
 			if (buffer === null || this.paused) { return; }
-			const left = (buffer.duration - this.offset) / this.rate * 1000;
+			const left = (buffer.duration - this.track.offset) / this.rate * 1000;
 			if (!this.sound.loops && left <= ms + SAME_TIME_MS) {
 				this.sound.end(this, "end", Math.min(left, ms));
 			} else {
-				this.offset = (this.offset + ms / 1000 * this.rate) % buffer.duration;
+				this.track.offset = (this.track.offset + ms / 1000 * this.rate) % buffer.duration;
 			}
 		}
 
@@ -355,12 +385,7 @@ when (raiser) {
 
 		private async load(mixer: Mixer): Promise<void> {
 			this.table.loading += 1;
-			const file = loadFile(this.url);
-			try {
-				await file.loaded;
-				this.buffer = await mixer.context.decodeAudioData(Buffer.from(file.bytes()).buffer);
-			} catch (e) { this.fail(e.message); }
-			releaseFile(file);
+			try { this.buffer = await decoded(this.url, mixer); } catch (e) { this.fail(e.message); }
 			this.table.loading -= 1;
 			if (this.buffer === null || this.lost(mixer)) {
 				this.endAll(this.buffer === null ? "error" : "stop");
@@ -420,6 +445,8 @@ when (raiser) {
 
 	export class StreamingSound extends HostSound {
 		private element: AudioElement | null = null;
+		private whole: AudioBuffer | null = null;
+		private track: BufferPlay | null = null;
 		private opening: Promise<void> | null = null;
 		private asked: Promise<void> = Promise.resolve();
 		private wanted: boolean = false;
@@ -432,7 +459,7 @@ when (raiser) {
 			const mixer = this.mixer;
 			if (mixer === null) { return; }
 			this.unfollow = mixer.follow((awake: boolean): void => {
-				if (awake) { this.go(mixer); } else { this.element?.pause(); }
+				if (awake) { this.go(mixer); } else { this.silence(); }
 			});
 		}
 
@@ -458,7 +485,7 @@ when (raiser) {
 			if (play !== null) { this.table.end(play, by, 0, by === "error" ? this.error : null); }
 		}
 
-		get state(): "waiting" | "sounding" | "paused" { return this.element === null ? "waiting" : this.paused ? "paused" : "sounding"; }
+		get state(): "waiting" | "sounding" | "paused" { return this.element === null && this.track === null ? "waiting" : this.paused ? "paused" : "sounding"; }
 
 		private go(mixer: Mixer): void {
 			if (this.wanted && !this.paused && this.error === "") { this.asked = this.start(mixer); }
@@ -466,9 +493,14 @@ when (raiser) {
 
 		// Up to `element.play` nothing waits in a browser, because a page lets sound start only inside the tap's event.
 		private async start(mixer: Mixer): Promise<void> {
-			if (this.element === null) {
+			if (this.element === null && this.track === null) {
 				when (js || emcc) {
-					this.take(mixer, resolvedUrl(this.url));
+					if (this.loop) {
+						if (this.opening === null) { this.opening = this.keep(mixer); }
+						await this.opening;
+					} else {
+						this.take(mixer, resolvedUrl(this.url));
+					}
 				} else {
 					if (this.opening === null) { this.opening = this.read(mixer); }
 					await this.opening;
@@ -477,12 +509,30 @@ when (raiser) {
 			when (js || emcc) {
 				if (!mixer.heard()) { return; }
 			}
+			if (!this.wanted || this.paused) { return; }
+			if (this.whole !== null) { this.track?.begin(this.whole, (): void => {}); }
 			const element = this.element;
-			if (element === null || !this.wanted || this.paused || !element.paused) { return; }
+			if (element === null || !element.paused) { return; }
 			try { await element.play(); } catch (e) {
 				if (this.disposed) { return; }
 				if (element.error !== null) { this.refuse(e.message); } else if (this.lost(mixer)) { this.end("stop"); }
 			}
+		}
+
+		// Chrome's own looping <audio> is silent for 5 to 9 ms each time it starts over (ion docs/WEB-AUDIO.md).
+		private async keep(mixer: Mixer): Promise<void> {
+			try {
+				const whole = await decoded(this.url, mixer);
+				const gain = this.gain;
+				if (this.disposed || gain === null) { return; }
+				this.whole = whole;
+				this.track = new BufferPlay(mixer.context, true, 1, gain.node);
+			} catch (e) { if (!this.disposed) { this.refuse(e.message); } }
+		}
+
+		private silence(): void {
+			this.element?.pause();
+			this.track?.hold();
 		}
 
 		private refuse(why: string): void {
@@ -521,7 +571,7 @@ when (raiser) {
 		pause(): void {
 			if (!this.wanted) { return; }
 			this.paused = true;
-			this.element?.pause();
+			this.silence();
 		}
 
 		resume(): void { if (this.wanted && this.paused) { this.play(); } }
@@ -529,18 +579,20 @@ when (raiser) {
 		stop(): void {
 			this.end("stop");
 			this.paused = false;
-			const element = this.element;
-			if (element === null) { return; }
-			element.pause();
-			element.currentTime = 0;
+			this.silence();
+			if (this.element !== null) { this.element.currentTime = 0; }
+			if (this.track !== null) { this.track.offset = 0; }
 		}
 
 		dispose(): void {
 			this.disposed = true;
 			this.end("closed");
 			this.unfollow();
+			this.silence();
 			this.element?.close();
 			this.element = null;
+			this.track = null;
+			this.whole = null;
 			this.gain?.node.disconnect();
 		}
 	}
@@ -558,6 +610,8 @@ export function createSound(url: string, options: SoundOptions = {}): StaticSoun
 	return sound;
 }
 
+// With `loop: true` a browser holds the whole track decoded, about 23 MB a minute of stereo at 48 kHz, and starts it once
+// that is done; every other stream is decoded while it plays.
 export function createStreamingSound(url: string, options: StreamingSoundOptions = {}): StreamingSound {
 	const sound = new StreamingSound(url, url, options);
 	if (getOwner() !== null) { onCleanup((): void => { sound.dispose(); }); }
