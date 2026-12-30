@@ -4,7 +4,7 @@ import { niLocaleCommand } from "./commands.h";
 import { androidLibrary } from "../../../../ion/src/android";
 import "../android/library";
 
-when (ios && !neonSwiftUI) {
+when (ios) {
 	@compile("../ios/device.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 } else when (android) {

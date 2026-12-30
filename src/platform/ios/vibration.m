@@ -1,5 +1,11 @@
 #import "modules.h"
+#if TARGET_OS_WATCH
+#import <WatchKit/WatchKit.h>
+static void buzz(void) { [WKInterfaceDevice.currentDevice playHaptic:WKHapticTypeNotification]; }
+#else
 #import <AudioToolbox/AudioToolbox.h>
+static void buzz(void) { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate); }
+#endif
 
 static NSUInteger g_vibration;
 
@@ -13,7 +19,7 @@ static void vibrateStep(NSArray<NSString *> *steps, NSUInteger at, BOOL repeat, 
 	double length = steps[at + 1].doubleValue / 1000.0;
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(pause * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 		if (generation != g_vibration) return;
-		AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
+		buzz();
 		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(length * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 			vibrateStep(steps, at + 2, repeat, generation);
 		});

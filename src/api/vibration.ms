@@ -3,7 +3,7 @@ import { vibrationServices } from "./vibrationServices";
 
 when (js && !server) {
 	import { browserVibrationServices as platform } from "../platform/browser/vibration";
-} else when (!raiser && ((ios && !neonSwiftUI) || android)) {
+} else when (!raiser && (ios || android)) {
 	import { nativeVibrationServices as platform } from "../platform/native/vibration";
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionVibrationServices as platform } from "../platform/ion/vibration";

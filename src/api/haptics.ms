@@ -2,7 +2,7 @@ import { hapticsServices } from "./hapticsServices";
 
 when (js && !server) {
 	import { browserHapticsServices as platform } from "../platform/browser/haptics";
-} else when (!raiser && ((ios && !neonSwiftUI) || android)) {
+} else when (!raiser && (ios || android)) {
 	import { nativeHapticsServices as platform } from "../platform/native/haptics";
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionHapticsServices as platform } from "../platform/ion/haptics";
