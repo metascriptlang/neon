@@ -1,0 +1,21 @@
+#ifndef NEON_SWIFTUI_GLUE_H
+#define NEON_SWIFTUI_GLUE_H
+
+#include <stdint.h>
+
+// What neonHost.swift calls. Everything runs on the main thread.
+void MsMain(void);
+void neonMount(void *container, float width, float height);
+void neonResize(float width, float height);
+// Points the system covers at each edge; may come before neonMount.
+void neonSafeArea(float top, float right, float bottom, float left);
+// The frame niRequestFrame asked for, and how long until it shows.
+void neonFrame(double untilShownMs);
+void neonTouch(int32_t tag, int32_t phase, float x, float y);
+void neonScrolled(int32_t tag, int32_t phase, float x, float y, float w, float h, float contentW, float contentH);
+void neonControl(int32_t tag, int32_t phase, const char *value, float w, float h);
+
+// What neonHost.swift gives back: called when the program has finished a turn.
+void neonSettle(void);
+
+#endif
