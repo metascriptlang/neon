@@ -85,7 +85,7 @@ export function topRegion(parent: HostNode, anchor: HostNode, first: () => HostN
 
 export function firstMounted(rows: Row[]): HostNode | null {
 	for (const r of rows) {
-		if (r.start !== null && r.keep === null) { return r.start; }
+		if (r.start !== null) { return r.start; }
 	}
 	return null;
 }
