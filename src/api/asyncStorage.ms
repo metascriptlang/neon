@@ -2,7 +2,7 @@ import { storageServices } from "./storageServices";
 
 when (js && !server) {
 	import { browserStorageServices as platform } from "../platform/browser/asyncStorage";
-} else when (!raiser && (ios || android)) {
+} else when (!raiser && ((ios && !voidWatch) || android)) {
 	import { nativeStorageServices as platform } from "../platform/native/asyncStorage";
 } else when (emcc) {
 	import { pageStorageServices as platform } from "../platform/sokol/pageStorage";

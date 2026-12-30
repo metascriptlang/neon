@@ -2,7 +2,7 @@ import { clipboardServices } from "./clipboardServices";
 
 when (js && !server) {
 	import { browserClipboardServices as platform } from "../platform/browser/clipboard";
-} else when (!raiser && (ios || android)) {
+} else when (!raiser && ((ios && !voidWatch) || android)) {
 	import { nativeClipboardServices as platform } from "../platform/native/clipboard";
 } else when (!raiser && !js && (macos || windows || linux)) {
 	import { ionClipboardServices as platform } from "../platform/ion/clipboard";

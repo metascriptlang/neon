@@ -7,7 +7,7 @@ import {
 
 when (js && !server) {
 	import { browserNetInfoServices as platform } from "../platform/browser/netInfo";
-} else when (!raiser && (ios || android)) {
+} else when (!raiser && ((ios && !voidWatch) || android)) {
 	import { nativeNetInfoServices as platform } from "../platform/native/netInfo";
 } else {
 	import type { NetInfoServices } from "./netInfoServices";

@@ -1,7 +1,7 @@
 import { ActionSheetRequest, actionSheetServices } from "./actionSheetServices";
 import { INT32_MAX, checkedInt32 } from "./hostCodec";
 
-when (!raiser && ios) {
+when (!raiser && ios && !voidWatch) {
 	import { nativeActionSheetServices as platform } from "../platform/native/actionSheet";
 } else {
 	import type { ActionSheetServices } from "./actionSheetServices";

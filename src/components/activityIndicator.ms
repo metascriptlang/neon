@@ -5,7 +5,7 @@ import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/no
 import { AccessibilityProps, accessibilityAttrs, flagAttr, stringAttr } from "./primitives";
 import { activityIndicatorTag } from "../render/hostControls";
 
-when (c && !server && (ios || android || ((macos || windows) && !testBuild))) {
+when (c && !server && ((ios && !voidWatch) || android || ((macos || windows) && !testBuild))) {
 	import "../platform/native/activityIndicator";
 }
 
