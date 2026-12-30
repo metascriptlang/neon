@@ -2,6 +2,7 @@
 #define NEON_SWIFTUI_GLUE_H
 
 #include <stdint.h>
+#include "../apple/fontFace.h"
 
 // What neonHost.swift calls. Everything runs on the main thread.
 void MsMain(void);
@@ -11,6 +12,8 @@ void neonResize(float width, float height);
 void neonSafeArea(float top, float right, float bottom, float left);
 // Points the software keyboard covers of the window's bottom.
 void neonKeyboard(float covered);
+// 1 when the system is dark; may come before neonMount.
+void neonScheme(int32_t dark);
 // The frame niRequestFrame asked for, and how long until it shows.
 void neonFrame(double untilShownMs);
 void neonTouch(int32_t tag, int32_t phase, float x, float y);

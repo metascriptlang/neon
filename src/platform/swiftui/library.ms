@@ -2,4 +2,5 @@
 // neonHost.swift draws. An entry imports this and is built as a static library the Swift app links.
 
 @compile("./glue.m", "-fobjc-arc");
+@compile("../apple/fontFace.m", "-fobjc-arc");
 @passL("-framework Foundation");

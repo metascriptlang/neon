@@ -14,6 +14,36 @@ import UIKit
 typealias NativeFont = UIFont
 #endif
 
+// One stretch of a text in a style of its own, and the tag a tap on it goes to.
+struct Run: Equatable {
+	let text: String, color: Color?, font: CTFont, underlined: Bool, struck: Bool, tag: Int32
+}
+
+private func face(_ family: String, _ size: CGFloat, _ bold: Bool, _ italic: Bool) -> CTFont {
+	if family.isEmpty || family == "monospace" {
+		let weight: NativeFont.Weight = bold ? .bold : .regular
+		let system = family.isEmpty ? NativeFont.systemFont(ofSize: size, weight: weight) : NativeFont.monospacedSystemFont(ofSize: size, weight: weight)
+		return italic ? CTFontCreateCopyWithSymbolicTraits(system, 0, nil, .traitItalic, .traitItalic) ?? system : system
+	}
+	if let declared = neonDeclaredFont(family, size, bold, italic) { return declared }
+	guard let installed = NativeFont(name: family, size: size) else { fatalError("neon swiftui host: fontFamily \"\(family)\" names no installed font") }
+	let traits: CTFontSymbolicTraits = [bold ? .traitBold : [], italic ? .traitItalic : []]
+	return traits.isEmpty ? installed : CTFontCreateCopyWithSymbolicTraits(installed, 0, nil, traits, traits) ?? installed
+}
+
+// What only a ScrollView has.
+final class ScrollOptions {
+	var horizontal = false
+	var enabled = true
+	var showsHorizontal = true
+	var showsVertical = true
+	var pages = false
+	var dismisses = ""
+	var refreshes = false
+	var refreshing = false { didSet { if !refreshing { settled?.resume(); settled = nil } } }
+	var settled: CheckedContinuation<Void, Never>?
+}
+
 enum ModelKind { case view, text, image, scroll, input }
 
 final class Picture {
@@ -82,9 +112,16 @@ final class Model {
 	@ObservationIgnored var pressable = false
 	@ObservationIgnored var label: String?
 	@ObservationIgnored var hint: String?
-	@ObservationIgnored var header = false
+	@ObservationIgnored var role = ""
+	@ObservationIgnored var state: [Substring] = []
+	@ObservationIgnored var value = ""
+	@ObservationIgnored var hidden = false
 	@ObservationIgnored var lines: Int?
+	@ObservationIgnored var ellipsis = Text.TruncationMode.tail
 	@ObservationIgnored var text = ""
+	@ObservationIgnored var runs: [Run] = []
+	@ObservationIgnored var spans = ""
+	@ObservationIgnored var family = ""
 	@ObservationIgnored var color = Color.white
 	@ObservationIgnored var size: CGFloat = 17
 	@ObservationIgnored var bold = false
@@ -94,6 +131,7 @@ final class Model {
 	@ObservationIgnored var resizes = "cover"
 	@ObservationIgnored var blur: CGFloat = 0
 	@ObservationIgnored var field: Field?
+	@ObservationIgnored let scroll: ScrollOptions?
 	@ObservationIgnored var contentSize = CGSize.zero
 	@ObservationIgnored var children: [Model] = []
 	@ObservationIgnored weak var parent: Model?
@@ -123,10 +161,11 @@ final class Model {
 		relist(from: self)
 	}
 
-	init(_ kind: ModelKind) { self.kind = kind }
+	init(_ kind: ModelKind) { (self.kind, scroll) = (kind, kind == .scroll ? ScrollOptions() : nil) }
 
 	var isTurned: Bool { opacity != 1 || degrees != 0 || scale != CGSize(width: 1, height: 1) || shift != .zero }
-	var native: NativeFont { NativeFont.systemFont(ofSize: size, weight: bold ? .bold : .regular) }
+	var native: CTFont { face(family, size, bold, false) }
+	var speaks: Bool { label != nil || hint != nil || !role.isEmpty || !state.isEmpty || !value.isEmpty || hidden }
 }
 
 private func model(_ view: UnsafeMutableRawPointer) -> Model { Unmanaged<Model>.fromOpaque(view).takeUnretainedValue() }
@@ -196,7 +235,11 @@ private func detach(_ child: Model) {
 @_cdecl("niSetCornerRadius") func niSetCornerRadius(_ view: UnsafeMutableRawPointer, _ radius: Float) { model(view).set(\.radius, CGFloat(radius)) }
 @_cdecl("niSetOpacity") func niSetOpacity(_ view: UnsafeMutableRawPointer, _ opacity: Float) { model(view).place(\.opacity, Double(opacity)) }
 
-@_cdecl("niSetText") func niSetText(_ view: UnsafeMutableRawPointer, _ text: UnsafePointer<CChar>?) { model(view).set(\.text, text.map { String(cString: $0) } ?? "") }
+@_cdecl("niSetText") func niSetText(_ view: UnsafeMutableRawPointer, _ text: UnsafePointer<CChar>?) {
+	let m = model(view)
+	if !m.runs.isEmpty { (m.runs, m.spans) = ([], "") ; m.redraw() }
+	m.set(\.text, text.map { String(cString: $0) } ?? "")
+}
 @_cdecl("niSetTextColor") func niSetTextColor(_ view: UnsafeMutableRawPointer, _ r: Float, _ g: Float, _ b: Float, _ a: Float) { model(view).set(\.color, color(r, g, b, a)) }
 @_cdecl("niSetFont") func niSetFont(_ view: UnsafeMutableRawPointer, _ size: Float, _ bold: Int32) {
 	let m = model(view)
@@ -207,15 +250,32 @@ private func detach(_ child: Model) {
 private var measured = CGSize.zero
 @_cdecl("niMeasureText") func niMeasureText(_ view: UnsafeMutableRawPointer, _ maxWidth: Float) {
 	let m = model(view)
-	guard let field = m.field else { return measured = fit(m.text, m.native, CGFloat(maxWidth)) }
+	guard let field = m.field else { return measured = fit(m.lettered, CGFloat(maxWidth), m.lines) }
 	let sides = field.insets.leading + field.insets.trailing, ends = field.insets.top + field.insets.bottom
 	// Core Text gives no line to an empty text or after a last line break, where the caret stands.
 	let text = !field.multiline ? " " : m.text.isEmpty || m.text.hasSuffix("\n") ? m.text + " " : m.text
-	measured = CGSize(width: CGFloat(maxWidth), height: fit(text, m.native, max(0, CGFloat(maxWidth) - sides)).height + ends)
+	measured = CGSize(width: CGFloat(maxWidth), height: fit(NSAttributedString(string: text, attributes: [.font: m.native]), max(0, CGFloat(maxWidth) - sides), nil).height + ends)
 }
-private func fit(_ text: String, _ font: NativeFont, _ width: CGFloat) -> CGSize {
-	let setter = CTFramesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
-	let size = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil, CGSize(width: width, height: .greatestFiniteMagnitude), nil)
+private extension Model {
+	var lettered: NSAttributedString {
+		if runs.isEmpty { return NSAttributedString(string: text, attributes: [.font: native]) }
+		let all = NSMutableAttributedString()
+		for run in runs { all.append(NSAttributedString(string: run.text, attributes: [.font: run.font])) }
+		return all
+	}
+}
+private func fit(_ text: NSAttributedString, _ width: CGFloat, _ lines: Int?) -> CGSize {
+	let setter = CTFramesetterCreateWithAttributedString(text)
+	var shown = CFRange()
+	if let lines {
+		let whole = CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: width, height: 1e6), transform: nil), nil)
+		let all = CTFrameGetLines(whole) as! [CTLine]
+		if all.count > lines {
+			let last = CTLineGetStringRange(all[lines - 1])
+			shown.length = last.location + last.length
+		}
+	}
+	let size = CTFramesetterSuggestFrameSizeWithConstraints(setter, shown, nil, CGSize(width: width, height: .greatestFiniteMagnitude), nil)
 	return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
 }
 @_cdecl("niMeasuredW") func niMeasuredW() -> Float { Float(measured.width) }
@@ -255,7 +315,22 @@ private var place = CGRect.zero
 }
 @_cdecl("niScrollOffsetX") func niScrollOffsetX(_ view: UnsafeMutableRawPointer) -> Float { Float(model(view).offset.x) }
 @_cdecl("niScrollOffsetY") func niScrollOffsetY(_ view: UnsafeMutableRawPointer) -> Float { Float(model(view).offset.y) }
-@_cdecl("niScrollSetOption") func niScrollSetOption(_ view: UnsafeMutableRawPointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>) { unwritten("scroll option " + String(cString: name)) }
+@_cdecl("niScrollSetOption") func niScrollSetOption(_ view: UnsafeMutableRawPointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>) {
+	let m = model(view), text = String(cString: value), on = text == "true"
+	guard let scroll = m.scroll else { return }
+	switch String(cString: name) {
+	case "horizontal": scroll.horizontal = on
+	case "scrollEnabled": scroll.enabled = text != "false"
+	case "showsHorizontalScrollIndicator": scroll.showsHorizontal = text != "false"
+	case "showsVerticalScrollIndicator": scroll.showsVertical = text != "false"
+	case "pagingEnabled": scroll.pages = on
+	case "keyboardDismissMode": scroll.dismisses = text
+	case "refreshEnabled": scroll.refreshes = on
+	case "refreshing": scroll.refreshing = on
+	case let other: return unwritten("scroll option " + other)
+	}
+	m.redraw()
+}
 
 private var told = Set<String>()
 private func unwritten(_ what: String) {
@@ -305,7 +380,17 @@ private func load(_ m: Model, _ source: String) {
 	case "accessibilityLabel": m.place(\.label, text.isEmpty ? nil : text)
 	case "numberOfLines": m.set(\.lines, Int(text).flatMap { $0 > 0 ? $0 : nil })
 	case "accessibilityHint": m.set(\.hint, text.isEmpty ? nil : text)
-	case "accessibilityRole", "role": m.set(\.header, text == "header")
+	case "accessibilityRole", "role": m.set(\.role, text)
+	case "accessibilityState": m.set(\.state, text.split(separator: ","))
+	case "accessibilityValue": m.set(\.value, spokenValue(text))
+	case "accessibilityElementsHidden": m.set(\.hidden, text == "true")
+	// A Button and a Text are elements already.
+	case "accessible" where m.pressable || m.kind == .text: break
+	case "ellipsizeMode": m.set(\.ellipsis, text == "head" ? .head : text == "middle" ? .middle : .tail)
+	case "fontFamily":
+		m.set(\.family, text)
+		if !m.spans.isEmpty { setSpans(m, m.spans) }
+	case "textSpans": setSpans(m, text)
 	case "textAlign": m.set(\.align, text == "center" ? .center : text == "right" ? .trailing : .leading)
 	case "source": load(m, text)
 	case "resizeMode": m.set(\.resizes, text)
@@ -350,6 +435,26 @@ private func setField(_ m: Model, _ field: Field, _ name: String, _ text: String
 	}
 	m.redraw()
 	return true
+}
+
+// Records split by 0x1e, fields by 0x1f: text, colour, size, bold, italic, underline, line-through, press tag.
+private func setSpans(_ m: Model, _ spans: String) {
+	m.spans = spans
+	m.runs = spans.split(separator: "\u{1e}").compactMap { record in
+		let f = record.split(separator: "\u{1f}", omittingEmptySubsequences: false)
+		guard f.count == 8 else { return nil }
+		return Run(text: String(f[0]), color: cssColor(String(f[1])), font: face(m.family, CGFloat(Double(f[2]) ?? 17), f[3] == "1", f[4] == "1"), underlined: f[5] == "1", struck: f[6] == "1", tag: Int32(f[7]) ?? 0)
+	}
+	m.text = m.runs.map(\.text).joined()
+	m.redraw()
+}
+
+// "min,max,now,text"; the text is last and may hold commas.
+private func spokenValue(_ value: String) -> String {
+	let f = value.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: false)
+	guard f.count == 4, f[3].isEmpty else { return f.count == 4 ? String(f[3]) : "" }
+	guard let least = Int(f[0]), let most = Int(f[1]), let now = Int(f[2]), least < most, least...most ~= now else { return "" }
+	return "\(now * 100 / (most - least)) percent"
 }
 
 private func cssColor(_ css: String) -> Color? {
@@ -487,14 +592,31 @@ struct LeafView: View {
 	}
 
 	@ViewBuilder private var described: some View {
-		if model.label != nil || model.hint != nil || model.header {
+		if model.speaks {
 			painted
+				.accessibilityHidden(model.hidden)
 				.accessibilityLabel(Text(verbatim: model.label ?? model.field?.placeholder ?? model.text))
 				.accessibilityHint(Text(verbatim: model.hint ?? ""))
-				.accessibilityAddTraits(model.header ? .isHeader : [])
+				.accessibilityValue(Text(verbatim: (model.state.filter { $0 != "selected" && $0 != "disabled" }.map(String.init) + (model.value.isEmpty ? [] : [model.value])).joined(separator: ", ")))
+				.accessibilityAddTraits(traits)
 		} else {
 			painted
 		}
+	}
+
+	private var traits: AccessibilityTraits {
+		var all: AccessibilityTraits = switch model.role {
+		case "header", "heading": .isHeader
+		case "button", "imagebutton", "checkbox", "radio", "tab", "togglebutton", "combobox", "menuitem": .isButton
+		case "link": .isLink
+		case "image", "img": .isImage
+		case "search": .isSearchField
+		case "text", "summary": .isStaticText
+		case "progressbar": .updatesFrequently
+		default: []
+		}
+		if model.state.contains("selected") { _ = all.insert(.isSelected) }
+		return all
 	}
 
 	private var outline: RoundedRectangle { RoundedRectangle(cornerRadius: model.radius, style: .circular) }
@@ -513,11 +635,12 @@ struct LeafView: View {
 	@ViewBuilder private var content: some View {
 		switch model.kind {
 		case .text:
-			Text(verbatim: model.text)
-				.font(Font(model.native as CTFont))
+			words
+				.font(Font(model.native))
 				.foregroundStyle(model.color)
 				.multilineTextAlignment(model.align)
 				.lineLimit(model.lines)
+				.truncationMode(model.ellipsis)
 				.fixedSize(horizontal: false, vertical: true)
 				.frame(maxWidth: model.align == .leading ? nil : .infinity, alignment: Alignment(horizontal: model.align.edge, vertical: .top))
 		case .image:
@@ -541,6 +664,27 @@ struct LeafView: View {
 		case .view:
 			if model.whole { Plane(model: model) } else { Color.clear }
 		}
+	}
+
+	// A stretch with a tag is a link, so that the system finds the tap in the text.
+	private var words: some View {
+		if model.runs.isEmpty { return AnyView(Text(verbatim: model.text)) }
+		var all = AttributedString()
+		for run in model.runs {
+			var part = AttributedString(run.text)
+			part.swiftUI.font = Font(run.font)
+			part.swiftUI.foregroundColor = run.color ?? model.color
+			if run.underlined { part.swiftUI.underlineStyle = .single }
+			if run.struck { part.swiftUI.strikethroughStyle = .single }
+			if run.tag != 0 { part.link = URL(string: "neon-span:\(run.tag)") }
+			all += part
+		}
+		return AnyView(Text(all).environment(\.openURL, OpenURLAction { link in
+			guard link.scheme == "neon-span", let tag = Int32(link.absoluteString.dropFirst("neon-span:".count)) else { return .systemAction }
+			let place = placeInWindow(model)
+			for phase: Int32 in [0, 1, 2] { neonTouch(tag, phase, Float(place.midX), Float(place.midY)) }
+			return .handled
+		}))
 	}
 
 	@ViewBuilder private func resized(_ image: Image) -> some View {
@@ -649,7 +793,7 @@ struct FieldView: View {
 	}
 	#endif
 
-	private func lettered(_ view: some View) -> some View { view.font(Font(model.native as CTFont)).multilineTextAlignment(model.align) }
+	private func lettered(_ view: some View) -> some View { view.font(Font(model.native)).multilineTextAlignment(model.align) }
 
 	private func inFrame(_ view: some View) -> some View {
 		view.frame(maxWidth: .infinity, alignment: Alignment(horizontal: model.align.edge, vertical: .center))
@@ -755,8 +899,8 @@ struct ScrollerView: View {
 
 	var body: some View {
 		let _ = model.drawn
-		let size = model.frame.size
-		ScrollView(axes) { Plane(model: model) }
+		let size = model.frame.size, options = model.scroll!
+		optioned(ScrollView(axes) { Plane(model: model) }, options)
 		.scrollPosition($position)
 		.onScrollGeometryChange(for: CGPoint.self) { $0.contentOffset } action: { _, offset in
 			model.offset = offset
@@ -781,7 +925,22 @@ struct ScrollerView: View {
 		}
 	}
 
-	private var axes: Axis.Set { model.contentSize.width > model.frame.width + 0.5 ? (model.contentSize.height > model.frame.height + 0.5 ? [.horizontal, .vertical] : .horizontal) : .vertical }
+	@ViewBuilder private func optioned(_ view: some View, _ options: ScrollOptions) -> some View {
+		let still = view
+			.scrollDisabled(!options.enabled)
+			.scrollIndicators(options.showsHorizontal ? .automatic : .hidden, axes: .horizontal)
+			.scrollIndicators(options.showsVertical ? .automatic : .hidden, axes: .vertical)
+			.scrollDismissesKeyboard(options.dismisses == "interactive" ? .interactively : options.dismisses == "on-drag" ? .immediately : .never)
+		if options.pages { still.scrollTargetBehavior(.paging) } else if options.refreshes { still.refreshable { await refresh(options) } } else { still }
+	}
+
+	// SwiftUI shows its spinner until this returns: when the program is done, or at once if it began nothing.
+	@MainActor private func refresh(_ options: ScrollOptions) async {
+		scrolled(5)
+		if options.refreshing { await withCheckedContinuation { options.settled = $0 } }
+	}
+
+	private var axes: Axis.Set { model.contentSize.width > model.frame.width + 0.5 ? (model.contentSize.height > model.frame.height + 0.5 ? [.horizontal, .vertical] : .horizontal) : model.scroll?.horizontal == true ? .horizontal : .vertical }
 
 	private func scrolled(_ phase: Int32) {
 		neonScrolled(model.tag, phase, Float(model.offset.x), Float(model.offset.y), Float(model.frame.width), Float(model.frame.height), Float(model.contentSize.width), Float(model.contentSize.height))
@@ -791,6 +950,7 @@ struct ScrollerView: View {
 // The program's window. It fills the screen and tells the program what the system covers of it.
 public struct NeonWindow: View {
 	@State private var root: Model?
+	@Environment(\.colorScheme) private var scheme
 	public init() {}
 
 	public var body: some View {
@@ -800,6 +960,7 @@ public struct NeonWindow: View {
 			// Outside ignoresSafeArea, inside which every inset reads as zero.
 			.background { GeometryReader { screen in Color.clear.onAppear { show(screen) }.onChange(of: Shape(screen)) { show(screen) } }.ignoresSafeArea(.keyboard) }
 			.background { FrameClock() }
+			.onChange(of: scheme) { neonScheme(scheme == .dark ? 1 : 0) }
 			#if os(iOS)
 			.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
 				guard let root, let keys = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
@@ -816,6 +977,7 @@ public struct NeonWindow: View {
 	private func show(_ screen: GeometryProxy) {
 		let edges = screen.safeAreaInsets
 		let size = CGSize(width: screen.size.width + edges.leading + edges.trailing, height: screen.size.height + edges.top + edges.bottom)
+		neonScheme(scheme == .dark ? 1 : 0)
 		neonSafeArea(Float(edges.top), Float(edges.trailing), Float(edges.bottom), Float(edges.leading))
 		if let root {
 			root.frame.size = size

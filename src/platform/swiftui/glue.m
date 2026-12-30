@@ -14,6 +14,7 @@ static float s_width, s_height;
 static CFRunLoopTimerRef s_timer;
 static float s_covered[4], s_keyboard;
 static double s_frameTime;
+static int s_dark = 1;
 
 static struct { int32_t tag, phase; float x, y; double time; } s_touched;
 static struct { int32_t tag, phase; float x, y, w, h, contentW, contentH; } s_scrolled;
@@ -95,6 +96,13 @@ void neonKeyboard(float covered) {
 }
 float niKeyboardHeight(void) { return s_keyboard; }
 
+void neonScheme(int32_t dark) {
+	if (dark == s_dark) return;
+	s_dark = dark;
+	if (s_container) call(s_environment);
+}
+int niColorScheme(void) { return s_dark; }
+
 extern double msTimeMonotonic(void);
 void neonFrame(double untilShownMs) {
 	s_frameTime = msTimeMonotonic() + untilShownMs;
@@ -174,15 +182,9 @@ float niLastControlHeight(void) { return s_controlled.h; }
 
 // Not written yet: each says so once, or answers "nothing".
 static void missing(const char *what) { fprintf(stderr, "neon swiftui host: %s is not written yet\n", what); }
-int niColorScheme(void) { return 1; }
 void niSetResponder(void *view, int block) { (void)view; (void)block; }
 void niClearResponder(void) {}
 void niAccessibilityFocus(void *view) { (void)view; missing("accessibility focus"); }
-int niRegisterFace(const char *family, int weight, int italic, const uint8_t *file, int32_t length) {
-	(void)family; (void)weight; (void)italic; (void)file; (void)length;
-	missing("a registered font");
-	return 0;
-}
 const char *niAppCall(const char *name, const char *arg) { (void)name; (void)arg; return ""; }
 int niLastAppEvent(void) { return 0; }
 const char *niLastAppValue(void) { return ""; }
