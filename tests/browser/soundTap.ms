@@ -19,8 +19,10 @@ createSound("missing.mp3").play();
 
 const tune = createStreamingSound(wav(48000, (frame: int32): int32 => 4096), { loop: true });
 const once = createStreamingSound(wav(48000, (frame: int32): int32 => 16384));
+// No two stretches of it are alike, so where it stands can be told from its sound.
+const hiss = createStreamingSound(wav(288000, (frame: int32): int32 => (((frame % 1009) * (frame % 997)) % 8191) - 4096), { loop: true });
 const late = (): StreamingSound => createStreamingSound(wav(48000, (frame: int32): int32 => 4096), { loop: true });
-if (page() === "?late") { track.stop(); }
+if (page() === "?late" || page() === "?hiss") { track.stop(); }
 if (page() === "?stream") {
 	track.stop();
 	tune.play();
@@ -34,6 +36,7 @@ render(element(<View>
 	<Pressable accessibilityLabel="Resume" onPress={(): void => { tune.resume(); }}><Text>Resume</Text></Pressable>
 	<Pressable accessibilityLabel="Once" onPress={(): void => { once.play(); once.play(); }}><Text>Once</Text></Pressable>
 	<Pressable accessibilityLabel="Fade" onPress={(): void => { tune.setVolume(0, { duration: 0.2 }); }}><Text>Fade</Text></Pressable>
+	<Pressable accessibilityLabel="Hiss" onPress={(): void => { hiss.play(); }}><Text>Hiss</Text></Pressable>
 	<Pressable accessibilityLabel="Late" onPress={(): void => { late().play(); }}><Text>Late</Text></Pressable>
 	<Pressable accessibilityLabel="Taken back" onPress={(): void => {
 		const taken = late();

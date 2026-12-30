@@ -14,6 +14,7 @@ const browser = await launchChrome(process.argv[2], {
 });
 let failed = 0;
 const said = [];
+let crossing;
 try {
 	const page = await browser.newPage();
 	page.on("pageerror", (e) => { failed++; console.log(`uncaught ${e}`); });
@@ -69,6 +70,8 @@ try {
 		await step("a tune asked for twice plays once", press("Once"), "running 0.63");
 		await step("it ends, and the loop goes on past its seam", async () => {}, "running 0.13");
 		await seamless("the looping music starts over without a gap");
+		await step("a paused loop is silent on its decoded track too", press("Pause"), "running 0.00");
+		await step("and goes on there", press("Resume"), "running 0.13");
 		await step("a fade reaches it", press("Fade"), "running 0.00");
 		await step("a tune that is not there is named", press("Missing"), true, async () => said.some((line) => line.includes("nowhere.mp3")));
 	}
@@ -80,6 +83,19 @@ try {
 		}, "running 0.00");
 		await untouched("again nothing before a tap", "?late");
 		await step("music a first tap asks for is heard once decoded, with no second tap", press("Late"), "running 0.13");
+	}
+	if (!wasm) {
+		await untouched("once more nothing before a tap", "?hiss");
+		await step("music goes over from the page's player to its decoded track without a jump", async () => {
+			crossing = page.evaluate(() => window.jump());
+			await page.waitForTimeout(100);
+			await press("Hiss")();
+			for (let tap = 0; tap < 12; tap++) { await page.waitForTimeout(50); await page.mouse.click(400, 500); }
+		}, true, async () => {
+			const frames = await crossing;
+			if (frames !== 0) console.log(`     ${frames} frames off`);
+			return Math.abs(frames) <= 1;
+		}, 1);
 	}
 	await step("a hidden page is silent", () => show("hidden"), "suspended", state);
 	await step("a page shown again goes on", () => show("visible"), "running", state);

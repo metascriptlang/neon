@@ -141,11 +141,12 @@ when (raiser) {
 	}
 } else {
 	import { Buffer } from "std/core/buffer";
-	import { AudioBuffer, AudioBufferSourceNode, AudioElement, AudioNode, BaseAudioContext, GainNode } from "../../../ion/src/webAudio";
+	import { AnalyserNode, AudioBuffer, AudioBufferSourceNode, AudioElement, AudioNode, BaseAudioContext, GainNode } from "../../../ion/src/webAudio";
 	import { loadFile, releaseFile } from "../../../void/src/loader/file";
 	when (js || emcc) {
 		import { resolvedUrl } from "../../../void/src/loader/file";
 	}
+	import { FrameClock, placeOf } from "./soundMatch";
 	import { Mixer, Volume, checkedVolume, sharedMixer } from "./soundMixer";
 	import { Heard, Playing, SoundEnd, SoundTable, appSounds } from "./soundTable";
 
@@ -255,7 +256,7 @@ when (raiser) {
 			this.into = into;
 		}
 
-		begin(buffer: AudioBuffer, ended: () => void): void {
+		begin(buffer: AudioBuffer, ended: () => void, at: number = 0): void {
 			if (this.source !== null) { return; }
 			const source = this.context.createBufferSource();
 			source.buffer = buffer;
@@ -263,15 +264,15 @@ when (raiser) {
 			source.playbackRate.value = this.rate;
 			source.connect(this.into);
 			source.onended = ended;
-			source.start(0, this.offset);
+			source.start(at, this.offset);
 			this.source = source;
-			this.startedAt = this.context.currentTime;
+			this.startedAt = Math.max(at, this.context.currentTime);
 			this.seconds = buffer.duration;
 		}
 
 		get place(): number {
 			if (this.source === null) { return this.offset; }
-			const place = this.offset + (this.context.currentTime - this.startedAt) * this.rate;
+			const place = this.offset + Math.max(0, this.context.currentTime - this.startedAt) * this.rate;
 			return this.loop ? place % this.seconds : place;
 		}
 
@@ -443,8 +444,24 @@ when (raiser) {
 		heard(): Heard { return { volume: this.stream.volume, rate: 1, loop: this.stream.loops, state: this.stream.state, leftMs: null }; }
 	}
 
+	const HEARD_FRAMES: int32 = 32768;
+	const HEARD_S = 0.4;
+	const LEAD_S = 0.02;
+	const CROSS_S = 0.03;
+	const LOOK_AGAIN_MS = 50;
+	const LOOKS_AT_MOST = 40;
+
+	// A looping track in a browser starts on the page's own <audio>, which plays while it downloads but is silent for 5 to
+	// 9 ms at each start over, and crosses to its decoded samples once they are in (gapless.js @1eb8d82 Track.ts). Where
+	// the element's sound stands is read off the sound itself: its `currentTime` is up to 23 ms away in Safari.
 	export class StreamingSound extends HostSound {
 		private element: AudioElement | null = null;
+		private leaving: AudioElement | null = null;
+		private elementGain: GainNode | null = null;
+		private heard: AnalyserNode | null = null;
+		private heardSince: number = 0;
+		private looks: int32 = 0;
+		private clock: FrameClock | null = null;
 		private whole: AudioBuffer | null = null;
 		private track: BufferPlay | null = null;
 		private opening: Promise<void> | null = null;
@@ -495,12 +512,7 @@ when (raiser) {
 		private async start(mixer: Mixer): Promise<void> {
 			if (this.element === null && this.track === null) {
 				when (js || emcc) {
-					if (this.loop) {
-						if (this.opening === null) { this.opening = this.keep(mixer); }
-						await this.opening;
-					} else {
-						this.take(mixer, resolvedUrl(this.url));
-					}
+					this.take(mixer, resolvedUrl(this.url));
 				} else {
 					if (this.opening === null) { this.opening = this.read(mixer); }
 					await this.opening;
@@ -510,29 +522,119 @@ when (raiser) {
 				if (!mixer.heard()) { return; }
 			}
 			if (!this.wanted || this.paused) { return; }
-			if (this.whole !== null) { this.track?.begin(this.whole, (): void => {}); }
 			const element = this.element;
-			if (element === null || !element.paused) { return; }
-			try { await element.play(); } catch (e) {
+			if (element !== null && !element.paused) { return; }
+			if (this.whole !== null) {
+				if (this.track === null) { this.settle(mixer, this.whole); }
+				this.track?.begin(this.whole, (): void => {});
+				return;
+			}
+			if (element === null) { return; }
+			try {
+				await element.play();
+				when (js || emcc) {
+					if (this.loop) { this.follow(mixer); }
+				}
+			} catch (e) {
 				if (this.disposed) { return; }
 				if (element.error !== null) { this.refuse(e.message); } else if (this.lost(mixer)) { this.end("stop"); }
 			}
 		}
 
-		// Chrome's own looping <audio> is silent for 5 to 9 ms each time it starts over (ion docs/WEB-AUDIO.md).
+		private follow(mixer: Mixer): void {
+			this.heardSince = mixer.context.currentTime;
+			this.looks = 0;
+			if (this.clock === null && this.track === null) { this.clock = new FrameClock(mixer.context); }
+			if (this.opening === null) { this.opening = this.keep(mixer); }
+		}
+
 		private async keep(mixer: Mixer): Promise<void> {
 			try {
 				const whole = await decoded(this.url, mixer);
-				const gain = this.gain;
-				if (this.disposed || gain === null) { return; }
+				if (this.disposed) { return; }
 				this.whole = whole;
-				this.track = new BufferPlay(mixer.context, true, 1, gain.node);
-			} catch (e) { if (!this.disposed) { this.refuse(e.message); } }
+				this.look(mixer);
+			} catch (e) {
+				if (!this.disposed) { console.log(`a looping sound keeps the browser's gap: ${this.name}: ${e.message}`); }
+			}
+		}
+
+		// How far the track is ahead of the context's clock, by what was just heard of it.
+		private aheadNow(mixer: Mixer, element: AudioElement, whole: AudioBuffer): number | null {
+			const rate = whole.sampleRate;
+			const samples = new Float32Array(HEARD_FRAMES);
+			const now = this.clock?.timed((): void => { this.heard?.getFloatTimeDomainData(samples); }) ?? null;
+			if (now === null) { return null; }
+			const count = Math.min(HEARD_FRAMES, Math.round(HEARD_S * rate));
+			const last: number[] = [];
+			for (let i = HEARD_FRAMES - count; i < HEARD_FRAMES; i++) { last.push(samples[i]); }
+			const place = placeOf(last, whole, Math.round(element.currentTime * rate - count) as int32);
+			return place === null ? null : (place + count) / rate - now;
+		}
+
+		private look(mixer: Mixer): void {
+			const whole = this.whole;
+			const element = this.element;
+			if (this.disposed || whole === null || element === null || this.track !== null || element.paused) { return; }
+			let ahead: number | null = null;
+			if (mixer.context.currentTime - this.heardSince > HEARD_S + CROSS_S) {
+				this.looks += 1;
+				ahead = this.aheadNow(mixer, element, whole);
+			}
+			if (ahead === null && this.looks >= LOOKS_AT_MOST) { ahead = element.currentTime - mixer.context.currentTime; }
+			if (ahead !== null) {
+				this.cross(mixer, element, whole, ahead);
+			} else {
+				setTimeout((): void => { this.look(mixer); }, LOOK_AGAIN_MS);
+			}
+		}
+
+		private cross(mixer: Mixer, element: AudioElement, whole: AudioBuffer, ahead: number): void {
+			const gain = this.gain;
+			const old = this.elementGain;
+			if (gain === null || old === null) { return; }
+			const from = mixer.context.currentTime + LEAD_S;
+			const own = mixer.context.createGain();
+			own.connect(gain.node);
+			own.gain.setValueAtTime(0, 0).setValueAtTime(0, from).linearRampToValueAtTime(1, from + CROSS_S);
+			old.gain.setValueAtTime(1, from).linearRampToValueAtTime(0, from + CROSS_S);
+			const track = new BufferPlay(mixer.context, true, 1, own);
+			track.offset = (from + ahead + whole.duration) % whole.duration;
+			track.begin(whole, (): void => {}, from);
+			this.track = track;
+			this.leaving = element;
+			this.element = null;
+			this.stopClock();
+			setTimeout((): void => { this.leave(); }, (LEAD_S + CROSS_S) * 1000 + LOOK_AGAIN_MS);
+		}
+
+		private stopClock(): void {
+			this.clock?.stop();
+			this.clock = null;
+		}
+
+		private leave(): void {
+			this.leaving?.close();
+			this.leaving = null;
+		}
+
+		// The element is silent, so the decoded track goes on from its place unheard.
+		private settle(mixer: Mixer, whole: AudioBuffer): void {
+			const element = this.element;
+			const gain = this.gain;
+			if (element === null || gain === null) { return; }
+			const track = new BufferPlay(mixer.context, true, 1, gain.node);
+			track.offset = element.currentTime % whole.duration;
+			this.track = track;
+			this.element = null;
+			element.close();
+			this.stopClock();
 		}
 
 		private silence(): void {
 			this.element?.pause();
 			this.track?.hold();
+			this.leave();
 		}
 
 		private refuse(why: string): void {
@@ -548,8 +650,18 @@ when (raiser) {
 				const element = new AudioElement(source);
 				element.loop = this.loop;
 				element.onended = (): void => { this.end("end"); };
-				output.createMediaElementSource(element).connect(gain.node);
+				const node = output.createMediaElementSource(element);
 				this.element = element;
+				if (!this.loop) {
+					node.connect(gain.node);
+					return;
+				}
+				const own = output.createGain();
+				const heard = output.createAnalyser();
+				heard.fftSize = HEARD_FRAMES;
+				node.connect(heard).connect(own).connect(gain.node);
+				this.elementGain = own;
+				this.heard = heard;
 			} catch (e) { this.refuse(e.message); }
 		}
 
@@ -589,6 +701,7 @@ when (raiser) {
 			this.end("closed");
 			this.unfollow();
 			this.silence();
+			this.stopClock();
 			this.element?.close();
 			this.element = null;
 			this.track = null;
@@ -610,8 +723,8 @@ export function createSound(url: string, options: SoundOptions = {}): StaticSoun
 	return sound;
 }
 
-// With `loop: true` a browser holds the whole track decoded, about 23 MB a minute of stereo at 48 kHz, and starts it once
-// that is done; every other stream is decoded while it plays.
+// With `loop: true` a browser holds the whole track decoded once it has played it for a moment, about 23 MB a minute of
+// stereo at 48 kHz; every other stream is decoded while it plays.
 export function createStreamingSound(url: string, options: StreamingSoundOptions = {}): StreamingSound {
 	const sound = new StreamingSound(url, url, options);
 	if (getOwner() !== null) { onCleanup((): void => { sound.dispose(); }); }

@@ -14,6 +14,53 @@ window.heard = () => {
 	meter.getFloatTimeDomainData(samples);
 	return `${meter.context.state} ${samples.at(-1).toFixed(2)}`;
 };
+const decode = BaseAudioContext.prototype.decodeAudioData;
+BaseAudioContext.prototype.decodeAudioData = async function (...file) { return (window.lastDecoded = await decode.apply(this, file)); };
+const begin = AudioBufferSourceNode.prototype.start;
+AudioBufferSourceNode.prototype.start = function (at, ...rest) {
+	if (this.buffer === window.lastDecoded) window.crossedAt ??= Math.max(at, this.context.currentTime);
+	return begin.call(this, at, ...rest);
+};
+// How many frames the last decoded track is off from where the page's player had come, when it takes over. Listen before the tap.
+window.jump = () => new Promise((done) => {
+	const { context } = meter;
+	const blocks = [];
+	// The second channel counts frames, because a block's playbackTime is not exact.
+	const both = context.createChannelMerger(2);
+	const counting = context.createBufferSource();
+	counting.buffer = context.createBuffer(1, 1 << 20, context.sampleRate);
+	counting.buffer.getChannelData(0).forEach((_, i, count) => { count[i] = i + 1; });
+	const zero = Math.ceil(context.currentTime * context.sampleRate / 128 + 8) * 128;
+	begin.call(counting, zero / context.sampleRate);
+	connect.call(counting, both, 0, 1);
+	connect.call(meter, both, 0, 0);
+	const tape = context.createScriptProcessor(2048, 2, 1);
+	tape.onaudioprocess = (e) => {
+		const first = e.inputBuffer.getChannelData(1)[0];
+		if (first > 0) blocks.push({ frame: zero + first - 1, heard: e.inputBuffer.getChannelData(0).slice() });
+		if (!(context.currentTime > window.crossedAt + 0.6)) return;
+		meter.disconnect(both);
+		tape.disconnect();
+		tape.onaudioprocess = null;
+		const track = lastDecoded.getChannelData(0);
+		// Where the track would have begun, by the sound of one block; the place of a block says it to the frame.
+		const began = (block) => {
+			let place = -1, least = Infinity;
+			for (let p = 0; p <= track.length - 2048; p++) {
+				let off = 0;
+				for (let i = 0; i < 2048 && off < least; i += 8) off += Math.abs(block.heard[i] - track[p + i]);
+				if (off < least) { least = off; place = p; }
+			}
+			return place - block.frame;
+		};
+		const crossed = window.crossedAt * context.sampleRate;
+		const before = blocks.filter((block) => block.frame + 2048 < crossed).at(-1);
+		const after = blocks.find((block) => block.frame > crossed + 2048);
+		done(began(after) - began(before));
+	};
+	connect.call(both, tape);
+	connect.call(tape, context.destination);
+});
 // The longest silence, in ms, while a steady sound plays for `ms`.
 window.longestGap = (ms) => new Promise((done) => {
 	const tape = meter.context.createScriptProcessor(1024, 1, 1);
