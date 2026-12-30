@@ -12,6 +12,8 @@ export const REACTIVE_DIRTY: int32 = 1 << 1;
 export const REACTIVE_RECOMPUTING_DEPS: int32 = 1 << 2;
 export const REACTIVE_IN_HEAP: int32 = 1 << 3;
 export const REACTIVE_IN_HEAP_HEIGHT: int32 = 1 << 4;
+// It sits under a parked frame (parkFrame in runtime.ms).
+export const REACTIVE_PARKED: int32 = 1 << 5;
 export const REACTIVE_DISPOSED: int32 = 1 << 6;
 export const REACTIVE_SNAPSHOT_STALE: int32 = 1 << 8;
 export const REACTIVE_LAZY: int32 = 1 << 9;
@@ -28,6 +30,7 @@ export const CONFIG_TRANSPARENT: int32 = 1 << 2;
 export const CONFIG_IN_SNAPSHOT_SCOPE: int32 = 1 << 3;
 export const CONFIG_AUTO_DISPOSE: int32 = 1 << 5;
 export const CONFIG_STAGED: int32 = 1 << 7;
+export const CONFIG_UNCOMMITTED_PASS: int32 = 1 << 8;
 export const CONFIG_HAS_SNAPSHOT: int32 = 1 << 9;
 export const CONFIG_NO_SNAPSHOT: int32 = 1 << 10;
 export const CONFIG_SNAPSHOT_SCOPE: int32 = 1 << 11;
@@ -97,6 +100,8 @@ export class Computation extends Source {
 	context: ContextEntry | null;
 	id: string | null = null;
 	childCount: int32 = 0;
+	parkedChild: Computation | null = null;
+	parkedDisposal: Cleanup[] | null = null;
 
 	status: int32;
 	error: Error | null = null;

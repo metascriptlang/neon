@@ -1,9 +1,9 @@
 import {
-	Computation, Source, Link, NotReadyError,
+	Computation, Source, Link, Cleanup, NotReadyError,
 	REACTIVE_CHECK, REACTIVE_DIRTY, REACTIVE_RECOMPUTING_DEPS, REACTIVE_IN_HEAP, REACTIVE_IN_HEAP_HEIGHT,
-	REACTIVE_DISPOSED, REACTIVE_LAZY, REACTIVE_MISSED_WAKE, REACTIVE_REASK, REACTIVE_PROBED, REACTIVE_SNAPSHOT_STALE,
+	REACTIVE_DISPOSED, REACTIVE_LAZY, REACTIVE_MISSED_WAKE, REACTIVE_REASK, REACTIVE_PROBED, REACTIVE_SNAPSHOT_STALE, REACTIVE_PARKED,
 	STATUS_PENDING, STATUS_ERROR, STATUS_UNINITIALIZED,
-	CONFIG_OWNED_WRITE, CONFIG_TRANSPARENT, CONFIG_AUTO_DISPOSE, CONFIG_STAGED, CONFIG_PROMOTED, CONFIG_ROOT, CONFIG_MODIFIED,
+	CONFIG_OWNED_WRITE, CONFIG_TRANSPARENT, CONFIG_AUTO_DISPOSE, CONFIG_STAGED, CONFIG_UNCOMMITTED_PASS, CONFIG_PROMOTED, CONFIG_ROOT, CONFIG_MODIFIED,
 	CONFIG_DORMANT_QUEUED, CONFIG_VERDICT, CONFIG_REDERIVE, EFFECT_PURE, EFFECT_RENDER, EFFECT_USER, RUN_UNCHANGED, RUN_STAGED,
 	CONFIG_IN_SNAPSHOT_SCOPE, CONFIG_HAS_SNAPSHOT, CONFIG_NO_SNAPSHOT, CONFIG_SNAPSHOT_SCOPE, READ_VALUE, READ_STAGED, READ_SNAPSHOT,
 } from "./types";
@@ -67,6 +67,9 @@ let heapMax: int32 = 0;
 let heapMarked: boolean = false;
 
 let pendingNodes: Source[] = [];
+let uncommittedPasses: Computation[] = [];
+let deferredParked: Computation[] = [];
+let runsParked: boolean = false;
 let promotedWrites: Source[] = [];
 let dormantNodes: Computation[] = [];
 let renderQueue: Computation[] = [];
@@ -201,7 +204,15 @@ function runHeap(): void {
 	for (heapMin = 0; heapMin <= heapMax; heapMin += 1) {
 		let el = heapHead[heapMin];
 		while (el !== null) {
-			if ((el.flags & REACTIVE_IN_HEAP) !== 0) { recompute(el, false); } else { adjustHeight(el); }
+			if ((el.flags & REACTIVE_IN_HEAP) === 0) {
+				adjustHeight(el);
+			} else if ((el.flags & REACTIVE_PARKED) !== 0 && !runsParked) {
+				deleteFromHeap(el);
+				markNode(el, REACTIVE_DIRTY);
+				deferredParked.push(el);
+			} else {
+				recompute(el, false);
+			}
 			el = heapHead[heapMin];
 		}
 	}
@@ -344,22 +355,13 @@ function linkChild(parent: Computation, node: Computation): void {
 	parent.firstChild = node;
 }
 
-function runDisposal(node: Computation): void {
-	const list = node.disposal;
+function runDisposal(list: Cleanup[] | null): void {
 	if (list === null) { return; }
-	node.disposal = null;
 	for (let i = list.length - 1; i >= 0; i -= 1) { list[i](); }
 }
 
-export function disposeChildren(node: Computation, self: boolean): void {
-	const flags = node.flags;
-	if ((flags & REACTIVE_DISPOSED) !== 0) { return; }
-	if (self) {
-		node.flags = flags | REACTIVE_DISPOSED;
-		node.flight = 0;
-	}
-	let child = node.firstChild;
-	node.firstChild = null;
+function disposeChain(first: Computation | null): void {
+	let child = first;
 	while (child !== null) {
 		child.config = child.config & ~CONFIG_AUTO_DISPOSE;
 		deleteFromHeap(child);
@@ -371,9 +373,50 @@ export function disposeChildren(node: Computation, self: boolean): void {
 		child.prevSibling = null;
 		child = next;
 	}
+}
+
+function markParked(first: Computation | null): void {
+	for (let child = first; child !== null; child = child.nextSibling) {
+		child.flags = child.flags | REACTIVE_PARKED;
+		markParked(child.firstChild);
+	}
+}
+
+// What the last committed pass made stays alive until the commit that replaces it, so what reads the old value finds it
+// whole (solid-next core.ts parkChildren).
+function parkFrame(el: Computation): void {
+	markParked(el.firstChild);
+	el.parkedChild = el.firstChild;
+	el.parkedDisposal = el.disposal;
+	el.firstChild = null;
+	el.disposal = null;
+	el.childCount = 0;
+}
+
+function hasParkedFrame(el: Computation): boolean { return el.parkedChild !== null || el.parkedDisposal !== null; }
+
+function retireFrame(el: Computation): void {
+	const child = el.parkedChild;
+	const list = el.parkedDisposal;
+	el.parkedChild = null;
+	el.parkedDisposal = null;
+	try { disposeChain(child); } finally { runDisposal(list); }
+}
+
+export function disposeChildren(node: Computation, self: boolean): void {
+	const flags = node.flags;
+	if ((flags & REACTIVE_DISPOSED) !== 0) { return; }
+	if (self) {
+		node.flags = flags | REACTIVE_DISPOSED;
+		node.flight = 0;
+		retireFrame(node);
+	}
+	const first = node.firstChild;
+	node.firstChild = null;
+	disposeChain(first);
 	node.childCount = 0;
 	const parent = node.parent;
-	if (self && parent !== null && (parent.flags & REACTIVE_DISPOSED) === 0) {
+	if (self && parent !== null && (flags & REACTIVE_PARKED) === 0 && (parent.flags & REACTIVE_DISPOSED) === 0) {
 		const prev = node.prevSibling;
 		const next = node.nextSibling;
 		if (prev !== null) { prev.nextSibling = next; } else { parent.firstChild = next; }
@@ -381,7 +424,9 @@ export function disposeChildren(node: Computation, self: boolean): void {
 		node.prevSibling = null;
 		node.nextSibling = null;
 	}
-	runDisposal(node);
+	const list = node.disposal;
+	node.disposal = null;
+	runDisposal(list);
 	if (self) {
 		const last = node.cleanup;
 		if (last !== null) {
@@ -616,6 +661,7 @@ export function landFlight(el: Computation, id: int32, write: () => void): void 
 	flush((): void => {
 		landStatus(el);
 		write();
+		if (hasParkedFrame(el)) { queueCommit(el); }
 		settlePendingSource(el, el);
 		scheduled = true;
 	});
@@ -626,6 +672,7 @@ export function failFlight(el: Computation, id: int32, error: Error): void {
 	el.flight = 0;
 	flush((): void => {
 		notifyStatus(el, error);
+		if (hasParkedFrame(el)) { queueCommit(el); }
 		if (error instanceof NotReadyError) { settlePendingSource(el, el); }
 		el.time = clock;
 		scheduled = true;
@@ -761,7 +808,7 @@ function recompute(el: Computation, create: boolean): void {
 		deleteFromHeap(el);
 		el.flight = 0;
 		if ((el.status & STATUS_PENDING) !== 0) { el.config = el.config & ~CONFIG_VERDICT; }
-		disposeChildren(el, false);
+		if ((el.config & CONFIG_UNCOMMITTED_PASS) !== 0) { disposeChildren(el, false); } else { parkFrame(el); }
 	}
 	const outgoingError: Error | null = (el.status & STATUS_ERROR) !== 0 ? el.error : null;
 	const outgoingPending: Computation[] | null = (el.status & STATUS_PENDING) !== 0 ? el.pendingSources : null;
@@ -776,7 +823,7 @@ function recompute(el: Computation, create: boolean): void {
 	el.depsTail = null;
 	el.depGen = el.depGen + 1;
 	el.time = clock;
-	el.flags = REACTIVE_RECOMPUTING_DEPS;
+	el.flags = REACTIVE_RECOMPUTING_DEPS | (el.flags & REACTIVE_PARKED);
 	let result: int32 = RUN_UNCHANGED;
 	let thrown: Error | null = null;
 	let missedWake = false;
@@ -791,7 +838,7 @@ function recompute(el: Computation, create: boolean): void {
 		currentOwner = oldOwner;
 		missedWake = (el.flags & REACTIVE_MISSED_WAKE) !== 0;
 		if ((el.flags & REACTIVE_PROBED) === 0) { el.config = el.config & ~CONFIG_VERDICT; }
-		el.flags = el.flags & (REACTIVE_DISPOSED | (create ? REACTIVE_SNAPSHOT_STALE : 0));
+		el.flags = el.flags & (REACTIVE_DISPOSED | REACTIVE_PARKED | (create ? REACTIVE_SNAPSHOT_STALE : 0));
 		el.reask = reask && thrown instanceof NotReadyError;
 	}
 	if (thrown !== null) {
@@ -828,6 +875,7 @@ function recompute(el: Computation, create: boolean): void {
 	}
 	trimStaleDeps(el);
 	if (result === RUN_STAGED) { stageNode(el); }
+	if (!create && (hasParkedFrame(el) || (result === RUN_STAGED && (el.firstChild !== null || el.disposal !== null)))) { queueCommit(el); }
 	if (missedWake) {
 		enqueueSub(el);
 		schedule();
@@ -881,7 +929,7 @@ function updateIfNecessary(el: Computation): void {
 		}
 	}
 	if ((el.flags & REACTIVE_DIRTY) !== 0 || isStaleError(el)) { recompute(el, false); }
-	el.flags = el.flags & (REACTIVE_IN_HEAP | REACTIVE_IN_HEAP_HEIGHT | REACTIVE_DISPOSED | REACTIVE_SNAPSHOT_STALE);
+	el.flags = el.flags & (REACTIVE_IN_HEAP | REACTIVE_IN_HEAP_HEIGHT | REACTIVE_DISPOSED | REACTIVE_SNAPSHOT_STALE | REACTIVE_PARKED);
 }
 
 function prepareComputed(comp: Computation): void {
@@ -895,7 +943,7 @@ function prepareComputed(comp: Computation): void {
 				comp.config = comp.config & ~CONFIG_AUTO_DISPOSE;
 				return;
 			}
-			linkChild(parent, comp);
+			if ((comp.flags & REACTIVE_PARKED) === 0) { linkChild(parent, comp); }
 		}
 		recompute(comp, true);
 	}
@@ -1044,6 +1092,38 @@ function commitPendingNodes(): void {
 	}
 }
 
+function queueCommit(el: Computation): void {
+	el.config = el.config | CONFIG_UNCOMMITTED_PASS;
+	uncommittedPasses.push(el);
+	schedule();
+}
+
+// A pass still waiting for its value keeps the frame of the value it shows.
+function commitPasses(): Error | null {
+	const passes = uncommittedPasses;
+	uncommittedPasses = [];
+	let thrown: Error | null = null;
+	for (const el of passes) {
+		if ((el.config & CONFIG_UNCOMMITTED_PASS) === 0 || (el.status & STATUS_PENDING) !== 0) { continue; }
+		el.config = el.config & ~CONFIG_UNCOMMITTED_PASS;
+		try { retireFrame(el); } catch (e) { thrown = thrown ?? e; }
+	}
+	return thrown;
+}
+
+function runLiveParked(): Error | null {
+	const nodes = deferredParked.filter((el: Computation): boolean => (el.flags & REACTIVE_DISPOSED) === 0);
+	deferredParked = [];
+	if (nodes.length === 0) { return null; }
+	for (const el of nodes) { insertIntoHeap(el); }
+	runsParked = true;
+	try {
+		runHeap();
+	} finally { runsParked = false; }
+	commitPendingNodes();
+	return commitPasses();
+}
+
 export function runEffectNode(node: Computation, firstApply: boolean): void {
 	if ((node.config & CONFIG_MODIFIED) === 0 || (node.flags & REACTIVE_DISPOSED) !== 0) { return; }
 	const held = heldRun;
@@ -1093,11 +1173,15 @@ function flushOnce(): void {
 		sweepDormant();
 		runHeap();
 		commitPendingNodes();
+		const thrownAtCommit = commitPasses();
+		const thrownByParked = runLiveParked();
+		const thrown = thrownAtCommit ?? thrownByParked;
 		clock += 1;
 		sweepBoundaries();
 		scheduled = heapMax >= heapMin || pendingNodes.length !== 0;
 		runQueue(true);
 		runQueue(false);
+		if (thrown !== null) { throw thrown; }
 	} finally {
 		running = false;
 		currentOwner = oldOwner;

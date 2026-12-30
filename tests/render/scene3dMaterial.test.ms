@@ -18,7 +18,7 @@ import { SurfaceIncoming, SurfaceTexel } from "../../../void/src/void3d/shader3d
 import { Vec4f, vec4f, Texture2d, Sampler, textureSample } from "../../../void/src/shader/std";
 import { NodeId3D } from "../../../void/src/void3d/scene";
 import {
-	DrawContext, MaterialId, NO_MESH, releaseMesh, releaseTexture, buryDoomed,
+	DrawContext, MaterialId, NO_MESH, hasMaterial, releaseMesh, releaseTexture, buryDoomed,
 } from "../../../void/src/void3d/draw";
 import { MaterialKind } from "../../../void/src/void3d/material";
 import { Compare } from "../../../void/src/gpu/state";
@@ -150,6 +150,34 @@ test "depthTest false draws over whatever is nearer, and the kind still says whe
 		setTests(true); flush();
 		assert depth(0) === usual, `tested again it is ${depth(0)}, a plain one ${usual}`;
 	} finally {
+		dispose(); resetErrorHalt();
+	}
+}
+
+test "a Mesh mounts in a material whose prop was written and is not flushed yet" {
+	const [tests, setTests] = createSignal(true, { ownedWrite: true });
+	const root = mockNode("root");
+	let mesh = NO_MESH;
+	const refs: Scene3DHandle[] = [];
+	flush();
+	setTests(false);
+	const dispose = render(element(<Void>
+		<Scene3D ref={(handle: Scene3DHandle): void => { refs.push(handle); }}>
+			{(host: Host, parent: HostNode, before: HostNode | null): void => {
+				const material = createMaterial({ depthTest: accessor((): boolean => tests()) });
+				mesh = added(refs[0].context, litShape());
+				element(<Mesh mesh={mesh} material={material()} />)(host, parent, before);
+			}}
+		</Scene3D>
+	</Void>), mockHost(), root as unknown as HostNode);
+	try {
+		flush();
+		const context = refs[0].context;
+		const drawn = refs[0].scene.meshes[0].material;
+		assert context.hasMaterial(drawn), "the mesh draws in a live material";
+		assert `${context.materials[drawn.index].pass.depthTest}` === "Always", `${context.materials[drawn.index].pass.depthTest}`;
+	} finally {
+		const _released = releaseMesh(refs[0].context, mesh);
 		dispose(); resetErrorHalt();
 	}
 }
