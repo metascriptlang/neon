@@ -1,0 +1,68 @@
+// The same hundred rows on whichever host the build picked (bench/hosts/run.sh), changing by a fixed timetable that
+// driver.m measures: one label from 11 s, a hundred from 15 s, each at every frame. HOSTS_ONLY=scroll|one|many keeps to
+// one part for 40 s, for a profiler.
+import { createSignal } from "../../src/core/signal";
+import { element } from "../../src/macros/ui/element";
+import { For } from "../../src/macros/ui/flow";
+import { NeonNode } from "../../src/render/node";
+import { Pressable, ScrollView, Text, View } from "../../src/components/primitives";
+import { runApp } from "../../src/platform/native/host";
+import { hostsOnly } from "./driver.h";
+
+when (macos || ios) { @compile("./driver.m", "-fobjc-arc"); }
+when (neonSwiftUI) { import "../../src/platform/swiftui/library"; }
+
+const WORDS = [
+	"Lunch at noon", "The build is green again after the fix to the scroller",
+	"Xin chào, tối nay mình ăn gì?", "Ok", "A longer message that has to wrap onto a second line here",
+];
+const ROWS = 100;
+const [one, setOne] = createSignal(0);
+const [many, setMany] = createSignal(0);
+
+function Row(props: { index: number }): NeonNode {
+	const count = (): number => (props.index === 0 ? one() : 0) + many();
+	return element(
+		<View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6, padding: 10, borderRadius: 14, backgroundColor: "#212633" }}>
+			<View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: "#f38ba8" }} />
+			<View style={{ flexGrow: 1, flexShrink: 1 }}>
+				<Text style={{ fontSize: 15, fontWeight: "bold", color: "#ffffff" }}>Row {String(props.index + 1)}</Text>
+				<Text style={{ fontSize: 13, color: "#a8b2c7" }}>{WORDS[props.index % WORDS.length]}</Text>
+			</View>
+			<Pressable
+				style={{ paddingLeft: 10, paddingRight: 10, height: 30, borderRadius: 15, justifyContent: "center", backgroundColor: "#fab387" }}
+				onPress={(): void => { setOne(one() + 1); }}
+			>
+				<Text style={{ fontSize: 14, color: "#11111b" }}>{String(count())}</Text>
+			</Pressable>
+		</View>
+	);
+}
+
+function App(): NeonNode {
+	const rows: number[] = [];
+	for (let i = 0; i < ROWS; i++) { rows.push(i); }
+	const every = (from: number, to: number, change: () => void): void => {
+		const start = performance.now();
+		const step = (): void => {
+			change();
+			if (performance.now() - start < to) { setTimeout(step, 16); }
+		};
+		setTimeout(step, from);
+	};
+	const tickOne = (): void => { setOne(one() + 1); };
+	const tickMany = (): void => { setMany(many() + 1); };
+	if (hostsOnly("one")) { every(1000, 40000, tickOne); }
+	if (hostsOnly("many")) { every(1000, 40000, tickMany); }
+	if (hostsOnly("")) {
+		every(11000, 14000, tickOne);
+		every(15000, 18000, tickMany);
+	}
+	return element(
+		<ScrollView style={{ flexGrow: 1, flexShrink: 1, backgroundColor: "#000000" }}>
+			<For each={rows}>{(i: number): NeonNode => element(<Row index={i} />)}</For>
+		</ScrollView>
+	);
+}
+
+runApp(App);

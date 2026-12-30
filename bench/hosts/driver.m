@@ -1,0 +1,82 @@
+// Scrolls whatever UIScrollView the host made and prints what the process spent in each part of rows.ms's timetable.
+#import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
+#include "driver.h"
+#include <mach/mach.h>
+#include <pthread.h>
+#include <sys/resource.h>
+#include <sys/sysctl.h>
+
+bool hostsOnly(const char *part) { const char *only = getenv("HOSTS_ONLY"); return strcmp(only ? only : "", part) == 0; }
+
+@interface NeonHostBench : NSObject
+@end
+@implementation NeonHostBench {
+	CFTimeInterval _began, _last, _wall;
+	double _main, _all, _gaps[4000], _worst;
+	int _part, _count;
+	__weak UIScrollView *_scroll;
+	CGFloat _way;
+}
+
+static double mainCpu(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return t.tv_sec + t.tv_nsec / 1e9; }
+static double processCpu(void) { struct rusage u; getrusage(RUSAGE_SELF, &u); return u.ru_utime.tv_sec + u.ru_stime.tv_sec + (u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6; }
+static double footprintMb(void) { task_vm_info_data_t v; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&v, &n); return v.phys_footprint / 1048576.0; }
+static double sinceLaunch(void) {
+	struct kinfo_proc p; size_t n = sizeof p; int name[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid() };
+	sysctl(name, 4, &p, &n, NULL, 0);
+	struct timeval now; gettimeofday(&now, NULL);
+	return (now.tv_sec - p.kp_proc.p_starttime.tv_sec) * 1e3 + (now.tv_usec - p.kp_proc.p_starttime.tv_usec) / 1e3;
+}
+static UIScrollView *tallest(UIView *v) {
+	UIScrollView *best = [v isKindOfClass:UIScrollView.class] ? (UIScrollView *)v : nil;
+	for (UIView *c in v.subviews) { UIScrollView *s = tallest(c); if (s && (!best || s.contentSize.height > best.contentSize.height)) best = s; }
+	return best;
+}
+static int viewsUnder(UIView *v) { int n = 1; for (UIView *c in v.subviews) n += viewsUnder(c); return n; }
+static int layersUnder(CALayer *l) { int n = 1; for (CALayer *c in l.sublayers) n += layersUnder(c); return n; }
+
+static int up(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
+
+- (void)tick:(CADisplayLink *)link {
+	static const struct { double from, to; const char *name; } parts[] = {
+		{ 3, 5, "idle" }, { 5.5, 10.5, "scroll" }, { 11.5, 13.5, "one label a frame" }, { 15.5, 17.5, "100 labels a frame" } };
+	const CFTimeInterval now = CACurrentMediaTime();
+	if (!_scroll) {
+		for (UIScene *s in UIApplication.sharedApplication.connectedScenes) if ([s isKindOfClass:UIWindowScene.class]) for (UIWindow *w in ((UIWindowScene *)s).windows) { UIScrollView *v = tallest(w); if (v.contentSize.height > 1000) _scroll = v; }
+		if (!_scroll) return;
+		_began = now; _way = 5;
+		fprintf(stderr, "content on screen %.0f ms after launch, main thread used %.0f ms\n", sinceLaunch(), mainCpu() * 1e3);
+	}
+	const double at = now - _began;
+	if (_last > 0 && _count < 4000 && _wall > 0) _gaps[_count++] = (now - _last) * 1e3;
+	_last = now;
+	if (hostsOnly("scroll")) [self scroll];
+	if (_part == 4 || !hostsOnly("")) return;
+	if (_wall == 0 && at >= parts[_part].from) { _wall = now; _main = mainCpu(); _all = processCpu(); _count = 0; }
+	if (_wall > 0 && at >= parts[_part].to) {
+		const double wall = now - _wall;
+		const int n = _count;
+		qsort(_gaps, (size_t)n, sizeof(double), up);
+		fprintf(stderr, "%-20s main %5.1f%%  process %5.1f%%  main %.2f ms/frame  frames %.0f/s  gap p99 %.1f max %.1f  over 25 ms %d  memory %.1f MB\n", parts[_part].name,
+			100 * (mainCpu() - _main) / wall, 100 * (processCpu() - _all) / wall, 1e3 * (mainCpu() - _main) / n, n / wall, _gaps[n * 99 / 100], _gaps[n - 1], ({ int k = 0; for (int i = 0; i < n; i++) k += _gaps[i] > 25; k; }), footprintMb());
+		if (_part == 0) fprintf(stderr, "UIViews under the scroller %d, layers %d, content %.0f high\n", viewsUnder(_scroll), layersUnder(_scroll.layer), _scroll.contentSize.height);
+		_wall = 0; _part++;
+		if (_part == 4) { fprintf(stderr, "end\n"); }
+	}
+	if (at > 5.2 && at < 10.6) [self scroll];
+}
+- (void)scroll {
+	CGFloat y = _scroll.contentOffset.y + _way;
+	if (y > 3000 || y < 0) { _way = -_way; y += 2 * _way; }
+	_scroll.contentOffset = CGPointMake(0, y);
+}
++ (void)load {
+	static NeonHostBench *bench;
+	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+		(void)n;
+		bench = [NeonHostBench new];
+		[[CADisplayLink displayLinkWithTarget:bench selector:@selector(tick:)] addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+	}];
+}
+@end
