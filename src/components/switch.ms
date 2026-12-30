@@ -8,7 +8,7 @@ import { onCleanup } from "../core/cleanup";
 import { AccessibilityProps, ViewHandle, accessibilityAttrs, flagAttr, stringAttr, touchEvents, viewGrab, viewMount, viewRef } from "./primitives";
 import { switchTag } from "../render/hostControls";
 
-when (c && !server && ((ios && !neonSwiftUI) || android || ((macos || windows) && !testBuild))) {
+when (c && !server && (ios || android || ((macos || windows) && !testBuild))) {
 	import "../platform/native/switch";
 }
 

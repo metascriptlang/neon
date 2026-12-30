@@ -31,6 +31,17 @@ private func face(_ family: String, _ size: CGFloat, _ bold: Bool, _ italic: Boo
 	return traits.isEmpty ? installed : CTFontCreateCopyWithSymbolicTraits(installed, 0, nil, traits, traits) ?? installed
 }
 
+// What only a Switch or an ActivityIndicator has.
+final class Widget {
+	var on = false
+	// What the person flipped the switch to, shown until the program has answered.
+	var flipped: Bool?
+	var enabled = true
+	var tint: Color?
+	var offTint: Color?
+	var spins = true
+}
+
 // What only a ScrollView has.
 final class ScrollOptions {
 	var horizontal = false
@@ -44,7 +55,7 @@ final class ScrollOptions {
 	var settled: CheckedContinuation<Void, Never>?
 }
 
-enum ModelKind { case view, text, image, scroll, input }
+enum ModelKind { case view, text, image, scroll, input, toggle, spinner }
 
 final class Picture {
 	let pixels: CGImage, orientation: Image.Orientation
@@ -132,6 +143,7 @@ final class Model {
 	@ObservationIgnored var blur: CGFloat = 0
 	@ObservationIgnored var field: Field?
 	@ObservationIgnored let scroll: ScrollOptions?
+	@ObservationIgnored let widget: Widget?
 	@ObservationIgnored var contentSize = CGSize.zero
 	@ObservationIgnored var children: [Model] = []
 	@ObservationIgnored weak var parent: Model?
@@ -161,7 +173,11 @@ final class Model {
 		relist(from: self)
 	}
 
-	init(_ kind: ModelKind) { (self.kind, scroll) = (kind, kind == .scroll ? ScrollOptions() : nil) }
+	init(_ kind: ModelKind) {
+		self.kind = kind
+		scroll = kind == .scroll ? ScrollOptions() : nil
+		widget = kind == .toggle || kind == .spinner ? Widget() : nil
+	}
 
 	var isTurned: Bool { opacity != 1 || degrees != 0 || scale != CGSize(width: 1, height: 1) || shift != .zero }
 	var native: CTFont { face(family, size, bold, false) }
@@ -183,6 +199,8 @@ private func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Co
 @_cdecl("niScrollCreate") func niScrollCreate() -> UnsafeMutableRawPointer { made(.scroll) }
 @_cdecl("niInputCreate") func niInputCreate() -> UnsafeMutableRawPointer { madeInput(Field(multiline: false)) }
 @_cdecl("niTextAreaCreate") func niTextAreaCreate() -> UnsafeMutableRawPointer { madeInput(Field(multiline: true)) }
+@_cdecl("niSwitchCreate") func niSwitchCreate() -> UnsafeMutableRawPointer { made(.toggle) }
+@_cdecl("niIndicatorCreate") func niIndicatorCreate() -> UnsafeMutableRawPointer { made(.spinner) }
 @_cdecl("niViewRelease") func niViewRelease(_ view: UnsafeMutableRawPointer) {
 	detach(model(view))
 	Unmanaged<Model>.fromOpaque(view).release()
@@ -250,6 +268,7 @@ private func detach(_ child: Model) {
 private var measured = CGSize.zero
 @_cdecl("niMeasureText") func niMeasureText(_ view: UnsafeMutableRawPointer, _ maxWidth: Float) {
 	let m = model(view)
+	if m.kind == .toggle { return measured = MainActor.assumeIsolated { switchSize } }
 	guard let field = m.field else { return measured = fit(m.lettered, CGFloat(maxWidth), m.lines) }
 	let sides = field.insets.leading + field.insets.trailing, ends = field.insets.top + field.insets.bottom
 	// Core Text gives no line to an empty text or after a last line break, where the caret stands.
@@ -264,6 +283,16 @@ private extension Model {
 		return all
 	}
 }
+// SwiftUI has no measure outside a layout but the renderer's. An iPhone's switch draws 2 points past what SwiftUI lays out.
+@MainActor private let switchSize: CGSize = {
+	#if os(iOS)
+	return UISwitch().sizeThatFits(.zero)
+	#else
+	var size = CGSize.zero
+	ImageRenderer(content: Toggle(isOn: .constant(true)) { EmptyView() }.labelsHidden().toggleStyle(.switch).fixedSize()).render { made, _ in size = made }
+	return size
+	#endif
+}()
 private func fit(_ text: NSAttributedString, _ width: CGFloat, _ lines: Int?) -> CGSize {
 	let setter = CTFramesetterCreateWithAttributedString(text)
 	var shown = CFRange()
@@ -375,6 +404,7 @@ private func load(_ m: Model, _ source: String) {
 @_cdecl("niSetProp") func niSetProp(_ view: UnsafeMutableRawPointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>?) {
 	let m = model(view), text = value.map { String(cString: $0) } ?? ""
 	if let field = m.field, setField(m, field, String(cString: name), text) { return }
+	if let widget = m.widget, setWidget(m, widget, String(cString: name), text) { return }
 	switch String(cString: name) {
 	case "overflow": m.place(\.clips, text == "hidden")
 	case "accessibilityLabel": m.place(\.label, text.isEmpty ? nil : text)
@@ -397,6 +427,20 @@ private func load(_ m: Model, _ source: String) {
 	case "blurRadius": m.set(\.blur, CGFloat(Double(text) ?? 0))
 	case let other: unwritten("prop " + other)
 	}
+}
+
+private func setWidget(_ m: Model, _ widget: Widget, _ name: String, _ text: String) -> Bool {
+	switch name {
+	case "value": widget.on = text == "true"
+	case "disabled": widget.enabled = text != "true"
+	case "trackColorOn", "color": widget.tint = cssColor(text)
+	case "trackColorOff": widget.offTint = cssColor(text)
+	case "animating": widget.spins = text != "false"
+	case "hidesWhenStopped": if text == "false" { return false }
+	default: return false
+	}
+	m.redraw()
+	return true
 }
 
 private func setField(_ m: Model, _ field: Field, _ name: String, _ text: String) -> Bool {
@@ -658,6 +702,10 @@ struct LeafView: View {
 			ScrollerView(model: model).frame(width: model.frame.width, height: model.frame.height).clipped().contentShape(Rectangle())
 		case .input:
 			FieldView(model: model, field: model.field!)
+		case .toggle:
+			SwitchView(model: model, widget: model.widget!)
+		case .spinner:
+			if model.widget!.spins { ProgressView().tint(model.widget!.tint ?? .gray) } else { Color.clear }
 		case .view where model.pressable:
 			Button { touch(2) } label: { Plane(model: model).contentShape(Rectangle()) }
 				.buttonStyle(PressStyle { touch($0 ? 0 : 1) })
@@ -728,6 +776,32 @@ private extension Model {
 private func selected(_ m: Model, _ field: Field) -> String? {
 	guard case .selection(let range)? = field.selection?.indices, range.upperBound <= m.text.endIndex else { return nil }
 	return "\(range.lowerBound.utf16Offset(in: m.text)),\(range.upperBound.utf16Offset(in: m.text))"
+}
+
+struct SwitchView: View {
+	let model: Model
+	let widget: Widget
+
+	var body: some View {
+		let _ = model.drawn
+		Toggle(isOn: Binding(get: { widget.flipped ?? widget.on }, set: flip)) { EmptyView() }
+			.labelsHidden()
+			.toggleStyle(.switch)
+			.tint(widget.tint)
+			.background { if let color = widget.offTint { Capsule().fill(color) } }
+			.disabled(!widget.enabled)
+	}
+
+	// The program holds the value: a flip it does not take goes back.
+	private func flip(_ on: Bool) {
+		widget.flipped = on
+		model.redraw()
+		model.tell(4, on ? "true" : "false")
+		DispatchQueue.main.async {
+			widget.flipped = nil
+			model.redraw()
+		}
+	}
 }
 
 struct FieldView: View {
