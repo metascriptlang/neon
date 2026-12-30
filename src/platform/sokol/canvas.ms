@@ -40,14 +40,14 @@ when (android) {
 	androidLibrary("../../../../void/src/host/android/app");
 }
 
-when (ios && !voidWatch) {
+when (ios) {
 	@compile("../ios/canvasUrls.m", "-fobjc-arc");
 	@compile("../ios/linking.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 }
 
 // A URL that opens the running app reaches Linking through Void's own handler, as the Ion window host's deeplink does.
-when ((ios && !voidWatch) || android) {
+when (ios || android) {
 	import { urlEvent } from "../../api/linkingServices";
 	import { niCanvasOpenedUrl } from "./canvasUrls.h";
 
@@ -67,7 +67,7 @@ extern function voidRun(w: int32, h: int32, init: () => void, frame: () => void)
 extern function voidRunConfigured(w: int32, h: int32, sampleCount: int32, highDpi: int32, init: () => void, frame: () => void): void;
 extern function msRunOnce(timeoutMs: int32): boolean;
 
-when (emcc || voidCpu || (windows && !voidGlCore)) {
+when (emcc || (windows && !voidGlCore)) {
 	function skippedFrameKeepsPicture(): boolean { return true; }
 } else when ((macos || linux || ios || android) && !voidDummy) {
 	import { skipFrame } from "../../../../void/src/host/gpu";
@@ -77,7 +77,7 @@ when (emcc || voidCpu || (windows && !voidGlCore)) {
 	function skippedFrameKeepsPicture(): boolean { return false; }
 }
 
-when ((ios && !voidWatch) || android) {
+when (ios || android) {
 	function startTextInput(): void {}
 	function followTextFocus(area: WindowArea): void { syncTextInput(area, setTextInput); }
 } else {
@@ -95,7 +95,7 @@ function writeClipboard(text: string): boolean {
 	return true;
 }
 
-when ((ios && !voidWatch) || android) {
+when (ios || android) {
 	function canvasClipboard(): TextClipboard | null { return null; }
 } else when (emcc) {
 	function canvasClipboard(): TextClipboard | null { return { write: writeClipboard, read: null }; }
@@ -103,7 +103,7 @@ when ((ios && !voidWatch) || android) {
 	function canvasClipboard(): TextClipboard | null { return { write: writeClipboard, read: clipboard }; }
 }
 
-when ((ios && !voidWatch) || android) {
+when (ios || android) {
 	function canvasPointerLock(): WindowPointerLock | null { return null; }
 } else {
 	function canvasPointerLock(): WindowPointerLock | null {
