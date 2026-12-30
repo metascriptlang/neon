@@ -156,7 +156,7 @@ export function ToastHost(props: ToastHostProps): NeonNode {
 				if (t === null || !(t as ToastShown).autoHide) { return null; }
 				const id = setTimeout((): void => {
 					if (shown() === t) { setShown(null); }
-				}, (t as ToastShown).visibilityTime) as int32;
+				}, (t as ToastShown).visibilityTime);
 				return (): void => { clearTimeout(id); };
 			},
 		);

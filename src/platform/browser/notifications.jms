@@ -11,7 +11,7 @@ const NOTIFICATION_FIELD = "\u001f";
 
 interface BrowserScheduled {
 	spec: NotificationSpec;
-	timer: int32;
+	timer: number;
 }
 
 const scheduled: BrowserScheduled[] = [];
@@ -52,7 +52,7 @@ function arm(spec: NotificationSpec, delay: number): void {
 		forget(spec.identifier);
 		deliver(spec);
 		if (spec.repeats) { arm(spec, spec.seconds * 1000); }
-	}, delay) as int32;
+	}, delay);
 	scheduled.push({ spec, timer });
 }
 

@@ -135,8 +135,8 @@ export class Pressability {
 	private activateY: number = 0;
 	private activated: boolean = false;
 	private activateTime: number = -1;
-	private longPressId: int32 = -1;
-	private pressOutId: int32 = -1;
+	private longPressId: number = -1;
+	private pressOutId: number = -1;
 	private hovered: boolean = false;
 
 	constructor(config: PressabilityConfig) {
@@ -208,7 +208,7 @@ export class Pressability {
 			if (this.state === TouchState.ActivePressIn || this.state === TouchState.ActiveLongPressIn) {
 				this.receive(TouchSignal.LongPressDetected, e);
 			}
-		}, wait) as int32;
+		}, wait);
 	}
 
 	private move(e: NeonEvent): void {
@@ -295,7 +295,7 @@ export class Pressability {
 				this.pressOutId = setTimeout((): void => {
 					this.pressOutId = -1;
 					fire(held);
-				}, wait) as int32;
+				}, wait);
 			} else {
 				fire(e);
 			}

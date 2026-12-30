@@ -1,5 +1,5 @@
 export class TimerHandle {
-	private id: int32 | null = null;
+	private id: number | null = null;
 
 	pending(): boolean {
 		return this.id !== null;
@@ -17,6 +17,6 @@ export class TimerHandle {
 		this.id = setTimeout((): void => {
 			this.id = null;
 			callback();
-		}, delayMs) as int32;
+		}, delayMs);
 	}
 }

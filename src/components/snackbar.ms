@@ -70,7 +70,7 @@ export function autoDismiss(
 		(prev: int32 | null): int32 => visible() && onDismiss !== null ? duration() : -1,
 		(wait: int32, prev: int32 | null): Cleanup | null => {
 			if (wait < 0) { return null; }
-			const id = setTimeout((): void => { (onDismiss as () => void)(); }, wait) as int32;
+			const id = setTimeout((): void => { (onDismiss as () => void)(); }, wait);
 			return (): void => { clearTimeout(id); };
 		},
 	);
