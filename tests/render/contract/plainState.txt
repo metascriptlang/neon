@@ -1,0 +1,2 @@
+handler moves plain fields, then a signal made +0/<view> +0/height:10px +0/left:0px +0/opacity:0 +0/width:100px +0/z-index:0 +1/0/'t' +1/<text> +1/font-size:12px +1/line-height:20px +<view> +onLayout | layout: -0/height:10px -0/left:0px -0/opacity:0 -0/width:100px -0/z-index:0 -1/font-size:12px -1/line-height:20px +0/height:20px +0/left:40px +0/opacity:1 +0/width:300px +0/z-index:1 +1/font-size:24px +1/line-height:21px
+prop beside made +<view> +accessibilityLabel=41 +left:40px | move: -accessibilityLabel=41 -left:40px +accessibilityLabel=86 +left:77px

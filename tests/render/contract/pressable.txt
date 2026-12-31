@@ -1,0 +1,165 @@
+Pressable.. 0/0/'k' 0/<text> <pressable> accessible=true onPress onTouchCancel onTouchEnd onTouchMove onTouchStart
+Pressable.accessible.yes made
+Pressable.accessible.no made -accessible=true +accessible=false
+Pressable.accessible.read made | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Pressable.accessible.whole made | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Pressable.accessible.call made eval-v | b: eval-v -accessible=true +accessible=false | back: eval-v -accessible=false +accessible=true
+Pressable.accessible.compare made -accessible=true +accessible=false | n: -accessible=false +accessible=true
+Pressable.accessible.member made | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Pressable.accessible.fixed made eval-w -accessible=true +accessible=false
+Pressable.accessibilityLabel.text made +accessibilityLabel=x
+Pressable.accessibilityLabel.read made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Pressable.accessibilityLabel.whole made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Pressable.accessibilityLabel.call made eval-v +accessibilityLabel=a | s: eval-v -accessibilityLabel=a +accessibilityLabel=z
+Pressable.accessibilityLabel.pick made +accessibilityLabel=y | b: -accessibilityLabel=y +accessibilityLabel=n | back: -accessibilityLabel=n +accessibilityLabel=y
+Pressable.accessibilityLabel.name made +accessibilityLabel=plain
+Pressable.accessibilityLabel.getter made +accessibilityLabel=a! | s: -accessibilityLabel=a! +accessibilityLabel=z!
+Pressable.accessibilityLabel.member made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Pressable.accessibilityLabel.own made-counter made +accessibilityLabel=a0 | s: -accessibilityLabel=a0 +accessibilityLabel=z0 | end: counter-gone
+Pressable.accessibilityHint.text made +accessibilityHint=x
+Pressable.accessibilityHint.read made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Pressable.accessibilityHint.whole made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Pressable.accessibilityHint.call made eval-v +accessibilityHint=a | s: eval-v -accessibilityHint=a +accessibilityHint=z
+Pressable.accessibilityHint.pick made +accessibilityHint=y | b: -accessibilityHint=y +accessibilityHint=n | back: -accessibilityHint=n +accessibilityHint=y
+Pressable.accessibilityHint.name made +accessibilityHint=plain
+Pressable.accessibilityHint.getter made +accessibilityHint=a! | s: -accessibilityHint=a! +accessibilityHint=z!
+Pressable.accessibilityHint.member made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Pressable.accessibilityHint.own made-counter made +accessibilityHint=a0 | s: -accessibilityHint=a0 +accessibilityHint=z0 | end: counter-gone
+Pressable.accessibilityRole.button made +accessibilityRole=button
+Pressable.accessibilityRole.pick made +accessibilityRole=link | b: -accessibilityRole=link +accessibilityRole=none | back: -accessibilityRole=none +accessibilityRole=link
+Pressable.accessibilityState.fixed made +accessibilityState=busy
+Pressable.accessibilityState.live made +accessibilityState=selected,busy | b: -accessibilityState=selected,busy +accessibilityState=busy | back: -accessibilityState=busy +accessibilityState=selected,busy
+Pressable.accessibilityState.whole made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+Pressable.accessibilityState.read made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+Pressable.role.tab made +role=tab
+Pressable.role.pick made +role=cell | b: -role=cell +role=tab | back: -role=tab +role=cell
+Pressable.accessibilityValue.fixed made +accessibilityValue=0,10,1,
+Pressable.accessibilityValue.live made +accessibilityValue=0,10,5, | n: -accessibilityValue=0,10,5, +accessibilityValue=0,10,6,
+Pressable.accessibilityLiveRegion.polite made +accessibilityLiveRegion=polite
+Pressable.accessibilityLiveRegion.pick made +accessibilityLiveRegion=none | b: -accessibilityLiveRegion=none +accessibilityLiveRegion=assertive | back: -accessibilityLiveRegion=assertive +accessibilityLiveRegion=none
+Pressable.importantForAccessibility.no made +importantForAccessibility=no
+Pressable.importantForAccessibility.pick made +importantForAccessibility=yes | b: -importantForAccessibility=yes +importantForAccessibility=no | back: -importantForAccessibility=no +importantForAccessibility=yes
+Pressable.accessibilityElementsHidden.yes made +accessibilityElementsHidden=true
+Pressable.accessibilityElementsHidden.no made +accessibilityElementsHidden=false
+Pressable.accessibilityElementsHidden.read made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Pressable.accessibilityElementsHidden.whole made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Pressable.accessibilityElementsHidden.call made eval-v +accessibilityElementsHidden=true | b: eval-v -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: eval-v -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Pressable.accessibilityElementsHidden.compare made +accessibilityElementsHidden=false | n: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Pressable.accessibilityElementsHidden.member made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Pressable.accessibilityElementsHidden.fixed made eval-w +accessibilityElementsHidden=false
+Pressable.accessibilityViewIsModal.yes made +accessibilityViewIsModal=true
+Pressable.accessibilityViewIsModal.no made +accessibilityViewIsModal=false
+Pressable.accessibilityViewIsModal.read made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Pressable.accessibilityViewIsModal.whole made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Pressable.accessibilityViewIsModal.call made eval-v +accessibilityViewIsModal=true | b: eval-v -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: eval-v -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Pressable.accessibilityViewIsModal.compare made +accessibilityViewIsModal=false | n: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Pressable.accessibilityViewIsModal.member made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Pressable.accessibilityViewIsModal.fixed made eval-w +accessibilityViewIsModal=false
+Pressable.accessibilityLabelledBy.one made +accessibilityLabelledBy=x
+Pressable.accessibilityLabelledBy.list made +accessibilityLabelledBy=x,y
+Pressable.accessibilityLabelledBy.read made +accessibilityLabelledBy=a | s: -accessibilityLabelledBy=a +accessibilityLabelledBy=z
+Pressable.nativeID.text made +nativeID=x
+Pressable.nativeID.read made +nativeID=a | s: -nativeID=a +nativeID=z
+Pressable.nativeID.whole made +nativeID=a | s: -nativeID=a +nativeID=z
+Pressable.nativeID.call made eval-v +nativeID=a | s: eval-v -nativeID=a +nativeID=z
+Pressable.nativeID.pick made +nativeID=y | b: -nativeID=y +nativeID=n | back: -nativeID=n +nativeID=y
+Pressable.nativeID.name made +nativeID=plain
+Pressable.nativeID.getter made +nativeID=a! | s: -nativeID=a! +nativeID=z!
+Pressable.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
+Pressable.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
+Pressable.accessibilityActions.fixed made +accessibilityActions=a
+Pressable.accessibilityActions.live made +accessibilityActions=a | s: -accessibilityActions=a +accessibilityActions=z
+Pressable.onAccessibilityAction.arrow made +onAccessibilityAction | events: arrow
+Pressable.onAccessibilityAction.bare made +onAccessibilityAction | events: bare
+Pressable.onAccessibilityAction.name made +onAccessibilityAction | events: noop
+Pressable.onAccessibilityAction.call made-c made +onAccessibilityAction | events: fired-c
+Pressable.onAccessibilityAction.member made +onAccessibilityAction | events: noop
+Pressable.onAccessibilityAction.none made
+Pressable.tabIndex.three made +focusable=false
+Pressable.tabIndex.half made +focusable=false
+Pressable.tabIndex.read made +focusable=false
+Pressable.tabIndex.whole made +focusable=false
+Pressable.tabIndex.sum made +focusable=false
+Pressable.tabIndex.getter made +focusable=false
+Pressable.tabIndex.member made +focusable=false
+Pressable.style.fixed made +color:red +width:3px
+Pressable.style.live made +opacity:0.5 +width:5px | n: -opacity:0.5 -width:5px +opacity:0.6 +width:6px
+Pressable.style.plainBeside made +height:10px +left:0px +z-index:5 | n: -height:10px -left:0px -z-index:5 +height:20px +left:40px +z-index:6
+Pressable.style.half made +padding-top:5px +padding:4px | n: -padding-top:5px +padding-top:6px
+Pressable.style.spread made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+Pressable.style.whole made +color:red +height:1px
+Pressable.style.layers made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+Pressable.style.read made +color:red +height:1px | b: -color:red -height:1px +width:2px | back: -width:2px +color:red +height:1px
+Pressable.class.text made +class=x
+Pressable.class.read made +class=a | s: -class=a +class=z
+Pressable.class.whole made +class=a | s: -class=a +class=z
+Pressable.class.call made eval-v +class=a | s: eval-v -class=a +class=z
+Pressable.class.pick made +class=y | b: -class=y +class=n | back: -class=n +class=y
+Pressable.class.name made +class=plain
+Pressable.class.getter made +class=a! | s: -class=a! +class=z!
+Pressable.class.member made +class=a | s: -class=a +class=z
+Pressable.class.own made-counter made +class=a0 | s: -class=a0 +class=z0 | end: counter-gone
+Pressable.ref.arrow made ref
+Pressable.ref.list made ref1 ref2
+Pressable.hitSlop.four made +hitSlop=4,4,4,4
+Pressable.hitSlop.read made +hitSlop=5,5,5,5 | n: -hitSlop=5,5,5,5 +hitSlop=6,6,6,6
+Pressable.hitSlop.sides made +hitSlop=5,2,0,0 | n: -hitSlop=5,2,0,0 +hitSlop=6,2,0,0
+Pressable.android_ripple.fixed made +androidRipple=red,false,,false,
+Pressable.android_ripple.live made +androidRipple=red,false,5,false, | n: -androidRipple=red,false,5,false, +androidRipple=red,false,6,false,
+Pressable.onPress.arrow made | events: arrow arrow arrow
+Pressable.onPress.bare made | events: bare bare bare
+Pressable.onPress.name made | events: noop noop noop
+Pressable.onPress.call made-c made | events: fired-c fired-c fired-c
+Pressable.onPress.member made | events: noop noop noop
+Pressable.onPress.none made
+Pressable.onPressIn.arrow made | events: arrow arrow
+Pressable.onPressIn.bare made | events: bare bare
+Pressable.onPressIn.name made | events: noop noop
+Pressable.onPressIn.call made-c made | events: fired-c fired-c
+Pressable.onPressIn.member made | events: noop noop
+Pressable.onPressIn.none made
+Pressable.onPressOut.arrow made
+Pressable.onPressOut.bare made
+Pressable.onPressOut.name made
+Pressable.onPressOut.call made-c made
+Pressable.onPressOut.member made
+Pressable.onPressOut.none made
+Pressable.onLongPress.arrow made
+Pressable.onLongPress.bare made
+Pressable.onLongPress.name made
+Pressable.onLongPress.call made-c made
+Pressable.onLongPress.member made
+Pressable.onLongPress.none made
+Pressable.onHoverIn.arrow made +onPointerEnter | events: arrow
+Pressable.onHoverIn.bare made +onPointerEnter | events: bare
+Pressable.onHoverIn.name made +onPointerEnter | events: noop
+Pressable.onHoverIn.call made-c made +onPointerEnter | events: fired-c
+Pressable.onHoverIn.member made +onPointerEnter | events: noop
+Pressable.onHoverIn.none made
+Pressable.onHoverOut.arrow made +onPointerEnter +onPointerLeave | events: arrow
+Pressable.onHoverOut.bare made +onPointerEnter +onPointerLeave | events: bare
+Pressable.onHoverOut.name made +onPointerEnter +onPointerLeave | events: noop
+Pressable.onHoverOut.call made-c made +onPointerEnter +onPointerLeave | events: fired-c
+Pressable.onHoverOut.member made +onPointerEnter +onPointerLeave | events: noop
+Pressable.onHoverOut.none made
+Pressable.onLayout.arrow made +onLayout | events: arrow
+Pressable.onLayout.bare made +onLayout | events: bare
+Pressable.onLayout.name made +onLayout | events: noop
+Pressable.onLayout.call made-c made +onLayout | events: fired-c
+Pressable.onLayout.member made +onLayout | events: noop
+Pressable.onLayout.none made
+Pressable.delayLongPress.three made
+Pressable.delayLongPress.half made
+Pressable.delayLongPress.read made
+Pressable.delayLongPress.whole made
+Pressable.delayLongPress.sum made
+Pressable.delayLongPress.getter made
+Pressable.delayLongPress.member made
+Pressable.cancelable.yes made
+Pressable.cancelable.no made
+Pressable.cancelable.read made
+Pressable.cancelable.whole made
+Pressable.cancelable.call made
+Pressable.cancelable.compare made
+Pressable.cancelable.member made
+Pressable.cancelable.fixed made

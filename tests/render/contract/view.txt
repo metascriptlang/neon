@@ -1,0 +1,287 @@
+View.. 0/0/'k' 0/<text> <view>
+View.accessible.yes made +accessible=true
+View.accessible.no made +accessible=false
+View.accessible.read made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+View.accessible.whole made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+View.accessible.call made eval-v +accessible=true | b: eval-v -accessible=true +accessible=false | back: eval-v -accessible=false +accessible=true
+View.accessible.compare made +accessible=false | n: -accessible=false +accessible=true
+View.accessible.member made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+View.accessible.fixed made eval-w +accessible=false
+View.accessibilityLabel.text made +accessibilityLabel=x
+View.accessibilityLabel.read made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+View.accessibilityLabel.whole made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+View.accessibilityLabel.call made eval-v +accessibilityLabel=a | s: eval-v -accessibilityLabel=a +accessibilityLabel=z
+View.accessibilityLabel.pick made +accessibilityLabel=y | b: -accessibilityLabel=y +accessibilityLabel=n | back: -accessibilityLabel=n +accessibilityLabel=y
+View.accessibilityLabel.name made +accessibilityLabel=plain
+View.accessibilityLabel.getter made +accessibilityLabel=a! | s: -accessibilityLabel=a! +accessibilityLabel=z!
+View.accessibilityLabel.member made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+View.accessibilityLabel.own made-counter made +accessibilityLabel=a0 | s: -accessibilityLabel=a0 +accessibilityLabel=z0 | end: counter-gone
+View.accessibilityHint.text made +accessibilityHint=x
+View.accessibilityHint.read made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+View.accessibilityHint.whole made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+View.accessibilityHint.call made eval-v +accessibilityHint=a | s: eval-v -accessibilityHint=a +accessibilityHint=z
+View.accessibilityHint.pick made +accessibilityHint=y | b: -accessibilityHint=y +accessibilityHint=n | back: -accessibilityHint=n +accessibilityHint=y
+View.accessibilityHint.name made +accessibilityHint=plain
+View.accessibilityHint.getter made +accessibilityHint=a! | s: -accessibilityHint=a! +accessibilityHint=z!
+View.accessibilityHint.member made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+View.accessibilityHint.own made-counter made +accessibilityHint=a0 | s: -accessibilityHint=a0 +accessibilityHint=z0 | end: counter-gone
+View.accessibilityRole.button made +accessibilityRole=button
+View.accessibilityRole.pick made +accessibilityRole=link | b: -accessibilityRole=link +accessibilityRole=none | back: -accessibilityRole=none +accessibilityRole=link
+View.accessibilityState.fixed made +accessibilityState=busy
+View.accessibilityState.live made +accessibilityState=selected,busy | b: -accessibilityState=selected,busy +accessibilityState=busy | back: -accessibilityState=busy +accessibilityState=selected,busy
+View.accessibilityState.whole made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+View.accessibilityState.read made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+View.role.tab made +role=tab
+View.role.pick made +role=cell | b: -role=cell +role=tab | back: -role=tab +role=cell
+View.accessibilityValue.fixed made +accessibilityValue=0,10,1,
+View.accessibilityValue.live made +accessibilityValue=0,10,5, | n: -accessibilityValue=0,10,5, +accessibilityValue=0,10,6,
+View.accessibilityLiveRegion.polite made +accessibilityLiveRegion=polite
+View.accessibilityLiveRegion.pick made +accessibilityLiveRegion=none | b: -accessibilityLiveRegion=none +accessibilityLiveRegion=assertive | back: -accessibilityLiveRegion=assertive +accessibilityLiveRegion=none
+View.importantForAccessibility.no made +importantForAccessibility=no
+View.importantForAccessibility.pick made +importantForAccessibility=yes | b: -importantForAccessibility=yes +importantForAccessibility=no | back: -importantForAccessibility=no +importantForAccessibility=yes
+View.accessibilityElementsHidden.yes made +accessibilityElementsHidden=true
+View.accessibilityElementsHidden.no made +accessibilityElementsHidden=false
+View.accessibilityElementsHidden.read made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+View.accessibilityElementsHidden.whole made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+View.accessibilityElementsHidden.call made eval-v +accessibilityElementsHidden=true | b: eval-v -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: eval-v -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+View.accessibilityElementsHidden.compare made +accessibilityElementsHidden=false | n: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+View.accessibilityElementsHidden.member made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+View.accessibilityElementsHidden.fixed made eval-w +accessibilityElementsHidden=false
+View.accessibilityViewIsModal.yes made +accessibilityViewIsModal=true
+View.accessibilityViewIsModal.no made +accessibilityViewIsModal=false
+View.accessibilityViewIsModal.read made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+View.accessibilityViewIsModal.whole made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+View.accessibilityViewIsModal.call made eval-v +accessibilityViewIsModal=true | b: eval-v -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: eval-v -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+View.accessibilityViewIsModal.compare made +accessibilityViewIsModal=false | n: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+View.accessibilityViewIsModal.member made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+View.accessibilityViewIsModal.fixed made eval-w +accessibilityViewIsModal=false
+View.accessibilityLabelledBy.one made +accessibilityLabelledBy=x
+View.accessibilityLabelledBy.list made +accessibilityLabelledBy=x,y
+View.accessibilityLabelledBy.read made +accessibilityLabelledBy=a | s: -accessibilityLabelledBy=a +accessibilityLabelledBy=z
+View.nativeID.text made +nativeID=x
+View.nativeID.read made +nativeID=a | s: -nativeID=a +nativeID=z
+View.nativeID.whole made +nativeID=a | s: -nativeID=a +nativeID=z
+View.nativeID.call made eval-v +nativeID=a | s: eval-v -nativeID=a +nativeID=z
+View.nativeID.pick made +nativeID=y | b: -nativeID=y +nativeID=n | back: -nativeID=n +nativeID=y
+View.nativeID.name made +nativeID=plain
+View.nativeID.getter made +nativeID=a! | s: -nativeID=a! +nativeID=z!
+View.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
+View.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
+View.accessibilityActions.fixed made +accessibilityActions=a
+View.accessibilityActions.live made +accessibilityActions=a | s: -accessibilityActions=a +accessibilityActions=z
+View.onAccessibilityAction.arrow made +onAccessibilityAction | events: arrow
+View.onAccessibilityAction.bare made +onAccessibilityAction | events: bare
+View.onAccessibilityAction.name made +onAccessibilityAction | events: noop
+View.onAccessibilityAction.call made-c made +onAccessibilityAction | events: fired-c
+View.onAccessibilityAction.member made +onAccessibilityAction | events: noop
+View.onAccessibilityAction.none made
+View.tabIndex.three made +focusable=false
+View.tabIndex.half made +focusable=false
+View.tabIndex.read made +focusable=false
+View.tabIndex.whole made +focusable=false
+View.tabIndex.sum made +focusable=false
+View.tabIndex.getter made +focusable=false
+View.tabIndex.member made +focusable=false
+View.style.fixed made +color:red +width:3px
+View.style.live made +opacity:0.5 +width:5px | n: -opacity:0.5 -width:5px +opacity:0.6 +width:6px
+View.style.plainBeside made +height:10px +left:0px +z-index:5 | n: -height:10px -left:0px -z-index:5 +height:20px +left:40px +z-index:6
+View.style.half made +padding-top:5px +padding:4px | n: -padding-top:5px +padding-top:6px
+View.style.spread made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+View.style.whole made +color:red +height:1px
+View.style.layers made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+View.style.read made +color:red +height:1px | b: -color:red -height:1px +width:2px | back: -width:2px +color:red +height:1px
+View.class.text made +class=x
+View.class.read made +class=a | s: -class=a +class=z
+View.class.whole made +class=a | s: -class=a +class=z
+View.class.call made eval-v +class=a | s: eval-v -class=a +class=z
+View.class.pick made +class=y | b: -class=y +class=n | back: -class=n +class=y
+View.class.name made +class=plain
+View.class.getter made +class=a! | s: -class=a! +class=z!
+View.class.member made +class=a | s: -class=a +class=z
+View.class.own made-counter made +class=a0 | s: -class=a0 +class=z0 | end: counter-gone
+View.focusable.yes made +focusable=true
+View.focusable.no made +focusable=false
+View.focusable.read made +focusable=true | b: -focusable=true +focusable=false | back: -focusable=false +focusable=true
+View.focusable.whole made +focusable=true | b: -focusable=true +focusable=false | back: -focusable=false +focusable=true
+View.focusable.call made eval-v +focusable=true | b: eval-v -focusable=true +focusable=false | back: eval-v -focusable=false +focusable=true
+View.focusable.compare made +focusable=false | n: -focusable=false +focusable=true
+View.focusable.member made +focusable=true | b: -focusable=true +focusable=false | back: -focusable=false +focusable=true
+View.focusable.fixed made eval-w +focusable=false
+View.imeRect.fixed made +imeRect=1,2,3,4
+View.imeRect.live made +imeRect=5,2,3,4 | n: -imeRect=5,2,3,4 +imeRect=6,2,3,4
+View.onTextInput.arrow made +onTextInput | events: arrow
+View.onTextInput.bare made +onTextInput | events: bare
+View.onTextInput.name made +onTextInput | events: noop
+View.onTextInput.call made-c made +onTextInput | events: fired-c
+View.onTextInput.member made +onTextInput | events: noop
+View.onTextInput.none made
+View.onPreedit.arrow made +onPreedit | events: arrow
+View.onPreedit.bare made +onPreedit | events: bare
+View.onPreedit.name made +onPreedit | events: noop
+View.onPreedit.call made-c made +onPreedit | events: fired-c
+View.onPreedit.member made +onPreedit | events: noop
+View.onPreedit.none made
+View.onPointerDown.arrow made +onPointerDown | events: arrow
+View.onPointerDown.bare made +onPointerDown | events: bare
+View.onPointerDown.name made +onPointerDown | events: noop
+View.onPointerDown.call made-c made +onPointerDown | events: fired-c
+View.onPointerDown.member made +onPointerDown | events: noop
+View.onPointerDown.none made
+View.onPointerMove.arrow made +onPointerMove | events: arrow
+View.onPointerMove.bare made +onPointerMove | events: bare
+View.onPointerMove.name made +onPointerMove | events: noop
+View.onPointerMove.call made-c made +onPointerMove | events: fired-c
+View.onPointerMove.member made +onPointerMove | events: noop
+View.onPointerMove.none made
+View.onPointerUp.arrow made +onPointerUp | events: arrow
+View.onPointerUp.bare made +onPointerUp | events: bare
+View.onPointerUp.name made +onPointerUp | events: noop
+View.onPointerUp.call made-c made +onPointerUp | events: fired-c
+View.onPointerUp.member made +onPointerUp | events: noop
+View.onPointerUp.none made
+View.onWheel.arrow made +onWheel | events: arrow
+View.onWheel.bare made +onWheel | events: bare
+View.onWheel.name made +onWheel | events: noop
+View.onWheel.call made-c made +onWheel | events: fired-c
+View.onWheel.member made +onWheel | events: noop
+View.onWheel.none made
+View.onPointerLockChange.arrow made +onPointerLockChange | events: arrow
+View.onPointerLockChange.bare made +onPointerLockChange | events: bare
+View.onPointerLockChange.name made +onPointerLockChange | events: noop
+View.onPointerLockChange.call made-c made +onPointerLockChange | events: fired-c
+View.onPointerLockChange.member made +onPointerLockChange | events: noop
+View.onPointerLockChange.none made
+View.onPointerDownCapture.arrow made +onPointerDownCapture | events: arrow
+View.onPointerDownCapture.bare made +onPointerDownCapture | events: bare
+View.onPointerDownCapture.name made +onPointerDownCapture | events: noop
+View.onPointerDownCapture.call made-c made +onPointerDownCapture | events: fired-c
+View.onPointerDownCapture.member made +onPointerDownCapture | events: noop
+View.onPointerDownCapture.none made
+View.onPointerMoveCapture.arrow made +onPointerMoveCapture
+View.onPointerMoveCapture.bare made +onPointerMoveCapture
+View.onPointerMoveCapture.name made +onPointerMoveCapture
+View.onPointerMoveCapture.call made-c made +onPointerMoveCapture
+View.onPointerMoveCapture.member made +onPointerMoveCapture
+View.onPointerMoveCapture.none made
+View.onPointerUpCapture.arrow made +onPointerUpCapture
+View.onPointerUpCapture.bare made +onPointerUpCapture
+View.onPointerUpCapture.name made +onPointerUpCapture
+View.onPointerUpCapture.call made-c made +onPointerUpCapture
+View.onPointerUpCapture.member made +onPointerUpCapture
+View.onPointerUpCapture.none made
+View.onWheelCapture.arrow made +onWheelCapture | events: arrow
+View.onWheelCapture.bare made +onWheelCapture | events: bare
+View.onWheelCapture.name made +onWheelCapture | events: noop
+View.onWheelCapture.call made-c made +onWheelCapture | events: fired-c
+View.onWheelCapture.member made +onWheelCapture | events: noop
+View.onWheelCapture.none made
+View.onDrop.arrow made +onDrop | events: arrow
+View.onDrop.bare made +onDrop | events: bare
+View.onDrop.name made +onDrop | events: noop
+View.onDrop.call made-c made +onDrop | events: fired-c
+View.onDrop.member made +onDrop | events: noop
+View.onDrop.none made
+View.onKeyDown.arrow made +onKeyDown | events: arrow
+View.onKeyDown.bare made +onKeyDown | events: bare
+View.onKeyDown.name made +onKeyDown | events: noop
+View.onKeyDown.call made-c made +onKeyDown | events: fired-c
+View.onKeyDown.member made +onKeyDown | events: noop
+View.onKeyDown.none made
+View.onKeyUp.arrow made +onKeyUp | events: arrow
+View.onKeyUp.bare made +onKeyUp | events: bare
+View.onKeyUp.name made +onKeyUp | events: noop
+View.onKeyUp.call made-c made +onKeyUp | events: fired-c
+View.onKeyUp.member made +onKeyUp | events: noop
+View.onKeyUp.none made
+View.onFocus.arrow made +onFocus | events: arrow
+View.onFocus.bare made +onFocus | events: bare
+View.onFocus.name made +onFocus | events: noop
+View.onFocus.call made-c made +onFocus | events: fired-c
+View.onFocus.member made +onFocus | events: noop
+View.onFocus.none made
+View.onBlur.arrow made +onBlur | events: arrow
+View.onBlur.bare made +onBlur | events: bare
+View.onBlur.name made +onBlur | events: noop
+View.onBlur.call made-c made +onBlur | events: fired-c
+View.onBlur.member made +onBlur | events: noop
+View.onBlur.none made
+View.onLayout.arrow made +onLayout | events: arrow
+View.onLayout.bare made +onLayout | events: bare
+View.onLayout.name made +onLayout | events: noop
+View.onLayout.call made-c made +onLayout | events: fired-c
+View.onLayout.member made +onLayout | events: noop
+View.onLayout.none made
+View.ref.arrow made ref
+View.ref.list made ref1 ref2
+View.onTouchStart.arrow made +onTouchStart | events: arrow arrow
+View.onTouchStart.bare made +onTouchStart | events: bare bare
+View.onTouchStart.name made +onTouchStart | events: noop noop
+View.onTouchStart.call made-c made +onTouchStart | events: fired-c fired-c
+View.onTouchStart.member made +onTouchStart | events: noop noop
+View.onTouchStart.none made
+View.onTouchMove.arrow made +onTouchMove | events: arrow arrow
+View.onTouchMove.bare made +onTouchMove | events: bare bare
+View.onTouchMove.name made +onTouchMove | events: noop noop
+View.onTouchMove.call made-c made +onTouchMove | events: fired-c fired-c
+View.onTouchMove.member made +onTouchMove | events: noop noop
+View.onTouchMove.none made
+View.onTouchEnd.arrow made +onTouchEnd | events: arrow arrow
+View.onTouchEnd.bare made +onTouchEnd | events: bare bare
+View.onTouchEnd.name made +onTouchEnd | events: noop noop
+View.onTouchEnd.call made-c made +onTouchEnd | events: fired-c fired-c
+View.onTouchEnd.member made +onTouchEnd | events: noop noop
+View.onTouchEnd.none made
+View.onTouchCancel.arrow made +onTouchCancel | events: arrow
+View.onTouchCancel.bare made +onTouchCancel | events: bare
+View.onTouchCancel.name made +onTouchCancel | events: noop
+View.onTouchCancel.call made-c made +onTouchCancel | events: fired-c
+View.onTouchCancel.member made +onTouchCancel | events: noop
+View.onTouchCancel.none made
+View.onStartShouldSetResponder.yes made-ask made +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: ask ask
+View.onStartShouldSetResponder.no made-ask made +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: ask ask
+View.onStartShouldSetResponderCapture.yes made-ask made +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: ask ask
+View.onStartShouldSetResponderCapture.no made-ask made +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: ask ask
+View.onMoveShouldSetResponder.yes made-ask made +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: ask ask
+View.onMoveShouldSetResponder.no made-ask made +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: ask ask
+View.onMoveShouldSetResponderCapture.yes made-ask made +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: ask ask
+View.onMoveShouldSetResponderCapture.no made-ask made +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: ask ask
+View.onResponderGrant.yes made-ask made
+View.onResponderGrant.no made-ask made
+View.onResponderReject.arrow made
+View.onResponderReject.bare made
+View.onResponderReject.name made
+View.onResponderReject.call made-c made
+View.onResponderReject.member made
+View.onResponderReject.none made
+View.onResponderStart.arrow made
+View.onResponderStart.bare made
+View.onResponderStart.name made
+View.onResponderStart.call made-c made
+View.onResponderStart.member made
+View.onResponderStart.none made
+View.onResponderMove.arrow made
+View.onResponderMove.bare made
+View.onResponderMove.name made
+View.onResponderMove.call made-c made
+View.onResponderMove.member made
+View.onResponderMove.none made
+View.onResponderEnd.arrow made
+View.onResponderEnd.bare made
+View.onResponderEnd.name made
+View.onResponderEnd.call made-c made
+View.onResponderEnd.member made
+View.onResponderEnd.none made
+View.onResponderRelease.arrow made
+View.onResponderRelease.bare made
+View.onResponderRelease.name made
+View.onResponderRelease.call made-c made
+View.onResponderRelease.member made
+View.onResponderRelease.none made
+View.onResponderTerminate.arrow made
+View.onResponderTerminate.bare made
+View.onResponderTerminate.name made
+View.onResponderTerminate.call made-c made
+View.onResponderTerminate.member made
+View.onResponderTerminate.none made
+View.onResponderTerminationRequest.yes made-ask made
+View.onResponderTerminationRequest.no made-ask made

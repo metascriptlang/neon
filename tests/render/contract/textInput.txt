@@ -1,0 +1,255 @@
+TextInput.. <textinput>
+TextInput.accessible.yes made +accessible=true
+TextInput.accessible.no made +accessible=false
+TextInput.accessible.read made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+TextInput.accessible.whole made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+TextInput.accessible.call made eval-v +accessible=true | b: eval-v -accessible=true +accessible=false | back: eval-v -accessible=false +accessible=true
+TextInput.accessible.compare made +accessible=false | n: -accessible=false +accessible=true
+TextInput.accessible.member made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+TextInput.accessible.fixed made eval-w +accessible=false
+TextInput.accessibilityLabel.text made +accessibilityLabel=x
+TextInput.accessibilityLabel.read made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+TextInput.accessibilityLabel.whole made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+TextInput.accessibilityLabel.call made eval-v +accessibilityLabel=a | s: eval-v -accessibilityLabel=a +accessibilityLabel=z
+TextInput.accessibilityLabel.pick made +accessibilityLabel=y | b: -accessibilityLabel=y +accessibilityLabel=n | back: -accessibilityLabel=n +accessibilityLabel=y
+TextInput.accessibilityLabel.name made +accessibilityLabel=plain
+TextInput.accessibilityLabel.getter made +accessibilityLabel=a! | s: -accessibilityLabel=a! +accessibilityLabel=z!
+TextInput.accessibilityLabel.member made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+TextInput.accessibilityLabel.own made-counter made +accessibilityLabel=a0 | s: -accessibilityLabel=a0 +accessibilityLabel=z0 | end: counter-gone
+TextInput.accessibilityHint.text made +accessibilityHint=x
+TextInput.accessibilityHint.read made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+TextInput.accessibilityHint.whole made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+TextInput.accessibilityHint.call made eval-v +accessibilityHint=a | s: eval-v -accessibilityHint=a +accessibilityHint=z
+TextInput.accessibilityHint.pick made +accessibilityHint=y | b: -accessibilityHint=y +accessibilityHint=n | back: -accessibilityHint=n +accessibilityHint=y
+TextInput.accessibilityHint.name made +accessibilityHint=plain
+TextInput.accessibilityHint.getter made +accessibilityHint=a! | s: -accessibilityHint=a! +accessibilityHint=z!
+TextInput.accessibilityHint.member made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+TextInput.accessibilityHint.own made-counter made +accessibilityHint=a0 | s: -accessibilityHint=a0 +accessibilityHint=z0 | end: counter-gone
+TextInput.accessibilityRole.button made +accessibilityRole=button
+TextInput.accessibilityRole.pick made +accessibilityRole=link | b: -accessibilityRole=link +accessibilityRole=none | back: -accessibilityRole=none +accessibilityRole=link
+TextInput.accessibilityState.fixed made +accessibilityState=busy
+TextInput.accessibilityState.live made +accessibilityState=selected,busy | b: -accessibilityState=selected,busy +accessibilityState=busy | back: -accessibilityState=busy +accessibilityState=selected,busy
+TextInput.accessibilityState.whole made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+TextInput.accessibilityState.read made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+TextInput.role.tab made +role=tab
+TextInput.role.pick made +role=cell | b: -role=cell +role=tab | back: -role=tab +role=cell
+TextInput.accessibilityValue.fixed made +accessibilityValue=0,10,1,
+TextInput.accessibilityValue.live made +accessibilityValue=0,10,5, | n: -accessibilityValue=0,10,5, +accessibilityValue=0,10,6,
+TextInput.accessibilityLiveRegion.polite made +accessibilityLiveRegion=polite
+TextInput.accessibilityLiveRegion.pick made +accessibilityLiveRegion=none | b: -accessibilityLiveRegion=none +accessibilityLiveRegion=assertive | back: -accessibilityLiveRegion=assertive +accessibilityLiveRegion=none
+TextInput.importantForAccessibility.no made +importantForAccessibility=no
+TextInput.importantForAccessibility.pick made +importantForAccessibility=yes | b: -importantForAccessibility=yes +importantForAccessibility=no | back: -importantForAccessibility=no +importantForAccessibility=yes
+TextInput.accessibilityElementsHidden.yes made +accessibilityElementsHidden=true
+TextInput.accessibilityElementsHidden.no made +accessibilityElementsHidden=false
+TextInput.accessibilityElementsHidden.read made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+TextInput.accessibilityElementsHidden.whole made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+TextInput.accessibilityElementsHidden.call made eval-v +accessibilityElementsHidden=true | b: eval-v -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: eval-v -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+TextInput.accessibilityElementsHidden.compare made +accessibilityElementsHidden=false | n: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+TextInput.accessibilityElementsHidden.member made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+TextInput.accessibilityElementsHidden.fixed made eval-w +accessibilityElementsHidden=false
+TextInput.accessibilityViewIsModal.yes made +accessibilityViewIsModal=true
+TextInput.accessibilityViewIsModal.no made +accessibilityViewIsModal=false
+TextInput.accessibilityViewIsModal.read made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+TextInput.accessibilityViewIsModal.whole made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+TextInput.accessibilityViewIsModal.call made eval-v +accessibilityViewIsModal=true | b: eval-v -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: eval-v -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+TextInput.accessibilityViewIsModal.compare made +accessibilityViewIsModal=false | n: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+TextInput.accessibilityViewIsModal.member made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+TextInput.accessibilityViewIsModal.fixed made eval-w +accessibilityViewIsModal=false
+TextInput.accessibilityLabelledBy.one made +accessibilityLabelledBy=x
+TextInput.accessibilityLabelledBy.list made +accessibilityLabelledBy=x,y
+TextInput.accessibilityLabelledBy.read made +accessibilityLabelledBy=a | s: -accessibilityLabelledBy=a +accessibilityLabelledBy=z
+TextInput.nativeID.text made +nativeID=x
+TextInput.nativeID.read made +nativeID=a | s: -nativeID=a +nativeID=z
+TextInput.nativeID.whole made +nativeID=a | s: -nativeID=a +nativeID=z
+TextInput.nativeID.call made eval-v +nativeID=a | s: eval-v -nativeID=a +nativeID=z
+TextInput.nativeID.pick made +nativeID=y | b: -nativeID=y +nativeID=n | back: -nativeID=n +nativeID=y
+TextInput.nativeID.name made +nativeID=plain
+TextInput.nativeID.getter made +nativeID=a! | s: -nativeID=a! +nativeID=z!
+TextInput.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
+TextInput.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
+TextInput.accessibilityActions.fixed made +accessibilityActions=a
+TextInput.accessibilityActions.live made +accessibilityActions=a | s: -accessibilityActions=a +accessibilityActions=z
+TextInput.onAccessibilityAction.arrow made +onAccessibilityAction | events: arrow
+TextInput.onAccessibilityAction.bare made +onAccessibilityAction | events: bare
+TextInput.onAccessibilityAction.name made +onAccessibilityAction | events: noop
+TextInput.onAccessibilityAction.call made-c made +onAccessibilityAction | events: fired-c
+TextInput.onAccessibilityAction.member made +onAccessibilityAction | events: noop
+TextInput.onAccessibilityAction.none made
+TextInput.tabIndex.three made +focusable=false
+TextInput.tabIndex.half made +focusable=false
+TextInput.tabIndex.read made +focusable=false
+TextInput.tabIndex.whole made +focusable=false
+TextInput.tabIndex.sum made +focusable=false
+TextInput.tabIndex.getter made +focusable=false
+TextInput.tabIndex.member made +focusable=false
+TextInput.style.fixed made +color:red +width:3px
+TextInput.style.live made +opacity:0.5 +width:5px | n: -opacity:0.5 -width:5px +opacity:0.6 +width:6px
+TextInput.style.plainBeside made +height:10px +left:0px +z-index:5 | n: -height:10px -left:0px -z-index:5 +height:20px +left:40px +z-index:6
+TextInput.style.half made +padding-top:5px +padding:4px | n: -padding-top:5px +padding-top:6px
+TextInput.style.spread made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+TextInput.style.whole made +color:red +height:1px
+TextInput.style.layers made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+TextInput.style.read made +color:red +height:1px | b: -color:red -height:1px +width:2px | back: -width:2px +color:red +height:1px
+TextInput.class.text made +class=x
+TextInput.class.read made +class=a | s: -class=a +class=z
+TextInput.class.whole made +class=a | s: -class=a +class=z
+TextInput.class.call made eval-v +class=a | s: eval-v -class=a +class=z
+TextInput.class.pick made +class=y | b: -class=y +class=n | back: -class=n +class=y
+TextInput.class.name made +class=plain
+TextInput.class.getter made +class=a! | s: -class=a! +class=z!
+TextInput.class.member made +class=a | s: -class=a +class=z
+TextInput.class.own made-counter made +class=a0 | s: -class=a0 +class=z0 | end: counter-gone
+TextInput.ref.arrow made ref false +onBlur +onFocus
+TextInput.value.text made +value=x
+TextInput.value.read made +value=a | s: -value=a +value=z
+TextInput.value.whole made +value=a | s: -value=a +value=z
+TextInput.value.call made eval-v +value=a | s: eval-v -value=a +value=z
+TextInput.value.pick made +value=y | b: -value=y +value=n | back: -value=n +value=y
+TextInput.value.name made +value=plain
+TextInput.value.getter made +value=a! | s: -value=a! +value=z!
+TextInput.value.member made +value=a | s: -value=a +value=z
+TextInput.value.own made-counter made +value=a0 | s: -value=a0 +value=z0 | end: counter-gone
+TextInput.defaultValue.text made +defaultValue=x
+TextInput.defaultValue.read made +defaultValue=a | s: -defaultValue=a +defaultValue=z
+TextInput.defaultValue.whole made +defaultValue=a | s: -defaultValue=a +defaultValue=z
+TextInput.defaultValue.call made eval-v +defaultValue=a | s: eval-v -defaultValue=a +defaultValue=z
+TextInput.defaultValue.pick made +defaultValue=y | b: -defaultValue=y +defaultValue=n | back: -defaultValue=n +defaultValue=y
+TextInput.defaultValue.name made +defaultValue=plain
+TextInput.defaultValue.getter made +defaultValue=a! | s: -defaultValue=a! +defaultValue=z!
+TextInput.defaultValue.member made +defaultValue=a | s: -defaultValue=a +defaultValue=z
+TextInput.defaultValue.own made-counter made +defaultValue=a0 | s: -defaultValue=a0 +defaultValue=z0 | end: counter-gone
+TextInput.placeholder.text made +placeholder=x
+TextInput.placeholder.read made +placeholder=a | s: -placeholder=a +placeholder=z
+TextInput.placeholder.whole made +placeholder=a | s: -placeholder=a +placeholder=z
+TextInput.placeholder.call made eval-v +placeholder=a | s: eval-v -placeholder=a +placeholder=z
+TextInput.placeholder.pick made +placeholder=y | b: -placeholder=y +placeholder=n | back: -placeholder=n +placeholder=y
+TextInput.placeholder.name made +placeholder=plain
+TextInput.placeholder.getter made +placeholder=a! | s: -placeholder=a! +placeholder=z!
+TextInput.placeholder.member made +placeholder=a | s: -placeholder=a +placeholder=z
+TextInput.placeholder.own made-counter made +placeholder=a0 | s: -placeholder=a0 +placeholder=z0 | end: counter-gone
+TextInput.placeholderTextColor.text made +placeholderTextColor=x
+TextInput.placeholderTextColor.read made +placeholderTextColor=a | s: -placeholderTextColor=a +placeholderTextColor=z
+TextInput.placeholderTextColor.whole made +placeholderTextColor=a | s: -placeholderTextColor=a +placeholderTextColor=z
+TextInput.placeholderTextColor.call made eval-v +placeholderTextColor=a | s: eval-v -placeholderTextColor=a +placeholderTextColor=z
+TextInput.placeholderTextColor.pick made +placeholderTextColor=y | b: -placeholderTextColor=y +placeholderTextColor=n | back: -placeholderTextColor=n +placeholderTextColor=y
+TextInput.placeholderTextColor.name made +placeholderTextColor=plain
+TextInput.placeholderTextColor.getter made +placeholderTextColor=a! | s: -placeholderTextColor=a! +placeholderTextColor=z!
+TextInput.placeholderTextColor.member made +placeholderTextColor=a | s: -placeholderTextColor=a +placeholderTextColor=z
+TextInput.placeholderTextColor.own made-counter made +placeholderTextColor=a0 | s: -placeholderTextColor=a0 +placeholderTextColor=z0 | end: counter-gone
+TextInput.editable.yes made +editable=true
+TextInput.editable.no made +editable=false
+TextInput.editable.read made +editable=true | b: -editable=true +editable=false | back: -editable=false +editable=true
+TextInput.editable.whole made +editable=true | b: -editable=true +editable=false | back: -editable=false +editable=true
+TextInput.editable.call made eval-v +editable=true | b: eval-v -editable=true +editable=false | back: eval-v -editable=false +editable=true
+TextInput.editable.compare made +editable=false | n: -editable=false +editable=true
+TextInput.editable.member made +editable=true | b: -editable=true +editable=false | back: -editable=false +editable=true
+TextInput.editable.fixed made eval-w +editable=false
+TextInput.secureTextEntry.yes made +secureTextEntry=true
+TextInput.secureTextEntry.no made +secureTextEntry=false
+TextInput.secureTextEntry.read made +secureTextEntry=true | b: -secureTextEntry=true +secureTextEntry=false | back: -secureTextEntry=false +secureTextEntry=true
+TextInput.secureTextEntry.whole made +secureTextEntry=true | b: -secureTextEntry=true +secureTextEntry=false | back: -secureTextEntry=false +secureTextEntry=true
+TextInput.secureTextEntry.call made eval-v eval-v +secureTextEntry=true | b: eval-v eval-v -secureTextEntry=true +secureTextEntry=false | back: eval-v eval-v -secureTextEntry=false +secureTextEntry=true
+TextInput.secureTextEntry.compare made +secureTextEntry=false | n: -secureTextEntry=false +secureTextEntry=true
+TextInput.secureTextEntry.member made +secureTextEntry=true | b: -secureTextEntry=true +secureTextEntry=false | back: -secureTextEntry=false +secureTextEntry=true
+TextInput.secureTextEntry.fixed made eval-w eval-w +secureTextEntry=false
+TextInput.multiline.yes made -<textinput> +<multilinetextinput> +multiline=true
+TextInput.multiline.no made +multiline=false
+TextInput.multiline.read made -<textinput> +<multilinetextinput> +multiline=true | b: -multiline=true +multiline=false | back: -multiline=false +multiline=true
+TextInput.multiline.whole made -<textinput> +<multilinetextinput> +multiline=true | b: -multiline=true +multiline=false | back: -multiline=false +multiline=true
+TextInput.multiline.call made eval-v eval-v -<textinput> +<multilinetextinput> +multiline=true | b: eval-v -multiline=true +multiline=false | back: eval-v -multiline=false +multiline=true
+TextInput.multiline.compare made +multiline=false | n: -multiline=false +multiline=true
+TextInput.multiline.member made -<textinput> +<multilinetextinput> +multiline=true | b: -multiline=true +multiline=false | back: -multiline=false +multiline=true
+TextInput.multiline.fixed made eval-w eval-w +multiline=false
+TextInput.autoFocus.yes made +autoFocus=true
+TextInput.autoFocus.no made +autoFocus=false
+TextInput.autoFocus.read made +autoFocus=true | b: -autoFocus=true +autoFocus=false | back: -autoFocus=false +autoFocus=true
+TextInput.autoFocus.whole made +autoFocus=true | b: -autoFocus=true +autoFocus=false | back: -autoFocus=false +autoFocus=true
+TextInput.autoFocus.call made eval-v +autoFocus=true | b: eval-v -autoFocus=true +autoFocus=false | back: eval-v -autoFocus=false +autoFocus=true
+TextInput.autoFocus.compare made +autoFocus=false | n: -autoFocus=false +autoFocus=true
+TextInput.autoFocus.member made +autoFocus=true | b: -autoFocus=true +autoFocus=false | back: -autoFocus=false +autoFocus=true
+TextInput.autoFocus.fixed made eval-w +autoFocus=false
+TextInput.autoCorrect.yes made +autoCorrect=true
+TextInput.autoCorrect.no made +autoCorrect=false
+TextInput.autoCorrect.read made +autoCorrect=true | b: -autoCorrect=true +autoCorrect=false | back: -autoCorrect=false +autoCorrect=true
+TextInput.autoCorrect.whole made +autoCorrect=true | b: -autoCorrect=true +autoCorrect=false | back: -autoCorrect=false +autoCorrect=true
+TextInput.autoCorrect.call made eval-v +autoCorrect=true | b: eval-v -autoCorrect=true +autoCorrect=false | back: eval-v -autoCorrect=false +autoCorrect=true
+TextInput.autoCorrect.compare made +autoCorrect=false | n: -autoCorrect=false +autoCorrect=true
+TextInput.autoCorrect.member made +autoCorrect=true | b: -autoCorrect=true +autoCorrect=false | back: -autoCorrect=false +autoCorrect=true
+TextInput.autoCorrect.fixed made eval-w +autoCorrect=false
+TextInput.autoCapitalize.words made +autoCapitalize=words
+TextInput.autoCapitalize.pick made +autoCapitalize=none | b: -autoCapitalize=none +autoCapitalize=sentences | back: -autoCapitalize=sentences +autoCapitalize=none
+TextInput.blurOnSubmit.yes made +blurOnSubmit=true
+TextInput.blurOnSubmit.no made +blurOnSubmit=false
+TextInput.blurOnSubmit.read made +blurOnSubmit=true | b: -blurOnSubmit=true +blurOnSubmit=false | back: -blurOnSubmit=false +blurOnSubmit=true
+TextInput.blurOnSubmit.whole made +blurOnSubmit=true | b: -blurOnSubmit=true +blurOnSubmit=false | back: -blurOnSubmit=false +blurOnSubmit=true
+TextInput.blurOnSubmit.call made eval-v +blurOnSubmit=true | b: eval-v -blurOnSubmit=true +blurOnSubmit=false | back: eval-v -blurOnSubmit=false +blurOnSubmit=true
+TextInput.blurOnSubmit.compare made +blurOnSubmit=false | n: -blurOnSubmit=false +blurOnSubmit=true
+TextInput.blurOnSubmit.member made +blurOnSubmit=true | b: -blurOnSubmit=true +blurOnSubmit=false | back: -blurOnSubmit=false +blurOnSubmit=true
+TextInput.blurOnSubmit.fixed made eval-w +blurOnSubmit=false
+TextInput.maxLength.three made +maxLength=3
+TextInput.maxLength.half made +maxLength=2
+TextInput.maxLength.read made +maxLength=5 | n: -maxLength=5 +maxLength=6
+TextInput.maxLength.whole made +maxLength=5 | n: -maxLength=5 +maxLength=6
+TextInput.maxLength.sum made +maxLength=3
+TextInput.maxLength.getter made +maxLength=5 | n: -maxLength=5 +maxLength=6
+TextInput.maxLength.member made +maxLength=5 | n: -maxLength=5 +maxLength=6
+TextInput.keyboardType.url made +keyboardType=url
+TextInput.keyboardType.pick made +keyboardType=numeric | b: -keyboardType=numeric +keyboardType=default | back: -keyboardType=default +keyboardType=numeric
+TextInput.returnKeyType.go made +returnKeyType=go
+TextInput.returnKeyType.pick made +returnKeyType=next | b: -returnKeyType=next +returnKeyType=done | back: -returnKeyType=done +returnKeyType=next
+TextInput.inputAccessoryViewID.text made +inputAccessoryViewID=x
+TextInput.inputAccessoryViewID.read made +inputAccessoryViewID=a | s: -inputAccessoryViewID=a +inputAccessoryViewID=z
+TextInput.inputAccessoryViewID.whole made +inputAccessoryViewID=a | s: -inputAccessoryViewID=a +inputAccessoryViewID=z
+TextInput.inputAccessoryViewID.call made eval-v +inputAccessoryViewID=a | s: eval-v -inputAccessoryViewID=a +inputAccessoryViewID=z
+TextInput.inputAccessoryViewID.pick made +inputAccessoryViewID=y | b: -inputAccessoryViewID=y +inputAccessoryViewID=n | back: -inputAccessoryViewID=n +inputAccessoryViewID=y
+TextInput.inputAccessoryViewID.name made +inputAccessoryViewID=plain
+TextInput.inputAccessoryViewID.getter made +inputAccessoryViewID=a! | s: -inputAccessoryViewID=a! +inputAccessoryViewID=z!
+TextInput.inputAccessoryViewID.member made +inputAccessoryViewID=a | s: -inputAccessoryViewID=a +inputAccessoryViewID=z
+TextInput.inputAccessoryViewID.own made-counter made +inputAccessoryViewID=a0 | s: -inputAccessoryViewID=a0 +inputAccessoryViewID=z0 | end: counter-gone
+TextInput.selection.fixed made +selection=1,1
+TextInput.selection.live made +selection=1,5 | n: -selection=1,5 +selection=1,6
+TextInput.onSelectionChange.arrow made +onSelectionChange | events: selected NaN
+TextInput.onChangeText.arrow made +onChangeText | events: text 
+TextInput.onChangeText.bare made +onChangeText | events: bare
+TextInput.onKeyPress.arrow made +onKeyPress | events: arrow
+TextInput.onKeyPress.bare made +onKeyPress | events: bare
+TextInput.onKeyPress.name made +onKeyPress | events: noop
+TextInput.onKeyPress.call made-c made +onKeyPress | events: fired-c
+TextInput.onKeyPress.member made +onKeyPress | events: noop
+TextInput.onKeyPress.none made
+TextInput.onSubmitEditing.arrow made +onSubmitEditing | events: arrow
+TextInput.onSubmitEditing.bare made +onSubmitEditing | events: bare
+TextInput.onSubmitEditing.name made +onSubmitEditing | events: noop
+TextInput.onSubmitEditing.call made-c made +onSubmitEditing | events: fired-c
+TextInput.onSubmitEditing.member made +onSubmitEditing | events: noop
+TextInput.onSubmitEditing.none made
+TextInput.onKeyDown.arrow made +onKeyDown | events: arrow
+TextInput.onKeyDown.bare made +onKeyDown | events: bare
+TextInput.onKeyDown.name made +onKeyDown | events: noop
+TextInput.onKeyDown.call made-c made +onKeyDown | events: fired-c
+TextInput.onKeyDown.member made +onKeyDown | events: noop
+TextInput.onKeyDown.none made
+TextInput.onKeyUp.arrow made +onKeyUp | events: arrow
+TextInput.onKeyUp.bare made +onKeyUp | events: bare
+TextInput.onKeyUp.name made +onKeyUp | events: noop
+TextInput.onKeyUp.call made-c made +onKeyUp | events: fired-c
+TextInput.onKeyUp.member made +onKeyUp | events: noop
+TextInput.onKeyUp.none made
+TextInput.onFocus.arrow made +onFocus | events: arrow
+TextInput.onFocus.bare made +onFocus | events: bare
+TextInput.onFocus.name made +onFocus | events: noop
+TextInput.onFocus.call made-c made +onFocus | events: fired-c
+TextInput.onFocus.member made +onFocus | events: noop
+TextInput.onFocus.none made
+TextInput.onBlur.arrow made +onBlur | events: arrow
+TextInput.onBlur.bare made +onBlur | events: bare
+TextInput.onBlur.name made +onBlur | events: noop
+TextInput.onBlur.call made-c made +onBlur | events: fired-c
+TextInput.onBlur.member made +onBlur | events: noop
+TextInput.onBlur.none made
+TextInput.onLayout.arrow made +onLayout | events: arrow
+TextInput.onLayout.bare made +onLayout | events: bare
+TextInput.onLayout.name made +onLayout | events: noop
+TextInput.onLayout.call made-c made +onLayout | events: fired-c
+TextInput.onLayout.member made +onLayout | events: noop
+TextInput.onLayout.none made

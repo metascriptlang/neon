@@ -1,0 +1,129 @@
+Text.. 0/'plain' <text>
+Text.accessible.yes made +accessible=true
+Text.accessible.no made +accessible=false
+Text.accessible.read made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Text.accessible.whole made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Text.accessible.call made eval-v +accessible=true | b: eval-v -accessible=true +accessible=false | back: eval-v -accessible=false +accessible=true
+Text.accessible.compare made +accessible=false | n: -accessible=false +accessible=true
+Text.accessible.member made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Text.accessible.fixed made eval-w +accessible=false
+Text.accessibilityLabel.text made +accessibilityLabel=x
+Text.accessibilityLabel.read made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Text.accessibilityLabel.whole made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Text.accessibilityLabel.call made eval-v +accessibilityLabel=a | s: eval-v -accessibilityLabel=a +accessibilityLabel=z
+Text.accessibilityLabel.pick made +accessibilityLabel=y | b: -accessibilityLabel=y +accessibilityLabel=n | back: -accessibilityLabel=n +accessibilityLabel=y
+Text.accessibilityLabel.name made +accessibilityLabel=plain
+Text.accessibilityLabel.getter made +accessibilityLabel=a! | s: -accessibilityLabel=a! +accessibilityLabel=z!
+Text.accessibilityLabel.member made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Text.accessibilityLabel.own made-counter made +accessibilityLabel=a0 | s: -accessibilityLabel=a0 +accessibilityLabel=z0 | end: counter-gone
+Text.accessibilityHint.text made +accessibilityHint=x
+Text.accessibilityHint.read made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Text.accessibilityHint.whole made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Text.accessibilityHint.call made eval-v +accessibilityHint=a | s: eval-v -accessibilityHint=a +accessibilityHint=z
+Text.accessibilityHint.pick made +accessibilityHint=y | b: -accessibilityHint=y +accessibilityHint=n | back: -accessibilityHint=n +accessibilityHint=y
+Text.accessibilityHint.name made +accessibilityHint=plain
+Text.accessibilityHint.getter made +accessibilityHint=a! | s: -accessibilityHint=a! +accessibilityHint=z!
+Text.accessibilityHint.member made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Text.accessibilityHint.own made-counter made +accessibilityHint=a0 | s: -accessibilityHint=a0 +accessibilityHint=z0 | end: counter-gone
+Text.accessibilityRole.button made +accessibilityRole=button
+Text.accessibilityRole.pick made +accessibilityRole=link | b: -accessibilityRole=link +accessibilityRole=none | back: -accessibilityRole=none +accessibilityRole=link
+Text.accessibilityState.fixed made +accessibilityState=busy
+Text.accessibilityState.live made +accessibilityState=selected,busy | b: -accessibilityState=selected,busy +accessibilityState=busy | back: -accessibilityState=busy +accessibilityState=selected,busy
+Text.accessibilityState.whole made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+Text.accessibilityState.read made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+Text.role.tab made +role=tab
+Text.role.pick made +role=cell | b: -role=cell +role=tab | back: -role=tab +role=cell
+Text.accessibilityValue.fixed made +accessibilityValue=0,10,1,
+Text.accessibilityValue.live made +accessibilityValue=0,10,5, | n: -accessibilityValue=0,10,5, +accessibilityValue=0,10,6,
+Text.accessibilityLiveRegion.polite made +accessibilityLiveRegion=polite
+Text.accessibilityLiveRegion.pick made +accessibilityLiveRegion=none | b: -accessibilityLiveRegion=none +accessibilityLiveRegion=assertive | back: -accessibilityLiveRegion=assertive +accessibilityLiveRegion=none
+Text.importantForAccessibility.no made +importantForAccessibility=no
+Text.importantForAccessibility.pick made +importantForAccessibility=yes | b: -importantForAccessibility=yes +importantForAccessibility=no | back: -importantForAccessibility=no +importantForAccessibility=yes
+Text.accessibilityElementsHidden.yes made +accessibilityElementsHidden=true
+Text.accessibilityElementsHidden.no made +accessibilityElementsHidden=false
+Text.accessibilityElementsHidden.read made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Text.accessibilityElementsHidden.whole made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Text.accessibilityElementsHidden.call made eval-v +accessibilityElementsHidden=true | b: eval-v -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: eval-v -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Text.accessibilityElementsHidden.compare made +accessibilityElementsHidden=false | n: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Text.accessibilityElementsHidden.member made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Text.accessibilityElementsHidden.fixed made eval-w +accessibilityElementsHidden=false
+Text.accessibilityViewIsModal.yes made +accessibilityViewIsModal=true
+Text.accessibilityViewIsModal.no made +accessibilityViewIsModal=false
+Text.accessibilityViewIsModal.read made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Text.accessibilityViewIsModal.whole made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Text.accessibilityViewIsModal.call made eval-v +accessibilityViewIsModal=true | b: eval-v -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: eval-v -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Text.accessibilityViewIsModal.compare made +accessibilityViewIsModal=false | n: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Text.accessibilityViewIsModal.member made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Text.accessibilityViewIsModal.fixed made eval-w +accessibilityViewIsModal=false
+Text.accessibilityLabelledBy.one made +accessibilityLabelledBy=x
+Text.accessibilityLabelledBy.list made +accessibilityLabelledBy=x,y
+Text.accessibilityLabelledBy.read made +accessibilityLabelledBy=a | s: -accessibilityLabelledBy=a +accessibilityLabelledBy=z
+Text.nativeID.text made +nativeID=x
+Text.nativeID.read made +nativeID=a | s: -nativeID=a +nativeID=z
+Text.nativeID.whole made +nativeID=a | s: -nativeID=a +nativeID=z
+Text.nativeID.call made eval-v +nativeID=a | s: eval-v -nativeID=a +nativeID=z
+Text.nativeID.pick made +nativeID=y | b: -nativeID=y +nativeID=n | back: -nativeID=n +nativeID=y
+Text.nativeID.name made +nativeID=plain
+Text.nativeID.getter made +nativeID=a! | s: -nativeID=a! +nativeID=z!
+Text.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
+Text.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
+Text.accessibilityActions.fixed made +accessibilityActions=a
+Text.accessibilityActions.live made +accessibilityActions=a | s: -accessibilityActions=a +accessibilityActions=z
+Text.onAccessibilityAction.arrow made +onAccessibilityAction | events: arrow
+Text.onAccessibilityAction.bare made +onAccessibilityAction | events: bare
+Text.onAccessibilityAction.name made +onAccessibilityAction | events: noop
+Text.onAccessibilityAction.call made-c made +onAccessibilityAction | events: fired-c
+Text.onAccessibilityAction.member made +onAccessibilityAction | events: noop
+Text.onAccessibilityAction.none made
+Text.tabIndex.three made +focusable=false
+Text.tabIndex.half made +focusable=false
+Text.tabIndex.read made +focusable=false
+Text.tabIndex.whole made +focusable=false
+Text.tabIndex.sum made +focusable=false
+Text.tabIndex.getter made +focusable=false
+Text.tabIndex.member made +focusable=false
+Text.style.fixed made +color:red +width:3px
+Text.style.live made +opacity:0.5 +width:5px | n: -opacity:0.5 -width:5px +opacity:0.6 +width:6px
+Text.style.plainBeside made +height:10px +left:0px +z-index:5 | n: -height:10px -left:0px -z-index:5 +height:20px +left:40px +z-index:6
+Text.style.half made +padding-top:5px +padding:4px | n: -padding-top:5px +padding-top:6px
+Text.style.spread made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+Text.style.whole made +color:red +height:1px
+Text.style.layers made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+Text.style.read made +color:red +height:1px | b: -color:red -height:1px +width:2px | back: -width:2px +color:red +height:1px
+Text.class.text made +class=x
+Text.class.read made +class=a | s: -class=a +class=z
+Text.class.whole made +class=a | s: -class=a +class=z
+Text.class.call made eval-v +class=a | s: eval-v -class=a +class=z
+Text.class.pick made +class=y | b: -class=y +class=n | back: -class=n +class=y
+Text.class.name made +class=plain
+Text.class.getter made +class=a! | s: -class=a! +class=z!
+Text.class.member made +class=a | s: -class=a +class=z
+Text.class.own made-counter made +class=a0 | s: -class=a0 +class=z0 | end: counter-gone
+Text.ref.arrow made ref
+Text.ref.list made ref1 ref2
+Text.numberOfLines.three made +numberOfLines=3
+Text.numberOfLines.half made +numberOfLines=2
+Text.numberOfLines.read made +numberOfLines=5 | n: -numberOfLines=5 +numberOfLines=6
+Text.numberOfLines.whole made +numberOfLines=5 | n: -numberOfLines=5 +numberOfLines=6
+Text.numberOfLines.sum made +numberOfLines=3
+Text.numberOfLines.getter made +numberOfLines=5 | n: -numberOfLines=5 +numberOfLines=6
+Text.numberOfLines.member made +numberOfLines=5 | n: -numberOfLines=5 +numberOfLines=6
+Text.ellipsizeMode.head made +ellipsizeMode=head
+Text.ellipsizeMode.pick made +ellipsizeMode=tail | b: -ellipsizeMode=tail +ellipsizeMode=middle | back: -ellipsizeMode=middle +ellipsizeMode=tail
+Text.selectable.yes made +selectable=true
+Text.selectable.no made +selectable=false
+Text.selectable.read made +selectable=true | b: -selectable=true +selectable=false | back: -selectable=false +selectable=true
+Text.selectable.whole made +selectable=true | b: -selectable=true +selectable=false | back: -selectable=false +selectable=true
+Text.selectable.call made eval-v +selectable=true | b: eval-v -selectable=true +selectable=false | back: eval-v -selectable=false +selectable=true
+Text.selectable.compare made +selectable=false | n: -selectable=false +selectable=true
+Text.selectable.member made +selectable=true | b: -selectable=true +selectable=false | back: -selectable=false +selectable=true
+Text.selectable.fixed made eval-w +selectable=false
+Text.cellWidth.eight made +cellWidth=8
+Text.cellWidth.read made +cellWidth=5 | n: -cellWidth=5 +cellWidth=6
+Text.cellWidths.fixed made error <Text> cellWidths needs cellWidth -0/'plain' -<text>
+Text.onPress.arrow made +onPress +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: arrow arrow
+Text.onPress.bare made +onPress +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: bare bare
+Text.onPress.name made +onPress +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: noop noop
+Text.onPress.call made-c made +onPress +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: fired-c fired-c
+Text.onPress.member made +onPress +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: noop noop
+Text.onPress.none made

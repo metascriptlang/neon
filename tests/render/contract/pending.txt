@@ -1,0 +1,19 @@
+two pending fields in one style
+  mounted: body in body beside +0/0/'wait' +0/<text> +1/'' +2/0/'beside' +2/<text> +<view>
+  a landed: eval w 10
+  b landed: eval w 10 eval h 20 -0/0/'wait' -0/<text> +0/0/0/'in' +0/0/<text> +0/1/0/0/'1' +0/1/0/<text> +0/1/<pressable> +0/1/accessibilityLabel=b20 +0/1/accessible=true +0/1/onPress +0/1/onTouchCancel +0/1/onTouchEnd +0/1/onTouchMove +0/1/onTouchStart +0/<view> +0/accessibilityLabel=a10 +0/height:20px +0/opacity:1 +0/width:10px
+  refetch: 
+  plain moved: -0/1/0/0/'1' +0/1/0/0/'2'
+  a landed: eval w 20 -0/accessibilityLabel=a10 +0/accessibilityLabel=a20
+  b landed: eval w 20 eval h 40 -0/1/accessibilityLabel=b20 -0/height:20px -0/opacity:1 -0/width:10px +0/1/accessibilityLabel=b40 +0/height:40px +0/opacity:2 +0/width:20px
+  end: gone in gone beside -0/0/0/'in' -0/0/<text> -0/1/0/0/'2' -0/1/0/<text> -0/1/<pressable> -0/1/accessibilityLabel=b40 -0/1/accessible=true -0/1/onPress -0/1/onTouchCancel -0/1/onTouchEnd -0/1/onTouchMove -0/1/onTouchStart -0/<view> -0/accessibilityLabel=a20 -0/height:40px -0/opacity:2 -0/width:20px -1/'' -2/0/'beside' -2/<text> -<view>
+a pending prop that rejects
+  mounted: body in +'' ++1/0/'wait' ++1/<text> ++2/'' ++3/''
+  landed: -'' -+1/0/'wait' -+1/<text> -+2/'' -+3/'' ++1/'' +0/'no luck' +<text>
+  plain: 
+  end: gone in -+1/'' -0/'no luck' -<text>
+pending with no Loading
+  mounted: body in +0/0/'in' +0/<text> +1/0/'1' +1/<text> +<view>
+  plain: -1/0/'1' +1/0/'5'
+  landed: +height:4px +opacity:5 +width:3px
+  end: gone in -0/0/'in' -0/<text> -1/0/'5' -1/<text> -<view> -height:4px -opacity:5 -width:3px
