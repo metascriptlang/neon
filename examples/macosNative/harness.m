@@ -108,9 +108,9 @@ void harnessExpectCount(const char *name, int x, int y, int width, int height, i
 	snprintf(e->name, sizeof e->name, "%s", name);
 }
 
-void harnessExpectSame(const char *name, int x, int y, int x2, int y2, int width, int height) {
+void harnessExpectSame(const char *name, int x, int y, int x2, int y2, int width, int height, int allowed) {
 	Expectation *e = push(name);
-	*e = (Expectation){.x = x, .y = y, .x2 = x2, .y2 = y2, .width = width, .height = height, .same = YES};
+	*e = (Expectation){.maxCount = allowed, .x = x, .y = y, .x2 = x2, .y2 = y2, .width = width, .height = height, .same = YES};
 	snprintf(e->name, sizeof e->name, "%s", name);
 }
 
@@ -181,7 +181,7 @@ int harnessSample(const char *title) {
 					drawn += memcmp(b + at, blank, 4) != 0;
 				}
 			}
-			BOOL ok = others == 0 && drawn > 0;
+			BOOL ok = drawn > 0 && others * 100 <= drawn * e->maxCount;
 			if (!ok) failures++;
 			printf("%s %-40s %d of %d drawn pixels differ\n", ok ? "ok  " : "FAIL", e->name, others, drawn);
 			continue;
@@ -436,10 +436,11 @@ const char *harnessMeasureRoot(void) { return measured(niContainerView()); }
 
 static id accessibleWithLabel(id node, NSString *label) {
 	BOOL neon = [node isKindOfClass:NSClassFromString(@"NeonView")] || ![node isKindOfClass:NSView.class] || [node isKindOfClass:NSClassFromString(@"NeonSwiftUIRoot")];
-	if (neon) {
+	// A text field says that its cell is the element, and answers for it.
+	if ([node isAccessibilityElement] || [node isKindOfClass:NSTextField.class]) {
 		NSString *own = [node accessibilityLabel];
 		id value = [node accessibilityValue];
-		if ([own isEqualToString:label] || (own == nil && [value isKindOfClass:NSString.class] && [value isEqualToString:label])) return node;
+		if ([own isEqualToString:label] || (own.length == 0 && [value isKindOfClass:NSString.class] && [value isEqualToString:label])) return node;
 	}
 	NSArray *children = neon ? [node accessibilityChildren] : [node subviews];
 	for (id child in children) {

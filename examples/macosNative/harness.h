@@ -15,8 +15,8 @@ void harnessExpectCentre(const char *name, const char *layout, int left, int top
 void harnessExpectSize(const char *layout, const char *text, float fontSize, int bold, float maxWidth);
 // The same, with the measure limited to lines lines and the last one truncated at its tail.
 void harnessExpectLines(const char *layout, const char *text, float fontSize, int bold, float maxWidth, int lines);
-// Two boxes of one size hold the same picture, which is not empty.
-void harnessExpectSame(const char *name, int x, int y, int x2, int y2, int width, int height);
+// Two boxes of one size hold the same picture, which is not empty: at most allowed of a hundred of its pixels differ.
+void harnessExpectSame(const char *name, int x, int y, int x2, int y2, int width, int height, int allowed);
 int harnessSample(const char *title);
 void harnessClick(const char *title, int x, int y);
 void harnessPointer(const char *title, int kind, int x, int y);

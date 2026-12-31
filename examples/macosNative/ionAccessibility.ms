@@ -8,7 +8,7 @@ import { runNativeWindow, nativeWindowOptions } from "../../src/platform/macos/i
 import { createStyles, styleOf } from "../../src/macros/ui/style";
 import { NeonNode } from "../../src/render/node";
 import { NeonEvent } from "../../src/render/event";
-import { View, Text, Pressable } from "../../src/components/primitives";
+import { View, Text, TextInput, Pressable } from "../../src/components/primitives";
 import { harnessIsCheck, harnessAccessibility, harnessAccessibilityPress, harnessAccessibilityAction } from "./harness.h";
 import { exit } from "std/process";
 
@@ -20,6 +20,7 @@ const styles = createStyles({
 	base: { width: 400, height: 400, backgroundColor: "#101820" },
 	row: { height: 28, margin: 4, backgroundColor: "#1c73d9" },
 	label: { color: "#ffffff", fontSize: 16 },
+	field: { height: 28, color: "#ffffff", fontSize: 16 },
 });
 
 const logged: string[] = [];
@@ -58,6 +59,7 @@ function App(): NeonNode {
 		<View style={styles.row} accessible={true} accessibilityLabel="Skipped" importantForAccessibility="no" />
 		<Text style={styles.label}>Hello world</Text>
 		<Text style={styles.label} accessibilityLabel="Greeting">Hi</Text>
+		<TextInput style={styles.field} value="Ada" />
 	</View>;
 }
 
@@ -92,6 +94,8 @@ const steps: Step[] = [
 	{ what: "a custom action reaches onAccessibilityAction by name", run: (): string => `${harnessAccessibilityAction(TITLE, "Menu", "Archive item")}`, expect: "1|action archive", logs: true },
 	{ what: "a view with no press and no activate refuses the press", run: press("Mute"), expect: "0|", logs: true },
 ];
+// AppKit's host leaves the field out of what it tells VoiceOver.
+when (neonSwiftUI) { steps.push({ what: "a TextInput is the system's own field", run: read("Ada"), expect: "AXTextField|Ada|-|-|-|1|0|0" }); }
 
 function runSteps(): void {
 	let failures = 0;
