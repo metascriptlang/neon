@@ -127,3 +127,6 @@ Image.onLayout.member made +onLayout | events: noop
 Image.onLayout.none made
 Image.loading made start +onError +onLoad +source=a | s: start -source=a +source=z | events: load end error end
 Image.role made -accessibilityRole=image +accessibilityLabel=a +accessibilityRole=button +source=u +width:5px | n: -width:5px +width:6px | s: -accessibilityLabel=a +accessibilityLabel=z
+Image.waits made +<image> +accessibilityRole=image +onError +onLoad +source=d | cached: start -source=d +source=a | shown: load<> end error<> end | next: -source=a +source=d | missing: error<HTTP 404> end
+Image.waitsUnheard made +<image> +accessibilityRole=image +source=d | cached: -source=d +source=a | next: -source=a +source=d
+Image.starts made start +<image> +accessibilityRole=image +source=a | next: start -source=a +source=z

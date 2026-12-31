@@ -13,6 +13,7 @@ import { NeonEvent } from "../../src/render/event";
 import { Style } from "../../src/render/style";
 import { flush } from "../../src/core/runtime";
 import { everyProp } from "./contract/everyProp";
+import { FakeServices } from "../api/fakeServices";
 import { Step, heldTo, say, taken, traced, factsOf } from "./contract/record";
 
 const [n, setN] = createSignal<number>(5);
@@ -44,6 +45,7 @@ function counter(): Accessor<string> {
 const kidNode: NeonNode = <Text>k</Text>;
 
 interface Case { name: string; make: () => NeonNode; }
+interface Played { name: string; steps: Step[]; make: () => NeonNode; }
 
 const fired = ["onPress", "onKeyDown", "onKeyUp", "onFocus", "onBlur", "onLayout", "onTextInput", "onPreedit", "onPointerDown", "onPointerMove", "onPointerUp", "onWheel", "onDrop",
 	"onPointerEnter", "onPointerLeave", "onPointerLockChange", "onAccessibilityAction", "onPointerDownCapture", "onPointerMoveCapture", "onPointerUpCapture", "onWheelCapture", "onTouchCancel", "onChangeText",
@@ -90,6 +92,15 @@ function tracedAll(cases: Case[]): string[] {
 	for (const c of cases.slice(1)) {
 		reset();
 		lines.push(c.name + " " + traced(c.make, steps, bare));
+	}
+	return lines;
+}
+
+function playedAll(cases: Played[]): string[] {
+	const lines: string[] = [];
+	for (const c of cases) {
+		reset();
+		lines.push(c.name + " " + traced(c.make, c.steps, []));
 	}
 	return lines;
 }
@@ -297,7 +308,19 @@ test "every prop of Image does what is recorded" {
 	onLoadStart: { arrow: (): void => { say("start"); } },
 	onLoadEnd: { arrow: (): void => { say("end"); } },
 	}, null);
-	const diff = heldTo("tests/render/contract/image.txt", tracedAll(single.concat(more)));
+	const services = new FakeServices();
+	services.install();
+	const loads = (name: string): Step => ({ name, run: (root: MockNode): void => { fireEvent(root.children[0], "onLoad"); fireEvent(root.children[0], "onError"); } });
+	const answered = (name: string, error: string): Step => ({ name, run: (root: MockNode): void => { services.imageDone[services.imageDone.length - 1](8, 6, error); } });
+	const heard = (e: NeonEvent): void => { say(e.type + "<" + e.value + ">"); };
+	const next: Step = { name: "next", run: (root: MockNode): void => { setS("z"); } };
+	const waiting: Step[] = [loads("early"), answered("cached", ""), loads("shown"), next, loads("early"), answered("missing", "HTTP 404"), loads("late")];
+	const played: Played[] = [
+		{ name: "Image.waits", steps: waiting, make: (): NeonNode => <Image source={{ uri: s() }} defaultSource={{ uri: "d" }} onLoadStart={(): void => { say("start"); }} onLoad={heard} onError={heard} onLoadEnd={(): void => { say("end"); }} /> },
+		{ name: "Image.waitsUnheard", steps: waiting, make: (): NeonNode => <Image source={{ uri: s() }} defaultSource={{ uri: "d" }} /> },
+		{ name: "Image.starts", steps: [next, loads("shown")], make: (): NeonNode => <Image source={{ uri: s() }} onLoadStart={(): void => { say("start"); }} /> },
+	];
+	const diff = heldTo("tests/render/contract/image.txt", tracedAll(single.concat(more)).concat(playedAll(played)));
 	assert diff === "", diff;
 }
 
@@ -321,6 +344,26 @@ test "every prop of ScrollView does what is recorded" {
 	maintainVisibleContentPosition: { fixed: { minIndexForVisible: 1 }, live: { minIndexForVisible: n(), autoscrollToTopThreshold: 2 } },
 	refreshControl: { node: kidNode },
 	}, kidNode);
-	const diff = heldTo("tests/render/contract/scrollView.txt", tracedAll(single.concat(more)));
+	const scrolls: Step = { name: "scrolls", run: (root: MockNode): void => { fireEvent(root.children[0], "onScroll"); fireEvent(root.children[0], "onScroll"); } };
+	const heard = (e: NeonEvent): void => { say("scroll"); };
+	const inside = (root: MockNode): MockNode => root.children[0].children[0].children[0];
+	const drag: Step[] = [
+		{ name: "down", run: (root: MockNode): void => { clock += 5000; fireTouch(inside(root), "onTouchStart", 1, 1, clock); } },
+		scrolls,
+		{ name: "up", run: (root: MockNode): void => { fireTouch(inside(root), "onTouchEnd", 1, 1, clock + 300); } },
+	];
+	const yielding = (keeps: boolean): NeonNode => <ScrollView onScroll={heard}>
+		<View onStartShouldSetResponder={(e: NeonEvent): boolean => true} onResponderTerminationRequest={(e: NeonEvent): boolean => { say("asked"); return !keeps; }}
+			onResponderGrant={(e: NeonEvent): boolean => { say("grant"); return false; }} onResponderTerminate={(e: NeonEvent): void => { say("terminate"); }} onResponderRelease={(e: NeonEvent): void => { say("release"); }} />
+	</ScrollView>;
+	const played: Played[] = [
+		{ name: "ScrollView.throttled", steps: [scrolls, scrolls], make: (): NeonNode => <ScrollView onScroll={heard} scrollEventThrottle={60000} /> },
+		{ name: "ScrollView.everyFrame", steps: [scrolls], make: (): NeonNode => <ScrollView onScroll={heard} scrollEventThrottle={16} /> },
+		{ name: "ScrollView.throttleRead", steps: [scrolls, { name: "off", run: (root: MockNode): void => { setB(false); } }, scrolls], make: (): NeonNode => <ScrollView onScroll={heard} scrollEventThrottle={b() ? 60000 : 0} /> },
+		{ name: "ScrollView.dragYields", steps: drag, make: (): NeonNode => yielding(false) },
+		{ name: "ScrollView.dragAsks", steps: drag, make: (): NeonNode => yielding(true) },
+		{ name: "ScrollView.dragOverPress", steps: drag, make: (): NeonNode => <ScrollView><Pressable onPress={(e: NeonEvent): void => { say("press"); }} onPressOut={(e: NeonEvent): void => { say("out"); }} /></ScrollView> },
+	];
+	const diff = heldTo("tests/render/contract/scrollView.txt", tracedAll(single.concat(more)).concat(playedAll(played)));
 	assert diff === "", diff;
 }
