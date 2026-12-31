@@ -213,13 +213,21 @@ func madeInput(_ multiline: Bool) -> UnsafeMutableRawPointer {
 	return Unmanaged.passRetained(m).toOpaque()
 }
 
+private var leaving: Set<Model> = []
 @_cdecl("neonInputEvent") func neonInputEvent(_ view: PlatformView, _ phase: Int32, _ value: NSString) {
 	guard let m = inputs.object(forKey: view) else { return }
 	if phase == 1 {
 		focusOnArrival(view, false)
+		leaving.remove(m)
 		hold(m)
 	} else if phase == 2 {
-		release(m)
+		// AppKit has yet to take the text out of its editor, and loses it when the field leaves the window before that.
+		leaving.insert(m)
+		DispatchQueue.main.async {
+			guard leaving.remove(m) != nil else { return }
+			release(m)
+			neonSettle()
+		}
 	}
 	m.tell(phase, value as String)
 }
