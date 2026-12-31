@@ -1,5 +1,5 @@
 // One spinning cube that Void draws, above a list that driver.m scrolls: what a <Void> costs a host's main thread
-// (APP=cube bash bench/hosts/run.sh). driver.m's "idle" is the cube alone, "scroll" is both.
+// (APP=cube bash bench/hosts/run.sh build, then run). driver.m's "idle" is the cube alone, "scroll" is both.
 import { createSignal } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
 import { For } from "../../src/macros/ui/flow";
