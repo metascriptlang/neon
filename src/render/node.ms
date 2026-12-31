@@ -276,3 +276,6 @@ export function htmlTagFor(tag: string): string {
 	if (tag === "pressable") { return "button"; }
 	return tag;
 }
+
+// Gives the closure JSX becomes its type, wherever the JSX stands.
+export function nodeOf(mount: NeonNode): NeonNode { return mount; }

@@ -9,7 +9,7 @@
 // that will ever exist, so swapping a theme changes ONE variable and never
 // rewrites, re-hashes, or re-registers a single style rule.
 
-import { Node, NodeKind, isFloatLiteral, intValue, floatValue, stringValue } from "std/meta";
+import { Node, bindSym, NodeKind, isFloatLiteral, intValue, floatValue, stringValue } from "std/meta";
 import { registerCss } from "../../render/sheet";
 
 // Transparent by design: a token keeps the arithmetic and the representation of
@@ -77,7 +77,7 @@ export macro createTheme(node: Node): Node {
 
 	return {
 		kind: NodeKind.CallExpr, line: node.line, column: node.column,
-		callee: { kind: NodeKind.Identifier, line: node.line, column: node.column, name: "themeOf" },
+		callee: bindSym("themeOf") as Node,
 		arguments: [
 			node,
 			{ kind: NodeKind.StringLiteral, line: node.line, column: node.column, value: css },
@@ -114,7 +114,7 @@ export macro setTheme(node: Node): Node {
 
 	return {
 		kind: NodeKind.CallExpr, line: node.line, column: node.column,
-		callee: { kind: NodeKind.Identifier, line: node.line, column: node.column, name: "setThemeCss" },
+		callee: bindSym("setThemeCss") as Node,
 		arguments: [
 			{ kind: NodeKind.StringLiteral, line: node.line, column: node.column, value: css },
 		],
