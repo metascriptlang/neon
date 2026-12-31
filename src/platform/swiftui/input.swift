@@ -71,7 +71,7 @@ func setField(_ m: Model, _ name: String, _ text: String) -> Bool {
 	case "blurOnSubmit": field.blursOnSubmit = text.isEmpty ? !field.multiline : text == "true"
 	case "maxLength": field.maxLength = Int(text)
 	case "autoFocus": if text == "true" { focus(m, true) }
-	case "multiline": break
+	case "multiline", "keyboardType": break
 	case "textInsets":
 		let side = text.split(separator: ",").compactMap { Double($0) }
 		guard side.count == 4 else { return false }
