@@ -606,7 +606,7 @@ everything below a root is a plain `host.append`:
 // lowers to
 (host, parent, before) => {
   const _r0 = host.createElement("div");
-  host.setAttr(_r0, "class", "box");
+  setAttr(host, _r0, "class", "box");
   const _r1 = host.createElement("p");
   host.append(_r1, host.createText("hello "));
   const _t0 = host.createText("");
@@ -637,8 +637,8 @@ dynamic spot):
 ```ts
 const _tpl12_9 = createTemplate((h) => {   // static storage: built ONCE per site, lazily
   const r0 = h.createElement("div");
-  h.setAttr(r0, "class", "box");
-  h.setAttr(r0, "title", "");              // a dynamic attr keeps its SOURCE slot
+  setAttr(h, r0, "class", "box");
+  setAttr(h, r0, "title", "");             // a dynamic attr keeps its SOURCE slot
   h.append(r0, h.createText(""));          // dynamic text slot
   return r0;
 });

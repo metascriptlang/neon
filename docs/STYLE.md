@@ -449,7 +449,7 @@ runtime object (`rt`), pseudo-states beyond variants, animation (Nim had `Animat
 > `mergeStyle`, so a selection drops `cssId` and takes the inline path — a one-off combination, the
 > same rule a merged layer array follows. A selector key or variant name that does not exist is a
 > checker error at the call site. Because a selection is a CALL, the element macro routes it through
-> the new whole-style channel (`bindStyleAll` → one effect calling `host.setStyle`): per-property
+> the new whole-style channel (`bindStyleAll` → one effect calling `setStyle`): per-property
 > precision is impossible when a deselected field must fall back to an earlier layer. A static
 > selection pays that same effect once and never re-fires — the §6 false-positive trade, by design,
 > and it means a called style reaches the host at MOUNT, inside that effect. The exception is a
