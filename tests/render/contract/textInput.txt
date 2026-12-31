@@ -253,3 +253,23 @@ TextInput.onLayout.name made +onLayout | events: noop
 TextInput.onLayout.call made-c made +onLayout | events: fired-c
 TextInput.onLayout.member made +onLayout | events: noop
 TextInput.onLayout.none made
+TextInput.controlled made +<textinput> +onChangeText +value=a | type ab: text ab -value=a +value=ab | type abc: text abc -value=ab +value=abc | s: -value=abc +value=z | both: -value=z +value=last
+  after: no ref
+TextInput.typedOver made +<textinput> +maxLength=5 +onChangeText +value=a | type ab: text ab -value=a +value=ab | type abc: text abc | s: -value=ab +value=z | both: -value=z +value=last
+  after: no ref
+TextInput.held made +<textinput> +onAccessibilityAction +onChangeText +onKeyPress +onLayout +onSubmitEditing +value=kept | type ab: text ab | type abc: text abc | keys: key submit layout action
+  after: no ref
+TextInput.selecting made +<textinput> +onSelectionChange +selection=5,6 +value=a | s: -value=a +value=z | select 2,4: selected 2-4 -selection=5,6 +selection=2,3 | select 3: selected 3-3 -selection=2,3 +selection=3,4 | both: -value=z +value=last
+  after: no ref
+TextInput.multilineLive made +<multilinetextinput> +class=notes +defaultValue=d +height:5px +multiline=true +onChangeText +value=a | type ab: text ab -value=a +value=ab | type abc: text abc -value=ab +value=abc | s: -value=abc +value=z | b: -multiline=true +multiline=false | both: -multiline=false -value=z +multiline=true +value=last
+  after: no ref
+TextInput.multilineRef made ref false +<multilinetextinput> +accessibilityLabel=Notes +multiline=true +onBlur +onFocus +selection=2,2 | focus: focused true | clear: focused true +value= | blur: focused false
+  after: Error: TextInput focus was changed after the TextInput unmounted, Error: TextInput.clear was called after the TextInput unmounted
+TextInput.secure made +<textinput> +autoCorrect=false +onChangeText +secureTextEntry=true +value=a | type ab: -value=a +value=ab | type abc: -value=ab +value=abc | s: -value=abc +value=z | b: -secureTextEntry=true +secureTextEntry=false | both: -secureTextEntry=false -value=z +secureTextEntry=true +value=last
+  after: no ref
+TextInput.focus made ref false +<textinput> +defaultValue=d +onBlur +onFocus | focus: focus focused true | clear: focused true +value= | blur: blur focused false | keys: focus blur
+  after: Error: TextInput focus was changed after the TextInput unmounted, Error: TextInput.clear was called after the TextInput unmounted
+TextInput.off made +<textinput> +accessibilityState= +editable=true +focusable=false +value=a | s: -value=a +value=z | b: -accessibilityState= -editable=true +accessibilityState=disabled +editable=false | both: -accessibilityState=disabled -editable=false -value=z +accessibilityState= +editable=true +value=last
+  after: no ref
+TextInput.secureMultiline made error TextInput secureTextEntry is unsupported with multiline
+  after: no ref

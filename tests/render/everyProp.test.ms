@@ -7,14 +7,15 @@ import { Switch } from "../../src/components/switch";
 import { createSignal, Accessor } from "../../src/core/signal";
 import { createMemo } from "../../src/core/memo";
 import { onCleanup } from "../../src/core/cleanup";
-import { MockNode, fireEvent, fireTouch, mockHost, mockNode, render } from "../../src/render/host";
+import { MockNode, fireEvent, fireEventWith, fireTouch, mockHost, mockNode, render } from "../../src/render/host";
 import { HostNode, NeonNode } from "../../src/render/hostTypes";
-import { NeonEvent } from "../../src/render/event";
+import { NeonEvent, neonEvent } from "../../src/render/event";
+import { sleepAsync } from "std/core/promise";
 import { Style } from "../../src/render/style";
 import { flush } from "../../src/core/runtime";
 import { everyProp } from "./contract/everyProp";
 import { FakeServices } from "../api/fakeServices";
-import { Step, heldTo, say, taken, traced, factsOf } from "./contract/record";
+import { Step, changed, heldTo, say, taken, traced, factsOf } from "./contract/record";
 
 const [n, setN] = createSignal<number>(5);
 const [s, setS] = createSignal<string>("a");
@@ -179,8 +180,74 @@ test "every prop of Text does what is recorded" {
 	assert diff === "", diff;
 }
 
+const loud = (id: string): ((e: NeonEvent) => void) => (e: NeonEvent): void => { say(id); };
+function hand(name: string, x: number, y: number): (root: MockNode) => void {
+	return (root: MockNode): void => {
+		clock += 10;
+		fireTouch(pressed(root), name, x, y, clock);
+	};
+}
+function pressed(root: MockNode): MockNode { return root.children[0].children[0]; }
+function over(name: string): (root: MockNode) => void { return (root: MockNode): void => { fireEvent(pressed(root), name); }; }
+
+// A press out waits out RN's 130 ms and a long press its delay, so each step is followed by a real wait.
+interface Beat { name: string; wait: number; run: (root: MockNode) => void; }
+const beats: Beat[] = [
+	{ name: "over", wait: 0, run: over("onPointerEnter") },
+	{ name: "down", wait: 0, run: hand("onTouchStart", 1, 1) },
+	{ name: "up", wait: 200, run: hand("onTouchEnd", 1, 1) },
+	{ name: "down", wait: 240, run: hand("onTouchStart", 1, 1) },
+	{ name: "up after the delay", wait: 200, run: hand("onTouchEnd", 1, 1) },
+	{ name: "down", wait: 0, run: hand("onTouchStart", 1, 1) },
+	{ name: "drag, which the parent asks for", wait: 200, run: hand("onTouchMove", 3, 90) },
+	{ name: "up", wait: 0, run: hand("onTouchEnd", 3, 90) },
+	{ name: "off", wait: 0, run: (root: MockNode): void => { setB(false); } },
+	{ name: "down", wait: 0, run: hand("onTouchStart", 1, 1) },
+	{ name: "drag, which the parent asks for", wait: 200, run: hand("onTouchMove", 3, 90) },
+	{ name: "up", wait: 0, run: hand("onTouchEnd", 3, 90) },
+	{ name: "action", wait: 0, run: over("onAccessibilityAction") },
+	{ name: "out", wait: 0, run: over("onPointerLeave") },
+];
+let was: string[] = [];
+let heard: string[] = [];
+async function gesture(c: Case): Promise<string> {
+	reset();
+	taken();
+	const root = mockNode("root");
+	const dispose = render(<View onMoveShouldSetResponderCapture={(e: NeonEvent): boolean => { say("parent asks"); return true; }} onResponderReject={loud("parent refused")}>{c.make()}</View>, mockHost(), root as unknown as HostNode);
+	was = factsOf(root);
+	heard = [c.name + " " + taken().concat(was).join(" ")];
+	for (const beat of beats) {
+		beat.run(root);
+		flush();
+		if (beat.wait > 0) {
+			await sleepAsync(beat.wait);
+			flush();
+		}
+		const now = factsOf(root);
+		heard.push(beat.name + ": " + taken().concat(changed(was, now)).join(" "));
+		was = now;
+	}
+	dispose();
+	heard.push("end: " + taken().concat(factsOf(root)).join(" "));
+	return heard.join(" | ");
+}
+
 test "every prop of Pressable does what is recorded" {
-	const diff = heldTo("tests/render/contract/pressable.txt", tracedAll(everyProp(Pressable, {
+	const together: Case[] = [
+		{ name: "Pressable.handlersTogether", make: (): NeonNode => <Pressable accessibilityLabel={s()} onHoverOut={loud("hover out")} onHoverIn={loud("hover in")} onPressOut={loud("out")} onPressIn={loud("in")} onLongPress={loud("long")} onPress={loud("press")}
+			hitSlop={n()} style={{ width: n() }} onLayout={loud("layout")} onAccessibilityAction={loud("action")} ref={(v: ViewHandle): void => { say("ref"); }}><Text>{s()}</Text></Pressable> },
+		{ name: "Pressable.off", make: (): NeonNode => <Pressable accessible={false} cancelable={false} accessibilityState={{ disabled: true }} tabIndex={-1} onPress={noHandler} onPressIn={noHandler} onLongPress={noHandler} onHoverIn={noHandler} /> },
+		{ name: "Pressable.offLive", make: (): NeonNode => <Pressable accessible={b()} tabIndex={b() ? 0 : -1} accessibilityState={{ disabled: !b() }} onPress={(e: NeonEvent): void => { if (b()) { say("press"); } }}>k</Pressable> },
+		{ name: "Pressable.inPressable", make: (): NeonNode => <Pressable onPress={loud("outer")} onPressIn={loud("outer in")}><Pressable onPress={loud("inner")} /></Pressable> },
+	];
+	const gestures: Case[] = [
+		{ name: "Pressable.gesture", make: (): NeonNode => <Pressable onHoverIn={loud("hover in")} onHoverOut={loud("hover out")} onPressIn={loud("in")} onPressOut={loud("out")} onLongPress={loud("long")} onPress={loud("press")} onAccessibilityAction={loud("action")}
+			delayLongPress={n() * 28} cancelable={b()} hitSlop={n()}><Text>k</Text></Pressable> },
+		{ name: "Pressable.gestureNoLong", make: (): NeonNode => <Pressable onPressIn={loud("in")} onPressOut={loud("out")} onPress={loud("press")} delayLongPress={140} accessibilityState={{ disabled: !b() }} /> },
+		{ name: "Pressable.gestureNoHandler", make: (): NeonNode => <Pressable accessibilityLabel="x" /> },
+	];
+	const single: Case[] = everyProp(Pressable, {
 	string: { text: "x", read: s(), whole: s, call: told("v", s()), pick: b() ? "y" : "n", name: plain, getter: vm.label, member: given.label, own: counter() },
 	boolean: { yes: true, no: false, read: b(), whole: b, call: told("v", b()), compare: n() > 5, member: given.flag, fixed: told("w", false) },
 	number: { three: 3, half: 1.5, read: n(), whole: n, sum: n() / 2, getter: vm.wide, member: given.width },
@@ -203,12 +270,56 @@ test "every prop of Pressable does what is recorded" {
 	ref: { arrow: (v: ViewHandle): void => { say("ref"); }, list: [(v: ViewHandle): void => { say("ref1"); }, (v: ViewHandle): void => { say("ref2"); }] },
 	handler: { arrow: (e: NeonEvent): void => { say("arrow"); }, bare: (): void => { say("bare"); }, name: noop, call: made("c"), member: given.on, none: noHandler },
 	asks: { yes: asking(true), no: asking(false) },
-	}, kidNode)));
+	}, kidNode);
+	const lines = tracedAll(single.concat(together));
+	for (const c of gestures) { lines.push(await gesture(c)); }
+	const diff = heldTo("tests/render/contract/pressable.txt", lines);
 	assert diff === "", diff;
 }
 
+let field: TextInputHandle | null = null;
+const noText: ((t: string) => void) | null = null;
+const noSelection: ((at: TextSelection) => void) | null = null;
+function gives(name: string, value: string): (root: MockNode) => void {
+	return (root: MockNode): void => {
+		if (root.children.length === 0) { return; }
+		const e = neonEvent(name.slice(2).toLowerCase());
+		e.value = value;
+		fireEventWith(root.children[0], name, e);
+	};
+}
+function onField(act: (v: TextInputHandle) => void): (root: MockNode) => void {
+	return (root: MockNode): void => { if (field !== null) { act(field as TextInputHandle); say("focused " + (field as TextInputHandle).isFocused().toString()); } };
+}
+function refusal(act: () => void): string { try { act(); return "allowed"; } catch (e) { return e.toString(); } }
+const typed: Step[] = [
+	{ name: "type ab", run: gives("onChangeText", "ab") },
+	{ name: "type abc", run: gives("onChangeText", "abc") },
+	{ name: "s", run: (root: MockNode): void => { setS("z"); } },
+	{ name: "select 2,4", run: gives("onSelectionChange", "2,4") },
+	{ name: "select 3", run: gives("onSelectionChange", "3") },
+	{ name: "focus", run: onField((v: TextInputHandle): void => { v.focus(); }) },
+	{ name: "clear", run: onField((v: TextInputHandle): void => { v.clear(); }) },
+	{ name: "blur", run: onField((v: TextInputHandle): void => { v.blur(); }) },
+	{ name: "keys", run: (root: MockNode): void => { for (const name of ["onFocus", "onKeyPress", "onSubmitEditing", "onLayout", "onAccessibilityAction", "onBlur"]) { gives(name, "k")(root); } } },
+	{ name: "b", run: (root: MockNode): void => { setB(false); } },
+	{ name: "both", run: (root: MockNode): void => { setB(true); setS("last"); } },
+];
+
 test "every prop of TextInput does what is recorded" {
-	const diff = heldTo("tests/render/contract/textInput.txt", tracedAll(everyProp(TextInput, {
+	const typing: Case[] = [
+		{ name: "TextInput.controlled", make: (): NeonNode => <TextInput value={s()} onChangeText={(t: string): void => { say("text " + t); setS(t); }} /> },
+		{ name: "TextInput.typedOver", make: (): NeonNode => <TextInput value={s()} onChangeText={(t: string): void => { say("text " + t); setS(t.slice(0, 2)); }} maxLength={n()} /> },
+		{ name: "TextInput.held", make: (): NeonNode => <TextInput value="kept" onChangeText={(t: string): void => { say("text " + t); }} onKeyPress={loud("key")} onSubmitEditing={loud("submit")} onLayout={loud("layout")} onAccessibilityAction={loud("action")} /> },
+		{ name: "TextInput.selecting", make: (): NeonNode => <TextInput value={s()} selection={{ start: n(), end: n() + 1.4 }} onSelectionChange={(at: TextSelection): void => { say("selected " + at.start.toString() + "-" + at.end!.toString()); setN(at.start); }} /> },
+		{ name: "TextInput.multilineLive", make: (): NeonNode => <TextInput multiline={b()} value={s()} defaultValue="d" onChangeText={(t: string): void => { say("text " + t); setS(t); }} style={{ height: n() }} class="notes" /> },
+		{ name: "TextInput.multilineRef", make: (): NeonNode => <TextInput multiline selection={{ start: 2 }} ref={(v: TextInputHandle): void => { say("ref " + v.isFocused().toString()); field = v; }} accessibilityLabel="Notes" /> },
+		{ name: "TextInput.secure", make: (): NeonNode => <TextInput secureTextEntry={b()} value={s()} onChangeText={(t: string): void => { setS(t); }} autoCorrect={false} /> },
+		{ name: "TextInput.focus", make: (): NeonNode => <TextInput defaultValue="d" onBlur={loud("blur")} onFocus={loud("focus")} ref={(v: TextInputHandle): void => { say("ref " + v.isFocused().toString()); field = v; }} /> },
+		{ name: "TextInput.off", make: (): NeonNode => <TextInput editable={b()} accessibilityState={{ disabled: !b() }} tabIndex={-1} value={s()} onChangeText={noText} onSelectionChange={noSelection} onFocus={noHandler} /> },
+		{ name: "TextInput.secureMultiline", make: (): NeonNode => <TextInput value={s()} multiline secureTextEntry /> },
+	];
+	const single: Case[] = everyProp(TextInput, {
 	string: { text: "x", read: s(), whole: s, call: told("v", s()), pick: b() ? "y" : "n", name: plain, getter: vm.label, member: given.label, own: counter() },
 	boolean: { yes: true, no: false, read: b(), whole: b, call: told("v", b()), compare: n() > 5, member: given.flag, fixed: told("w", false) },
 	number: { three: 3, half: 1.5, read: n(), whole: n, sum: n() / 2, getter: vm.wide, member: given.width },
@@ -229,7 +340,15 @@ test "every prop of TextInput does what is recorded" {
 	onChangeText: { arrow: (t: string): void => { say("text " + t); }, bare: (): void => { say("bare"); } },
 	onSelectionChange: { arrow: (at: TextSelection): void => { say("selected " + at.start.toString()); } },
 	ref: { arrow: (v: TextInputHandle): void => { say("ref " + v.isFocused().toString()); } },
-	}, null)));
+	}, null);
+	const lines = tracedAll(single);
+	for (const c of typing) {
+		reset();
+		field = null;
+		lines.push(c.name + " " + traced(c.make, typed, []));
+		lines.push("  after: " + (field === null ? "no ref" : refusal((): void => { (field as TextInputHandle).focus(); }) + ", " + refusal((): void => { (field as TextInputHandle).clear(); })));
+	}
+	const diff = heldTo("tests/render/contract/textInput.txt", lines);
 	assert diff === "", diff;
 }
 
