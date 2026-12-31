@@ -53,10 +53,11 @@ private let mouse: Any? = NSEvent.addLocalMonitorForEvents(matching: [.leftMouse
 	if event.type == .leftMouseDown {
 		guard let root = roots.first(where: { $0.window === event.window }), root.under(event) else { return event }
 		let at = root.place(event)
+		tellMoves()
 		if touchBegan(root.model, at, time) != nil { pressed = root }
 	} else if let root = pressed {
 		let at = root.place(event)
-		if event.type == .leftMouseDragged { touchMoved(at, time) } else {
+		if event.type == .leftMouseDragged { tellLater(Move(isScroll: false, tag: touched?.tag ?? 0, at: at, time: time)) } else {
 			pressed = nil
 			touchEnded(at, time, cancelled: false)
 		}
@@ -89,6 +90,7 @@ private extension RootView {
 
 @_cdecl("neonOpenRoot") func neonOpenRoot(_ parent: UnsafeMutableRawPointer, _ scale: Float, _ width: Float, _ height: Float) -> UnsafeMutableRawPointer {
 	_ = (mouse, escape, settler)
+	startMoves()
 	let above = Unmanaged<NSView>.fromOpaque(parent).takeUnretainedValue(), made = Model(.view)
 	made.frame.size = CGSize(width: CGFloat(width), height: CGFloat(height))
 	made.isRoot = true
@@ -110,8 +112,10 @@ private extension RootView {
 }
 @_cdecl("neonCloseRoot") func neonCloseRoot(_ root: UnsafeMutableRawPointer) {
 	guard let at = roots.firstIndex(where: { $0.model === model(root) }) else { fatalError("neon swiftui host: nimDetach on a root that is not open") }
+	roots[at].model.isRoot = false
 	if pressed === roots[at] {
 		pressed = nil
+		dropDrags()
 		touchEnded(.zero, systemTime, cancelled: true)
 	}
 	roots.remove(at: at).removeFromSuperview()

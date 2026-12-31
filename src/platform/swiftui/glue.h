@@ -1,6 +1,7 @@
 #ifndef NEON_SWIFTUI_GLUE_H
 #define NEON_SWIFTUI_GLUE_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <TargetConditionals.h>
 #include "../apple/fontFace.h"
@@ -50,6 +51,10 @@ void neonScrolled(int32_t tag, int32_t phase, float x, float y, float w, float h
 void neonAppEvent(int32_t kind, const char *value);
 void neonControl(int32_t tag, int32_t phase, const char *value, float w, float h);
 
+#if TARGET_OS_OSX
+// Asks for a frame in which nothing but what waits is told.
+void neonWake(void);
+#endif
 #if TARGET_OS_WATCH
 #include <CoreGraphics/CoreGraphics.h>
 // What a <Void> hears, as src/platform/native/voidArea.h counts events, in pixels: 0 its size, else the one finger.
@@ -64,6 +69,10 @@ void neonSettle(void);
 void *neonOpenRoot(void *parent, float scale, float width, float height);
 void neonSizeRoot(void *root, float scale, float width, float height);
 void neonCloseRoot(void *root);
+// Moves of the mouse and of a scroller that wait for the frame (moves.swift).
+void neonTellMoves(void);
+bool neonMovesWait(void);
+void neonStopMoves(void);
 int32_t neonCountStored(const char *name, const char *value);
 void *neonLabelled(void *content, const char *label);
 #else

@@ -49,7 +49,7 @@ Order, from Flutter's `SchedulerBinding` and Android's Choreographer
    on the frame that paints it, so no frame shows effects without their layout. The raw stream
    still reaches area subscribers per OS event (`VoidAreaHandle.onPointer`), as
    `getCoalescedEvents` keeps it in the browser. Desktop hosts: `src/platform/void/windowHost.ms`
-   (Ion window, sokol), `src/platform/windows/ion.ms`, and macOS `bridge.m` `drainInputs`.
+   (Ion window, sokol), `src/platform/windows/ion.ms`, and macOS `bridge.m` `drainInputs`, `swiftui/moves.swift`.
    Native ScrollView offsets may update immediately; their coalesced reports precede motion.
    Physical input-to-paint proof is still required on each host.
 1. **Animation** ticks at the frame's *target presentation time*, clamped monotonic (Flutter

@@ -65,7 +65,7 @@ final class ScrollBox: NSScrollView {
 	@objc private func moved() {
 		model.offset = contentView.bounds.origin
 		follow(model)
-		model.tellScroll(.moved)
+		tellLater(Move(scroller: model, isScroll: true, tag: model.tag, at: model.offset, time: 0))
 	}
 	@objc private func left() {
 		guard pages else { return }

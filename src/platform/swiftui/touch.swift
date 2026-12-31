@@ -11,7 +11,7 @@ struct Touched {
 	}
 }
 
-private var touched: Touched?
+private(set) var touched: Touched?
 
 // The root of an InputAccessoryView is not the whole of its window: `local` is the place in it.
 func touchBegan(_ root: Model, _ at: CGPoint, _ time: Double, local: CGPoint? = nil) -> Touched? {
@@ -29,9 +29,13 @@ func touchMoved(_ at: CGPoint, _ time: Double) {
 }
 
 func touchEnded(_ at: CGPoint, _ time: Double, cancelled: Bool) {
+	#if os(macOS)
+	tellMoves()
+	#endif
 	guard let now = touched else { return }
 	touched = nil
 	#if os(macOS)
+	dropDrags()
 	// AppKit's host takes a press only from a release on what was pressed.
 	let cancelled = cancelled || !now.holds(at)
 	#endif

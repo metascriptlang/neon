@@ -17,8 +17,9 @@ extension Model {
 	func tell(_ phase: ControlPhase, _ value: String, _ size: CGSize = .zero) {
 		if tag != 0 { neonControl(tag, phase.rawValue, value, Float(size.width), Float(size.height)) }
 	}
-	func tellScroll(_ phase: ScrollPhase) {
-		if tag != 0 { neonScrolled(tag, phase.rawValue, Float(offset.x), Float(offset.y), Float(frame.width), Float(frame.height), Float(contentSize.width), Float(contentSize.height)) }
+	func tellScroll(_ phase: ScrollPhase, _ at: CGPoint? = nil) {
+		let at = at ?? offset
+		if tag != 0 { neonScrolled(tag, phase.rawValue, Float(at.x), Float(at.y), Float(frame.width), Float(frame.height), Float(contentSize.width), Float(contentSize.height)) }
 	}
 	// A phase with no finger to say where: at the middle.
 	func touch(_ phase: TouchPhase, _ tag: Int32) {

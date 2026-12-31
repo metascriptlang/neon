@@ -37,6 +37,7 @@ let scrolls = 0;
 let pressedBand = "";
 let handle: ScrollViewHandle | null = null;
 let scrollsBeforeOutside = 0;
+let scrollsBeforeJumps = 0;
 
 function onScroll(e: NeonEvent): void {
 	scrolls += 1;
@@ -107,14 +108,18 @@ function afterWheel(): void {
 function afterClick(): void {
 	const failures = expectText("band pressed", pressedBand, "3");
 	if (failures !== 0) { exit(failures); }
+	scrollsBeforeJumps = scrolls;
+	(handle as ScrollViewHandle).scrollTo({ y: 500, animated: false });
 	(handle as ScrollViewHandle).scrollTo({ y: 900, animated: false });
+	const early = expectNumber("scrolls told before their frame", scrolls, scrollsBeforeJumps);
+	if (early !== 0) { exit(early); }
 	setTimeout(afterScrollTo, 300);
 }
 
 function afterScrollTo(): void {
 	harnessExpect("band 8 at the end", 100, 60, 52, 73, 94);
 	harnessExpect("band 9 at the end", 100, 210, 255, 0, 255);
-	const failures = harnessSample(TITLE) + expectNumber("y clamped at the end", lastY, 800);
+	const failures = harnessSample(TITLE) + expectNumber("y clamped at the end", lastY, 800) + expectNumber("two jumps in one frame", scrolls, scrollsBeforeJumps + 1);
 	if (failures !== 0) { exit(failures); }
 	scrollsBeforeOutside = scrolls;
 	harnessWheel(TITLE, 300, 100, 120);

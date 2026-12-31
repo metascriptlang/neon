@@ -37,6 +37,7 @@ static void wake(void) {
 	s_asked = YES;
 	invoke(s_requester);
 }
+void neonWake(void) { wake(); }
 #else
 static void pump(CFRunLoopTimerRef timer, void *info) {
 	(void)timer;
@@ -162,6 +163,9 @@ void neonScrolled(int32_t tag, int32_t phase, float x, float y, float w, float h
 }
 
 void neonControl(int32_t tag, int32_t phase, const char *value, float w, float h) {
+#if TARGET_OS_OSX
+	neonTellMoves();
+#endif
 	free(s_controlled.value);
 	s_controlled.tag = tag;
 	s_controlled.phase = phase;
@@ -193,6 +197,7 @@ void *nimAttach(void *parent, float scale, float width, float height) {
 }
 void nimDetach(void *root) { neonCloseRoot(root); }
 void nimResize(void *root, float scale, float width, float height) {
+	neonTellMoves();
 	neonSizeRoot(root, scale, width, height);
 	if (root != s_container) return wake();
 	s_width = width;
@@ -204,6 +209,7 @@ void nimFrame(double timeMs) {
 	s_frameTime = timeMs;
 	s_asked = NO;
 	s_inFrame = YES;
+	neonTellMoves();
 	if (s_wanted) {
 		s_wanted = NO;
 		if (s_frame.fn) invoke(s_frame);
@@ -212,7 +218,7 @@ void nimFrame(double timeMs) {
 	else niLoopRun();
 	s_inFrame = NO;
 	neonSettle();
-	if (s_wanted) wake();
+	if (s_wanted || neonMovesWait()) wake();
 }
 int niRequestFrame(void) {
 	if (!s_requester.fn) return 0;
@@ -224,7 +230,10 @@ void nimSetFrameRequester(msClosure requester) { s_requester = requester; }
 int nimStoredAccessibility(const char *name, const char *value) { return neonCountStored(name, value); }
 void *nimLabelled(void *content, const char *label) { return neonLabelled(content, label); }
 int nimLayoutsBuilt(void) { return 0; } // SwiftUI lays its text out itself and tells no count.
-void nimShutdown(void) { if (s_teardown.fn) invoke(s_teardown); }
+void nimShutdown(void) {
+	neonStopMoves();
+	if (s_teardown.fn) invoke(s_teardown);
+}
 #else
 void neonTerminated(void) { if (s_teardown.fn) invoke(s_teardown); }
 int niRunApp(void) {
