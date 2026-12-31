@@ -1844,23 +1844,23 @@ export macro element(node: Node): Node {
 		const sv = a.jsxAttrValue;
 		const temp = "_s$" + styleIdx.toString();
 		styleIdx = styleIdx + 1;
-		const lead = [ident("_host$", a.line, a.column), ident(elVar, a.line, a.column)];
+		const lead = [ident("_host$", sv.line, sv.column), ident(elVar, sv.line, sv.column)];
 		if (sv.kind === NodeKind.ObjectLiteral) {
 			pushStyleObject(into, sv, elVar, temp, sv.line, sv.column, typed);
 		} else if (sv.kind === NodeKind.ArrayLiteral) {
 			pushStyleLayers(into, sv, elVar, sv.line, sv.column);
 		} else if (!isReactiveExpr(sv) && presentKind(sv) !== "") {
-			pushWhenPresent(into, presentKind(sv) === "accessor" ? boundBindStyleAll : boundApplyStaticStyle, lead, made(sv), [], a.line, a.column);
+			pushWhenPresent(into, presentKind(sv) === "accessor" ? boundBindStyleAll : boundApplyStaticStyle, lead, made(sv), [], sv.line, sv.column);
 		} else if (isAccessorTyped(sv)) {
 			const source = sourceOf(into, sv);
-			push(into, call(boundBindStyleAll, [...lead, thunk(readOf(source))], a));
+			push(into, call(boundBindStyleAll, [...lead, thunk(readOf(source))], sv));
 		} else if (isReactiveExpr(sv)) {
-			push(into, call(boundBindStyleAll, [...lead, thunk(sv)], a));
+			push(into, call(boundBindStyleAll, [...lead, thunk(sv)], sv));
 		} else {
 			// Bind the style expr to a temp before the call: BUGS.md §2 call-result
 			// arg at an address-taken position (same reason as the _e child temps).
 			pushConst(into, temp, sv);
-			push(into, call(boundApplyStaticStyle, [...lead, ident(temp, a.line, a.column)], a));
+			push(into, call(boundApplyStaticStyle, [...lead, ident(temp, sv.line, sv.column)], sv));
 		}
 	}
 	// Of two props that write one attribute of the page, this one stands over the other wherever it is written.
@@ -1954,7 +1954,7 @@ export macro element(node: Node): Node {
 		const word = onlyWord(el);
 		if (word === null) {
 			const kids = childrenOf(el, true);
-			push(into, call(boundMountText, [...lead, kids === null ? { kind: NodeKind.NullLiteral, line: el.line, column: el.column } : kids as Node], el));
+			push(into, call(boundMountText, [...lead, kids === null ? nil(el) : kids as Node], kids === null ? el : kids as Node));
 		} else if (word.kind === NodeKind.JSXExpressionContainer && isLiveSpot(word.jsxExpr)) {
 			push(into, call(boundBindContent, [...lead, thunk(wordOf(word))], word));
 		} else {
