@@ -204,6 +204,10 @@ that names a removed screen starts again). A `let`, a memo, an effect and host s
 offset, focus, text typed into an uncontrolled input) start again on a remount. A changed field list of a class or interface
 (a prop added to a props interface) is refused by the HCR engine with `restart required`.
 
+A remount runs the new body before the old run's `onCleanup`, as a memo does in Solid (`dde4fd53`), because the old view
+stays until the new one is ready. So what only one may hold (a file lock, a port, a device) is taken in `onSettled`, which
+runs after the old run let go, and not in the body, where the new run is refused it (`tests/render/refresh.test.ms`).
+
 Not extracted, so any edit remounts the whole component: a body that is only a `return` (it has no
 state of its own to keep, and a second region would cost each mount two marker nodes), a body with
 an early `return`, a final `return` of a bare identifier, a template that reads a reassigned `let` (the template would read

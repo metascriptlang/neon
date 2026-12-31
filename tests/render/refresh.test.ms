@@ -5,6 +5,8 @@ import { Host, HostNode, NeonNode } from "../../src/render/hostTypes";
 import { MockNode, mockNode, mockHost, render, fireEvent, mockToString } from "../../src/render/host";
 import { place } from "../../src/render/reconcile";
 import { flush } from "../../src/core/runtime";
+import { onCleanup } from "../../src/core/cleanup";
+import { onSettled } from "../../src/core/effect";
 import {
 	refreshTemplate0,
 	refreshRegion,
@@ -334,4 +336,63 @@ test "refresh: a mended save shows after an uncaught error halted the updates, a
 	flush();
 	assert mockToString(root) === "<root>v2:2 beside:2</root>", mockToString(root);
 	dispose();
+}
+
+// One holder at a time, as a file lock: a second taker is refused until the first lets go.
+class Lease {
+	holder: string = "";
+	log: string[] = [];
+
+	take(who: string): void {
+		if (this.holder !== "") {
+			this.log.push(who + " refused");
+			return;
+		}
+		this.holder = who;
+		this.log.push(who + " holds");
+	}
+
+	drop(who: string): void {
+		if (this.holder !== who) { return; }
+		this.holder = "";
+		this.log.push(who + " let go");
+	}
+}
+
+function leaseAcrossRefresh(hold: (lease: Lease, who: string) => void): string {
+	refreshReset();
+	const lease = new Lease();
+	const make = (who: string): () => NeonNode => (): NeonNode => {
+		hold(lease, who);
+		return (host: Host, parent: HostNode, before: HostNode | null): void => { appendText(host, parent, before, who); };
+	};
+	refreshComponent0("app.ms", "Client", make("old"), (): string => "s1");
+	const root: MockNode = mockNode("root");
+	const dispose = render(refreshBoundary0("app.ms", "Client", make("old"), (): string => "s1"), mockHost(), root as unknown as HostNode);
+	flush();
+	refreshComponent0("app.ms", "Client", make("new"), (): string => "s2");
+	refreshModule("app.ms");
+	flush();
+	const after = lease.log.join(", ");
+	dispose();
+	flush();
+	return lease.holder === "" ? after : after + ", still held by " + lease.holder;
+}
+
+test "refresh: what one holder at a time may have is taken once the old run let go, when onSettled takes it" {
+	const settled = leaseAcrossRefresh((lease: Lease, who: string): void => {
+		onSettled((): Cleanup | null => {
+			lease.take(who);
+			return (): void => { lease.drop(who); };
+		});
+	});
+	assert settled === "old holds, old let go, new holds", settled;
+}
+
+test "refresh: a component's body runs before the old run lets go, as a memo's does" {
+	const body = leaseAcrossRefresh((lease: Lease, who: string): void => {
+		lease.take(who);
+		onCleanup((): void => { lease.drop(who); });
+	});
+	assert body === "old holds, new refused, old let go", body;
 }
