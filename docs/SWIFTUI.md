@@ -82,8 +82,7 @@ SwiftUI places and draws; where it could not match the older hosts, their own co
 
 ## What an app author sees, against the older hosts
 
-- A single-line iOS input is 38 points high where UIKit's is 54: the UIKit host counts its padding twice.
-- `onKeyPress` works on iOS; the UIKit host never sends it. A paste over `maxLength` is cut, not refused. A controlled value that rewrites waits for the end of a composition; on the UIKit host it doubles the text.
+- On macOS, Tab moves between inputs with the blur told first, and `maxLength` holds for a composition once it is over. The AppKit host does neither (`NEON_SWIFTUI` in `src/platform/macos/input.m`).
 - An endless animation goes on after the app returns from the background; on the UIKit host it stops.
 - A Text in a taller box stands at its top, as on AppKit; UIKit centres it. `writingDirection` works on a plain text; the UIKit host drops it.
 - A Mac reports dark mode, and draws a Switch's `trackColorOff`.
