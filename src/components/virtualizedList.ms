@@ -512,24 +512,24 @@ export function listEngine<T, D>(props: {
 	const footer = props.ListFooterComponent;
 	const empty = props.ListEmptyComponent;
 	const separator = props.ItemSeparatorComponent;
-	const headerNode = header === null ? null : View({ children: header, style: slotStyle(props.ListHeaderComponentStyle) });
-	const headerCell = headerNode === null ? null : fixedCell(sticky === null ? headerNode : View({
-		children: headerNode, style: stickyStyle((): int32 => 0),
-		onLayout: (e: NeonEvent): void => {
+	const headerNode = header === null ? null : element(<View style={slotStyle(props.ListHeaderComponentStyle)}>{header}</View>);
+	const headerCell = headerNode === null ? null : fixedCell(sticky === null ? headerNode : element(<View
+		style={stickyStyle((): int32 => 0)}
+		onLayout={(e: NeonEvent): void => {
 			const state = sticky as StickyState;
 			state.header = { index: -1, offset: e.y, length: e.height, isMounted: true };
 			state.layoutVersion.set(state.layoutVersion.peek() + 1);
-		},
-	}));
-	const footerCell = footer === null ? null : fixedCell(View({
-		children: footer, style: slotStyle(props.ListFooterComponentStyle),
-		onLayout: (e: NeonEvent): void => {
+		}}
+	>{headerNode}</View>));
+	const footerCell = footer === null ? null : fixedCell(element(<View
+		style={slotStyle(props.ListFooterComponentStyle)}
+		onLayout={(e: NeonEvent): void => {
 			footerLength = isHorizontal() ? e.width : e.height;
 			footerMeasured = true;
 			maybeScrollToInitialIndex();
-		},
-	}));
-	const emptyCell = empty === null ? null : fixedCell(View({ children: empty, style: slotStyle(null) }));
+		}}
+	>{footer}</View>));
+	const emptyCell = empty === null ? null : fixedCell(element(<View style={slotStyle(null)}>{empty}</View>));
 	onCleanup((): void => {
 		updateTimeout.cancel();
 		for (const tuple of viewables) { tuple.helper.dispose(); }
@@ -588,8 +588,8 @@ export function listEngine<T, D>(props: {
 			display: "flex", flexShrink: 0,
 			flexDirection: isHorizontal() ? (isInverted() ? "row-reverse" : "row") : (isInverted() ? "column-reverse" : "column"),
 		}));
-		const inner = View({ style, onLayout: sticky === null ? onCellLayout : null, children: element(<>{row}{tail}</>) });
-		return sticky === null ? inner : View({ style: stickyStyle((): int32 => (at() as int32) + headerOffset), onLayout: onCellLayout, children: inner });
+		const inner = element(<View style={style} onLayout={sticky === null ? onCellLayout : null}>{row}{tail}</View>);
+		return sticky === null ? inner : element(<View style={stickyStyle((): int32 => (at() as int32) + headerOffset)} onLayout={onCellLayout}>{inner}</View>);
 	};
 
 	const itemCell = (item: T, index: number): ListCell => {
@@ -675,7 +675,8 @@ export function listEngine<T, D>(props: {
 		return new ListCell(moveTo, (size: number): void => {}, (scheduleUpdate: () => void): NeonNode => {
 			const wrapper = columnWrapperStyle;
 			const rowStyle = accessor((): Style => mergeStyle({ display: "flex", flexDirection: "row" }, wrapper === null ? {} : wrapper()));
-			return cellNode(at, (): T => key, View({ style: rowStyle, children: gridRowItems(members) }), scheduleUpdate, (box: LayoutBox): void => { measuredBox = box; });
+			const cells = gridRowItems(members);
+			return cellNode(at, (): T => key, element(<View style={rowStyle}>{cells}</View>), scheduleUpdate, (box: LayoutBox): void => { measuredBox = box; });
 		});
 	};
 

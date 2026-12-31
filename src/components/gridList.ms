@@ -85,7 +85,7 @@ export function GridList<T>(props: {
 	});
 	const renderCell = (info: ListRenderItemInfo<T>): NeonNode => {
 		const body = userRender({ item: info.item, index: info.index, itemWidth });
-		return View({ style: cellStyle(info.index), children: body });
+		return element(<View style={cellStyle(info.index)}>{body}</View>);
 	};
 	const separator: NeonNode | null = rowSpacingProp === null ? null : element(<View style={{ height: spacingOf(rowSpacingProp) }} />);
 	const data = props.data;
@@ -107,11 +107,10 @@ export function GridList<T>(props: {
 		}),
 	});
 	const userStyle = props.style;
-	return View({
-		style: accessor((): Style => mergeStyle({ flex: 1 }, userStyle === null ? {} : userStyle())),
-		onLayout: (e: NeonEvent): void => { if (e.width !== untrack<number>(width)) { setWidth(e.width); } },
-		children: grid,
-	});
+	return element(<View
+		style={mergeStyle({ flex: 1 }, userStyle === null ? {} : userStyle())}
+		onLayout={(e: NeonEvent): void => { if (e.width !== untrack<number>(width)) { setWidth(e.width); } }}
+	>{grid}</View>);
 }
 
 export interface MasonryRenderItemInfo<T> {
@@ -209,22 +208,19 @@ export function MasonryList<T>(props: {
 			return (c as int32) < all.length ? all[c as int32] : [];
 		});
 		const columnWidth = accessor((): number => metrics().itemWidth);
-		return View({
-			style: accessor((): Style => ({ width: metrics().itemWidth, marginLeft: c === 0 ? 0 : spacing(), flexDirection: "column", flexShrink: 0 })),
-			children: For<T>({
-				each: items,
-				children: (item: T, at: Accessor<number>): NeonNode => View({
-					style: accessor((): Style => ({ marginBottom: spacing() })),
-					onLayout: (e: NeonEvent): void => {
-						if (!placements.has(item)) { return; }
-						const p = placements.get(item) as MasonryPlacement;
-						if (Math.abs(p.height - e.height) < 0.5) { return; }
-						p.height = e.height;
-					},
-					children: userRender({ item, index: at, column: c, columnWidth }),
-				}),
-			}),
+		const cells = For<T>({
+			each: items,
+			children: (item: T, at: Accessor<number>): NeonNode => {
+			const cell = userRender({ item, index: at, column: c, columnWidth });
+			return element(<View style={{ marginBottom: spacing() }} onLayout={(e: NeonEvent): void => {
+				if (!placements.has(item)) { return; }
+				const p = placements.get(item) as MasonryPlacement;
+				if (Math.abs(p.height - e.height) < 0.5) { return; }
+				p.height = e.height;
+			}}>{cell}</View>);
+		},
 		});
+		return element(<View style={{ width: metrics().itemWidth, marginLeft: c === 0 ? 0 : spacing(), flexDirection: "column", flexShrink: 0 }}>{cells}</View>);
 	};
 	const columnIndices = createMemo<number[]>((): number[] => {
 		const out: number[] = [];
@@ -235,10 +231,8 @@ export function MasonryList<T>(props: {
 	const header = props.ListHeaderComponent;
 	const footer = props.ListFooterComponent;
 	const userStyle = props.style;
-	const columnsRow: NeonNode = View({
-		style: accessor((): Style => ({ flexDirection: "row", alignItems: "flex-start" })),
-		children: For<number>({ each: columnIndices, children: column }),
-	});
+	const columnNodes = For<number>({ each: columnIndices, children: column });
+	const columnsRow: NeonNode = element(<View style={{ flexDirection: "row", alignItems: "flex-start" }}>{columnNodes}</View>);
 	return ScrollView({
 		style: accessor((): Style => mergeStyle({ flex: 1 }, userStyle === null ? {} : userStyle())),
 		contentContainerStyle: props.contentContainerStyle,

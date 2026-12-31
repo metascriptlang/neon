@@ -107,6 +107,9 @@ export function isBoldWeight(weight: FontWeight | null): boolean {
 		|| weight === "800" || weight === "900";
 }
 
+// Gives an object literal the type Style without naming it.
+export function styleOf(style: Style): Style { return style; }
+
 export function emptyStyle(): Style {
 	return {};
 }

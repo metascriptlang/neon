@@ -226,7 +226,7 @@ export function TabView(props: {
 			return visited;
 		});
 		const content = renderScene({ route, index: untrack<number>(at), focused, jumpTo });
-		const fallback: NeonNode = placeholder === null ? View({}) : placeholder(route);
+		const fallback: NeonNode = placeholder === null ? element(<View />) : placeholder(route);
 		return element(<View style={{ flex: 1 }}><Show when={ready()} fallback={fallback}>{content}</Show></View>);
 	};
 

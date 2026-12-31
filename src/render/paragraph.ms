@@ -6,6 +6,8 @@ import { createRenderEffect } from "../core/effect";
 import { Cleanup } from "../core/types";
 import { addEvent } from "./hostEvents";
 import { setStyle } from "./hostStyle";
+import { bindText } from "./bind";
+import { place } from "./reconcile";
 
 const SPAN_TOUCHES = ["onTouchStart", "onTouchMove", "onTouchEnd", "onTouchCancel"];
 
@@ -82,3 +84,15 @@ export function setTextContent(host: Host, label: HostNode, s: string): void {
 	const word: NeonNode = (h: Host, parent: HostNode, before: HostNode | null): void => { h.append(parent, h.createText(s)); };
 	(own as (host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null) => void)(host, label, null, word, null);
 }
+
+export function mountText(host: Host, label: HostNode, kids: NeonNode | null): void { paragraphChildren(kids, null)(host, label, null); }
+
+function liveWord(get: () => string): NeonNode {
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const word = host.createText("");
+		bindText(host, word, get);
+		place(host, parent, word, before);
+	};
+}
+
+export function bindTextContent(host: Host, label: HostNode, get: () => string): void { mountText(host, label, liveWord(get)); }

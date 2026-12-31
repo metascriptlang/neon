@@ -28,7 +28,8 @@ export macro everyProp(tag: Node, samples: Node, kid: Node): Node {
 			{ kind: NodeKind.ArrowFunction, line: L, column: C, arrowParams: [], arrowParamTypes: [], arrowFlags: "", arrowReturnType: "NeonNode", arrowBody: element },
 		] };
 	}
-	const props = getTypeImpl(peel(getType(tag) as Node).typExprParams[0]) as Node;
+	const declared = peel(getType(tag) as Node);
+	const props = getTypeImpl(declared.kind === NodeKind.TypeGeneric ? declared.typExprArgs[1] : declared.typExprParams[0]) as Node;
 	const out: Node[] = [made("", "", null)];
 	for (let i = 0; i < props.typExprFieldNames.length; i = i + 1) {
 		const prop = props.typExprFieldNames[i];

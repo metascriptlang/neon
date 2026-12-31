@@ -317,10 +317,10 @@ export function PageView<T>(props: {
 	const handlers = pan.panHandlers;
 	const pages = For<T>({
 		each: data,
-		children: (item: T, index: Accessor<number>): NeonNode => View({
-			style: pageBox(index),
-			children: userRender({ item, index, selected: accessor((): boolean => selected() === index()) }),
-		}),
+		children: (item: T, index: Accessor<number>): NeonNode => {
+			const page = userRender({ item, index, selected: accessor((): boolean => selected() === index()) });
+			return element(<View style={pageBox(index)}>{page}</View>);
+		},
 	});
 	const layout = (e: NeonEvent): void => {
 		if (e.width !== untrack<number>(width)) { setWidth(e.width); }
@@ -375,8 +375,6 @@ export function PageIndicator(props: PageIndicatorProps): NeonNode {
 		return element(<Pressable style={style} accessibilityLabel={label()} accessibilityRole="button" onPress={press} />);
 	};
 	const userStyle = props.style;
-	return View({
-		style: accessor((): Style => mergeStyle({ flexDirection: "row", justifyContent: "center", alignItems: "center", paddingTop: 8, paddingBottom: 8 }, userStyle === null ? {} : userStyle())),
-		children: For<number>({ each: indices, children: (index: number, at: Accessor<number>): NeonNode => dot(index) }),
-	});
+	const dots = For<number>({ each: indices, children: (index: number, at: Accessor<number>): NeonNode => dot(index) });
+	return element(<View style={mergeStyle({ flexDirection: "row", justifyContent: "center", alignItems: "center", paddingTop: 8, paddingBottom: 8 }, userStyle === null ? {} : userStyle())}>{dots}</View>);
 }

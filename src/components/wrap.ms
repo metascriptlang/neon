@@ -3,6 +3,7 @@
 // `alignment` places the children of a run, `runAlignment` the runs, and
 // `crossAxisAlignment` a child within its run.
 
+import { element } from "../macros/ui/element";
 import { Accessor, accessor } from "../core/signal";
 import { NeonNode } from "../render/node";
 import { Align, Justify, Style, mergeStyle } from "../render/style";
@@ -79,5 +80,5 @@ export function Wrap(props: {
 		);
 		return userStyle === null ? base : mergeStyle(base, userStyle());
 	});
-	return View({ style, children: props.children });
+	return element(<View style={style}>{props.children}</View>);
 }

@@ -106,7 +106,7 @@ export function DataTable(props: {
 		const change = row.onSelectChanged;
 		if (change !== null) { change(!rowSelected(row)); }
 	};
-	const divider = (): NeonNode => View({ style: accessor((): Style => ({ height: 1, backgroundColor: DIVIDER })) });
+	const divider = (): NeonNode => element(<View style={{ height: 1, backgroundColor: DIVIDER }} />);
 
 	const dataCell = (column: Accessor<number>, row: DataRow, numeric: boolean, padding: () => number[]): NeonNode => {
 		const at = untrack<number>(column) as int32;

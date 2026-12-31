@@ -126,6 +126,45 @@ function followStyleProp(host: Host, node: HostNode, own: Style, name: string, g
 	);
 }
 
+// The live fields of a style that a plain value stands beside: one effect reads them all again when any of them moves, so
+// the plain one is never left behind, and writes those that changed (Solid's one effect per element, each value held
+// against its last).
+export function bindStyleFields(host: Host, node: HostNode, own: Style, names: string[], reads: (() => StyleValue)[]): void {
+	if (isServer()) { writeStyleFields(host, node, own, names, [], untrack((): StyleValue[] => readAll(reads))); return; }
+	followStyleFields(host, node, own, names, reads);
+}
+
+function readAll(reads: (() => StyleValue)[]): StyleValue[] {
+	const out: StyleValue[] = [];
+	for (const read of reads) { out.push(read()); }
+	return out;
+}
+
+function followStyleFields(host: Host, node: HostNode, own: Style, names: string[], reads: (() => StyleValue)[]): void {
+	let written: StyleValue[] = [];
+	createRenderEffect<StyleValue[]>(
+		(last: StyleValue[] | null): StyleValue[] => readAll(reads),
+		(now: StyleValue[], before: StyleValue[] | null): Cleanup | null => {
+			writeStyleFields(host, node, own, names, written, now);
+			written = now;
+			return null;
+		},
+		{ transparent: true },
+	);
+}
+
+function writeStyleFields(host: Host, node: HostNode, own: Style, names: string[], before: StyleValue[], now: StyleValue[]): void {
+	const setProp = setStylePropOf(host);
+	let moved = false;
+	for (let i = 0; i < names.length; i += 1) {
+		if (i < before.length && before[i] === now[i]) { continue; }
+		if (setProp !== null) { setProp(node, names[i], now[i]); continue; }
+		setStyleField(own, names[i], now[i]);
+		moved = true;
+	}
+	if (moved) { setStyle(host, node, own); }
+}
+
 function noBreakpointTable(s: Style): Style {
 	throw new Error("a style carries media blocks but no breakpoint table was loaded: build the table with createBreakpoints from src/render/breakpoints");
 }

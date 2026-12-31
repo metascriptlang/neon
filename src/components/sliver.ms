@@ -4,6 +4,7 @@
 // scroll are one VirtualizedList over the slivers' rows laid end to end, which is what
 // RenderViewport.layoutChildSequence does with one shared scroll offset.
 
+import { element } from "../macros/ui/element";
 import { Accessor, accessor, createSignal } from "../core/signal";
 import { createMemo } from "../core/memo";
 import { createEffect } from "../core/effect";
@@ -137,16 +138,13 @@ export function CollapsingHeader(props: {
 	const background = props.background;
 	const title = props.title;
 	const children = props.children;
-	const backgroundLayer: NeonNode | null = background === null ? null : View({ style: backgroundStyle, children: background });
-	const titleLayer: NeonNode | null = title === null ? null : View({ style: titleStyle, children: title });
-	return View({
-		style: frame,
-		children: (host: Host, parent: HostNode, before: HostNode | null): void => {
+	const backgroundLayer: NeonNode | null = background === null ? null : element(<View style={backgroundStyle}>{background}</View>);
+	const titleLayer: NeonNode | null = title === null ? null : element(<View style={titleStyle}>{title}</View>);
+	return element(<View style={frame}>{(host: Host, parent: HostNode, before: HostNode | null): void => {
 			if (backgroundLayer !== null) { (backgroundLayer as NeonNode)(host, parent, before); }
 			if (children !== null) { (children as NeonNode)(host, parent, before); }
 			if (titleLayer !== null) { (titleLayer as NeonNode)(host, parent, before); }
-		},
-	});
+		}}</View>);
 }
 
 export class SliverRow {
@@ -208,16 +206,15 @@ export function sliverGrid<T>(data: Accessor<T[]>, columns: int32, renderItem: (
 			const first = items[i];
 			const row = cache.has(first) ? cache.get(first) as SliverRow : new SliverRow((index: Accessor<number>): NeonNode => {
 				const each = accessor((): T[] => members(first));
-				return View({
-					style: accessor((): Style => mergeStyle({ flexDirection: "row" }, rowStyle === null ? {} : rowStyle as Style)),
-					children: For<T>({
-						each,
-						children: (item: T, column: Accessor<number>): NeonNode => {
-							const position = accessor((): number => data().indexOf(item) as number);
-							return View({ style: accessor((): Style => ({ flex: 1 })), children: renderItem(item, position) });
-						},
-					}),
+				const cells = For<T>({
+					each,
+					children: (item: T, column: Accessor<number>): NeonNode => {
+						const position = accessor((): number => data().indexOf(item) as number);
+						const cell = renderItem(item, position);
+						return element(<View style={{ flex: 1 }}>{cell}</View>);
+					},
 				});
+				return element(<View style={mergeStyle({ flexDirection: "row" }, rowStyle === null ? {} : rowStyle as Style)}>{cells}</View>);
 			}, false);
 			next.set(first, row);
 			out.push(row);

@@ -1,6 +1,6 @@
 import { Accessor } from "../core/signal";
-import { NeonNode, VAttr, dynAttr } from "../render/node";
-import { TextProps, View, ViewProps, textWith } from "./primitives";
+import { HostTag } from "../render/hostTag";
+import { TextHeldProps, TextProps, ViewHeldProps, ViewProps, heldText, respondingView } from "./primitives";
 
 export { ImeRect } from "./primitives";
 
@@ -12,14 +12,6 @@ export interface GridTextProps extends TextProps {
 
 export interface TextClientProps extends ViewProps {}
 
-export function GridText(props: GridTextProps): NeonNode {
-	const attrs: VAttr[] = [];
-	const breaks = props.shapingBreaks;
-	if (breaks !== null) {
-		const read = breaks as Accessor<int32[]>;
-		attrs.push(dynAttr("shapingBreaks", (): string | null => read().join(",")));
-	}
-	return textWith(props, attrs);
-}
+export const GridText: HostTag<"text", GridTextProps, TextHeldProps> = { tag: "text", held: heldText };
 
-export function TextClient(props: TextClientProps): NeonNode { return View(props); }
+export const TextClient: HostTag<"view", TextClientProps, ViewHeldProps> = { tag: "view", held: respondingView };

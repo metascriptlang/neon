@@ -1,3 +1,4 @@
+import { element } from "../../src/macros/ui/element";
 import {
 	Host,
 	HostNode,
@@ -52,7 +53,7 @@ test "an app writes the documented motion path from the neon barrel alone" {
 			timing(40, { duration: 100, easing: Easing.linear }),
 			(finished: boolean): void => { timingSettled = finished; },
 		);
-		View({ style: accessor((): Style => signals.style("box")) })(h, parent, before);
+		element(<View style={accessor((): Style => signals.style("box"))} />)(h, parent, before);
 	};
 	const dispose = render(app, host, root);
 	frames.runAll();

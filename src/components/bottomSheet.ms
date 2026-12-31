@@ -58,15 +58,14 @@ export function BottomSheet(props: BottomSheetProps): NeonNode {
 		content(host, parent, before);
 	};
 	// Called as a function so the author's nullable accessibility accessors pass through as is.
-	const panel = View({
-		style: sheet,
-		accessible: props.accessible,
-		accessibilityLabel: props.accessibilityLabel,
-		accessibilityHint: props.accessibilityHint,
-		accessibilityRole: props.accessibilityRole,
-		accessibilityState: props.accessibilityState,
-		children: body,
-	});
+	const panel = element(<View
+		style={sheet}
+		accessible={props.accessible}
+		accessibilityLabel={props.accessibilityLabel}
+		accessibilityHint={props.accessibilityHint}
+		accessibilityRole={props.accessibilityRole}
+		accessibilityState={props.accessibilityState}
+	>{body}</View>);
 	const floatingContent = element(<>
 			<BackDismiss dismissable={canDismiss()} onDismiss={onDismiss} />
 			<Scrim dismissable={canDismiss()} onDismiss={onDismiss} />

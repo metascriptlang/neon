@@ -21,6 +21,9 @@ import { VAttr } from "./attrs";
 export { NeonNode, RefFn } from "./hostTypes";
 export { VAttr, attr, dynAttr } from "./attrs";
 
+// A tag reads a handler, a ref or an accessor when it is made, and mounts later.
+export function given<T>(value: T, make: (value: T) => NeonNode): NeonNode { return make(value); }
+
 export interface VEvent {
 	name: string;          // raw JSX name, e.g. "onPress" (host maps to "click")
 	handler: (e: NeonEvent) => void;
@@ -53,6 +56,24 @@ export function evt(name: string, handler: (e: NeonEvent) => void): VEvent {
 	return { name, handler };
 }
 
+export function addEvents(host: Host, node: HostNode, events: VEvent[]): void {
+	for (const e of events) {
+		const lifecycle = e.lifecycle;
+		const listener = e.handler;
+		if (lifecycle === null) { addEvent(host, node, e.name, listener); }
+		else {
+			const addPhases = host.features.addEventPhases;
+			if (addPhases !== null) { addPhases(node, e.name, lifecycle, listener); }
+			else {
+				addEvent(host, node, e.name, (event: NeonEvent): void => {
+					lifecycle(event);
+					listener(event);
+				});
+			}
+		}
+	}
+}
+
 export function hostElement(
 	tag: string,
 	attrs: VAttr[],
@@ -71,21 +92,7 @@ export function hostElement(
 			}
 		}
 		if (style !== null) { bindStyleAll(host, node, style as () => Style); }
-		for (const e of events) {
-			const lifecycle = e.lifecycle;
-			const listener = e.handler;
-			if (lifecycle === null) { addEvent(host, node, e.name, listener); }
-			else {
-				const addPhases = host.features.addEventPhases;
-				if (addPhases !== null) { addPhases(node, e.name, lifecycle, listener); }
-				else {
-					addEvent(host, node, e.name, (event: NeonEvent): void => {
-						lifecycle(event);
-						listener(event);
-					});
-				}
-			}
-		}
+		addEvents(host, node, events);
 		if (children !== null) { (children as NeonNode)(host, node, null); }
 		if (ref !== null) { applyRef(node, ref as RefFn); }
 		place(host, parent, node, before);

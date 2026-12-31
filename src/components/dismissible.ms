@@ -1,6 +1,7 @@
 // Flutter widgets/dismissible.dart in Neon's vocabulary: a PanResponder drives the
 // drag, a tween stands in for its AnimationControllers (WORKAROUND.md F1).
 
+import { element } from "../macros/ui/element";
 import { Accessor, accessor, createSignal, untrack } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
 import { NeonNode } from "../render/node";
@@ -222,21 +223,20 @@ export function Dismissible(props: DismissibleProps): NeonNode {
 	const background = props.background;
 	const secondaryBackground = props.secondaryBackground;
 	const children = props.children;
-	const primaryLayer: NeonNode | null = background === null ? null : View({ style: showsBackground(false), children: background });
-	const secondaryLayer: NeonNode | null = secondaryBackground === null ? null : View({ style: showsBackground(true), children: secondaryBackground });
-	const moving: NeonNode = View({ ...pan.panHandlers, style: contentStyle, children });
-	return View({
-		style: outerStyle,
-		accessibilityLabel: props.accessibilityLabel,
-		onLayout: (e: NeonEvent): void => {
+	const primaryLayer: NeonNode | null = background === null ? null : element(<View style={showsBackground(false)}>{background}</View>);
+	const secondaryLayer: NeonNode | null = secondaryBackground === null ? null : element(<View style={showsBackground(true)}>{secondaryBackground}</View>);
+	const moving: NeonNode = element(<View {...pan.panHandlers} style={contentStyle}>{children}</View>);
+	return element(<View
+		style={outerStyle}
+		accessibilityLabel={props.accessibilityLabel}
+		onLayout={(e: NeonEvent): void => {
 			if (untrack<boolean>(resizing)) { return; }
 			width = e.width;
 			height = e.height;
-		},
-		children: (host: Host, parent: HostNode, before: HostNode | null): void => {
+		}}
+	>{(host: Host, parent: HostNode, before: HostNode | null): void => {
 			if (primaryLayer !== null) { (primaryLayer as NeonNode)(host, parent, before); }
 			if (secondaryLayer !== null) { (secondaryLayer as NeonNode)(host, parent, before); }
 			moving(host, parent, before);
-		},
-	});
+		}}</View>);
 }

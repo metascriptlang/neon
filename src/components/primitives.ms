@@ -22,11 +22,17 @@ import { Style, layerStyles } from "../render/style";
 import { onCleanup } from "../core/cleanup";
 import { Accessor, accessor, untrack } from "../core/signal";
 import { element } from "../macros/ui/element";
-import { NeonNode, VAttr, VEvent, RefFn, hostElement, evt, dynAttr } from "../render/node";
-import { Host, HostNode, VoidArea, TextSpan, TextMeasure } from "../render/hostTypes";
+import { NeonNode, VAttr, VEvent, RefFn, addEvents, hostElement, evt, dynAttr } from "../render/node";
+import { Host, HostNode, VoidArea, TextSpan } from "../render/hostTypes";
 import { paragraphChildren } from "../render/paragraph";
 import { VoidAreaHandle } from "../render/voidAreaHandle";
-import { applyRef } from "../render/bind";
+import { applyRef, bindAttr } from "../render/bind";
+import { HostTag, Wire } from "../render/hostTag";
+import { place } from "../render/reconcile";
+import { ViewHandle, ViewRef, viewGrab, viewMount, viewRef } from "../render/viewHandle";
+import { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, EllipsizeMode, ImeRect, ImportantForAccessibility, Role, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, cellDigits, labelledByIds } from "./props";
+export { ViewHandle, ViewRef, viewGrab, viewMount, viewRef } from "../render/viewHandle";
+export { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, EllipsizeMode, ImeRect, ImportantForAccessibility, Role, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, labelledByIds } from "./props";
 import { VoidSpace, getVoidScopeContext, getVoidAreaContext } from "../render/voidScope";
 import { ElementHandle } from "../render/measure";
 export { ElementHandle, DOMRect, MeasureRect, MeasureError } from "../render/measure";
@@ -44,102 +50,9 @@ import {
 import { Pressability, PressRect } from "../render/pressability";
 import { setAttr } from "../render/hostAttrs";
 import { focusOf } from "../render/hostFocus";
-import { measureTextOf } from "../render/hostMeasure";
 import { scrollToOf } from "../render/hostScroll";
 import { multilineTag } from "../render/hostMultiline";
 import { scrollViewTag } from "../render/hostScrollView";
-
-export type AccessibilityRole = "none" | "button" | "link" | "search" | "image" | "text" | "header" | "switch" | "checkbox" | "adjustable" | "progressbar" | "summary" | "alert" | "radio" | "radiogroup" | "tab" | "tablist" | "togglebutton" | "combobox" | "menu" | "menuitem";
-
-export type Role =
-	| "alert"
-	| "alertdialog"
-	| "application"
-	| "article"
-	| "banner"
-	| "button"
-	| "cell"
-	| "checkbox"
-	| "columnheader"
-	| "combobox"
-	| "complementary"
-	| "contentinfo"
-	| "definition"
-	| "dialog"
-	| "directory"
-	| "document"
-	| "feed"
-	| "figure"
-	| "form"
-	| "grid"
-	| "group"
-	| "heading"
-	| "img"
-	| "link"
-	| "list"
-	| "listitem"
-	| "log"
-	| "main"
-	| "marquee"
-	| "math"
-	| "menu"
-	| "menubar"
-	| "menuitem"
-	| "meter"
-	| "navigation"
-	| "none"
-	| "note"
-	| "option"
-	| "presentation"
-	| "progressbar"
-	| "radio"
-	| "radiogroup"
-	| "region"
-	| "row"
-	| "rowgroup"
-	| "rowheader"
-	| "scrollbar"
-	| "searchbox"
-	| "separator"
-	| "slider"
-	| "spinbutton"
-	| "status"
-	| "summary"
-	| "switch"
-	| "tab"
-	| "table"
-	| "tablist"
-	| "tabpanel"
-	| "term"
-	| "timer"
-	| "toolbar"
-	| "tooltip"
-	| "tree"
-	| "treegrid"
-	| "treeitem";
-
-export type AccessibilityLiveRegion = "none" | "polite" | "assertive";
-export type ImportantForAccessibility = "auto" | "yes" | "no" | "no-hide-descendants";
-
-export interface AccessibilityValue {
-	min?: number | null;
-	max?: number | null;
-	now?: number | null;
-	text?: string | null;
-}
-
-export interface AccessibilityAction {
-	name: string;
-	label?: string | null;
-}
-
-// Parked on ~/metascript/.inbox/compiler/2026-10-21-boolean-or-string-literal-union-compares-wrong-on-c.md: React Native's `checked?: boolean | "mixed"` joins these fields once that card is fixed.
-export interface AccessibilityState {
-	disabled?: boolean | null;
-	selected?: boolean | null;
-	busy?: boolean | null;
-	expanded?: boolean | null;
-}
 
 // Parked on ~/metascript/.inbox/compiler/2026-10-18-quoted-member-names-are-refused-outside-object-literals.md: React Native's aria-* aliases (aria-label, aria-busy, aria-checked, aria-disabled, aria-expanded, aria-selected, aria-hidden, aria-live, aria-modal, aria-valuemax/min/now/text, aria-labelledby) join these fields once a quoted interface field parses.
 export interface AccessibilityProps {
@@ -178,53 +91,10 @@ export function flagAttr(attrs: VAttr[], name: string, value: Accessor<boolean> 
 	attrs.push(dynAttr(name, (): string | null => read() ? "true" : "false"));
 }
 
-function stateToken(out: string, on: boolean | null, token: string): string {
-	if (on !== true) { return out; }
-	return out === "" ? token : out + "," + token;
-}
-
-export function accessibilityStateTokens(state: AccessibilityState): string {
-	let out = stateToken("", state.selected, "selected");
-	out = stateToken(out, state.disabled, "disabled");
-	out = stateToken(out, state.busy, "busy");
-	out = stateToken(out, state.expanded, "expanded");
-	out = stateToken(out, state.expanded === false, "collapsed");
-	return out;
-}
-
 function accessibilityStateAttr(state: Accessor<AccessibilityState> | null): Accessor<string> | null {
 	if (state === null) { return null; }
 	const read = state as Accessor<AccessibilityState>;
 	return accessor((): string => accessibilityStateTokens(read()));
-}
-
-function numberField(n: number | null): string {
-	return n === null ? "" : Math.round(n as number).toString();
-}
-
-// "min,max,now,text": the numbers rounded and empty when absent, the text last so its commas stay its own.
-export function accessibilityValueText(v: AccessibilityValue): string {
-	return numberField(v.min) + "," + numberField(v.max) + "," + numberField(v.now) + "," + (v.text ?? "");
-}
-
-// RN View.js splits aria-labelledby on /\s*,\s*/ into the id list the host reads: ids joined by ",".
-export function labelledByIds(ids: string): string {
-	const out: string[] = [];
-	for (const id of ids.split(",")) { out.push(id.trim()); }
-	return out.join(",");
-}
-
-// One action per line, "name" or "name\tlabel"; a name or label holding either separator is refused.
-export function accessibilityActionsText(actions: AccessibilityAction[]): string {
-	const lines: string[] = [];
-	for (const a of actions) {
-		const label = a.label ?? "";
-		if (a.name.includes("\n") || a.name.includes("\t") || label.includes("\n") || label.includes("\t")) {
-			throw new Error(`accessibilityActions: name and label cannot hold a tab or a newline (${a.name})`);
-		}
-		lines.push(label === "" ? a.name : a.name + "\t" + label);
-	}
-	return lines.join("\n");
 }
 
 export function accessibilityAttrs(props: AccessibilityProps, attrs: VAttr[]): VAttr[] {
@@ -301,14 +171,6 @@ function primitive(tag: string, props: HostProps, attrs: VAttr[], evts: VEvent[]
 	return viewMount(handle, hostElement(tag, attrs, evts, kids, style, take));
 }
 
-// Where the IME candidate window goes, in the component's own layout points.
-export interface ImeRect {
-	x: number;
-	y: number;
-	width: number;
-	height: number;
-}
-
 export interface InteractiveProps extends HostProps {
 	focusable?: Accessor<boolean> | null;
 	// Where the caret stands while this View holds the focus. null, or none given: a key comes as onKeyDown with its text and no
@@ -338,45 +200,7 @@ export interface InteractiveProps extends HostProps {
 	onLayout?: ((e: NeonEvent) => void) | null;
 }
 
-function interactiveEvents(props: InteractiveProps, evts: VEvent[]): VEvent[] {
-	if (props.onKeyDown !== null) { evts.push(evt("onKeyDown", props.onKeyDown as (e: NeonEvent) => void)); }
-	if (props.onKeyUp !== null) { evts.push(evt("onKeyUp", props.onKeyUp as (e: NeonEvent) => void)); }
-	if (props.onFocus !== null) { evts.push(evt("onFocus", props.onFocus as (e: NeonEvent) => void)); }
-	if (props.onBlur !== null) { evts.push(evt("onBlur", props.onBlur as (e: NeonEvent) => void)); }
-	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
-	if (props.onTextInput !== null) { evts.push(evt("onTextInput", props.onTextInput as (e: NeonEvent) => void)); }
-	if (props.onPreedit !== null) { evts.push(evt("onPreedit", props.onPreedit as (e: NeonEvent) => void)); }
-	if (props.onPointerDown !== null) { evts.push(evt("onPointerDown", props.onPointerDown as (e: NeonEvent) => void)); }
-	if (props.onPointerMove !== null) { evts.push(evt("onPointerMove", props.onPointerMove as (e: NeonEvent) => void)); }
-	if (props.onPointerEnter !== null) { evts.push(evt("onPointerEnter", props.onPointerEnter as (e: NeonEvent) => void)); }
-	if (props.onPointerLeave !== null) { evts.push(evt("onPointerLeave", props.onPointerLeave as (e: NeonEvent) => void)); }
-	if (props.onPointerUp !== null) { evts.push(evt("onPointerUp", props.onPointerUp as (e: NeonEvent) => void)); }
-	if (props.onWheel !== null) { evts.push(evt("onWheel", props.onWheel as (e: NeonEvent) => void)); }
-	if (props.onPointerLockChange !== null) { evts.push(evt("onPointerLockChange", props.onPointerLockChange as (e: NeonEvent) => void)); }
-	if (props.onPointerDownCapture !== null) { evts.push(evt("onPointerDownCapture", props.onPointerDownCapture as (e: NeonEvent) => void)); }
-	if (props.onPointerMoveCapture !== null) { evts.push(evt("onPointerMoveCapture", props.onPointerMoveCapture as (e: NeonEvent) => void)); }
-	if (props.onPointerUpCapture !== null) { evts.push(evt("onPointerUpCapture", props.onPointerUpCapture as (e: NeonEvent) => void)); }
-	if (props.onWheelCapture !== null) { evts.push(evt("onWheelCapture", props.onWheelCapture as (e: NeonEvent) => void)); }
-	if (props.onDrop !== null) { evts.push(evt("onDrop", props.onDrop as (e: NeonEvent) => void)); }
-	return evts;
-}
-
-function interactiveAttrs(props: InteractiveProps, attrs: VAttr[]): VAttr[] {
-	if (props.tabIndex === null) { flagAttr(attrs, "focusable", props.focusable); }
-	const rect = props.imeRect;
-	if (rect !== null) {
-		const read = rect as Accessor<ImeRect | null>;
-		attrs.push(dynAttr("imeRect", (): string | null => {
-			const r = read();
-			if (r === null) { return null; }
-			return r.x.toString() + "," + r.y.toString() + "," + r.width.toString() + "," + r.height.toString();
-		}));
-	}
-	return attrs;
-}
-
-export interface ViewProps extends InteractiveProps {
-	ref?: ((handle: ViewHandle) => void) | null;
+export interface ViewHeldProps {
 	onTouchStart?: ((e: NeonEvent) => void) | null;
 	onTouchMove?: ((e: NeonEvent) => void) | null;
 	onTouchEnd?: ((e: NeonEvent) => void) | null;
@@ -393,10 +217,14 @@ export interface ViewProps extends InteractiveProps {
 	onResponderRelease?: ((e: NeonEvent) => void) | null;
 	onResponderTerminate?: ((e: NeonEvent) => void) | null;
 	onResponderTerminationRequest?: ((e: NeonEvent) => boolean) | null;
+}
+
+export interface ViewProps extends InteractiveProps, ViewHeldProps {
+	ref?: ((handle: ViewHandle) => void) | null;
 	children?: NeonNode | null;
 }
 
-function responderHandlers(props: ViewProps): ResponderHandlers | null {
+function responderHandlers(props: ViewHeldProps): ResponderHandlers | null {
 	const handlers: ResponderHandlers = {
 		onStartShouldSetResponder: props.onStartShouldSetResponder,
 		onStartShouldSetResponderCapture: props.onStartShouldSetResponderCapture,
@@ -491,104 +319,41 @@ function dataSpans(read: Accessor<TextSpan[]>): NeonNode {
 	};
 }
 
-export class ViewHandle extends ElementHandle {
-	host: Host;
-	mounted: () => boolean;
-
-	constructor(host: Host, node: HostNode, mounted: () => boolean) {
-		super(host, node, mounted);
-		this.host = host;
-		this.mounted = mounted;
-	}
-
-	focus(): void { this.setFocused(true); }
-	blur(): void { this.setFocused(false); }
-
-	measureText(text: string, style: Style): TextMeasure {
-		if (!this.mounted()) { throw "View.measureText was called after the View unmounted"; }
-		const measure = measureTextOf(this.host);
-		if (measure === null) { throw "View.measureText needs a host that measures text, and this host has none"; }
-		return (measure as (t: string, s: Style) => TextMeasure)(text, style);
-	}
-
-	private setFocused(focused: boolean): void {
-		if (!this.mounted()) {
-			when (debug) { console.warn(`View.${focused ? "focus" : "blur"} was called after the View unmounted, so it does nothing`); }
-			return;
-		}
-		const hostFocus = focusOf(this.host);
-		if (hostFocus === null) { throw "View.focus needs a host with the focus capability, and this host has none"; }
-		(hostFocus as (n: HostNode, f: boolean) => void)(this.node, focused);
-	}
-}
-
-export interface ViewRef {
-	grab: RefFn;
-	mount: (node: NeonNode) => NeonNode;
-}
-
-export function viewRef(ref: ((handle: ViewHandle) => void) | null): ViewRef | null {
-	if (ref === null) { return null; }
-	const user = ref as (handle: ViewHandle) => void;
-	let on: Host | null = null;
-	return {
-		grab: (n: HostNode): void => {
-			let mounted = true;
-			onCleanup((): void => { mounted = false; });
-			user(new ViewHandle(on as Host, n, (): boolean => mounted));
-		},
-		mount: (node: NeonNode): NeonNode => (host: Host, parent: HostNode, before: HostNode | null): void => {
-			on = host;
-			node(host, parent, before);
-		},
-	};
-}
-
-export function viewGrab(handle: ViewRef | null): RefFn | null {
-	return handle === null ? null : (handle as ViewRef).grab;
-}
-
-export function viewMount(handle: ViewRef | null, node: NeonNode): NeonNode {
-	return handle === null ? node : (handle as ViewRef).mount(node);
-}
-
-export function View(props: ViewProps): NeonNode {
+export function respondingView(tag: string, props: ViewHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
 	const handlers = responderHandlers(props);
-	const evts = interactiveEvents(props, []);
-	const entry = handlers === null ? null : new ResponderEntry(handlers as ResponderHandlers, parentResponder());
-	const touches: VEvent[] = [];
-	const start = touchEvent("onTouchStart", props.onTouchStart, entry, TouchPhase.Start);
-	const move = touchEvent("onTouchMove", props.onTouchMove, entry, TouchPhase.Move);
-	const end = touchEvent("onTouchEnd", props.onTouchEnd, entry, TouchPhase.End);
-	const cancel = touchEvent("onTouchCancel", props.onTouchCancel, entry, TouchPhase.Cancel);
-	if (start !== null) { evts.push(start as VEvent); }
-	if (move !== null) { evts.push(move as VEvent); }
-	if (end !== null) { evts.push(end as VEvent); }
-	if (cancel !== null) { evts.push(cancel as VEvent); }
-	const attrs = interactiveAttrs(props, []);
-	const kids = props.children;
-	const provided: NeonNode | null = entry === null || kids === null ? kids : ResponderParent.provider({
-		value: accessor((): ResponderEntry | null => entry),
-		children: kids as NeonNode,
-	});
-	const take: RefFn | null = entry === null ? null : (node: HostNode): void => { (entry as ResponderEntry).node = node; };
-	const view = primitive("view", props, attrs, evts, provided, take, props.ref);
-	if (entry === null) { return view; }
-	const owner = entry as ResponderEntry;
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		owner.host = host;
-		onCleanup((): void => { responderUnmounted(owner); });
-		view(host, parent, before);
+		const entry = handlers === null ? null : responderEntry(host, handlers as ResponderHandlers);
+		const node = host.createElement(tag);
+		wire(host, node);
+		addPhase(host, node, touchEvent("onTouchStart", props.onTouchStart, entry, TouchPhase.Start));
+		addPhase(host, node, touchEvent("onTouchMove", props.onTouchMove, entry, TouchPhase.Move));
+		addPhase(host, node, touchEvent("onTouchEnd", props.onTouchEnd, entry, TouchPhase.End));
+		addPhase(host, node, touchEvent("onTouchCancel", props.onTouchCancel, entry, TouchPhase.Cancel));
+		if (kids !== null) { insideResponder(entry, kids as NeonNode)(host, node, null); }
+		if (entry !== null) { (entry as ResponderEntry).node = node; }
+		if (take !== null) { (take as Wire)(host, node); }
+		place(host, parent, node, before);
 	};
 }
 
-export type EllipsizeMode = "head" | "middle" | "tail" | "clip";
+function responderEntry(host: Host, handlers: ResponderHandlers): ResponderEntry {
+	const entry = new ResponderEntry(handlers, parentResponder());
+	entry.host = host;
+	onCleanup((): void => { responderUnmounted(entry); });
+	return entry;
+}
 
-export interface TextProps extends HostProps {
-	ref?: ((handle: ViewHandle) => void) | null;
-	numberOfLines?: Accessor<number> | null;
-	ellipsizeMode?: Accessor<EllipsizeMode> | null;
-	selectable?: Accessor<boolean> | null;
+function addPhase(host: Host, node: HostNode, touch: VEvent | null): void {
+	if (touch !== null) { addEvents(host, node, [touch as VEvent]); }
+}
+
+function insideResponder(entry: ResponderEntry | null, kids: NeonNode): NeonNode {
+	return entry === null ? kids : ResponderParent.provider({ value: accessor((): ResponderEntry | null => entry), children: kids });
+}
+
+export const View: HostTag<"view", ViewProps, ViewHeldProps> = { tag: "view", held: respondingView };
+
+export interface TextHeldProps {
 	// Neon's own, for terminals and editors: every grapheme takes this many points, on the Void host only.
 	cellWidth?: Accessor<number> | null;
 	// The grid's widths beside cellWidth: one entry per UTF-8 byte of the text, 1 or 2 where a cell starts and 0 for its other bytes.
@@ -596,6 +361,13 @@ export interface TextProps extends HostProps {
 	// The data form of nested Texts, for content that already is data (terminal and editor lines).
 	spans?: Accessor<TextSpan[]> | null;
 	onPress?: ((e: NeonEvent) => void) | null;
+}
+
+export interface TextProps extends HostProps, TextHeldProps {
+	ref?: ((handle: ViewHandle) => void) | null;
+	numberOfLines?: Accessor<number> | null;
+	ellipsizeMode?: Accessor<EllipsizeMode> | null;
+	selectable?: Accessor<boolean> | null;
 	children?: NeonNode | null;
 }
 
@@ -606,51 +378,54 @@ function accessibleText(props: AccessibilityProps): Accessor<string> | null {
 	return accessor((): string => read() ? "true" : "false");
 }
 
-function cellDigits(widths: uint8[]): string {
-	const digits: string[] = [];
-	for (const w of widths) {
-		if (w > 2) { throw new Error(`cellWidths: a grid cell is 1 or 2 wide and 0 after its first byte, not ${w}`); }
-		digits.push(w.toString());
-	}
-	return digits.join("");
+export function heldText(tag: string, props: TextHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const { onPress: press, cellWidth: cell, cellWidths: widths, spans } = props;
+		if (spans !== null && kids !== null) { throw new Error("<Text> takes spans or children, not both"); }
+		if (widths !== null && cell === null) { throw new Error("<Text> cellWidths needs cellWidth"); }
+		const pressability = press === null ? null : new Pressability({
+			cancelable: null, hitSlop: null, delayLongPress: null,
+			onPress: press, onPressIn: null, onPressOut: null, onLongPress: null, onHoverIn: null, onHoverOut: null,
+		});
+		const entry = pressability === null ? null : pressEntry(host, pressability as Pressability);
+		const node = host.createElement(tag);
+		if (cell !== null) {
+			const read = cell as Accessor<number>;
+			bindAttr(host, node, "cellWidth", (): string | null => read().toString());
+		}
+		if (widths !== null) {
+			const read = widths as Accessor<uint8[]>;
+			bindAttr(host, node, "cellWidths", (): string | null => cellDigits(read()));
+		}
+		wire(host, node);
+		if (entry !== null) { addEvents(host, node, pressEvents(entry as ResponderEntry, pressability as Pressability)); }
+		const words = spans === null ? paragraphChildren(kids, null) : dataSpans(spans as Accessor<TextSpan[]>);
+		insideResponder(entry, words)(host, node, null);
+		if (entry !== null) {
+			(entry as ResponderEntry).node = node;
+			(pressability as Pressability).attach(host, node);
+		}
+		if (take !== null) { (take as Wire)(host, node); }
+		place(host, parent, node, before);
+	};
 }
 
-export function Text(props: TextProps): NeonNode { return textWith(props, []); }
+export const Text: HostTag<"text", TextProps, TextHeldProps> = { tag: "text", held: heldText };
 
-export function textWith(props: TextProps, attrs: VAttr[]): NeonNode {
-	const lines = props.numberOfLines;
-	const ellipsize = props.ellipsizeMode;
-	const press = props.onPress;
-	const cell = props.cellWidth;
-	const widths = props.cellWidths;
-	const spans = props.spans;
-	if (spans !== null && props.children !== null) { throw new Error("<Text> takes spans or children, not both"); }
-	if (widths !== null && cell === null) { throw new Error("<Text> cellWidths needs cellWidth"); }
-	if (lines !== null) {
-		const read = lines as Accessor<number>;
-		attrs.push(dynAttr("numberOfLines", (): string | null => Math.max(0, Math.round(read())).toString()));
-	}
-	if (ellipsize !== null) {
-		const read = ellipsize as Accessor<EllipsizeMode>;
-		attrs.push(dynAttr("ellipsizeMode", (): string | null => { const m: EllipsizeMode = read(); return m; }));
-	}
-	flagAttr(attrs, "selectable", props.selectable);
-	if (cell !== null) {
-		const read = cell as Accessor<number>;
-		attrs.push(dynAttr("cellWidth", (): string | null => read().toString()));
-	}
-	if (widths !== null) {
-		const read = widths as Accessor<uint8[]>;
-		attrs.push(dynAttr("cellWidths", (): string | null => cellDigits(read())));
-	}
-	const kids = spans === null ? paragraphChildren(props.children, null) : dataSpans(spans as Accessor<TextSpan[]>);
-	if (press === null) { return primitive("text", props, attrs, [], kids, null, props.ref); }
-	const pressability = new Pressability({
-		cancelable: null, hitSlop: null, delayLongPress: null,
-		onPress: press, onPressIn: null, onPressOut: null, onLongPress: null, onHoverIn: null, onHoverOut: null,
+function pressEntry(host: Host, pressability: Pressability): ResponderEntry {
+	const entry = new ResponderEntry(pressability.responderHandlers(), parentResponder());
+	entry.host = host;
+	onCleanup((): void => {
+		responderUnmounted(entry);
+		pressability.reset();
 	});
-	return withPressability(pressability, [], kids, (evts: VEvent[], children: NeonNode | null, grab: RefFn): NeonNode =>
-		primitive("text", props, attrs, evts, children, grab, props.ref));
+	return entry;
+}
+
+function pressEvents(entry: ResponderEntry, pressability: Pressability): VEvent[] {
+	const evts = touchEvents(entry);
+	evts.push(evt("onPress", (e: NeonEvent): void => { pressability.click(e); }));
+	return evts;
 }
 
 // RN usePressability: the press machine joins the responder system through the element's own touches.
@@ -1079,10 +854,10 @@ export function TextInput(props: TextInputProps): NeonNode {
 			return `${start},${end}`;
 		}));
 	}
-	const evts: VEvent[] = interactiveEvents({
-		style: null, class: null, onKeyDown: props.onKeyDown, onKeyUp: props.onKeyUp,
-		onFocus: null, onBlur: null, onLayout: props.onLayout,
-	}, []);
+	const evts: VEvent[] = [];
+	if (props.onKeyDown !== null) { evts.push(evt("onKeyDown", props.onKeyDown as (e: NeonEvent) => void)); }
+	if (props.onKeyUp !== null) { evts.push(evt("onKeyUp", props.onKeyUp as (e: NeonEvent) => void)); }
+	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
 	if (props.onChangeText !== null) {
 		const user = props.onChangeText as (t: string) => void;
 		evts.push(evt("onChangeText", (e: NeonEvent): void => { user(e.value); }));

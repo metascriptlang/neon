@@ -1,3 +1,4 @@
+import { element } from "../macros/ui/element";
 import { NeonEvent } from "../render/event";
 import { Style, layerStyles } from "../render/style";
 import { Accessor, accessor, createSignal } from "../core/signal";
@@ -57,15 +58,14 @@ export function KeyboardAvoidingView(props: KeyboardAvoidingViewProps): NeonNode
 		const own: Style = contentUser === null ? {} : contentUser();
 		return mode() === "position" ? layerStyles([{ position: "relative" }, own, { bottom: bottom() }]) : own;
 	});
-	const kids = mode() === "position" ? View({ style: shifted, children: props.children }) : props.children;
-	return View({
-		style,
-		accessible: props.accessible,
-		accessibilityLabel: props.accessibilityLabel,
-		accessibilityHint: props.accessibilityHint,
-		accessibilityRole: props.accessibilityRole,
-		accessibilityState: props.accessibilityState,
-		onLayout: layout,
-		children: kids,
-	});
+	const kids = mode() === "position" ? element(<View style={shifted}>{props.children}</View>) : props.children;
+	return element(<View
+		style={style}
+		accessible={props.accessible}
+		accessibilityLabel={props.accessibilityLabel}
+		accessibilityHint={props.accessibilityHint}
+		accessibilityRole={props.accessibilityRole}
+		accessibilityState={props.accessibilityState}
+		onLayout={layout}
+	>{kids}</View>);
 }

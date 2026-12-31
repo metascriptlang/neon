@@ -1,3 +1,4 @@
+import { element } from "../macros/ui/element";
 import { NeonEvent } from "../render/event";
 import { Style, layerStyles } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
@@ -32,14 +33,13 @@ export function SafeAreaView(props: SafeAreaViewProps): NeonNode {
 			paddingLeft: points(own.paddingLeft, own.padding) + edge.left,
 		}]);
 	});
-	return View({
-		style,
-		accessible: props.accessible,
-		accessibilityLabel: props.accessibilityLabel,
-		accessibilityHint: props.accessibilityHint,
-		accessibilityRole: props.accessibilityRole,
-		accessibilityState: props.accessibilityState,
-		onLayout: props.onLayout,
-		children: props.children,
-	});
+	return element(<View
+		style={style}
+		accessible={props.accessible}
+		accessibilityLabel={props.accessibilityLabel}
+		accessibilityHint={props.accessibilityHint}
+		accessibilityRole={props.accessibilityRole}
+		accessibilityState={props.accessibilityState}
+		onLayout={props.onLayout}
+	>{props.children}</View>);
 }

@@ -328,7 +328,7 @@ test "direct Text and Image handle refs apply untracked under the mounting owner
 			handles.push(handle);
 			onCleanup((): void => { cleanups += 1; });
 		};
-		const app = image ? Image({ ref: grab }) : Text({ ref: grab });
+		const app = image ? Image({ ref: grab }) : element(<Text ref={grab} />);
 		const dispose = createRoot((end: () => void): () => void => {
 			createEffect<int32>(
 				(prev: int32 | null): int32 => {

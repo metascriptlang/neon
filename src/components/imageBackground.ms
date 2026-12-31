@@ -1,3 +1,4 @@
+import { element } from "../macros/ui/element";
 import { NeonEvent } from "../render/event";
 import { Style, layerStyles } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
@@ -44,14 +45,13 @@ export function ImageBackground(props: ImageBackgroundProps): NeonNode {
 	};
 	const user = props.style;
 	const box = accessor((): Style => user === null ? RELATIVE : layerStyles([RELATIVE, user()]));
-	return View({
-		style: box,
-		accessible: props.accessible,
-		accessibilityLabel: props.accessibilityLabel,
-		accessibilityHint: props.accessibilityHint,
-		accessibilityRole: props.accessibilityRole,
-		accessibilityState: props.accessibilityState,
-		onLayout: props.onLayout,
-		children: layers,
-	});
+	return element(<View
+		style={box}
+		accessible={props.accessible}
+		accessibilityLabel={props.accessibilityLabel}
+		accessibilityHint={props.accessibilityHint}
+		accessibilityRole={props.accessibilityRole}
+		accessibilityState={props.accessibilityState}
+		onLayout={props.onLayout}
+	>{layers}</View>);
 }

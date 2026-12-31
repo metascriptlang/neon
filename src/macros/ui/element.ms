@@ -15,12 +15,22 @@ import { foreignTagNames, hyphenatedAttributeNames, refusedAttributeNames } from
 import { isReactiveExpr, isEventName, peelHidden } from "./reactive";
 import { accessor } from "../../core/signal";
 import { NeonNode as _NeonNode } from "../../render/hostTypes";
-import { mountChild, nodeOf } from "../../render/node";
-import { applyRef, applyStaticStyle, bindAttr, bindStyleAll, bindStyleProp, bindText, composeRefs, setupRef, writeAttr } from "../../render/bind";
+import { given, mountChild, nodeOf } from "../../render/node";
+import { bindTextContent, mountText, setTextContent } from "../../render/paragraph";
+import {
+	accessible as _accessible, accessibilityLabel as _accessibilityLabel, accessibilityHint as _accessibilityHint, nativeID as _nativeID,
+	accessibilityRole as _accessibilityRole, role as _role, accessibilityState as _accessibilityState, accessibilityValue as _accessibilityValue,
+	accessibilityLiveRegion as _accessibilityLiveRegion, importantForAccessibility as _importantForAccessibility,
+	accessibilityElementsHidden as _accessibilityElementsHidden, accessibilityViewIsModal as _accessibilityViewIsModal,
+	accessibilityLabelledBy as _accessibilityLabelledBy, accessibilityActions as _accessibilityActions, tabIndex as _tabIndex, className as _className,
+	focusable as _focusable, imeRect as _imeRect, numberOfLines as _numberOfLines, ellipsizeMode as _ellipsizeMode, selectable as _selectable,
+	ref as _ref, refOrNone as _refOrNone, shapingBreaks as _shapingBreaks,
+} from "../../components/props";
+import { applyRef, applyStaticStyle, bindAttr, bindStyleAll, bindStyleFields, bindStyleProp, bindText, composeRefs, setupRef, writeAttr } from "../../render/bind";
 import { place } from "../../render/reconcile";
 import { childOf, createTemplate, mountTemplate, siblingOf } from "../../render/template";
 import { createComponent } from "../../render/component";
-import { Style as _Style, emptyStyle, layerStyles } from "../../render/style";
+import { Style as _Style, emptyStyle, layerStyles, styleOf } from "../../render/style";
 import { caseWhen, showWhen } from "./flow";
 import { setAttr, removeAttr } from "../../render/hostAttrs";
 import { activityIndicatorTag, switchTag } from "../../render/hostControls";
@@ -95,6 +105,8 @@ export function cleanJsxText(raw: string): string {
 	return out;
 }
 
+export macro named(tag: Node, name: Node): Node { return name; }
+
 export macro element(node: Node): Node {
 	const L = node.line;
 	const C = node.column;
@@ -103,6 +115,8 @@ export macro element(node: Node): Node {
 	const boundApplyStaticStyle = bindSym("applyStaticStyle") as Node;
 	const boundBindAttr = bindSym("bindAttr") as Node;
 	const boundBindStyleAll = bindSym("bindStyleAll") as Node;
+	const boundStyleOf = bindSym("styleOf") as Node;
+	const boundBindStyleFields = bindSym("bindStyleFields") as Node;
 	const boundBindStyleProp = bindSym("bindStyleProp") as Node;
 	const boundBindText = bindSym("bindText") as Node;
 	const boundChildOf = bindSym("childOf") as Node;
@@ -115,6 +129,10 @@ export macro element(node: Node): Node {
 	const boundMountTemplate = bindSym("mountTemplate") as Node;
 	const boundNodeOf = bindSym("nodeOf") as Node;
 	const boundPlace = bindSym("place") as Node;
+	const boundGiven = bindSym("given") as Node;
+	const boundMountText = bindSym("mountText") as Node;
+	const boundSetText = bindSym("setTextContent") as Node;
+	const boundBindContent = bindSym("bindTextContent") as Node;
 	const boundSetupRef = bindSym("setupRef") as Node;
 	const boundSiblingOf = bindSym("siblingOf") as Node;
 	const boundWriteAttr = bindSym("writeAttr") as Node;
@@ -138,6 +156,14 @@ export macro element(node: Node): Node {
 	const boundShowWhen = bindSym("showWhen") as Node;
 	const boundCaseWhen = bindSym("caseWhen") as Node;
 	const ownTags = flowTags();
+	const hostTags = new Map<string, Node | null>();
+	const namedTags: string[] = [];
+	const boundNamed = bindSym("named") as Node;
+	// What a tag is given is read when the tag is made, and the tag may be mounted later: `early` says that the spot being
+	// written belongs to that moment, and made() takes a value that could be another by then out of the mount.
+	let early = false;
+	const madeValues: Node[] = [];
+	let styleIdx = 0;
 	const nodeTypeOfNeon = getType(bindSym("_NeonNode") as Node);
 	const neonSource = (boundAccessor.resolvedSym.modulePath as string).slice(0, -"core/signal.ms".length);
 	function flowTag(name: string): Node {
@@ -532,6 +558,65 @@ export macro element(node: Node): Node {
 		const base = generic.typExprBase;
 		return base.kind === NodeKind.Identifier && base.name === "Context";
 	}
+	function startsUpper(name: string): boolean { return name.charAt(0) >= "A" && name.charAt(0) <= "Z"; }
+	function isComponentTag(c: Node): boolean { return startsUpper(c.jsxTag) && (hostTagOf(c) === null || hasHeld(c)); }
+	// A tag leaves nothing of its import in the code, so the first one of each name goes through a macro that is given it,
+	// which counts as the use.
+	function wireName(c: Node): Node {
+		const name = strLit(wireTag(c), c.line, c.column);
+		if (namedTags.includes(c.jsxTag)) { return name; }
+		namedTags.push(c.jsxTag);
+		return call(boundNamed, [ident(c.jsxTag.split(".")[0], c.line, c.column), name], c);
+	}
+	function wireTag(c: Node): string {
+		const tag = hostTagOf(c);
+		return tag === null ? c.jsxTag : stringValue(tag.elements[0]);
+	}
+	// What a tag written out where it stands declares (render/hostTag.ms): its name, the function that takes the props which
+	// need each other, all its props and those. Null for a component.
+	function hostTagOf(c: Node): Node | null {
+		if (c.kind !== NodeKind.JSXElement || !startsUpper(c.jsxTag)) { return null; }
+		if (hostTags.has(c.jsxTag)) { return hostTags.get(c.jsxTag) as Node | null; }
+		const parts: string[] = c.jsxTag.split(".");
+		const tag = c.typeExpr;
+		const whole = tag !== null && tag.resolvedSym !== null;
+		const sym = whole ? tag : bindSym(parts[0]);
+		let t: Node | null = sym === null ? null : getType(sym);
+		for (let i = 1; i < parts.length && !whole; i = i + 1) {
+			const holder = objectType(t);
+			t = holder === null ? null : slotOf(holder as Node, parts[i]);
+		}
+		const generic = t === null ? null : peelTypeRef(t as Node);
+		let found: Node | null = null;
+		if (generic !== null && generic.kind === NodeKind.TypeGeneric && generic.typExprBase.kind === NodeKind.Identifier && generic.typExprBase.name === "HostTag") {
+			let decl = whole || parts.length === 1 ? getImpl(sym) : null;
+			while (decl !== null && isConstDecl(decl as Node) && decl.initializer.kind === NodeKind.Identifier) { decl = getImpl(decl.initializer); }
+			const held: Node = decl !== null && isConstDecl(decl as Node) && decl.initializer.kind === NodeKind.ObjectLiteral
+				? decl.initializer.properties[decl.initializer.keys.indexOf("held")]
+				: { kind: NodeKind.MemberExpr, line: c.line, column: c.column, object: tagPath(parts, c), property: "held", isOptional: false };
+			const args = generic.typExprArgs;
+			found = { kind: NodeKind.ArrayLiteral, line: c.line, column: c.column, elements: [args[0], held, objectType(args[1]) as Node, objectType(args[2]) as Node] };
+		}
+		hostTags.set(c.jsxTag, found);
+		return found;
+	}
+	function isConstDecl(n: Node): boolean { return n.kind === NodeKind.VariableDecl && n.declKind === DeclKind.Const; }
+	function tagPath(parts: string[], c: Node): Node {
+		let path: Node = ident(parts[0], c.line, c.column);
+		for (let i = 1; i < parts.length; i = i + 1) { path = { kind: NodeKind.MemberExpr, line: c.line, column: c.column, object: path, property: parts[i], isOptional: false }; }
+		return path;
+	}
+	function slotOf(props: Node, name: string): Node | null {
+		for (let i = 0; i < props.typExprFieldNames.length; i = i + 1) { if (props.typExprFieldNames[i] === name) { return props.typExprFieldTypes[i]; } }
+		return null;
+	}
+	function holds(tag: Node, name: string): boolean { return slotOf(tag.elements[3], name) !== null; }
+	function hasHeld(c: Node): boolean {
+		const tag = hostTagOf(c);
+		if (tag === null) { return false; }
+		for (const a of c.jsxAttrs) { if (a.kind === NodeKind.JSXAttribute && holds(tag as Node, a.jsxAttrName)) { return true; } }
+		return false;
+	}
 	function componentType(c: Node): Node | null {
 		const t = tagType(c);
 		const fn = t === null ? null : peelTypeRef(t as Node);
@@ -586,6 +671,15 @@ export macro element(node: Node): Node {
 	function boundCall(callee: Node, args: Node[], ln: int32, col: int32): Node {
 		return { kind: NodeKind.CallExpr, line: ln, column: col, callee: callee, arguments: args };
 	}
+	function call(callee: Node, args: Node[], at: Node): Node { return boundCall(callee, args, at.line, at.column); }
+	function readOf(source: Node): Node { return call(source, [], source); }
+	function thunk(body: Node): Node {
+		return { kind: NodeKind.ArrowFunction, line: body.line, column: body.column, arrowParams: [], arrowParamTypes: [], arrowFlags: "", arrowReturnType: "", arrowBody: body };
+	}
+	function push(into: Node[], expr: Node): void { into.push({ kind: NodeKind.ExprStmt, line: expr.line, column: expr.column, expr: expr }); }
+	function pushConst(into: Node[], name: string, value: Node): void {
+		into.push({ kind: NodeKind.VariableDecl, line: value.line, column: value.column, declName: name, declType: "", declKind: DeclKind.Const, initializer: value });
+	}
 	function tagName(tag: string, ln: int32, col: int32): Node {
 		const named = boundTagNames.get(tag);
 		return named === null ? strLit(tag, ln, col) : boundCall(named as Node, [], ln, col);
@@ -596,7 +690,7 @@ export macro element(node: Node): Node {
 		return name.startsWith("onTouch") ? boundAddTouch : boundAddEvent;
 	}
 	function eventLead(elVar: string, name: string, ln: int32, col: int32): Node[] {
-		const lead = [ident("_host", ln, col), ident(elVar, ln, col)];
+		const lead = [ident("_host$", ln, col), ident(elVar, ln, col)];
 		if (name !== "onPress" && name !== "onLayout") { lead.push(strLit(name, ln, col)); }
 		return lead;
 	}
@@ -654,7 +748,7 @@ export macro element(node: Node): Node {
 		});
 	}
 	function pushWhenPresent(into: Node[], callee: Node, lead: Node[], value: Node, otherwise: Node[], ln: int32, col: int32): void {
-		const name = "_o" + optIdx.toString();
+		const name = "_o$" + optIdx.toString();
 		optIdx = optIdx + 1;
 		const args: Node[] = [];
 		for (const l of lead) { args.push(l); }
@@ -737,7 +831,7 @@ export macro element(node: Node): Node {
 		}
 	}
 	function pushAttrWhenPresent(into: Node[], elName: string, attrName: string, value: Node, otherwise: Node[], ln: int32, col: int32): void {
-		const name = "_o" + optIdx.toString();
+		const name = "_o$" + optIdx.toString();
 		optIdx = optIdx + 1;
 		const read: Node = {
 			kind: NodeKind.CallExpr, line: ln, column: col,
@@ -748,7 +842,7 @@ export macro element(node: Node): Node {
 			kind: NodeKind.CallExpr, line: ln, column: col,
 			callee: boundBindAttr,
 			arguments: [
-				ident("_host", ln, col),
+				ident("_host$", ln, col),
 				{ kind: NodeKind.Identifier, line: ln, column: col, name: elName },
 				{ kind: NodeKind.StringLiteral, line: ln, column: col, value: attrName },
 				{ kind: NodeKind.ArrowFunction, line: ln, column: col, arrowParams: [], arrowParamTypes: [], arrowFlags: "", arrowReturnType: "", arrowBody: read },
@@ -762,16 +856,8 @@ export macro element(node: Node): Node {
 		const nil: Node = { kind: NodeKind.NullLiteral, line: sv.line, column: sv.column };
 		return { kind: NodeKind.ObjectLiteral, line: sv.line, column: sv.column, properties: [...sv.properties, nil, nil], keys: [...sv.keys, "cssId", "css"] };
 	}
-	function pushStyleConst(into: Node[], init: Node, nodeVar: string, tempName: string, ln: int32, col: int32): void {
-		into.push({
-			kind: NodeKind.VariableDecl, line: ln, column: col,
-			declName: tempName, declType: "", declKind: DeclKind.Const,
-			initializer: quote { ${init} as _Style },
-		});
-		into.push({
-			kind: NodeKind.ExprStmt, line: ln, column: col,
-			expr: boundCall(boundSetStyle, [ident("_host", ln, col), ident(nodeVar, ln, col), ident(tempName, ln, col)], ln, col),
-		});
+	function pushSetStyle(into: Node[], style: Node, nodeVar: string, ln: int32, col: int32): void {
+		push(into, boundCall(boundSetStyle, [ident("_host$", ln, col), ident(nodeVar, ln, col), style], ln, col));
 	}
 	function pushStyleLayers(into: Node[], sv: Node, nodeVar: string, tempName: string, ln: int32, col: int32): void {
 		if (sv.elements.length === 0) {
@@ -814,7 +900,7 @@ export macro element(node: Node): Node {
 					kind: NodeKind.CallExpr, line: ln, column: col,
 					callee: boundBindStyleAll,
 					arguments: [
-						ident("_host", ln, col),
+						ident("_host$", ln, col),
 						{ kind: NodeKind.Identifier, line: ln, column: col, name: nodeVar },
 						{
 							kind: NodeKind.ArrowFunction, line: ln, column: col,
@@ -837,7 +923,7 @@ export macro element(node: Node): Node {
 					kind: NodeKind.CallExpr, line: ln, column: col,
 					callee: boundApplyStaticStyle,
 					arguments: [
-						ident("_host", ln, col),
+						ident("_host$", ln, col),
 						ident(nodeVar, ln, col),
 						{
 							kind: NodeKind.CallExpr, line: ln, column: col,
@@ -863,43 +949,35 @@ export macro element(node: Node): Node {
 				if (at >= 0) { mergedValues[at] = fv; } else { mergedKeys.push(k); mergedValues.push(fv); }
 			}
 		}
-		pushStyleConst(into, { kind: NodeKind.ObjectLiteral, line: ln, column: col, properties: mergedValues, keys: mergedKeys }, nodeVar, tempName, ln, col);
+		pushSetStyle(into, { kind: NodeKind.ObjectLiteral, line: ln, column: col, properties: mergedValues, keys: mergedKeys }, nodeVar, ln, col);
 	}
 	function isLiveValue(v: Node): boolean {
-		return isAccessorTyped(v) || isReactiveExpr(v.kind === NodeKind.SpreadExpr ? childAt(v, 0) : v);
+		return isAccessorTyped(v) || (isReactiveExpr(v.kind === NodeKind.SpreadExpr ? childAt(v, 0) : v) && !isFixed(v, false));
 	}
 	function isConstName(n: Node): boolean {
 		const sym = n.resolvedSym;
 		if (sym === null || sym.symbolKind !== SymbolKind.Variable) { return false; }
 		const decl = getImpl(n);
-		return decl !== null && (decl as Node).kind === NodeKind.VariableDecl && (decl as Node).declKind === DeclKind.Const;
+		if (decl === null) { return false; }
+		return decl.kind === NodeKind.VariableDecl ? decl.declKind === DeclKind.Const : decl.kind === NodeKind.DestructuringDecl && decl.destrIsConst;
 	}
-	function isPlainTyped(n: Node): boolean {
-		const t = n.nodeType;
+	function isPlainType(t: Node | null): boolean {
 		if (t === null) { return false; }
 		const kinds: string[] = [];
 		attributeKinds(t as Node, kinds, 0);
 		return !kinds.includes("other");
 	}
-	function isFixedButForSignals(v: Node): boolean {
+	function isFixed(v: Node, butForSignals: boolean): boolean {
 		const n = peelHidden(v);
 		const k = n.kind;
 		if (k === NodeKind.StringLiteral || k === NodeKind.NumberLiteral || k === NodeKind.BooleanLiteral || k === NodeKind.NullLiteral) { return true; }
-		if (isAccessorTyped(n) || (k === NodeKind.CallExpr && accessorRead(n) !== null)) { return true; }
-		if (k === NodeKind.Identifier) { return isConstName(n) && isPlainTyped(n); }
+		const signal = isAccessorTyped(n) ? n : k === NodeKind.CallExpr ? accessorRead(n) : null;
+		if (signal !== null) { return butForSignals && peelHidden(signal).kind === NodeKind.Identifier && isConstName(peelHidden(signal)); }
+		if (k === NodeKind.Identifier) { return isConstName(n) && isPlainType(n.nodeType); }
 		if (k !== NodeKind.BinaryExpr && k !== NodeKind.UnaryExpr && k !== NodeKind.ConditionalExpr && k !== NodeKind.TypeAssertion
 			&& k !== NodeKind.ArrayLiteral && k !== NodeKind.ObjectLiteral) { return false; }
-		for (let i = 0; i < childCount(n); i = i + 1) { if (!isFixedButForSignals(childAt(n, i))) { return false; } }
+		for (let i = 0; i < childCount(n); i = i + 1) { if (!isFixed(childAt(n, i), butForSignals)) { return false; } }
 		return true;
-	}
-	function fieldsMoveTogether(sv: Node): boolean {
-		for (let i = 0; i < sv.keys.length; i = i + 1) {
-			if (isFixedButForSignals(sv.properties[i])) { continue; }
-			for (let j = 0; j < sv.keys.length; j = j + 1) {
-				if (j !== i && isLiveValue(sv.properties[j])) { return true; }
-			}
-		}
-		return false;
 	}
 	function liveFieldOverlaps(sv: Node): boolean {
 		for (let i = 0; i < sv.keys.length; i = i + 1) {
@@ -910,48 +988,85 @@ export macro element(node: Node): Node {
 		}
 		return false;
 	}
-	function pushStyleObject(into: Node[], sv: Node, nodeVar: string, tempName: string, ln: int32, col: int32): void {
-		if (sv.keys.includes("...") || liveFieldOverlaps(sv) || fieldsMoveTogether(sv)) {
+	function styleFields(): Node { return objectType(getType(bindSym("_Style") as Node)) as Node; }
+	function namesStyleFields(sv: Node): boolean {
+		const fields = styleFields();
+		for (const key of sv.keys) { if (slotOf(fields, key) === null) { return false; } }
+		return true;
+	}
+	// A field that holds an object, such as a grid template, is no value a host is given on its own.
+	function hasMovingObjectField(sv: Node): boolean {
+		const fields = styleFields();
+		let live = false;
+		let moving = false;
+		for (let i = 0; i < sv.keys.length; i = i + 1) {
+			const slot = slotOf(fields, sv.keys[i]);
+			if (isLiveValue(sv.properties[i])) { live = true; }
+			if (slot !== null && !isFixed(sv.properties[i], false) && !isPlainType(slot)) { moving = true; }
+		}
+		return live && moving;
+	}
+	// One live field, held to its own type where the style is a tag's. The type is written out to its members, since a name
+	// written as text is lost when the expansion goes through another macro.
+	function styleField(name: string, given: Node, typed: boolean): Node {
+		const value = isAccessorTyped(given) ? readOf(given) : given;
+		if (!typed) { return thunk(value); }
+		const members: string[] = [];
+		attributeKinds(slotOf(styleFields(), name) as Node, members, 0);
+		let fieldType = "";
+		for (const m of members) { fieldType = fieldType + (fieldType === "" ? "" : " | ") + (m.startsWith("lit:") ? "\"" + m.slice(4) + "\"" : m); }
+		return thunk({ kind: NodeKind.BlockStmt, line: value.line, column: value.column, statements: [
+			{ kind: NodeKind.VariableDecl, line: value.line, column: value.column, declKind: DeclKind.Const, declName: "_f$", declType: fieldType, initializer: value },
+			{ kind: NodeKind.ReturnStmt, line: value.line, column: value.column, argument: ident("_f$", value.line, value.column) },
+		] });
+	}
+	function pushStyleObject(into: Node[], sv: Node, nodeVar: string, tempName: string, ln: int32, col: int32, typed: boolean): void {
+		if (typed && !sv.keys.includes("...") && !namesStyleFields(sv)) {
+			pushSetStyle(into, sv, nodeVar, ln, col);
+			return;
+		}
+		if (sv.keys.includes("...") || liveFieldOverlaps(sv) || hasMovingObjectField(sv)) {
 			pushStyleLayers(into, { kind: NodeKind.ArrayLiteral, line: sv.line, column: sv.column, elements: [sv] }, nodeVar, tempName, ln, col);
 			return;
 		}
+		let live = false;
+		let together = false;
+		for (const v of sv.properties) {
+			if (isLiveValue(v)) { live = true; }
+			if (!isFixed(v, true)) { together = true; }
+		}
 		const staticKeys: string[] = [];
 		const staticProps: Node[] = [];
-		const dynNames: string[] = [];
-		const dynExprs: Node[] = [];
+		const names: string[] = [];
+		const values: Node[] = [];
 		for (let i = 0; i < sv.keys.length; i = i + 1) {
-			const fv = sv.properties[i];
-			if (isReactiveExpr(fv) || isAccessorTyped(fv)) {
-				dynNames.push(sv.keys[i]);
-				dynExprs.push(fv);
+			const v = sv.properties[i];
+			if (live && (isLiveValue(v) || !isFixed(v, true))) {
+				names.push(sv.keys[i]);
+				values.push(v);
 			} else {
 				staticKeys.push(sv.keys[i]);
-				staticProps.push(fv);
+				staticProps.push(v);
 			}
 		}
-		pushStyleConst(into, staticKeys.length > 0
-			? { kind: NodeKind.ObjectLiteral, line: ln, column: col, properties: staticProps, keys: staticKeys }
-			: { kind: NodeKind.CallExpr, line: ln, column: col, callee: boundEmptyStyle, arguments: [] },
-			nodeVar, tempName, ln, col);
-		for (let i = 0; i < dynNames.length; i = i + 1) {
-			into.push({
-				kind: NodeKind.ExprStmt, line: ln, column: col,
-				expr: {
-					kind: NodeKind.CallExpr, line: ln, column: col,
-					callee: boundBindStyleProp,
-					arguments: [
-						ident("_host", ln, col),
-						{ kind: NodeKind.Identifier, line: ln, column: col, name: nodeVar },
-						{ kind: NodeKind.Identifier, line: ln, column: col, name: tempName },
-						{ kind: NodeKind.StringLiteral, line: ln, column: col, value: dynNames[i] },
-						{
-							kind: NodeKind.ArrowFunction, line: ln, column: col,
-							arrowParams: [], arrowParamTypes: [], arrowFlags: "", arrowReturnType: "",
-							arrowBody: dynExprs[i],
-						},
-					],
-				},
-			});
+		if (names.length === 0) { pushSetStyle(into, sv, nodeVar, ln, col); return; }
+		const fixed: Node = staticKeys.length === 0 ? boundCall(boundEmptyStyle, [], ln, col)
+			: boundCall(boundStyleOf, [{ kind: NodeKind.ObjectLiteral, line: ln, column: col, properties: staticProps, keys: staticKeys }], ln, col);
+		pushConst(into, tempName, fixed);
+		pushSetStyle(into, ident(tempName, ln, col), nodeVar, ln, col);
+		const lead = [ident("_host$", ln, col), ident(nodeVar, ln, col), ident(tempName, ln, col)];
+		if (together && names.length > 1) {
+			const listed: Node[] = [];
+			const reads: Node[] = [];
+			for (let i = 0; i < names.length; i = i + 1) {
+				listed.push(strLit(names[i], ln, col));
+				reads.push(styleField(names[i], values[i], typed));
+			}
+			push(into, boundCall(boundBindStyleFields, [...lead, { kind: NodeKind.ArrayLiteral, line: ln, column: col, elements: listed }, { kind: NodeKind.ArrayLiteral, line: ln, column: col, elements: reads }], ln, col));
+			return;
+		}
+		for (let i = 0; i < names.length; i = i + 1) {
+			push(into, boundCall(boundBindStyleProp, [...lead, strLit(names[i], ln, col), styleField(names[i], values[i], typed)], ln, col));
 		}
 	}
 	function isNodeType(t: Node): boolean {
@@ -1374,7 +1489,7 @@ export macro element(node: Node): Node {
 		const source: Node = isAccessorTyped(given)
 			? { kind: NodeKind.CallExpr, line: ln, column: col, callee: given, arguments: [] }
 			: given;
-		const name = "_s" + showIdx.toString();
+		const name = "_s$" + showIdx.toString();
 		showIdx = showIdx + 1;
 		const read: Node = { kind: NodeKind.CallExpr, line: ln, column: col, callee: ident(name, ln, col), arguments: [] };
 		function truthy(of: Node): Node {
@@ -1538,6 +1653,7 @@ export macro element(node: Node): Node {
 		for (let i = 0; i < childCount(fn as Node); i = i + 1) { scan(childAt(fn as Node, i), 0); }
 	}
 	function componentCall(given: Node): Node {
+		if (hostTagOf(given) !== null) { return heldCall(given); }
 		if (isFlow(given, "Match")) { return matchCall(given); }
 		if (isFlow(given, "Case")) {
 			error(strayCaseMsg, given);
@@ -1547,6 +1663,271 @@ export macro element(node: Node): Node {
 		if (isFlow(c, "Show")) { return whenFlow(c, "Show"); }
 		refuseReactiveMisuse(c);
 		return componentOf(forByKeyed(c));
+	}
+	function significantKids(el: Node): Node[] {
+		const out: Node[] = [];
+		for (const k of el.jsxChildren) { if (!(k.kind === NodeKind.JSXText && cleanJsxText(k.jsxText) === "")) { out.push(k); } }
+		return out;
+	}
+
+	function movable(n: Node): boolean {
+		const v = peelHidden(n);
+		const k = v.kind;
+		if (k === NodeKind.Identifier || k === NodeKind.MemberExpr || k === NodeKind.ArrayAccess || k === NodeKind.CallExpr || k === NodeKind.NullLiteral) { return true; }
+		if (k === NodeKind.TypeAssertion) { return movable(childAt(v, 0)); }
+		if (k === NodeKind.ConditionalExpr) { return movable(v.ternaryConsequent) && movable(v.ternaryAlternate); }
+		return k === NodeKind.BinaryExpr && movable(v.left) && movable(v.right);
+	}
+	function neverChanges(n: Node): boolean {
+		const v = peelHidden(n);
+		if (v.kind === NodeKind.NullLiteral) { return true; }
+		if (v.kind !== NodeKind.Identifier) { return false; }
+		return isConstName(v) || (v.resolvedSym !== null && v.resolvedSym.symbolKind === SymbolKind.Function);
+	}
+	function made(v: Node): Node {
+		if (!early || neverChanges(v) || !movable(v)) { return v; }
+		madeValues.push(v);
+		return ident("_v$" + (madeValues.length - 1).toString(), v.line, v.column);
+	}
+	function withMade(node: Node): Node {
+		let out = node;
+		for (let i = madeValues.length - 1; i >= 0; i = i - 1) {
+			const v = madeValues[i];
+			out = call(boundGiven, [v, { kind: NodeKind.ArrowFunction, line: v.line, column: v.column, arrowParams: ["_v$" + i.toString()], arrowParamTypes: [""], arrowFlags: "", arrowReturnType: "", arrowBody: out }], v);
+		}
+		return out;
+	}
+	function sourceOf(into: Node[], v: Node): Node {
+		const source = made(v);
+		if (peelHidden(source).kind !== NodeKind.CallExpr) { return source; }
+		const name = "_o$" + optIdx.toString();
+		optIdx = optIdx + 1;
+		pushConst(into, name, source);
+		return ident(name, v.line, v.column);
+	}
+
+	function isLiteral(v: Node): boolean {
+		const k = v.kind;
+		return k === NodeKind.StringLiteral || k === NodeKind.NumberLiteral || k === NodeKind.BooleanLiteral;
+	}
+	// Each prop a tag declares has its function in components/props.ms, so one that is declared and not written cannot build.
+	function propFunction(name: string, at: Node): Node {
+		const found = bindSym("_" + name);
+		if (found === null) { error("prop '" + name + "' has no function in components/props.ms", at); }
+		return found === null ? at : found as Node;
+	}
+	function propCall(name: string, value: Node): Node {
+		return call(propFunction(name === "class" ? "className" : name, value), [value], value);
+	}
+	function propLead(elVar: string, a: Node): Node[] {
+		return [ident("_host$", a.line, a.column), ident(elVar, a.line, a.column), strLit(a.jsxAttrName === "tabIndex" ? "focusable" : a.jsxAttrName, a.line, a.column)];
+	}
+	function attrNamed(attrs: Node[], name: string): Node | null {
+		for (const a of attrs) { if (a.kind === NodeKind.JSXAttribute && a.jsxAttrName === name) { return a; } }
+		return null;
+	}
+	function yieldsToTabIndex(a: Node, attrs: Node[]): boolean { return a.jsxAttrName === "focusable" && attrNamed(attrs, "tabIndex") !== null; }
+	function pushTagProp(into: Node[], elVar: string, a: Node, otherwise: Node[]): void {
+		const v = a.jsxAttrValue;
+		const name = a.jsxAttrName;
+		const lead = propLead(elVar, a);
+		if (presentKind(v) === "accessor") {
+			const present = "_o$" + optIdx.toString();
+			optIdx = optIdx + 1;
+			const sure: Node = { kind: NodeKind.TypeAssertion, line: a.line, column: a.column, asExpr: ident(present, v.line, v.column), asType: "!" };
+			pushIfPresent(into, present, made(v), call(boundBindAttr, [...lead, thunk(propCall(name, readOf(sure)))], a), otherwise, a.line, a.column);
+		} else if (isAccessorTyped(v)) {
+			const source = sourceOf(into, v);
+			push(into, call(boundBindAttr, [...lead, thunk(propCall(name, readOf(source)))], a));
+		} else if (isLiteral(v) || !isReactiveExpr(v) || isFixed(v, false)) {
+			push(into, call(boundSetAttr, [...lead, propCall(name, v)], a));
+		} else {
+			push(into, call(boundBindAttr, [...lead, thunk(propCall(name, v))], a));
+		}
+	}
+	// The props a tag declares, each checked by name; a live handler would stay the first one, so it is refused.
+	function tagAttrs(c: Node, held: boolean): Node[] {
+		const tag = hostTagOf(c) as Node;
+		const out: Node[] = [];
+		for (const a of c.jsxAttrs) {
+			if (a.kind !== NodeKind.JSXAttribute || a.jsxAttrName === "children" || holds(tag, a.jsxAttrName) !== held) { continue; }
+			const slot = slotOf(tag.elements[2], a.jsxAttrName);
+			if (slot === null) {
+				error("<" + c.jsxTag + "> has no prop '" + a.jsxAttrName + "'", a);
+				continue;
+			}
+			if (accessorSlot(slot as Node) === 0 && a.jsxAttrName !== "ref") { refuseFrozenProp(c, a.jsxAttrName, slot as Node, a.jsxAttrValue); }
+			out.push(a);
+		}
+		return out;
+	}
+	function pushEvent(into: Node[], elVar: string, a: Node): void {
+		const name = a.jsxAttrName;
+		const lead = eventLead(elVar, name, a.line, a.column);
+		if (presentKind(a.jsxAttrValue) !== "") {
+			if (name === "onChangeText") {
+				errNodes.push(a.jsxAttrValue);
+				errMsgs.push(optChangeTextMsg);
+				return;
+			}
+			pushWhenPresent(into, eventCallee(name), lead, made(a.jsxAttrValue), [], a.line, a.column);
+			return;
+		}
+		let handler = made(a.jsxAttrValue);
+		if (name === "onChangeText") {
+			const text: Node = { kind: NodeKind.MemberExpr, line: a.line, column: a.column, object: ident("__msCte", a.line, a.column), property: "value", isOptional: false };
+			handler = { kind: NodeKind.ArrowFunction, line: a.line, column: a.column, arrowParams: ["__msCte"], arrowParamTypes: [""], arrowFlags: "", arrowReturnType: "", arrowBody: call(handler, [text], a) };
+		}
+		push(into, call(eventCallee(name), [...lead, handler], a.jsxAttrValue));
+	}
+	function pushStyle(into: Node[], elVar: string, a: Node, typed: boolean): void {
+		const sv = a.jsxAttrValue;
+		const temp = "_s$" + styleIdx.toString();
+		styleIdx = styleIdx + 1;
+		const lead = [ident("_host$", a.line, a.column), ident(elVar, a.line, a.column)];
+		if (sv.kind === NodeKind.ObjectLiteral) {
+			pushStyleObject(into, sv, elVar, temp, a.line, a.column, typed);
+		} else if (sv.kind === NodeKind.ArrayLiteral) {
+			pushStyleLayers(into, sv, elVar, temp, a.line, a.column);
+		} else if (!isReactiveExpr(sv) && presentKind(sv) !== "") {
+			pushWhenPresent(into, presentKind(sv) === "accessor" ? boundBindStyleAll : boundApplyStaticStyle, lead, made(sv), [], a.line, a.column);
+		} else if (isAccessorTyped(sv)) {
+			const source = sourceOf(into, sv);
+			push(into, call(boundBindStyleAll, [...lead, thunk(readOf(source))], a));
+		} else if (isReactiveExpr(sv)) {
+			push(into, call(boundBindStyleAll, [...lead, thunk(sv)], a));
+		} else {
+			// Bind the style expr to a temp before the call: BUGS.md §2 call-result
+			// arg at an address-taken position (same reason as the _e child temps).
+			pushConst(into, temp, sv);
+			push(into, call(boundApplyStaticStyle, [...lead, ident(temp, a.line, a.column)], a));
+		}
+	}
+	// Everything an element is given but its children and its ref. A template's skeleton already holds the string literals of an HTML tag.
+	function pushAttrs(into: Node[], el: Node, elVar: string, inTemplate: boolean): void {
+		const isTag = hostTagOf(el) !== null;
+		const attrs = isTag ? tagAttrs(el, false) : el.jsxAttrs;
+		let style: Node | null = null;
+		for (const a of attrs) {
+			if (a.kind !== NodeKind.JSXAttribute || a.jsxAttrName === "ref") { continue; }
+			const v = a.jsxAttrValue;
+			if (a.jsxAttrName === "style" && isTag) {
+				style = a;
+			} else if (a.jsxAttrName === "style" && v.kind !== NodeKind.StringLiteral) {
+				pushStyle(into, elVar, a, false);
+			} else if (isEventName(a.jsxAttrName)) {
+				pushEvent(into, elVar, a);
+			} else if (isTag) {
+				if (yieldsToTabIndex(a, attrs)) { continue; }
+				const instead: Node[] = [];
+				const focusable = a.jsxAttrName === "tabIndex" ? attrNamed(attrs, "focusable") : null;
+				if (focusable !== null) { pushTagProp(instead, elVar, focusable as Node, []); }
+				pushTagProp(into, elVar, a, instead);
+			} else {
+				pushHtmlAttr(into, elVar, a, inTemplate);
+			}
+		}
+		if (style !== null) { pushStyle(into, elVar, style as Node, true); }
+	}
+	function pushHtmlAttr(into: Node[], elVar: string, a: Node, inTemplate: boolean): void {
+		const v = a.jsxAttrValue;
+		const lead = [ident("_host$", a.line, a.column), ident(elVar, a.line, a.column), strLit(a.jsxAttrName, a.line, a.column)];
+		if (v.kind === NodeKind.StringLiteral) {
+			if (!inTemplate) { push(into, call(boundSetAttr, [...lead, v], a)); }
+		} else if (presentKind(v) === "accessor") {
+			const otherwise: Node[] = [];
+			if (inTemplate) { push(otherwise, call(boundRemoveAttr, lead, a)); }
+			pushAttrWhenPresent(into, elVar, a.jsxAttrName, v, otherwise, a.line, a.column);
+		} else if (!isReactiveExpr(v) && !isAccessorTyped(v)) {
+			push(into, call(boundWriteAttr, [...lead, v], a));
+		} else {
+			push(into, call(boundBindAttr, [...lead, thunk(v)], a));
+		}
+	}
+	function pushRefOf(into: Node[], el: Node, elVar: string): void {
+		const a = attrNamed(el.jsxAttrs, "ref");
+		if (a === null) { return; }
+		if (hostTagOf(el) === null) {
+			pushRef(into, el.jsxTag, elVar, a.jsxAttrValue, el.line, el.column);
+			return;
+		}
+		const given = a.jsxAttrValue;
+		const source = refSource(given);
+		push(into, call(propFunction(isFunctionNode(source) ? "ref" : "refOrNone", a),
+			[ident("_host$", a.line, a.column), ident(elVar, a.line, a.column), given.kind === NodeKind.ArrayLiteral ? source : made(source)], a));
+	}
+
+	// A Text of one string, fixed or live, gives it to the host as it is; any other content is a node of its own, which a
+	// host that draws a Text as one paragraph takes whole.
+	function isText(el: Node): boolean { return hostTagOf(el) !== null && wireTag(el) === "text"; }
+	function isLiveSpot(e: Node): boolean { return !isNodeValued(e) && (isReactiveExpr(e) || isAccessorTyped(e)); }
+	function isWord(k: Node): boolean {
+		if (k.kind === NodeKind.JSXText) { return true; }
+		if (k.kind !== NodeKind.JSXExpressionContainer || isNodeValued(k.jsxExpr) || isFunctionValued(k.jsxExpr)) { return false; }
+		if (isLiveSpot(k.jsxExpr) || isNumberTyped(k.jsxExpr)) { return true; }
+		const t = peelHidden(k.jsxExpr).nodeType;
+		return t !== null && t.kind === NodeKind.Identifier && t.name === "string";
+	}
+	function onlyWord(el: Node): Node | null {
+		const kids = significantKids(el);
+		return kids.length === 1 && isWord(kids[0]) ? kids[0] : null;
+	}
+	function wordOf(k: Node): Node { return k.kind === NodeKind.JSXText ? strLit(cleanJsxText(k.jsxText), k.line, k.column) : asText(k.jsxExpr); }
+	function pushText(into: Node[], el: Node, elVar: string): void {
+		const lead = [ident("_host$", el.line, el.column), ident(elVar, el.line, el.column)];
+		const word = onlyWord(el);
+		if (word === null) {
+			const kids = childrenOf(el, true);
+			push(into, call(boundMountText, [...lead, kids === null ? { kind: NodeKind.NullLiteral, line: el.line, column: el.column } : kids as Node], el));
+		} else if (word.kind === NodeKind.JSXExpressionContainer && isLiveSpot(word.jsxExpr)) {
+			push(into, call(boundBindContent, [...lead, thunk(wordOf(word))], word));
+		} else {
+			push(into, call(boundSetText, [...lead, wordOf(word as Node)], word as Node));
+		}
+	}
+	// The children as one node, or null: a node value as it is, a single tag or component, or the list as a fragment.
+	function childrenOf(c: Node, isSlot: boolean): Node | null {
+		const given = attrNamed(c.jsxAttrs, "children");
+		const kids = significantKids(c);
+		if (kids.length === 0) { return given === null || hostTagOf(c) === null ? null : made(given.jsxAttrValue); }
+		if (kids.length === 1 && kids[0].kind === NodeKind.JSXExpressionContainer && isRawChild(kids[0].jsxExpr)) {
+			const only = kids[0].jsxExpr;
+			if (isNodeTyped(only) && isReactiveSelection(only)) { errNodes.push(only); errMsgs.push(reactiveNodeMsg); }
+			return made(isSlot ? lowerNodeSlot(only) : only);
+		}
+		const one = kids.length === 1 && kids[0].kind === NodeKind.JSXElement;
+		return {
+			kind: NodeKind.MacroInvocation, line: one ? kids[0].line : c.line, column: one ? kids[0].column : c.column, macroName: "element",
+			macroArgs: [one ? kids[0] : { kind: NodeKind.JSXFragment, line: c.line, column: c.column, jsxFragChildren: c.jsxChildren }],
+		};
+	}
+	function propValue(slot: Node, name: string, given: Node, at: Node): Node {
+		if (accessorSlot(slot) === 0 || isAccessorTyped(given)) { return made(nodeSlot(slot) ? lowerNodeSlot(given) : given); }
+		return call(boundAccessor, [{ kind: NodeKind.ArrowFunction, line: at.line, column: at.column, arrowParams: [], arrowParamTypes: [], arrowBody: given, arrowFlags: "", arrowReturnType: "" }], at);
+	}
+	function wireArrow(statements: Node[], at: Node): Node {
+		return { kind: NodeKind.ArrowFunction, line: at.line, column: at.column, arrowParams: ["_host$", "_r$"], arrowParamTypes: ["", ""], arrowFlags: "", arrowReturnType: "void", arrowBody: { kind: NodeKind.BlockStmt, line: at.line, column: at.column, statements: statements } };
+	}
+	// A tag with props that need each other: its own function builds the element and calls the rest in.
+	function heldCall(c: Node): Node {
+		const tag = hostTagOf(c) as Node;
+		const keys: string[] = [];
+		const values: Node[] = [];
+		for (const a of tagAttrs(c, true)) {
+			keys.push(a.jsxAttrName);
+			values.push(propValue(slotOf(tag.elements[2], a.jsxAttrName) as Node, a.jsxAttrName, a.jsxAttrValue, a));
+		}
+		const wired: Node[] = [];
+		pushAttrs(wired, c, "_r$", false);
+		const taken: Node[] = [];
+		pushRefOf(taken, c, "_r$");
+		const none: Node = { kind: NodeKind.NullLiteral, line: c.line, column: c.column };
+		const kids = childrenOf(c, true);
+		return call(tag.elements[1], [
+			wireName(c),
+			{ kind: NodeKind.ObjectLiteral, line: c.line, column: c.column, properties: values, keys: keys },
+			wireArrow(wired, c), kids === null ? none : kids as Node, taken.length === 0 ? none : wireArrow(taken, c),
+		], c);
 	}
 	function componentOf(c: Node): Node {
 		let keys: string[] = [];
@@ -1577,40 +1958,14 @@ export macro element(node: Node): Node {
 				if (a.jsxAttrName === "style" && given.kind === NodeKind.ObjectLiteral) { given = ownStyle(given); }
 				if (a.jsxAttrName === "ref") { given = refSource(given); }
 				if (reactive === 0 && a.jsxAttrName !== "ref" && !isFlow(c, "Match") && !nodeSlot(slot as Node)) { refuseFrozenProp(c, a.jsxAttrName, slot as Node, given); }
-				if (reactive === 0 || isAccessorTyped(given)) {
-					values.push(nodeSlot(slot as Node) ? lowerNodeSlot(given) : given);
-				} else {
-					values.push({ kind: NodeKind.CallExpr, line: a.line, column: a.column, callee: boundAccessor, arguments: [{ kind: NodeKind.ArrowFunction, line: a.line, column: a.column, arrowParams: [], arrowParamTypes: [], arrowBody: given, arrowFlags: "", arrowReturnType: "" }] });
-				}
+				values.push(propValue(slot as Node, a.jsxAttrName, given, a));
 			}
 		}
 		const tag = c.jsxTag;
-		let significant: Node[] = [];
-		for (const k of c.jsxChildren) {
-			if (!(k.kind === NodeKind.JSXText && cleanJsxText(k.jsxText) === "")) { significant.push(k); }
-		}
-		if (significant.length === 1 && significant[0].kind === NodeKind.JSXExpressionContainer && isRawChild(significant[0].jsxExpr)) {
-			const only = significant[0].jsxExpr;
-			if (isNodeTyped(only) && isReactiveSelection(only)) { errNodes.push(only); errMsgs.push(reactiveNodeMsg); }
+		const kids = childrenOf(c, declared !== null && slotOf(declared, "children") !== null && nodeSlot(slotOf(declared, "children") as Node));
+		if (kids !== null) {
 			keys.push("children");
-			let child = only;
-			if (declared !== null) {
-				for (let i = 0; i < declared.typExprFieldNames.length; i = i + 1) {
-					if (declared.typExprFieldNames[i] === "children" && nodeSlot(declared.typExprFieldTypes[i])) {
-						child = lowerNodeSlot(only);
-					}
-				}
-			}
-			values.push(child);
-		} else if (significant.length === 1 && significant[0].kind === NodeKind.JSXElement) {
-			keys.push("children");
-			values.push({ kind: NodeKind.MacroInvocation, line: significant[0].line, column: significant[0].column, macroName: "element", macroArgs: [significant[0]] });
-		} else if (significant.length > 0) {
-			keys.push("children");
-			values.push({
-				kind: NodeKind.MacroInvocation, line: c.line, column: c.column, macroName: "element",
-				macroArgs: [{ kind: NodeKind.JSXFragment, line: c.line, column: c.column, jsxFragChildren: c.jsxChildren }],
-			});
+			values.push(kids as Node);
 		}
 		const flow = flowName(c);
 		if (flow === "For" || flow === "ForKeyedBy") {
@@ -1630,13 +1985,7 @@ export macro element(node: Node): Node {
 		// through the field's declared component type.
 		let tagRef: Node = { kind: NodeKind.Identifier, line: c.line, column: c.column, name: tag };
 		for (const ours of ownTags) { if (ours.resolvedSym.name === flow) { tagRef = ours; } }
-		if (tag.indexOf(".") >= 0) {
-			const parts: string[] = tag.split(".");
-			tagRef = { kind: NodeKind.Identifier, line: c.line, column: c.column, name: parts[0] };
-			for (let i = 1; i < parts.length; i = i + 1) {
-				tagRef = { kind: NodeKind.MemberExpr, line: c.line, column: c.column, object: tagRef, property: parts[i], isOptional: false };
-			}
-		}
+		if (tag.indexOf(".") >= 0) { tagRef = tagPath(tag.split("."), c); }
 		const fn = componentType(c);
 		if (fn !== null) { tagRef = componentWithProps(tagRef, fn); }
 		return {
@@ -1648,14 +1997,11 @@ export macro element(node: Node): Node {
 			],
 		};
 	}
-	function isComponentTag(c: Node): boolean {
-		const first = c.jsxTag.charAt(0);
-		return first >= "A" && first <= "Z";
-	}
 	if (node.kind === NodeKind.JSXElement && isComponentTag(node)) {
-		const call = componentCall(node);
+		early = hostTagOf(node) !== null;
+		const made = componentCall(node);
 		if (errNodes.length > 0) { error(errMsgs[0], errNodes[0]); }
-		return call;
+		return withMade(made);
 	}
 
 	// ---- D4 template mode ----
@@ -1668,8 +2014,7 @@ export macro element(node: Node): Node {
 		for (const c of el.jsxChildren) {
 			if (c.kind === NodeKind.JSXExpressionContainer && isNodeValued(c.jsxExpr)) { return false; }
 			if (c.kind === NodeKind.JSXElement) {
-				const t0 = c.jsxTag.charAt(0);
-				if (t0 >= "A" && t0 <= "Z") { return false; }
+				if (startsUpper(c.jsxTag)) { return false; }
 				if (!isPureSubtree(c)) { return false; }
 			}
 		}
@@ -1695,19 +2040,18 @@ export macro element(node: Node): Node {
 	// A -d:server build writes markup in document order (src/render/ssr.ms), and a
 	// template fills its holes after the skeleton is built, so the server keeps the
 	// flat emission below.
-	if (define("server") === "" && node.kind === NodeKind.JSXElement && isPureSubtree(node)) {
+	if (define("server") === "" && node.kind === NodeKind.JSXElement && !startsUpper(node.jsxTag) && isPureSubtree(node)) {
 		let bStmts: Node[] = [];
 		let wStmts: Node[] = [];
 		let bIdx = 0;
 		let pIdx = 1;
-		let tsIdx = 0;
 
 		// Skeleton: elements, static attrs, and a placeholder for every dynamic
 		// slot. A dynamic attr keeps its SOURCE position with an empty value —
 		// the per-instance effect upserts it, so markup order matches tree
 		// emission (probe/tmplShape.ms "attr order" is the red-proof).
 		function emitBuild(el: Node): string {
-			const rName = "_r" + bIdx.toString();
+			const rName = "_r$" + bIdx.toString();
 			bIdx = bIdx + 1;
 			bStmts.push({
 				kind: NodeKind.VariableDecl, line: el.line, column: el.column,
@@ -1754,105 +2098,7 @@ export macro element(node: Node): Node {
 		// Per-instance wiring: dynamic attrs (one effect each), events, style,
 		// then the walk into children that carry dynamic spots.
 		function emitWire(el: Node, elVar: string): void {
-			let wRef: Node | null = null;
-			for (const a of el.jsxAttrs) {
-				if (a.kind === NodeKind.JSXAttribute) {
-					if (a.jsxAttrName === "ref") {
-						wRef = a.jsxAttrValue;
-						continue;
-					}
-					if (a.jsxAttrName === "style" && a.jsxAttrValue.kind !== NodeKind.StringLiteral) {
-						const sv = a.jsxAttrValue;
-						if (sv.kind === NodeKind.ObjectLiteral) {
-							pushStyleObject(wStmts, sv, elVar, "_ts" + tsIdx.toString(), a.line, a.column);
-							tsIdx = tsIdx + 1;
-						} else if (sv.kind === NodeKind.ArrayLiteral) {
-							pushStyleLayers(wStmts, sv, elVar, "_ts" + tsIdx.toString(), a.line, a.column);
-							tsIdx = tsIdx + 1;
-						} else if (!isReactiveExpr(sv) && presentKind(sv) !== "") {
-							pushWhenPresent(wStmts, presentKind(sv) === "accessor" ? boundBindStyleAll : boundApplyStaticStyle, [ident("_host", a.line, a.column), ident(elVar, a.line, a.column)], sv, [], a.line, a.column);
-						} else if (isReactiveExpr(sv) || isAccessorTyped(sv)) {
-							wStmts.push({
-								kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-								expr: {
-									kind: NodeKind.CallExpr, line: a.line, column: a.column,
-									callee: boundBindStyleAll,
-									arguments: [
-										ident("_host", a.line, a.column),
-										ident(elVar, a.line, a.column),
-										{
-											kind: NodeKind.ArrowFunction, line: a.line, column: a.column,
-											arrowParams: [], arrowParamTypes: [], arrowFlags: "", arrowReturnType: "",
-											arrowBody: sv,
-										},
-									],
-								},
-							});
-						} else {
-							const sName = "_ts" + tsIdx.toString();
-							tsIdx = tsIdx + 1;
-							wStmts.push({
-								kind: NodeKind.VariableDecl, line: a.line, column: a.column,
-								declName: sName, declType: "", declKind: DeclKind.Const,
-								initializer: sv,
-							});
-							wStmts.push({
-								kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-								expr: {
-									kind: NodeKind.CallExpr, line: a.line, column: a.column,
-									callee: boundApplyStaticStyle,
-									arguments: [ident("_host", a.line, a.column), ident(elVar, a.line, a.column), ident(sName, a.line, a.column)],
-								},
-							});
-						}
-					} else if (isEventName(a.jsxAttrName) && presentKind(a.jsxAttrValue) !== "") {
-						if (a.jsxAttrName === "onChangeText") {
-							errNodes.push(a.jsxAttrValue);
-							errMsgs.push(optChangeTextMsg);
-						} else {
-							pushWhenPresent(wStmts, eventCallee(a.jsxAttrName), eventLead(elVar, a.jsxAttrName, a.line, a.column), a.jsxAttrValue, [], a.line, a.column);
-						}
-					} else if (isEventName(a.jsxAttrName)) {
-						// onChangeText text-unwrap — mirrors element.ms, see the comment there.
-						let hVal: Node = a.jsxAttrValue;
-						if (a.jsxAttrName === "onChangeText") {
-							hVal = { kind: NodeKind.ArrowFunction, line: a.line, column: a.column, arrowParams: ["__msCte"], arrowParamTypes: [""], arrowFlags: "", arrowReturnType: "", arrowBody: { kind: NodeKind.CallExpr, line: a.line, column: a.column, callee: a.jsxAttrValue, arguments: [{ kind: NodeKind.MemberExpr, line: a.line, column: a.column, object: { kind: NodeKind.Identifier, line: a.line, column: a.column, name: "__msCte" }, property: "value", isOptional: false }] } };
-						}
-						wStmts.push({
-							kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-							expr: boundCall(eventCallee(a.jsxAttrName), [...eventLead(elVar, a.jsxAttrName, a.line, a.column), hVal], a.line, a.column),
-						});
-					} else if (presentKind(a.jsxAttrValue) === "accessor") {
-						pushAttrWhenPresent(wStmts, elVar, a.jsxAttrName, a.jsxAttrValue, [{
-							kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-							expr: boundCall(boundRemoveAttr, [ident("_host", a.line, a.column), ident(elVar, a.line, a.column), strLit(a.jsxAttrName, a.line, a.column)], a.line, a.column),
-						}], a.line, a.column);
-					} else if (a.jsxAttrValue.kind !== NodeKind.StringLiteral) {
-						wStmts.push({
-							kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-							expr: !isReactiveExpr(a.jsxAttrValue) && !isAccessorTyped(a.jsxAttrValue) ? {
-								kind: NodeKind.CallExpr, line: a.line, column: a.column,
-								callee: boundWriteAttr,
-								arguments: [ident("_host", a.line, a.column), ident(elVar, a.line, a.column), strLit(a.jsxAttrName, a.line, a.column), a.jsxAttrValue],
-							} : {
-								kind: NodeKind.CallExpr, line: a.line, column: a.column,
-								callee: boundBindAttr,
-								arguments: [
-									ident("_host", a.line, a.column),
-									ident(elVar, a.line, a.column),
-									strLit(a.jsxAttrName, a.line, a.column),
-									{
-										kind: NodeKind.ArrowFunction, line: a.line, column: a.column,
-										arrowParams: [], arrowParamTypes: [], arrowFlags: "", arrowReturnType: "",
-										arrowBody: a.jsxAttrValue,
-									},
-								],
-							},
-						});
-					}
-				}
-			}
-
+			pushAttrs(wStmts, el, elVar, true);
 			let lastVar = "";
 			let lastIdx = 0 - 1;
 			let slot = 0;
@@ -1873,7 +2119,7 @@ export macro element(node: Node): Node {
 					let curVar = lastVar;
 					let k = lastIdx;
 					if (lastVar === "") {
-						curVar = "_p" + pIdx.toString();
+						curVar = "_p$" + pIdx.toString();
 						pIdx = pIdx + 1;
 						wStmts.push({
 							kind: NodeKind.VariableDecl, line: c.line, column: c.column,
@@ -1881,13 +2127,13 @@ export macro element(node: Node): Node {
 							initializer: {
 								kind: NodeKind.CallExpr, line: c.line, column: c.column,
 								callee: boundChildOf,
-								arguments: [ident("_host", c.line, c.column), ident(elVar, c.line, c.column)],
+								arguments: [ident("_host$", c.line, c.column), ident(elVar, c.line, c.column)],
 							},
 						});
 						k = 0;
 					}
 					while (k < slot) {
-						const nextVar = "_p" + pIdx.toString();
+						const nextVar = "_p$" + pIdx.toString();
 						pIdx = pIdx + 1;
 						wStmts.push({
 							kind: NodeKind.VariableDecl, line: c.line, column: c.column,
@@ -1895,7 +2141,7 @@ export macro element(node: Node): Node {
 							initializer: {
 								kind: NodeKind.CallExpr, line: c.line, column: c.column,
 								callee: boundSiblingOf,
-								arguments: [ident("_host", c.line, c.column), ident(curVar, c.line, c.column)],
+								arguments: [ident("_host$", c.line, c.column), ident(curVar, c.line, c.column)],
 							},
 						});
 						curVar = nextVar;
@@ -1906,11 +2152,11 @@ export macro element(node: Node): Node {
 					if (c.kind === NodeKind.JSXExpressionContainer) {
 						wStmts.push({
 							kind: NodeKind.ExprStmt, line: c.line, column: c.column,
-							expr: !isReactiveExpr(c.jsxExpr) && !isAccessorTyped(c.jsxExpr) ? hostCall("_host", "setText", [ident(curVar, c.line, c.column), asText(c.jsxExpr)], c.line, c.column) : {
+							expr: !isReactiveExpr(c.jsxExpr) && !isAccessorTyped(c.jsxExpr) ? hostCall("_host$", "setText", [ident(curVar, c.line, c.column), asText(c.jsxExpr)], c.line, c.column) : {
 								kind: NodeKind.CallExpr, line: c.line, column: c.column,
 								callee: boundBindText,
 								arguments: [
-									ident("_host", c.line, c.column),
+									ident("_host$", c.line, c.column),
 									ident(curVar, c.line, c.column),
 									{
 										kind: NodeKind.ArrowFunction, line: c.line, column: c.column,
@@ -1927,11 +2173,11 @@ export macro element(node: Node): Node {
 				slot = slot + 1;
 			}
 
-			if (wRef !== null) { pushRef(wStmts, el.jsxTag, elVar, wRef as Node, el.line, el.column); }
+			pushRefOf(wStmts, el, elVar);
 		}
 
 		const tplRoot = emitBuild(node);
-		emitWire(node, "_p0");
+		emitWire(node, "_p$0");
 		if (errNodes.length > 0) { error(errMsgs[0], errNodes[0]); }
 		bStmts.push({
 			kind: NodeKind.ReturnStmt, line: L, column: C,
@@ -1964,7 +2210,7 @@ export macro element(node: Node): Node {
 						{ kind: NodeKind.Identifier, line: L, column: C, name: tplName },
 						{
 							kind: NodeKind.ArrowFunction, line: L, column: C,
-							arrowParams: ["_host", "_p0"], arrowParamTypes: ["", ""], arrowFlags: "", arrowReturnType: "void",
+							arrowParams: ["_host$", "_p$0"], arrowParamTypes: ["", ""], arrowFlags: "", arrowReturnType: "void",
 							arrowBody: { kind: NodeKind.BlockStmt, line: L, column: C, statements: wStmts },
 						},
 					],
@@ -1977,7 +2223,6 @@ export macro element(node: Node): Node {
 	let rIdx = 0;
 	let tIdx = 0;
 	let kIdx = 0;
-	let sIdx = 0;
 
 	function pushInsert(parentVar: string, child: Node, atRoot: boolean, ln: int32, col: int32): void {
 		stmts.push({
@@ -1985,25 +2230,25 @@ export macro element(node: Node): Node {
 			expr: atRoot ? {
 				kind: NodeKind.CallExpr, line: ln, column: col,
 				callee: boundPlace,
-				arguments: [ident("_host", ln, col), ident(parentVar, ln, col), child, ident("_before", ln, col)],
-			} : hostCall("_host", "append", [ident(parentVar, ln, col), child], ln, col),
+				arguments: [ident("_host$", ln, col), ident(parentVar, ln, col), child, ident("_before$", ln, col)],
+			} : hostCall("_host$", "append", [ident(parentVar, ln, col), child], ln, col),
 		});
 	}
 
 	function emitKids(list: Node[], parentVar: string, atRoot: boolean): void {
 		for (const c of list) {
-			const beforeArg: Node = atRoot ? ident("_before", c.line, c.column) : { kind: NodeKind.NullLiteral, line: c.line, column: c.column };
+			const beforeArg: Node = atRoot ? ident("_before$", c.line, c.column) : { kind: NodeKind.NullLiteral, line: c.line, column: c.column };
 			if (c.kind === NodeKind.JSXText) {
 				const cleaned = cleanJsxText(c.jsxText);
 				if (cleaned !== "") {
-					pushInsert(parentVar, hostCall("_host", "createText", [strLit(cleaned, c.line, c.column)], c.line, c.column), atRoot, c.line, c.column);
+					pushInsert(parentVar, hostCall("_host$", "createText", [strLit(cleaned, c.line, c.column)], c.line, c.column), atRoot, c.line, c.column);
 				}
 			} else if (c.kind === NodeKind.JSXExpressionContainer) {
 				const nodeValued = isNodeValued(c.jsxExpr);
 				if (nodeValued && isReactiveSelection(c.jsxExpr)) { errNodes.push(c.jsxExpr); errMsgs.push(reactiveNodeMsg); }
 				const liveSpot = !nodeValued && (isReactiveExpr(c.jsxExpr) || isAccessorTyped(c.jsxExpr));
 				if (isNullableNodeTyped(c.jsxExpr)) {
-					pushWhenPresent(stmts, boundMountChild, [ident("_host", c.line, c.column), ident(parentVar, c.line, c.column), beforeArg], c.jsxExpr, [], c.line, c.column);
+					pushWhenPresent(stmts, boundMountChild, [ident("_host$", c.line, c.column), ident(parentVar, c.line, c.column), beforeArg], made(c.jsxExpr), [], c.line, c.column);
 					continue;
 				}
 				if (!liveSpot) {
@@ -2012,17 +2257,17 @@ export macro element(node: Node): Node {
 						expr: {
 							kind: NodeKind.CallExpr, line: c.line, column: c.column,
 							callee: boundMountChild,
-							arguments: [ident("_host", c.line, c.column), ident(parentVar, c.line, c.column), beforeArg, asText(c.jsxExpr)],
+							arguments: [ident("_host$", c.line, c.column), ident(parentVar, c.line, c.column), beforeArg, nodeValued ? made(c.jsxExpr) : asText(c.jsxExpr)],
 						},
 					});
 					continue;
 				}
-				const tName = "_t" + tIdx.toString();
+				const tName = "_t$" + tIdx.toString();
 				tIdx = tIdx + 1;
 				stmts.push({
 					kind: NodeKind.VariableDecl, line: c.line, column: c.column,
 					declName: tName, declType: "", declKind: DeclKind.Const,
-					initializer: hostCall("_host", "createText", [strLit("", c.line, c.column)], c.line, c.column),
+					initializer: hostCall("_host$", "createText", [strLit("", c.line, c.column)], c.line, c.column),
 				});
 				stmts.push({
 					kind: NodeKind.ExprStmt, line: c.line, column: c.column,
@@ -2030,7 +2275,7 @@ export macro element(node: Node): Node {
 						kind: NodeKind.CallExpr, line: c.line, column: c.column,
 						callee: boundBindText,
 						arguments: [
-							ident("_host", c.line, c.column),
+							ident("_host$", c.line, c.column),
 							ident(tName, c.line, c.column),
 							{
 								kind: NodeKind.ArrowFunction, line: c.line, column: c.column,
@@ -2042,7 +2287,7 @@ export macro element(node: Node): Node {
 				});
 				pushInsert(parentVar, ident(tName, c.line, c.column), atRoot, c.line, c.column);
 			} else if (c.kind === NodeKind.JSXElement && isComponentTag(c)) {
-				const kName = "_k" + kIdx.toString();
+				const kName = "_k$" + kIdx.toString();
 				kIdx = kIdx + 1;
 				stmts.push({
 					kind: NodeKind.VariableDecl, line: c.line, column: c.column,
@@ -2054,158 +2299,42 @@ export macro element(node: Node): Node {
 					expr: {
 						kind: NodeKind.CallExpr, line: c.line, column: c.column,
 						callee: ident(kName, c.line, c.column),
-						arguments: [ident("_host", c.line, c.column), ident(parentVar, c.line, c.column), beforeArg],
+						arguments: [ident("_host$", c.line, c.column), ident(parentVar, c.line, c.column), beforeArg],
 					},
 				});
 			} else if (c.kind === NodeKind.JSXElement) {
 				const el = c;
-				const rName = "_r" + rIdx.toString();
-				let refFor: Node | null = null;
+				const rName = "_r$" + rIdx.toString();
 				rIdx = rIdx + 1;
-				stmts.push({
-					kind: NodeKind.VariableDecl, line: el.line, column: el.column,
-					declName: rName, declType: "", declKind: DeclKind.Const,
-					initializer: hostCall("_host", "createElement", [tagName(el.jsxTag, el.line, el.column)], el.line, el.column),
-				});
-
-				for (const a of el.jsxAttrs) {
-					if (a.kind === NodeKind.JSXAttribute) {
-						if (a.jsxAttrName === "ref") {
-							refFor = a.jsxAttrValue;
-							continue;
-						}
-						if (a.jsxAttrName === "style" && a.jsxAttrValue.kind !== NodeKind.StringLiteral) {
-							const sv = a.jsxAttrValue;
-							if (sv.kind === NodeKind.ObjectLiteral) {
-								pushStyleObject(stmts, sv, rName, "_s" + sIdx.toString(), a.line, a.column);
-								sIdx = sIdx + 1;
-								continue;
-							}
-							if (sv.kind === NodeKind.ArrayLiteral) {
-								pushStyleLayers(stmts, sv, rName, "_s" + sIdx.toString(), a.line, a.column);
-								sIdx = sIdx + 1;
-								continue;
-							}
-							if (!isReactiveExpr(sv) && presentKind(sv) !== "") {
-								pushWhenPresent(stmts, presentKind(sv) === "accessor" ? boundBindStyleAll : boundApplyStaticStyle, [ident("_host", a.line, a.column), { kind: NodeKind.Identifier, line: a.line, column: a.column, name: rName }], sv, [], a.line, a.column);
-								continue;
-							}
-							if (isReactiveExpr(sv) || isAccessorTyped(sv)) {
-								stmts.push({
-									kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-									expr: {
-										kind: NodeKind.CallExpr, line: a.line, column: a.column,
-										callee: boundBindStyleAll,
-										arguments: [
-											ident("_host", a.line, a.column),
-											{ kind: NodeKind.Identifier, line: a.line, column: a.column, name: rName },
-											{
-												kind: NodeKind.ArrowFunction, line: a.line, column: a.column,
-												arrowParams: [], arrowParamTypes: [], arrowFlags: "", arrowReturnType: "",
-												arrowBody: sv,
-											},
-										],
-									},
-								});
-								continue;
-							}
-							// Bind the style expr to a temp before the call: BUGS.md §2 call-result
-							// arg at an address-taken position (same reason as the _e child temps).
-							const sName = "_s" + sIdx.toString();
-							sIdx = sIdx + 1;
-							stmts.push({
-								kind: NodeKind.VariableDecl, line: a.line, column: a.column,
-								declName: sName, declType: "", declKind: DeclKind.Const,
-								initializer: sv,
-							});
-							stmts.push({
-								kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-								expr: {
-									kind: NodeKind.CallExpr, line: a.line, column: a.column,
-									callee: boundApplyStaticStyle,
-									arguments: [
-										ident("_host", a.line, a.column),
-										{ kind: NodeKind.Identifier, line: a.line, column: a.column, name: rName },
-										{ kind: NodeKind.Identifier, line: a.line, column: a.column, name: sName },
-									],
-								},
-							});
-							continue;
-						}
-						const nameLit: Node = { kind: NodeKind.StringLiteral, line: a.line, column: a.column, value: a.jsxAttrName };
-						if (isEventName(a.jsxAttrName) && presentKind(a.jsxAttrValue) !== "") {
-							if (a.jsxAttrName === "onChangeText") {
-								errNodes.push(a.jsxAttrValue);
-								errMsgs.push(optChangeTextMsg);
-							} else {
-								pushWhenPresent(stmts, eventCallee(a.jsxAttrName), eventLead(rName, a.jsxAttrName, a.line, a.column), a.jsxAttrValue, [], a.line, a.column);
-							}
-						} else if (isEventName(a.jsxAttrName)) {
-							// onChangeText text-unwrap — mirrors element.ms, see the comment there.
-							let hVal: Node = a.jsxAttrValue;
-							if (a.jsxAttrName === "onChangeText") {
-								hVal = { kind: NodeKind.ArrowFunction, line: a.line, column: a.column, arrowParams: ["__msCte"], arrowParamTypes: [""], arrowFlags: "", arrowReturnType: "", arrowBody: { kind: NodeKind.CallExpr, line: a.line, column: a.column, callee: a.jsxAttrValue, arguments: [{ kind: NodeKind.MemberExpr, line: a.line, column: a.column, object: { kind: NodeKind.Identifier, line: a.line, column: a.column, name: "__msCte" }, property: "value", isOptional: false }] } };
-							}
-							stmts.push({
-								kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-								expr: boundCall(eventCallee(a.jsxAttrName), [...eventLead(rName, a.jsxAttrName, a.line, a.column), hVal], a.line, a.column),
-							});
-						} else if (a.jsxAttrValue.kind === NodeKind.StringLiteral) {
-							stmts.push({
-								kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-								expr: boundCall(boundSetAttr, [ident("_host", a.line, a.column), ident(rName, a.line, a.column), nameLit, a.jsxAttrValue], a.line, a.column),
-							});
-						} else if (presentKind(a.jsxAttrValue) === "accessor") {
-							pushAttrWhenPresent(stmts, rName, a.jsxAttrName, a.jsxAttrValue, [], a.line, a.column);
-						} else {
-							stmts.push({
-								kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-								expr: !isReactiveExpr(a.jsxAttrValue) && !isAccessorTyped(a.jsxAttrValue) ? {
-									kind: NodeKind.CallExpr, line: a.line, column: a.column,
-									callee: boundWriteAttr,
-									arguments: [
-										ident("_host", a.line, a.column),
-										{ kind: NodeKind.Identifier, line: a.line, column: a.column, name: rName },
-										nameLit,
-										a.jsxAttrValue,
-									],
-								} : {
-									kind: NodeKind.CallExpr, line: a.line, column: a.column,
-									callee: boundBindAttr,
-									arguments: [
-										ident("_host", a.line, a.column),
-										{ kind: NodeKind.Identifier, line: a.line, column: a.column, name: rName },
-										nameLit,
-										{
-											kind: NodeKind.ArrowFunction, line: a.line, column: a.column,
-											arrowParams: [], arrowParamTypes: [], arrowFlags: "", arrowReturnType: "",
-											arrowBody: a.jsxAttrValue,
-										},
-									],
-								},
-							});
-						}
-					}
+				pushConst(stmts, rName, hostCall("_host$", "createElement", [hostTagOf(el) === null ? tagName(el.jsxTag, el.line, el.column) : wireName(el)], el.line, el.column));
+				pushAttrs(stmts, el, rName, false);
+				if (isText(el)) {
+					if (significantKids(el).length > 0 || attrNamed(el.jsxAttrs, "children") !== null) { pushText(stmts, el, rName); }
+				} else {
+					const was = early;
+					early = was && hostTagOf(el) !== null && significantKids(el).length === 1;
+					emitKids(el.jsxChildren, rName, false);
+					early = was;
+					const given = hostTagOf(el) === null ? null : attrNamed(el.jsxAttrs, "children");
+					if (given !== null && significantKids(el).length === 0) { emitKids([{ kind: NodeKind.JSXExpressionContainer, line: el.line, column: el.column, jsxExpr: given.jsxAttrValue }], rName, false); }
 				}
-
-				emitKids(el.jsxChildren, rName, false);
-
 				if (!atRoot) { pushInsert(parentVar, ident(rName, el.line, el.column), atRoot, el.line, el.column); }
-				if (refFor !== null) { pushRef(stmts, el.jsxTag, rName, refFor as Node, el.line, el.column); }
+				pushRefOf(stmts, el, rName);
 				if (atRoot) { pushInsert(parentVar, ident(rName, el.line, el.column), atRoot, el.line, el.column); }
 			}
 		}
 	}
 
-	emitKids(node.kind === NodeKind.JSXFragment ? node.jsxFragChildren : [node], "_parent", true);
+	early = node.kind === NodeKind.JSXElement && hostTagOf(node) !== null;
+	emitKids(node.kind === NodeKind.JSXFragment ? node.jsxFragChildren : [node], "_parent$", true);
 	if (errNodes.length > 0) { error(errMsgs[0], errNodes[0]); }
 
-	return {
+	return withMade({
 		kind: NodeKind.CallExpr, line: L, column: C, callee: boundNodeOf,
 		arguments: [{
 			kind: NodeKind.ArrowFunction, line: L, column: C,
-			arrowParams: ["_host", "_parent", "_before"], arrowParamTypes: ["", "", ""], arrowFlags: "", arrowReturnType: "void",
+			arrowParams: ["_host$", "_parent$", "_before$"], arrowParamTypes: ["", "", ""], arrowFlags: "", arrowReturnType: "void",
 			arrowBody: { kind: NodeKind.BlockStmt, line: L, column: C, statements: stmts },
 		}],
-	};
+	});
 }

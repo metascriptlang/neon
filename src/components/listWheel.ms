@@ -2,6 +2,7 @@
 // cylinder (rendering/list_wheel_viewport.dart), snapping to an item when the scroll
 // settles (FixedExtentScrollPhysics), and onSelectedItemChanged at the half-item boundary.
 
+import { element } from "../macros/ui/element";
 import { Accessor, accessor, createSignal, untrack } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
 import { For } from "../macros/ui/flow";
@@ -141,10 +142,10 @@ export function ListWheelScrollView<T>(props: {
 		ref: (h: ScrollViewHandle): void => { handle = h; },
 		children: For<T>({
 			each: data,
-			children: (item: T, index: Accessor<number>): NeonNode => View({
-				style: itemStyle(index),
-				children: userRender({ item, index, selected: accessor((): boolean => selected() === index()) }),
-			}),
+			children: (item: T, index: Accessor<number>): NeonNode => {
+				const row = userRender({ item, index, selected: accessor((): boolean => selected() === index()) });
+				return element(<View style={itemStyle(index)}>{row}</View>);
+			},
 		}),
 	});
 }

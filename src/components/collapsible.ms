@@ -108,7 +108,7 @@ export function Collapsible(props: {
 		setMeasured(e.height);
 		if (waiting && e.height > 0) { run(1); }
 	};
-	return View({ style: outer, children: View({ style: inner, onLayout: layout, children: props.children }) });
+	return element(<View style={outer}><View style={inner} onLayout={layout}>{props.children}</View></View>);
 }
 
 export function ExpansionTile(props: {
@@ -166,7 +166,7 @@ export function ExpansionTile(props: {
 			<Text style={titleStyle}>{title()}</Text>
 			<Text style={subtitleStyle}>{subtitle()}</Text>
 		</View>);
-	const leadingBox: NeonNode = leading === null ? View({}) : View({ style: accessor((): Style => ({ marginRight: 16 })), children: leading });
+	const leadingBox: NeonNode = leading === null ? element(<View />) : element(<View style={{ marginRight: 16 }}>{leading}</View>);
 	const headerStyle = (): Style => ({
 		flexDirection: "row", alignItems: "center", minHeight: TILE_MIN_HEIGHT, paddingLeft: 16, paddingRight: 16,
 	});
@@ -181,10 +181,7 @@ export function ExpansionTile(props: {
 		duration: accessor((): number => durationProp === null ? EXPANSION_MS : durationProp()),
 		easing: Easing.ease,
 		progress: turns,
-		children: View({
-			style: accessor((): Style => paddingProp === null ? {} : { padding: paddingProp() }),
-			children: props.children,
-		}),
+		children: element(<View style={paddingProp === null ? {} : { padding: paddingProp() }}>{props.children}</View>),
 	});
 	const userStyle = props.style;
 	const outer = accessor((): Style => {
@@ -192,7 +189,7 @@ export function ExpansionTile(props: {
 		const base: Style = fill === null ? {} : { backgroundColor: fill() };
 		return userStyle === null ? base : mergeStyle(base, userStyle());
 	});
-	return View({ style: outer, children: element(<>{header}{body}</>) });
+	return element(<View style={outer}>{header}{body}</View>);
 }
 
 export function Accordion<T>(props: {
@@ -242,11 +239,9 @@ export function Accordion<T>(props: {
 			easing: props.easing,
 			children: renderContent(item, index, active),
 		});
-		const title: NeonNode = titleRender === null ? View({}) : titleRender(item, index, active);
-		return View({
-			style: accessor((): Style => containerProp === null ? {} : containerProp()),
-			children: element(<>{title}{header}{body}</>),
-		});
+		const title: NeonNode = titleRender === null ? element(<View />) : titleRender(item, index, active);
+		return element(<View style={containerProp === null ? {} : containerProp()}>{title}{header}{body}</View>);
 	};
-	return View({ style: props.style, children: For<T>({ each: sections, children: section }) });
+	const panels = For<T>({ each: sections, children: section });
+	return element(<View style={props.style}>{panels}</View>);
 }

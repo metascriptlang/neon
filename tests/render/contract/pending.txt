@@ -13,7 +13,7 @@ a pending prop that rejects
   plain: 
   end: gone in -+1/'' -0/'no luck' -<text>
 pending with no Loading
-  mounted: body in +0/0/'in' +0/<text> +1/0/'1' +1/<text> +<view>
-  plain: -1/0/'1' +1/0/'5'
-  landed: +height:4px +opacity:5 +width:3px
+  mounted: body in +0/0/'in' +0/<text> +1/0/'1' +1/<text> +<view> +height:4px +opacity:1
+  plain: -1/0/'1' -opacity:1 +1/0/'5' +opacity:5
+  landed: +width:3px
   end: gone in -0/0/'in' -0/<text> -1/0/'5' -1/<text> -<view> -height:4px -opacity:5 -width:3px

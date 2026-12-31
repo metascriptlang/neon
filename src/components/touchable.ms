@@ -1,6 +1,7 @@
 // RN's legacy touchables (Libraries/Components/Touchable/*.js) over Pressable:
 // the same press lifecycle, plus the feedback each one paints while pressed.
 
+import { element } from "../macros/ui/element";
 import { NeonEvent } from "../render/event";
 import { Style, layerStyles } from "../render/style";
 import { Accessor, accessor, createSignal } from "../core/signal";
@@ -131,7 +132,7 @@ export function TouchableHighlight(props: TouchableHighlightProps): NeonNode {
 		const pressedOpacity = active === null ? 0.85 : active();
 		return { opacity: feedback.pressed() ? pressedOpacity : 1 };
 	});
-	const child = View({ style: childStyle, children: props.children });
+	const child = element(<View style={childStyle}>{props.children}</View>);
 	return touchable(props, feedback, style, child);
 }
 

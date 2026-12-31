@@ -237,10 +237,7 @@ export function ReorderableFlatList<T>(props: {
 	};
 
 	const header = props.ListHeaderComponent;
-	const measuredHeader: NeonNode | null = header === null ? null : View({
-		children: header,
-		onLayout: (e: NeonEvent): void => { headerLength = e.height; },
-	});
+	const measuredHeader: NeonNode | null = header === null ? null : element(<View onLayout={(e: NeonEvent): void => { headerLength = e.height; }}>{header}</View>);
 	return FlatList<T>({
 		data,
 		renderItem: renderRow,
