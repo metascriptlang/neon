@@ -10,7 +10,6 @@ import { runApp } from "../../src/platform/native/host";
 import { hostsOnly } from "./driver.h";
 
 when (macos || ios) { @compile("./driver.m", "-fobjc-arc"); }
-when (neonSwiftUI) { import "../../src/platform/swiftui/library"; }
 
 const WORDS = [
 	"Lunch at noon", "The build is green again after the fix to the scroller",

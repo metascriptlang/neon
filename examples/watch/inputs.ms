@@ -7,7 +7,6 @@ import { Style } from "../../src/render/style";
 import { useKeyboard, useSafeAreaInsets } from "../../src/render/environment";
 import { Pressable, ScrollView, Text, TextInput, TextInputHandle, TextSelection, View } from "../../src/components/primitives";
 import { runApp } from "../../src/platform/native/host";
-import "../../src/platform/swiftui/library";
 
 const field: Style = { fontSize: 16, color: "#ffffff", backgroundColor: "#212633", borderRadius: 10, padding: 8, marginBottom: 6 };
 

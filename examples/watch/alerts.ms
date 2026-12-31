@@ -11,7 +11,6 @@ import { AppState } from "../../src/api/appState";
 import { PixelRatio } from "../../src/api/pixelRatio";
 import { Platform } from "../../src/api/platform";
 import { runApp } from "../../src/platform/native/host";
-import "../../src/platform/swiftui/library";
 
 function App(): NeonNode {
 	const insets = useSafeAreaInsets();

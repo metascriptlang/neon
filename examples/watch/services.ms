@@ -13,7 +13,6 @@ import { Haptics, NotificationFeedbackType } from "../../src/api/haptics";
 import { getTimeZone } from "../../src/api/localization";
 import { Vibration } from "../../src/api/vibration";
 import { runApp } from "../../src/platform/native/host";
-import "../../src/platform/swiftui/library";
 
 function App(): NeonNode {
 	const insets = useSafeAreaInsets();

@@ -7,7 +7,6 @@ import { Style } from "../../src/render/style";
 import { useColorScheme, useSafeAreaInsets } from "../../src/render/environment";
 import { ScrollView, Text, View } from "../../src/components/primitives";
 import { runApp } from "../../src/platform/native/host";
-import "../../src/platform/swiftui/library";
 
 const line: Style = { fontSize: 15, color: "#ffffff", marginBottom: 6 };
 const LONG = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen";

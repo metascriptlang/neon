@@ -8,7 +8,6 @@ import { useSafeAreaInsets } from "../../src/render/environment";
 import { Image } from "../../src/components/image";
 import { ScrollView, Text, View } from "../../src/components/primitives";
 import { runApp } from "../../src/platform/native/host";
-import "../../src/platform/swiftui/library";
 
 const PHOTO = "https://www.gstatic.com/webp/gallery/1.jpg";
 const MISSING = "https://www.gstatic.com/webp/gallery/missing.jpg";

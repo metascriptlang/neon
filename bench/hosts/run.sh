@@ -5,21 +5,14 @@ set -eu
 cd "$(dirname "$0")/../.."
 what=$1; shift
 hosts=${*:-uikit swiftui}
-target=arm64-apple-ios18.0-simulator sdk=$(xcrun -sdk iphonesimulator --show-sdk-path) h=src/platform/swiftui
-frameworks="UIKit Foundation CoreGraphics CoreText QuartzCore CoreImage AudioToolbox AVFoundation AVKit CoreLocation CoreMedia Network PhotosUI UniformTypeIdentifiers UserNotifications WebKit"
+target=arm64-apple-ios18.0-simulator sdk=$(xcrun -sdk iphonesimulator --show-sdk-path)
 one() {
 	local host=$1 b=out/hosts/$1 flags=
 	mkdir -p "$b/Hosts.app"
 	[ "$host" = uikit ] || flags=-d:neonSwiftUI
-	msc build bench/hosts/rows.ms --release --lto=off --os=ios --cpu=arm64 --app=staticlib $flags --cache-dir="$b/cache" "--cc=$(xcrun --find clang)" \
-		"--passC=-target $target -isysroot \"$sdk\"" --output="$b/program.a" > "$b/build.log" 2>&1 || { grep -A6 "error" "$b/build.log" | head -40; return 1; }
-	if [ "$host" = uikit ]; then
-		echo 'void MsMain(void); int main(void) { MsMain(); return 0; }' > "$b/main.c"
-		xcrun -sdk iphonesimulator clang -target $target "$b/main.c" -ObjC "$b/program.a" $(for f in $frameworks; do printf ' -framework %s' $f; done) -lc++ -o "$b/Hosts.app/Hosts"
-	else
-		xcrun -sdk iphonesimulator swiftc -swift-version 5 -target $target -O -parse-as-library -import-objc-header $h/glue.h $h/neonHost.swift $h/app.swift \
-			-Xlinker -ObjC "$b/program.a" -framework CoreText -lc++ -o "$b/Hosts.app/Hosts"
-	fi
+	xcrun -sdk iphonesimulator clang -target $target -c tools/simulatorMain.c -o "$b/main.o"
+	PLATFORM_NAME=iphonesimulator msc build bench/hosts/rows.ms --release --lto=off --os=ios --cpu=arm64 $flags --cache-dir="$b/cache" "--cc=$(xcrun --find clang)" \
+		"--passC=-target $target -isysroot \"$sdk\"" "--link=$b/main.o" --output="$b/Hosts.app/Hosts" > "$b/build.log" 2>&1 || { grep -A6 "error" "$b/build.log" | head -40; return 1; }
 	plutil -create xml1 "$b/Hosts.app/Info.plist"
 	for pair in CFBundleExecutable=Hosts CFBundleIdentifier=dev.neon.hosts.$host CFBundleName=$host CFBundlePackageType=APPL CFBundleShortVersionString=1.0 CFBundleVersion=1 MinimumOSVersion=18.0; do
 		plutil -insert "${pair%%=*}" -string "${pair#*=}" "$b/Hosts.app/Info.plist"

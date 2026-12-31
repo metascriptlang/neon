@@ -6,7 +6,6 @@ import { NeonNode } from "../../src/render/node";
 import { useSafeAreaInsets } from "../../src/render/environment";
 import { Pressable, ScrollView, Text, View } from "../../src/components/primitives";
 import { runApp } from "../../src/platform/native/host";
-import "../../src/platform/swiftui/library";
 
 function Card(props: { index: number }): NeonNode {
 	const [marked, setMarked] = createSignal(false);

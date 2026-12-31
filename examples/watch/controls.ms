@@ -8,7 +8,6 @@ import { ScrollView, Text, View } from "../../src/components/primitives";
 import { Switch } from "../../src/components/switch";
 import { ActivityIndicator } from "../../src/components/activityIndicator";
 import { runApp } from "../../src/platform/native/host";
-import "../../src/platform/swiftui/library";
 
 const row: Style = { flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 44 };
 const name: Style = { fontSize: 15, color: "#ffffff" };
