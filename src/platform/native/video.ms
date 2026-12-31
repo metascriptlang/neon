@@ -1,9 +1,10 @@
 import { registerNativeElement } from "./elements";
 import { androidLibrary } from "../../../../ion/src/android";
 import { niVideoCreate } from "./components.h";
+import { foreignView } from "./foreign";
 import "../android/library";
 
-when (ios && !neonSwiftUI) {
+when (ios) {
 	@compile("../ios/video.m", "-fobjc-arc");
 	@compile("../ios/layerTracks.m", "-fobjc-arc");
 	@passL("-framework AVFoundation");
@@ -20,4 +21,4 @@ when (ios && !neonSwiftUI) {
 	@passL("-framework CoreMedia");
 }
 
-registerNativeElement("video", { create: (): Ptr<void> | null => niVideoCreate(), sizesItself: false });
+registerNativeElement("video", { create: (): Ptr<void> | null => foreignView(niVideoCreate()), sizesItself: false });

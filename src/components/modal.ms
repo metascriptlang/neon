@@ -9,7 +9,7 @@ import { Host, HostNode } from "../render/hostTypes";
 import { portalNode } from "../render/portal";
 import { modalTag } from "../render/hostModal";
 
-when (c && !server && ((ios && !neonSwiftUI) || android || (macos && !testBuild) || (windows && !testBuild))) {
+when (c && !server && (ios || android || (macos && !testBuild) || (windows && !testBuild))) {
 	import "../platform/native/modal";
 }
 

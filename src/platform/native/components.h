@@ -18,4 +18,7 @@ void *niCameraCreate(void);
 // sized by layout only.
 void *niSvgCreate(void);
 
+// The SwiftUI host alone: a component view of UIKit's or AppKit's, as a node of that host. Takes the view.
+void *neonForeign(void *view);
+
 #endif

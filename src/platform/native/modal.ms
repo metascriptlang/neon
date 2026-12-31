@@ -8,7 +8,7 @@ when (ios && !neonSwiftUI) {
 } else when (android) {
 	androidLibrary("../android/modal");
 	@compile("../android/widgets.c");
-} else when (macos && !testBuild) {
+} else when (macos && !testBuild && !neonSwiftUI) {
 	import "../macos/library";
 	@compile("../macos/modal.m", "-fobjc-arc");
 } else when (windows && !testBuild) {

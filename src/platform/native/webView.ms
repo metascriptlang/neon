@@ -1,9 +1,10 @@
 import { registerNativeElement } from "./elements";
 import { androidLibrary } from "../../../../ion/src/android";
 import { niWebViewCreate } from "./components.h";
+import { foreignView } from "./foreign";
 import "../android/library";
 
-when (ios && !neonSwiftUI) {
+when (ios) {
 	@compile("../ios/webView.m", "-fobjc-arc");
 	@compile("../ios/layerTracks.m", "-fobjc-arc");
 	@passL("-framework WebKit");
@@ -16,4 +17,4 @@ when (ios && !neonSwiftUI) {
 	@passL("-framework WebKit");
 }
 
-registerNativeElement("webview", { create: (): Ptr<void> | null => niWebViewCreate(), sizesItself: false });
+registerNativeElement("webview", { create: (): Ptr<void> | null => foreignView(niWebViewCreate()), sizesItself: false });

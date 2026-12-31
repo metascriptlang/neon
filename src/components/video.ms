@@ -10,7 +10,7 @@ import { setAttr } from "../render/hostAttrs";
 
 when (js && !server) {
 	import "../platform/browser/media";
-} else when (c && !server && ((ios && !neonSwiftUI) || android || (macos && !testBuild))) {
+} else when (c && !server && (ios || android || (macos && !testBuild))) {
 	import "../platform/native/video";
 }
 
