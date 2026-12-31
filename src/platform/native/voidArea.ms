@@ -1,4 +1,5 @@
 import { registerNativeElement } from "./elements";
+import { foreignView, platformView } from "./foreign";
 import { batched, installVoidAreas } from "./host";
 import { niRequestFrame } from "./bridge.h";
 import {
@@ -19,8 +20,19 @@ import { TouchGesture } from "../sokol/touch";
 import { canvasFont } from "../sokol/canvasFont";
 import { AreaFace } from "../void/areaFace";
 
-when (ios && !neonSwiftUI) {
-	@compile("../ios/voidArea.m", "-fobjc-arc");
+when (ios) {
+	@compile("../apple/voidArea.m", "-fobjc-arc");
+	when (!voidWatch) {
+		@compile("../ios/layerTracks.m", "-fobjc-arc");
+	}
+} else when (macos && !testBuild) {
+	import "../macos/library";
+	import { niLastVoidAreaPointer, niVoidAreaTookWheel } from "./voidArea.h";
+	import { DOM_DELTA_LINE, DOM_DELTA_PIXEL } from "../../render/event";
+	import { AreaPointerEvent, AreaPointerKind } from "../../render/voidAreaHandle";
+	import { deliverPointer } from "../void/windowHost";
+	import { flush } from "../../core/runtime";
+	@compile("../apple/voidArea.m", "-fobjc-arc");
 }
 
 extern function niSetVoidAreaHandler(handler: () => void): void;
@@ -133,7 +145,7 @@ function resize(owner: NativeArea): void {
 	const scale = niLastVoidAreaScale();
 	deliverAreaResize(owner.area, width, height, scale as float64);
 	if (owner.gpu === ViewInvalid) {
-		owner.gpu = viewCreate(niVoidAreaLayer(owner.view), width, height, scale);
+		owner.gpu = viewCreate(niVoidAreaLayer(platformView(owner.view)), width, height, scale);
 	} else {
 		viewResize(owner.gpu, width, height, scale);
 	}
@@ -163,8 +175,32 @@ function touches(): AppTouch[] {
 	return out;
 }
 
+when (macos && !testBuild) {
+	enum MouseField { Kind, X, Y, Dx, Dy, Lines, Button, Mods }
+
+	function mouse(a: WindowArea): void {
+		const at = (field: MouseField): float64 => niLastVoidAreaPointer(field as int32);
+		const kind = at(MouseField.Kind);
+		const e: AreaPointerEvent = {
+			kind: kind < 2 ? AreaPointerKind.Button : kind === 2 ? AreaPointerKind.Motion : kind === 3 ? AreaPointerKind.Wheel : AreaPointerKind.Leave,
+			pixelX: at(MouseField.X), pixelY: at(MouseField.Y), button: at(MouseField.Button) as int32, pressed: kind === 0,
+			dx: at(MouseField.Dx), dy: at(MouseField.Dy), deltaMode: at(MouseField.Lines) !== 0 ? DOM_DELTA_LINE : DOM_DELTA_PIXEL,
+			mods: (at(MouseField.Mods) as uint16) as BitSet<AreaKeyMod>,
+		};
+		if (e.kind !== AreaPointerKind.Wheel) {
+			deliverPointer(a, e);
+			return;
+		}
+		// Told at once whether the area took it, so that the ScrollView around it hears the rest.
+		const points: float64 = e.deltaMode === DOM_DELTA_PIXEL ? a.scale : 1.0;
+		const taken = flush((): boolean => a.vh.wheel((e.pixelX / a.scale) as float32, (e.pixelY / a.scale) as float32,
+			(e.dx / points) as float32, (e.dy / points) as float32, e.deltaMode, (e.mods as uint16) as number));
+		niVoidAreaTookWheel(taken ? 1 : 0);
+	}
+}
+
 function onAreaEvent(): void {
-	const owner = areaOfView(niLastVoidAreaView() as Ptr<void>);
+	const owner = areas.find((a: NativeArea): boolean => platformView(a.view) === niLastVoidAreaView());
 	if (owner === null) { return; }
 	const event = niLastVoidAreaEvent();
 	batched((): void => {
@@ -172,11 +208,15 @@ function onAreaEvent(): void {
 			resize(owner as NativeArea);
 			return;
 		}
+		when (macos && !testBuild) {
+			mouse((owner as NativeArea).area);
+			return;
+		}
 		(owner as NativeArea).touch.deliver(touchType(event), touches(), 0 as BitSet<AreaKeyMod>);
 	});
 }
 
-registerNativeElement("void", { create: (): Ptr<void> | null => niVoidAreaCreate(), sizesItself: false });
+registerNativeElement("void", { create: (): Ptr<void> | null => foreignView(niVoidAreaCreate()), sizesItself: false });
 embedRegister(initGpu, drawCurrent);
 niSetVoidAreaHandler(onAreaEvent);
 installVoidAreas({ open, frame: drawOwed });

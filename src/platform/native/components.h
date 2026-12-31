@@ -21,5 +21,6 @@ void *niSvgCreate(void);
 // The SwiftUI host alone: a component view of UIKit's or AppKit's, as a node of that host. Takes the view.
 void *neonForeign(void *view);
 void *neonAccessory(void *view);
+void *neonForeignView(void *node);
 
 #endif
