@@ -89,6 +89,7 @@ SwiftUI places and draws; where it could not match the older hosts, their own co
 - A Mac reports dark mode, and draws a Switch's `trackColorOff`.
 - A `<Void>` clears to its own `backgroundColor`, to black on the older hosts.
 - A row far from the screen is not in the accessibility tree, and XCTest does not find it.
+- XCTest finds what `accessibilityElementsHidden` hides, and the text inside an accessible view, as elements of their own. SwiftUI does so by itself (iOS 26.5, an app of plain SwiftUI with `accessibilityHidden(true)` and with `accessibilityElement(children: .ignore)`). A walk of the tree inside the app finds neither. A UI test written for UIKit that asserts their absence fails: `ControlsUITests`, `GalleryUITests`.
 - On a watch: no focus or blur event, no clipboard, one tap for every haptic, no camera, no share sheet (`Share.share` stops the program with an error). `Platform.OS` reads `ios`. It opens `tel:` and `sms:` alone.
 
 ## Traps
@@ -96,6 +97,10 @@ SwiftUI places and draws; where it could not match the older hosts, their own co
 - **Each node is one SwiftUI view, whatever it holds.** `Placed` pairs views with nodes by their order.
 - A child view with the same `model` is not drawn again unless it reads `model.drawn`.
 - `.opacity` fades each child alone; `.compositingGroup()` before it fades the group.
+- `UIHostingConfiguration` makes one element of all it holds for a screen reader, unless its content is told to `.contain`.
+- Move a hosted view by `UIView.transform3D` and not by its layer: only then does SwiftUI tell a screen reader the new place.
+- AppKit takes the text out of its field editor after it has told the blur. A field that leaves the window before that is empty when it comes back.
+- An input loses the focus when a view above it changes its kind of place (`Model.whole`), so `tellInput` decides that when the input is added.
 - `accessibilityAction` makes a view a button. SwiftUI takes a paragraph's direction from its first letter only. Both roots force left to right, because Yoga has mirrored already.
 - AppKit resets a layer's transform when its view enters a window and at each resize. SwiftUI's own macOS views count y from the bottom, so a moved layer needs a flipped parent: read off the layer the values look right while the picture goes the other way.
 - `UIHostingConfiguration` applies the safe area. UIKit does not hit a control moved outside its frame unless `point(inside:)` says so. A hosted `UIView` gets no `setBounds:`.
