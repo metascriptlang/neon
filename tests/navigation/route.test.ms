@@ -4,6 +4,7 @@ import {
 	GuardDecision,
 	RouteDef,
 	RouteEntry,
+	RouteNode,
 	RouteMatch,
 	RouteTree,
 	route,
@@ -423,4 +424,174 @@ test "static paths list every leaf without params and expand the enumerated ones
 	if (listed.ok) {
 		assert listed.value.join(" ") === "/ /about /blog /posts/a /posts/b%20c /users/1 /users/2";
 	}
+}
+
+function adversarial(): RouteEntry[] {
+	const entries: RouteEntry[] = [
+		leaf(path("*")),
+		leaf(path("a/*rest")),
+		{ node: route<UserParams>(":id", { params: userCodec }).node },
+		leaf(path(":slug")),
+		leaf(path("a/:y")),
+		leaf(path("a/b/*tail")),
+		leaf(path("A/b")),
+		leaf(path("/")),
+		leaf(path(":lang?/about")),
+		leaf(path("x/:p?/:q?")),
+		leaf(path("café")),
+		leaf(path("日本/:town")),
+		leaf(path("sp ace")),
+		leaf(path("100%")),
+		leaf(path("%zz")),
+		leaf(path("a%20b")),
+		leaf(path("trail/")),
+		leaf(path("//lead")),
+		leaf(path("q[1]\"")),
+		leaf(path("-_.!~$&'()*+,:;=@")),
+	];
+	const group: RouteEntry[] = [leaf(path("")), leaf(path(":tab")), leaf(path("new"))];
+	entries.push({ node: path("g").node, children: [{ node: path(null).node, children: group }] });
+	return entries;
+}
+
+function holds(entry: RouteEntry, node: RouteNode): boolean {
+	return entry.node === node || (entry.children ?? []).some((child: RouteEntry): boolean => holds(child, node));
+}
+
+function rankedAt(tree: RouteTree, entries: RouteEntry[], address: string): string {
+	const absent: RouteNode[] = [];
+	const shown: string[] = [];
+	while (true) {
+		const found = tree.resolve(address, absent);
+		if (!found.ok) {
+			if (absent.length === 0 || found.error !== RoutingError.NoMatch) { shown.push(found.error.toString()); }
+			return shown.join(" > ");
+		}
+		const last = found.value.match.chain[found.value.match.chain.length - 1];
+		const top = entries.find((entry: RouteEntry): boolean => holds(entry, last.node));
+		const outer = top!.node === last.node ? "" : top!.node.pattern! + "/";
+		shown.push(outer + last.node.pattern! + (last.params.size > 0 ? "{" + text(last.params) + "}" : ""));
+		absent.push(last.node);
+	}
+}
+
+const RANKED: [string, string][] = [
+	["", "/ > *"],
+	["/", "/ > *"],
+	["//", "NoMatch"],
+	["/a", "a/*rest{rest=} > :slug{slug=a} > *"],
+	["/a/", "a/*rest{rest=} > :slug{slug=a} > *"],
+	["/a//b", "NoMatch"],
+	["/A/B", "A/b > a/b/*tail{tail=} > a/:y{y=B} > a/*rest{rest=B} > *"],
+	["/a/b/c/d/", "a/b/*tail{tail=c/d} > a/*rest{rest=b/c/d} > *"],
+	["/a/b?x=1#h", "A/b > a/b/*tail{tail=} > a/:y{y=b} > a/*rest{rest=b} > *"],
+	["/7", ":id{id=7} > :slug{slug=7} > *"],
+	["/seven", ":slug{slug=seven} > *"],
+	["/7/8", "*"],
+	["/about", ":lang?/about > :slug{slug=about} > *"],
+	["/vi/about", ":lang?/about{lang=vi} > *"],
+	["/x", "x/:p?/:q? > :slug{slug=x} > *"],
+	["/x/1", "x/:p?/:q?{p=1} > *"],
+	["/x/1/2", "x/:p?/:q?{p=1;q=2} > *"],
+	["/x/1/2/3", "*"],
+	["/x//2", "NoMatch"],
+	["/café", ":slug{slug=café} > *"],
+	["/caf%C3%A9", "café > :slug{slug=café} > *"],
+	["/caf%c3%a9", "café > :slug{slug=café} > *"],
+	["/CAFÉ", ":slug{slug=CAFÉ} > *"],
+	["/日本/x", "*"],
+	["/%E6%97%A5%E6%9C%AC/%E4%BA%AC", "日本/:town{town=京} > *"],
+	["/sp ace", ":slug{slug=sp ace} > *"],
+	["/sp%20ace", "sp ace > :slug{slug=sp ace} > *"],
+	["/100%25", "100% > :slug{slug=100%} > *"],
+	["/100%", "InvalidAddress"],
+	["/%zz", "InvalidAddress"],
+	["/%25zz", "%zz > :slug{slug=%zz} > *"],
+	["/%25ZZ", "%zz > :slug{slug=%ZZ} > *"],
+	["/a%20b", ":slug{slug=a b} > *"],
+	["/a%2520b", "a%20b > :slug{slug=a%20b} > *"],
+	["/a%2Fb", ":slug{slug=a/b} > *"],
+	["/trail", "trail/ > :slug{slug=trail} > *"],
+	["/trail/", "trail/ > :slug{slug=trail} > *"],
+	["/lead", "//lead > :slug{slug=lead} > *"],
+	["//lead", "NoMatch"],
+	["/q%5B1%5D%22", "q[1]\" > :slug{slug=q[1]\"} > *"],
+	["/-_.!~$&'()*+,:;=@", "-_.!~$&'()*+,:;=@ > :slug{slug=-_.!~$&'()*+,:;=@} > *"],
+	["/%F0%9F", "InvalidAddress"],
+	["/%", "InvalidAddress"],
+	["/g", "g/ > :slug{slug=g} > *"],
+	["/g/new", "g/new > g/:tab{tab=new} > *"],
+	["/g/other", "g/:tab{tab=other} > *"],
+];
+
+test "every address meets the routes of a mixed table in one order: static, param, splat, then as declared" {
+	const entries = adversarial();
+	const tree = createRouteTree(entries);
+	for (const [address, expected] of RANKED) {
+		const shown = rankedAt(tree, entries, address);
+		assert shown === expected, address + " meets " + shown;
+	}
+	const listed = tree.staticPaths();
+	assert listed.ok;
+	if (listed.ok) {
+		assert listed.value.join(" ") === "/A/b / /about /x /caf%C3%A9 /sp%20ace /100%25 /%25zz /a%2520b /trail /lead /q%5B1%5D%22 /-_.!~$&'()*+,:;=@ /g /g/new", listed.value.join(" ");
+	}
+}
+
+test "routes of one shape are tried in the order they are declared, whatever stands between them" {
+	const entries: RouteEntry[] = [];
+	const expected: string[] = [];
+	for (let i: int32 = 0; i < 40; i += 1) {
+		entries.push({ node: route<UserParams>(":id", { params: userCodec, status: 200 + i }).node });
+		entries.push(leaf(path("s" + i)));
+		expected.push(String(200 + i));
+	}
+	const last = path(":slug", { status: 299 });
+	entries.push(leaf(last));
+	const tree = createRouteTree(entries);
+	const absent: RouteNode[] = [];
+	const statuses: string[] = [];
+	for (let i: int32 = 0; i < 40; i += 1) {
+		const found = tree.resolve("/7", absent);
+		assert found.ok;
+		if (found.ok) {
+			statuses.push(String(found.value.status));
+			absent.push(found.value.match.chain[0].node);
+		}
+	}
+	assert statuses.join(" ") === expected.join(" "), statuses.join(" ");
+	assert matched(tree, "/S39").chain[0].node === entries[79].node;
+	assert matched(tree, "/ada").chain[0].node === last.node;
+}
+
+test "an empty table matches nothing, and one route only itself" {
+	const none = createRouteTree([]);
+	assert chainOf(none, "/") === "NoMatch";
+	assert chainOf(none, "/a") === "NoMatch";
+	const nothing = none.staticPaths();
+	assert nothing.ok && nothing.value.length === 0;
+	const one = createRouteTree([leaf(path("a"))], "/base/");
+	assert chainOf(one, "/base/A/") === "/base/a";
+	assert chainOf(one, "/a") === "NoMatch";
+	assert chainOf(one, "/base") === "NoMatch";
+}
+
+test "with several conflicts the first one declared is named" {
+	const typed = (pattern: string): RouteEntry => ({ node: route<UserParams>(pattern, { params: userCodec }).node });
+	const shapes = failure((): RouteTree => createRouteTree([
+		typed("u/:a"), leaf(path("z")), leaf(path("u/:b")), leaf(path("w")), typed("U/:c"), leaf(path("u/:d")), leaf(path("Z")),
+	]));
+	assert shapes === "routing: \"/u/:b\" and \"/U/:c\" match the same addresses", shapes;
+	const expanded = failure((): RouteTree => createRouteTree([
+		leaf(path("é")), leaf(path(":a?/:b?")), leaf(path("c%")), leaf(path(":x/:y")), leaf(path("")),
+	]));
+	assert expanded === "routing: \"/:a?/:b?\" and \"/:x/:y\" match the same addresses", expanded;
+	const twice = path("t/:id");
+	const reused = failure((): RouteTree => createRouteTree([
+		leaf(path("same")), leaf(path("same")), leaf(twice), { node: path("n/:id").node, children: [leaf(twice)] },
+	]));
+	assert reused === "routing: one route is declared at \"/t/:id\" and at \"/n/:id/t/:id\"", reused;
+	const itself = path("own");
+	const inner = failure((): RouteTree => createRouteTree([{ node: itself.node, children: [leaf(itself)] }]));
+	assert inner === "routing: one route is declared at \"/own\" and at \"/own/own\"", inner;
 }
