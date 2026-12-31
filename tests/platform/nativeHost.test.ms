@@ -1397,21 +1397,30 @@ test "setStyleProp repaints a paint field without a layout pass and lays out a l
 	nmTeardown();
 }
 
-test "a full style write leaves an unchanged paint field alone on the view, so a value animating it keeps running" {
+test "a style write leaves an unchanged paint field alone on the view, so a value animating it keeps running" {
 	const [bg, setBg] = createSignal<string>("#ff0000");
 	const [width, setWidth] = createSignal<number>(100);
-	const app = (): NeonNode => <Pressable style={{ height: 40, opacity: 0.5, backgroundColor: bg(), width: width() }} />;
-	runApp(app);
-	nmLoop();
-	const writes = nmOpacityWrites();
-	setBg("#00ff00");
-	flush();
-	nmLoop();
-	setWidth(60);
-	flush();
-	nmLoop();
-	assert nmOpacityWrites() === writes, "unchanged opacity is not rewritten: " + (nmOpacityWrites() - writes).toString();
-	nmTeardown();
+	const apps: (() => NeonNode)[] = [
+		(): NeonNode => <Pressable style={{ height: 40, opacity: 0.5, backgroundColor: bg(), width: width() }} />,
+		(): NeonNode => <View style={{ height: 40, opacity: 0.5, backgroundColor: bg(), width: width() }} />,
+		(): NeonNode => <View style={accessor((): Style => ({ height: 40, opacity: 0.5, backgroundColor: bg(), width: width() }))} />,
+	];
+	for (let i = 0; i < apps.length; i += 1) {
+		setBg("#ff0000");
+		setWidth(100);
+		flush();
+		runApp(apps[i]);
+		nmLoop();
+		const writes = nmOpacityWrites();
+		setBg("#00ff00");
+		flush();
+		nmLoop();
+		setWidth(60);
+		flush();
+		nmLoop();
+		assert nmOpacityWrites() === writes, `unchanged opacity is not rewritten in ${i}: ` + (nmOpacityWrites() - writes).toString();
+		nmTeardown();
+	}
 }
 
 test "a <Void> mounts its fallback on a native host whose app does not import the native Void area" {

@@ -1391,7 +1391,7 @@ export function createNativeHost(): NativeHost {
 	return nativeHostOf(mainRoot);
 }
 
-function writeStyle(r: NativeRoot, n: NativeNode, style: Style): void {
+function writeStyle(r: NativeRoot, n: NativeNode, style: Style, paintUnchanged: boolean = false): void {
 	const zIndex = style.zIndex ?? 0;
 	if (zIndex !== n.zIndex) {
 		const p = tree.parentOf(n);
@@ -1411,7 +1411,7 @@ function writeStyle(r: NativeRoot, n: NativeNode, style: Style): void {
 	}
 	writeTextInsets(n, style);
 	n.flex = intrinsicFlex(n, nativeFlexStyle(style, kindOf(n)));
-	applyPaint(n, style, prev === style ? null : prev);
+	applyPaint(n, style, prev === style && !paintUnchanged ? null : prev);
 	if (n.isText && !n.isString && tree.spansOf(n) !== null) { refreshLabel(n); }
 	else if (n.isText) { remeasureText(n); }
 	if (isMounted(n)) { requestLayout(r); }
@@ -1488,7 +1488,7 @@ function nativeHostOf(r: NativeRoot): NativeHost {
 				const style: Style = n.styleCache !== null ? n.styleCache as Style : {};
 				setStyleField(style, name, value);
 				n.styleCache = style;
-				if (!paintOnly(n, name, style)) { writeStyle(r, n, style); }
+				if (!paintOnly(n, name, style)) { writeStyle(r, n, style, true); }
 			},
 			setStyleClass: null,
 			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
