@@ -762,7 +762,7 @@ export macro element(node: Node): Node {
 	let inComponent = false;
 	const readsNothing = [
 		"accessor", "createAsyncMemo", "createComponent", "createEffect", "createMemo", "createRenderEffect", "createSignal", "createStore",
-		"createTemplate", "getOwner", "mountTemplate", "onCleanup", "onSettled",
+		"createTemplate", "getOwner", "given", "mountTemplate", "onCleanup", "onSettled",
 	];
 	let optIdx = 0;
 	function presentKind(n: Node): string {

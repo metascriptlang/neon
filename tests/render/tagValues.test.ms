@@ -146,3 +146,10 @@ test "a handler and a child may be awaited" {
 	fireEvent(root.children[0], "onLayout");
 	assert log === "late;" && mockToString(root) === "<root><view><text>k</text></view></root>", mockToString(root);
 }
+
+function titled(title: string, on: (e: NeonEvent) => void): NeonNode { return element(<View onLayout={on}><Text>{title}</Text></View>); }
+
+test "a function that returns a tag is a child as the tag itself is, with no region kept for it" {
+	const outer = shown(element(<View>{titled("a", (e: NeonEvent): void => {})}</View>)).children[0];
+	assert outer.children.length === 1, outer.children.length.toString();
+}
