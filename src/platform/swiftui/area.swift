@@ -27,16 +27,30 @@ struct AreaView: View {
 	@GestureState private var touching = false
 
 	var body: some View {
-		shown
-			.frame(width: model.frame.width, height: model.frame.height)
-			.contentShape(Rectangle())
+		held
 			.onChange(of: model.frame.size, initial: true) { resize() }
-			.simultaneousGesture(DragGesture(minimumDistance: 0)
-				.updating($touching) { _, touching, _ in touching = true }
-				.onChanged { touch(area.down ? 2 : 1, $0.location) }
-				.onEnded { touch(3, $0.location) })
 			// A drag the system took away ends with no onEnded.
 			.onChange(of: touching) { if !touching { DispatchQueue.main.async { if area.down { touch(4, .zero) } } } }
+	}
+
+	// A drag keeps the ScrollView around it still, so in one the finger rests first, and a finger that moves at once scrolls.
+	@ViewBuilder private var held: some View {
+		let whole = shown.frame(width: model.frame.width, height: model.frame.height).contentShape(Rectangle())
+		if model.isScrolled {
+			whole.gesture(LongPressGesture(minimumDuration: 0.15).sequenced(before: finger).exclusively(before: SpatialTapGesture().onEnded {
+				touch(1, $0.location)
+				touch(3, $0.location)
+			}))
+		} else {
+			whole.gesture(finger)
+		}
+	}
+
+	private var finger: some Gesture {
+		DragGesture(minimumDistance: 0)
+			.updating($touching) { _, touching, _ in touching = true }
+			.onChanged { touch(area.down ? 2 : 1, $0.location) }
+			.onEnded { touch(3, $0.location) }
 	}
 
 	@ViewBuilder private var shown: some View {
@@ -57,6 +71,14 @@ struct AreaView: View {
 
 	private func tell(_ event: Int32, _ at: CGPoint) {
 		area.heard(Unmanaged.passUnretained(model).toOpaque(), event, Float(at.x), Float(at.y), Float(pixels))
+	}
+}
+
+private extension Model {
+	var isScrolled: Bool {
+		var at = parent
+		while let m = at { if m.kind == .scroll { return true }; at = m.parent }
+		return false
 	}
 }
 #endif
