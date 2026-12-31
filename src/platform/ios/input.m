@@ -4,13 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Under the SwiftUI host alone (../swiftui/input.m), so that the UIKit host stays as it was: key presses, a composition the
-// program's value and maxLength wait for, and a padding counted once (UITextField takes the text rectangle for its own size and
-// for the placeholder's place).
-#ifndef NEON_SWIFTUI
-#define NEON_SWIFTUI 0
-#endif
-
 // RN RCTNSWritingDirectionFromWritingDirection (RCTTextPrimitivesConversions.h:30, react-native 693e9628e8c):
 // auto is Natural, and a value it does not know is Natural too (conversions.h:630).
 NSWritingDirection neonWritingDirection(const char *value) {
@@ -64,7 +57,6 @@ static void setInputAccessoryID(UIView *input, const char *value) {
 
 // RN RCTTextInputComponentView.mm:444 textInputShouldChangeText and TextInputEventEmitter.cpp:116: a pasted text is no key.
 static void tellKey(UIView *input, NSString *text) {
-	if (!NEON_SWIFTUI) return;
 	neonInputEvent(input, 16, text.length == 0 ? @"Backspace" : [text isEqualToString:@"\n"] ? @"Enter" : [text isEqualToString:@"\t"] ? @"Tab" : text);
 }
 
@@ -85,7 +77,7 @@ static void showText(UIView<NeonComposing> *input, NSString *text, NSInteger car
 static void reportText(UIView<NeonComposing> *input, NSString *now) {
 	if (input.markedTextRange) {
 		input.neonComposed = YES;
-	} else if (NEON_SWIFTUI && input.neonComposed) {
+	} else if (input.neonComposed) {
 		input.neonComposed = NO;
 		if (input.neonMaxLength >= 0 && (NSInteger)now.length > input.neonMaxLength) {
 			now = cutTo(now, input.neonMaxLength);
@@ -103,10 +95,10 @@ static void reportText(UIView<NeonComposing> *input, NSString *now) {
 
 // The part of a typed or pasted text that maxLength leaves room for goes in, as in RN's textInputShouldChangeText.
 static BOOL allowChange(UIView<NeonComposing> *input, NSString *now, NSRange range, NSString *text) {
-	if (input.neonMaxLength < 0 || (NEON_SWIFTUI && (input.markedTextRange || text.length == 0))) return YES;
+	if (input.neonMaxLength < 0 || input.markedTextRange || text.length == 0) return YES;
 	NSInteger room = input.neonMaxLength - (NSInteger)(now.length - range.length);
 	if ((NSInteger)text.length <= room) return YES;
-	NSString *part = NEON_SWIFTUI ? cutTo(text, room) : @"";
+	NSString *part = cutTo(text, room);
 	if (part.length) {
 		showText(input, [now stringByReplacingCharactersInRange:range withString:part], (NSInteger)(range.location + part.length));
 		reportText(input, [now stringByReplacingCharactersInRange:range withString:part]);
@@ -115,7 +107,7 @@ static BOOL allowChange(UIView<NeonComposing> *input, NSString *now, NSRange ran
 }
 
 static BOOL holdsValue(UIView<NeonComposing> *input, NSString *text) {
-	input.neonHeldValue = NEON_SWIFTUI && input.markedTextRange && text.length ? text : nil;
+	input.neonHeldValue = input.markedTextRange && text.length ? text : nil;
 	return input.neonHeldValue != nil;
 }
 
@@ -144,14 +136,12 @@ static BOOL holdsValue(UIView<NeonComposing> *input, NSString *text) {
 
 - (CGRect)textRectForBounds:(CGRect)bounds { return UIEdgeInsetsInsetRect([super textRectForBounds:bounds], self.neonInsets); }
 - (CGRect)editingRectForBounds:(CGRect)bounds { return UIEdgeInsetsInsetRect([super editingRectForBounds:bounds], self.neonInsets); }
-- (CGRect)placeholderRectForBounds:(CGRect)bounds {
-	if (NEON_SWIFTUI) return [self textRectForBounds:bounds];
-	return UIEdgeInsetsInsetRect([super placeholderRectForBounds:bounds], self.neonInsets);
-}
+- (CGRect)placeholderRectForBounds:(CGRect)bounds { return [self textRectForBounds:bounds]; }
 
 - (CGSize)sizeThatFits:(CGSize)size {
+	// UITextField takes the text rectangle, padding and all, for its own size.
 	UIEdgeInsets insets = self.neonInsets;
-	if (NEON_SWIFTUI) self.neonInsets = UIEdgeInsetsZero;
+	self.neonInsets = UIEdgeInsetsZero;
 	CGSize fit = [super sizeThatFits:size];
 	self.neonInsets = insets;
 	return CGSizeMake(fit.width + insets.left + insets.right, fit.height + insets.top + insets.bottom);
