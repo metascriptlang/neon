@@ -1378,6 +1378,17 @@ int nimStoredAccessibility(const char *name, const char *value) {
 
 int nimLayoutsBuilt(void) { return g_layoutsBuilt; }
 
+static NeonView *labelled(NSView *view, NSString *label) {
+	if ([view isKindOfClass:NeonView.class] && [((NeonView *)view).accessibility[@"accessibilityLabel"] isEqualToString:label]) return (NeonView *)view;
+	for (NSView *child in view.subviews) {
+		NeonView *found = labelled(child, label);
+		if (found) return found;
+	}
+	return nil;
+}
+
+void *nimLabelled(void *content, const char *label) { return (__bridge void *)labelled((__bridge NSView *)content, @(label)); }
+
 void nimShutdown(void) {
 	g_inputStopped = YES;
 	g_cancelInputDrain = YES;

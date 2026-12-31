@@ -2,6 +2,8 @@
 #import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 #include "harness.h"
+#include "../../src/platform/native/bridge.h"
+#include "../../src/platform/macos/handoff.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdatomic.h>
@@ -10,7 +12,8 @@
 typedef struct {
 	char name[64];
 	int x, y, width, height, r, g, b, tolerance, minCount, maxCount;
-	BOOL count;
+	BOOL count, same;
+	int x2, y2;
 } Expectation;
 
 static const int kTolerance = 3;
@@ -39,6 +42,29 @@ void harnessExpectLines(const char *layout, const char *text, float fontSize, in
 	[g_sizes addObject:@[@(layout), @(text), @(fontSize), @(bold), @(maxWidth), @(lines)]];
 }
 
+// What the host's own text engine asks for: an NSLayoutManager on AppKit, and AppKit's string drawing on SwiftUI, whose
+// lines are a point or so further apart; a label of AppKit's is drawn by it too, 2 points from each side.
+static NSSize wantedSize(NSString *text, NSFont *font, CGFloat width, NSInteger lines) {
+	if (NSClassFromString(@"NeonSwiftUIRoot")) {
+		NSTextField *label = lines == 1 ? [NSTextField labelWithString:text] : [NSTextField wrappingLabelWithString:text];
+		label.font = font;
+		label.lineBreakMode = lines == 1 ? NSLineBreakByTruncatingTail : NSLineBreakByWordWrapping;
+		label.maximumNumberOfLines = lines;
+		NSSize size = [label.cell cellSizeForBounds:NSMakeRect(0, 0, width + 4, CGFLOAT_MAX)];
+		return NSMakeSize(size.width - 4, size.height);
+	}
+	NSTextStorage *storage = [[NSTextStorage alloc] initWithString:text attributes:@{NSFontAttributeName: font}];
+	NSLayoutManager *manager = [NSLayoutManager new];
+	NSTextContainer *container = [[NSTextContainer alloc] initWithSize:NSMakeSize(width, CGFLOAT_MAX)];
+	container.lineFragmentPadding = 0;
+	container.maximumNumberOfLines = (NSUInteger)lines;
+	if (lines > 0) container.lineBreakMode = NSLineBreakByTruncatingTail;
+	[manager addTextContainer:container];
+	[storage addLayoutManager:manager];
+	[manager ensureLayoutForTextContainer:container];
+	return [manager usedRectForTextContainer:container].size;
+}
+
 static int checkSize(NSArray *c) {
 	NSValue *found = g_layouts[c[0]];
 	if (!found) {
@@ -46,19 +72,10 @@ static int checkSize(NSArray *c) {
 		return 1;
 	}
 	NSFont *font = [NSFont systemFontOfSize:[c[2] doubleValue] weight:[c[3] intValue] ? NSFontWeightBold : NSFontWeightRegular];
-	NSTextStorage *storage = [[NSTextStorage alloc] initWithString:c[1] attributes:@{NSFontAttributeName: font}];
-	NSLayoutManager *manager = [NSLayoutManager new];
-	NSTextContainer *container = [[NSTextContainer alloc] initWithSize:NSMakeSize([c[4] doubleValue], CGFLOAT_MAX)];
-	container.lineFragmentPadding = 0;
-	container.maximumNumberOfLines = (NSUInteger)[c[5] intValue];
-	if ([c[5] intValue] > 0) container.lineBreakMode = NSLineBreakByTruncatingTail;
-	[manager addTextContainer:container];
-	[storage addLayoutManager:manager];
-	[manager ensureLayoutForTextContainer:container];
-	NSSize want = [manager usedRectForTextContainer:container].size, got = found.sizeValue;
+	NSSize want = wantedSize(c[1], font, [c[4] doubleValue], [c[5] intValue]), got = found.sizeValue;
 	CGFloat point = 1, slack = 0.01;
 	BOOL ok = got.width >= want.width - slack && got.width <= want.width + point + slack && got.height >= want.height - slack && got.height <= want.height + point + slack;
-	printf("%s %-28s layout %.2fx%.2f, NSLayoutManager %.2fx%.2f, allowed up to one point above\n", ok ? "ok  " : "FAIL", [c[0] UTF8String],
+	printf("%s %-28s layout %.2fx%.2f, the text engine %.2fx%.2f, allowed up to one point above\n", ok ? "ok  " : "FAIL", [c[0] UTF8String],
 		got.width, got.height, want.width, want.height);
 	return ok ? 0 : 1;
 }
@@ -88,6 +105,12 @@ void harnessExpect(const char *name, int x, int y, int r, int g, int b) {
 void harnessExpectCount(const char *name, int x, int y, int width, int height, int r, int g, int b, int tolerance, int minCount, int maxCount) {
 	Expectation *e = push(name);
 	*e = (Expectation){.x = x, .y = y, .width = width, .height = height, .r = r, .g = g, .b = b, .tolerance = tolerance, .minCount = minCount, .maxCount = maxCount, .count = YES};
+	snprintf(e->name, sizeof e->name, "%s", name);
+}
+
+void harnessExpectSame(const char *name, int x, int y, int x2, int y2, int width, int height) {
+	Expectation *e = push(name);
+	*e = (Expectation){.x = x, .y = y, .x2 = x2, .y2 = y2, .width = width, .height = height, .same = YES};
 	snprintf(e->name, sizeof e->name, "%s", name);
 }
 
@@ -146,6 +169,23 @@ int harnessSample(const char *title) {
 	int failures = 0;
 	for (int i = 0; i < g_expectationCount; i++) {
 		Expectation *e = &g_expectations[i];
+		if (e->same) {
+			const size_t row = CGBitmapContextGetBytesPerRow(ctx), length = (size_t)(e->width * scale) * 4;
+			const unsigned char *data = CGBitmapContextGetData(ctx), *blank = data + (size_t)(e->y * scale) * row + (size_t)(e->x * scale) * 4 + length - 4;
+			int others = 0, drawn = 0;
+			for (int y = 0; y < e->height * scale; y++) {
+				const unsigned char *a = data + (size_t)(e->y * scale + y) * row + (size_t)(e->x * scale) * 4;
+				const unsigned char *b = data + (size_t)(e->y2 * scale + y) * row + (size_t)(e->x2 * scale) * 4;
+				for (size_t at = 0; at < length; at += 4) {
+					others += abs(a[at] - b[at]) > 8 || abs(a[at + 1] - b[at + 1]) > 8 || abs(a[at + 2] - b[at + 2]) > 8;
+					drawn += memcmp(b + at, blank, 4) != 0;
+				}
+			}
+			BOOL ok = others == 0 && drawn > 0;
+			if (!ok) failures++;
+			printf("%s %-40s %d of %d drawn pixels differ\n", ok ? "ok  " : "FAIL", e->name, others, drawn);
+			continue;
+		}
 		if (e->count) {
 			int matched = 0;
 			for (int y = e->y; y < e->y + e->height; y++) {
@@ -315,21 +355,7 @@ static WKWebView *findWeb(NSView *view) {
 	return nil;
 }
 
-int32_t niMeasureInWindow(void *view);
-double niMeasurementX(void);
-double niMeasurementY(void);
-double niMeasurementW(void);
-double niMeasurementH(void);
-
-static NSView *labelled(NSView *view, NSString *label) {
-	if ([view respondsToSelector:NSSelectorFromString(@"accessibility")] &&
-		[[[view valueForKey:@"accessibility"] objectForKey:@"accessibilityLabel"] isEqualToString:label]) return view;
-	for (NSView *child in view.subviews) {
-		NSView *found = labelled(child, label);
-		if (found) return found;
-	}
-	return nil;
-}
+static void *labelled(const char *title, const char *label) { return nimLabelled((__bridge void *)windowTitled(title).contentView, label); }
 
 static NSBitmapImageRep *g_webShot = nil;
 static NSSize g_webShotSize;
@@ -375,44 +401,41 @@ int harnessLive(void) {
 	@autoreleasepool { return (int)g_watched.allObjects.count; }
 }
 
-const char *harnessMeasure(const char *title, const char *label) {
+static const char *measured(void *view) {
 	static char out[128];
-	NSView *view = labelled(windowTitled(title).contentView, @(label));
-	if (!view) {
-		snprintf(out, sizeof out, "no view labelled %s", label);
-		return out;
-	}
-	int32_t got = niMeasureInWindow((__bridge void *)view);
+	int32_t got = niMeasureInWindow(view);
 	if (got != 1) snprintf(out, sizeof out, "%d", got);
 	else snprintf(out, sizeof out, "%g,%g,%g,%g", niMeasurementX(), niMeasurementY(), niMeasurementW(), niMeasurementH());
 	return out;
 }
 
-int harnessMeasureDetached(void) {
-	NSView *view = [[NSClassFromString(@"NeonView") alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)];
-	return niMeasureInWindow((__bridge void *)view);
-}
-
-void harnessHide(const char *title, const char *label) { labelled(windowTitled(title).contentView, @(label)).hidden = YES; }
-
-static NSView *neonRoot(NSView *view) {
-	if ([view isKindOfClass:NSClassFromString(@"NeonRoot")]) return view;
-	for (NSView *child in view.subviews) {
-		NSView *found = neonRoot(child);
-		if (found) return found;
-	}
-	return nil;
-}
-
-const char *harnessMeasureRoot(const char *title) {
+const char *harnessMeasure(const char *title, const char *label) {
 	static char out[128];
-	if (niMeasureInWindow((__bridge void *)neonRoot(windowTitled(title).contentView)) != 1) return "failed";
-	snprintf(out, sizeof out, "%g,%g,%g,%g", niMeasurementX(), niMeasurementY(), niMeasurementW(), niMeasurementH());
+	void *view = labelled(title, label);
+	if (view) return measured(view);
+	snprintf(out, sizeof out, "no view labelled %s", label);
 	return out;
 }
 
+int harnessMeasureDetached(void) {
+	void *view = niViewCreate();
+	niSetFrame(view, 0, 0, 10, 10);
+	int got = niMeasureInWindow(view);
+	niViewRelease(view);
+	return got;
+}
+
+int harnessHide(const char *title, const char *label) {
+	id view = (__bridge id)labelled(title, label);
+	if (![view isKindOfClass:NSView.class]) return 0;
+	((NSView *)view).hidden = YES;
+	return 1;
+}
+
+const char *harnessMeasureRoot(void) { return measured(niContainerView()); }
+
 static id accessibleWithLabel(id node, NSString *label) {
-	BOOL neon = [node isKindOfClass:NSClassFromString(@"NeonView")];
+	BOOL neon = [node isKindOfClass:NSClassFromString(@"NeonView")] || ![node isKindOfClass:NSView.class] || [node isKindOfClass:NSClassFromString(@"NeonSwiftUIRoot")];
 	if (neon) {
 		NSString *own = [node accessibilityLabel];
 		id value = [node accessibilityValue];

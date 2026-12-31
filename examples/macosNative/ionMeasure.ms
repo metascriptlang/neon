@@ -11,6 +11,7 @@ import { View, ScrollView, ScrollViewHandle } from "../../src/components/primiti
 import { Show } from "../../src/macros/ui/flow";
 import { createSignal } from "../../src/core/signal";
 import { onCleanup } from "../../src/core/cleanup";
+import { flush } from "../../src/core/runtime";
 import {
 	harnessIsCheck,
 	harnessMeasure,
@@ -167,7 +168,7 @@ function delivered(name: string): void {
 }
 
 function atStart(): void {
-	const nativeRoot = harnessMeasureRoot(TITLE) as string;
+	const nativeRoot = harnessMeasureRoot() as string;
 	directChecks += 1;
 	expect("native export root", nativeRoot === "0,0,480,320", nativeRoot);
 	directBounds("plain", "20,30,100,50");
@@ -228,6 +229,7 @@ function beforeDisposal(): void {
 	const base = requireHandle("root", root);
 	const survivor = requireHandle("plain", plain);
 	setVisible(false);
+	flush();
 	expect("disposal ran", disposed, `${disposed}`);
 	bounds("surviving query after disposal", survivor,
 		{ x: 20, y: 30, width: 100, height: 50 });
@@ -239,12 +241,12 @@ function beforeDisposal(): void {
 
 function afterDisposal(): void {
 	delivered("surviving query delivered after disposal");
-	harnessHide(TITLE, "plain");
-	directBounds("plain", "0");
+	const hides = harnessHide(TITLE, "plain") === 1;
+	if (hides) { directBounds("plain", "0"); }
 	const detached = harnessMeasureDetached();
 	directChecks += 1;
 	expect("native export detached", detached === -1, `${detached}, want -1`);
-	expect("all original native export controls retained", directChecks === 9, `${directChecks}/9`);
+	expect("all original native export controls retained", directChecks === (hides ? 9 : 8), `${directChecks}/${hides ? 9 : 8}`);
 	console.log(`checks ${checks}, callbacks ${completed}/${requested}, failures ${failures}`);
 	exit(failures);
 }

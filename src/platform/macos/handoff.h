@@ -20,6 +20,8 @@ void nimFrame(double timeMs);
 void nimResize(void *handle, float scale, float logicalWidth, float logicalHeight);
 void nimSetFrameRequester(msClosure requester);
 int nimStoredAccessibility(const char *name, const char *value);
+// The node whose accessibilityLabel is label in the root under the window's content, NULL without one; for a check.
+void *nimLabelled(void *content, const char *label);
 // Text layouts built since the process began, so a check can see that a colour change built none.
 int nimLayoutsBuilt(void);
 void nimShutdown(void);

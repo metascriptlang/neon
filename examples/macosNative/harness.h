@@ -11,10 +11,12 @@ void harnessExpect(const char *name, int x, int y, int r, int g, int b);
 void harnessExpectCount(const char *name, int x, int y, int width, int height, int r, int g, int b, int tolerance, int minCount, int maxCount);
 void harnessLayout(const char *name, float width, float height);
 void harnessExpectCentre(const char *name, const char *layout, int left, int top, int r, int g, int b);
-// The layout's size against the same text measured here by an NSLayoutManager, allowing one point above: yoga lays out on whole points.
+// The layout's size against the same text measured here by the text engine of the host, allowing one point above: yoga lays out on whole points.
 void harnessExpectSize(const char *layout, const char *text, float fontSize, int bold, float maxWidth);
 // The same, with the measure limited to lines lines and the last one truncated at its tail.
 void harnessExpectLines(const char *layout, const char *text, float fontSize, int bold, float maxWidth, int lines);
+// Two boxes of one size hold the same picture, which is not empty.
+void harnessExpectSame(const char *name, int x, int y, int x2, int y2, int width, int height);
 int harnessSample(const char *title);
 void harnessClick(const char *title, int x, int y);
 void harnessPointer(const char *title, int kind, int x, int y);
@@ -33,11 +35,12 @@ int harnessDefaultAutoCorrect(void);
 int harnessFocusedFieldEditor(const char *title);
 // niMeasureInWindow on the view whose accessibilityLabel is label: "x,y,w,h" on success, else its return code.
 const char *harnessMeasure(const char *title, const char *label);
-// niMeasureInWindow on a NeonView that was never attached.
+// niMeasureInWindow on a view that was never attached.
 int harnessMeasureDetached(void);
-void harnessHide(const char *title, const char *label);
+// Hides the view by AppKit: 1, or 0 on a host whose nodes are no views and cannot be hidden behind its back.
+int harnessHide(const char *title, const char *label);
 // niMeasureInWindow on the Neon root, the view niContainerView answers.
-const char *harnessMeasureRoot(const char *title);
+const char *harnessMeasureRoot(void);
 // Each NSSwitch in the window in view-tree order, 1 for on and 0 for off.
 const char *harnessSwitchStates(const char *title);
 // The element NSAccessibility reaches from the content view whose label (a Text: its value) is label, as "role|value|min|max|help|enabled|selected|expanded"
