@@ -24,7 +24,7 @@ extension Model {
 	private var spot: [CGFloat] { [reach.minX, reach.minY, reach.maxX, reach.maxY].map { ($0 / 64).rounded() } }
 
 	// A node that starts to turn is drawn in another place, where an input would lose the caret. One that holds an input
-	// is therefore in a place of its own from the start, unless it is a long list, whose plane draws no more than shows.
+	// is therefore in a place of its own from the start, as the input is, unless it is a long list, whose plane draws no more than shows.
 	func tellInput() {
 		guard kind == .input || holdsInput else { return }
 		var above = parent
@@ -33,7 +33,7 @@ extension Model {
 	func decide(_ plane: Model) {
 		if decided { return }
 		decided = true
-		if !holdsInput || frame.height > plane.frame.height { return }
+		if kind != .input, !holdsInput || frame.height > plane.frame.height { return }
 		carries = true
 		if wasDrawn { redraw() }
 	}
@@ -202,7 +202,7 @@ final class Mover: PlatformView {
 	private func frames(_ track: Track) -> [Any] {
 		if track.property == 0 { return track.tuples }
 		return stride(from: 0, to: track.tuples.count, by: 5).map { at in
-			let v = track.tuples[at..<at + 5].map { $0 }
+			let v = Array(track.tuples[at..<at + 5])
 			return NSValue(caTransform3D: matrix(v[0], v[1], v[2], v[3], v[4]))
 		}
 	}
