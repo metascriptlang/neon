@@ -47,6 +47,14 @@ void neonScrolled(int32_t tag, int32_t phase, float x, float y, float w, float h
 void neonAppEvent(int32_t kind, const char *value);
 void neonControl(int32_t tag, int32_t phase, const char *value, float w, float h);
 
+#if TARGET_OS_WATCH
+#include <CoreGraphics/CoreGraphics.h>
+// What a <Void> hears, as src/platform/native/voidArea.h counts events, in pixels: 0 its size, else the one finger.
+typedef void (*NeonAreaEvent)(void *node, int32_t event, float x, float y, float scale);
+void *neonAreaCreate(NeonAreaEvent heard);
+void neonAreaShow(void *node, CGImageRef picture);
+#endif
+
 // What the Swift files give back. neonSettle runs when the program has finished a turn.
 void neonSettle(void);
 #if TARGET_OS_OSX

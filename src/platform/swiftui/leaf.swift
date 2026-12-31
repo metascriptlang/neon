@@ -125,7 +125,8 @@ struct LeafView: View {
 				.buttonStyle(PressStyle { touch($0 ? 0 : 1) })
 		#endif
 		#if os(watchOS)
-		case .foreign, .accessory: Color.clear
+		case .foreign: AreaView(model: model, area: model.area!)
+		case .accessory: Color.clear
 		#else
 		case .foreign, .accessory, .input: ForeignView(view: model.foreign!)
 		#endif

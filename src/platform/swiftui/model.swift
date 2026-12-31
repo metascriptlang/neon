@@ -147,6 +147,8 @@ final class Model {
 	// What draws the children of an InputAccessoryView, above the keyboard.
 	@ObservationIgnored var inside: AnyObject?
 	@ObservationIgnored var mover: Mover?
+	#else
+	@ObservationIgnored var area: Area?
 	#endif
 	@ObservationIgnored var contentSize = CGSize.zero
 	@ObservationIgnored var children: [Model] = []
