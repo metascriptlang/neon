@@ -1,21 +1,10 @@
 // The universal component vocabulary (user decision 2026-09-03): users write
 // View/Text/TextInput/Pressable — RN-shaped, mobile-first; div/span are HTML
-// details no user should meet. These are real components (the createComponent
-// seam, so bodies run once at mount): each renders the LOWERCASE wire tag and
-// every host translates that tag in its own createElement (browser:
-// htmlTagFor; terminal: box; void ignores tags; mock records as written).
-//
-// Prop contract (component.test pins it): every value prop arrives as an
-// Accessor<T> (style widens into bindStyleAll's () => Style, the
-// call-based law's channel), while arrow literals, ref and on* cross RAW and
-// take the field's flat type (handlers declare (e: NeonEvent) => void
-// directly). `class` is the RN-web escape hatch, honored by the browser
-// host's CSS-class channel, ignored by native.
-//
-// `onChangeText` stays RN-shaped here at RUNTIME — the component wraps the
-// user's (text) => void around the host's (e: NeonEvent) => void contract, no
-// macro machinery involved (the macro-side wrap in element covers the
-// same name on raw lowercase tags).
+// details no user should meet. Each is a tag the element macro writes out as
+// its LOWERCASE wire tag (render/hostTag.ms), which every host translates in
+// its own createElement (browser: htmlTagFor; terminal: box; void ignores
+// tags; mock records as written). `class` is the RN-web escape hatch, honored
+// by the browser host's CSS-class channel, ignored by native.
 
 import { NeonEvent } from "../render/event";
 import { Style, layerStyles } from "../render/style";
@@ -29,9 +18,9 @@ import { applyRef, bindAttr, bindStyleAll } from "../render/bind";
 import { HeldTag, HostTag, Wire } from "../render/hostTag";
 import { place } from "../render/reconcile";
 import { ViewHandle, ViewRef, viewGrab, viewMount, viewRef } from "../render/viewHandle";
-import { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, EllipsizeMode, ImeRect, ImportantForAccessibility, KeyboardDismissMode, KeyboardShouldPersistTaps, MaintainVisibleContentPosition, Role, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, cellDigits, labelledByIds } from "./props";
+import { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, AndroidRipple, AutoCapitalize, EllipsizeMode, ImeRect, ImportantForAccessibility, KeyboardDismissMode, KeyboardShouldPersistTaps, KeyboardType, MaintainVisibleContentPosition, ReturnKeyType, Role, TextSelection, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, cellDigits, labelledByIds } from "./props";
 export { ViewHandle, ViewRef, viewGrab, viewMount, viewRef } from "../render/viewHandle";
-export { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, EllipsizeMode, ImeRect, ImportantForAccessibility, KeyboardDismissMode, KeyboardShouldPersistTaps, MaintainVisibleContentPosition, Role, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, labelledByIds } from "./props";
+export { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, AndroidRipple, AutoCapitalize, EllipsizeMode, ImeRect, ImportantForAccessibility, KeyboardDismissMode, KeyboardShouldPersistTaps, KeyboardType, MaintainVisibleContentPosition, ReturnKeyType, Role, TextSelection, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, labelledByIds } from "./props";
 import { VoidSpace, getVoidScopeContext, getVoidAreaContext } from "../render/voidScope";
 import { ElementHandle } from "../render/measure";
 export { ElementHandle, DOMRect, MeasureRect, MeasureError } from "../render/measure";
@@ -148,27 +137,15 @@ export function accessibilityAttrs(props: AccessibilityProps, attrs: VAttr[]): V
 	return attrs;
 }
 
-export function accessibilityEvents(props: AccessibilityProps, evts: VEvent[]): VEvent[] {
-	if (props.onAccessibilityAction !== null) { evts.push(evt("onAccessibilityAction", props.onAccessibilityAction as (e: NeonEvent) => void)); }
-	return evts;
-}
-
-function primitive(tag: string, props: HostProps, attrs: VAttr[], evts: VEvent[], kids: NeonNode | null, rawRef: RefFn | null = null, ref: ((handle: ViewHandle) => void) | null = null): NeonNode {
+function primitive(tag: string, props: HostProps, attrs: VAttr[], evts: VEvent[], kids: NeonNode | null, ref: RefFn | null = null): NeonNode {
 	if (props.class !== null) {
 		const cls = props.class as () => string;
 		attrs.push(dynAttr("class", () => cls()));
 	}
 	accessibilityAttrs(props, attrs);
-	accessibilityEvents(props, evts);
 	let style: (() => Style) | null = null;
 	if (props.style !== null) { style = props.style as () => Style; }
-	const handle = viewRef(ref);
-	const grab = viewGrab(handle);
-	const take: RefFn | null = rawRef === null ? grab : grab === null ? rawRef : (n: HostNode): void => {
-		(rawRef as RefFn)(n);
-		(grab as RefFn)(n);
-	};
-	return viewMount(handle, hostElement(tag, attrs, evts, kids, style, take));
+	return hostElement(tag, attrs, evts, kids, style, ref);
 }
 
 export interface InteractiveProps extends HostProps {
@@ -371,13 +348,6 @@ export interface TextProps extends HostProps, TextHeldProps {
 	children?: NeonNode | null;
 }
 
-function accessibleText(props: AccessibilityProps): Accessor<string> | null {
-	const flag = props.accessible;
-	if (flag === null) { return null; }
-	const read = flag as Accessor<boolean>;
-	return accessor((): string => read() ? "true" : "false");
-}
-
 export function heldText(tag: string, props: TextHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const { onPress: press, cellWidth: cell, cellWidths: widths, spans } = props;
@@ -438,44 +408,12 @@ export function touchEvents(entry: ResponderEntry): VEvent[] {
 	];
 }
 
-function withPressability(pressability: Pressability, evts: VEvent[], kids: NeonNode | null,
-	build: (evts: VEvent[], kids: NeonNode | null, grab: RefFn) => NeonNode): NeonNode {
-	const entry = new ResponderEntry(pressability.responderHandlers(), parentResponder());
-	for (const touch of touchEvents(entry)) { evts.push(touch); }
-	evts.push(evt("onPress", (e: NeonEvent): void => { pressability.click(e); }));
-	const provided: NeonNode | null = kids === null ? null : ResponderParent.provider({
-		value: accessor((): ResponderEntry | null => entry),
-		children: kids as NeonNode,
-	});
-	const node = build(evts, provided, (n: HostNode): void => {
-		entry.node = n;
-		pressability.attach(entry.host as Host, n);
-	});
-	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		entry.host = host;
-		onCleanup((): void => {
-			responderUnmounted(entry);
-			pressability.reset();
-		});
-		node(host, parent, before);
-	};
-}
-
 // RN Insets: how far each edge of a touch target reaches past the view.
 export interface Insets {
 	top?: number | null;
 	left?: number | null;
 	bottom?: number | null;
 	right?: number | null;
-}
-
-// RN PressableAndroidRippleConfig; a no-op off Android.
-export interface AndroidRipple {
-	color?: string | null;
-	borderless?: boolean | null;
-	radius?: number | null;
-	foreground?: boolean | null;
-	attribute?: string | null;
 }
 
 function insetsRect(slop: number | Insets): PressRect {
@@ -492,13 +430,20 @@ function insetsAttr(slop: number | Insets): string {
 	return `${r.top},${r.left},${r.bottom},${r.right}`;
 }
 
-function rippleAttr(ripple: AndroidRipple): string {
-	const { color = "", borderless = false, radius = -1, foreground = false, attribute = "" } = ripple;
-	if (attribute === "" && ripple.color === null && ripple.borderless === null && ripple.radius === null) { return ""; }
-	return `${color},${borderless ? "true" : "false"},${radius >= 0 ? radius.toString() : ""},${foreground ? "true" : "false"},${attribute}`;
+export interface PressableHeldProps {
+	accessible?: Accessor<boolean> | null;
+	hitSlop?: Accessor<number | Insets> | null;
+	onPress?: ((e: NeonEvent) => void) | null;
+	onPressIn?: ((e: NeonEvent) => void) | null;
+	onPressOut?: ((e: NeonEvent) => void) | null;
+	onLongPress?: ((e: NeonEvent) => void) | null;
+	onHoverIn?: ((e: NeonEvent) => void) | null;
+	onHoverOut?: ((e: NeonEvent) => void) | null;
+	delayLongPress?: Accessor<number> | null;
+	cancelable?: Accessor<boolean> | null;
 }
 
-interface PressableProps extends HostProps {
+export interface PressableProps extends HostProps {
 	ref?: ((handle: ViewHandle) => void) | null;
 	hitSlop?: Accessor<number | Insets> | null;
 	android_ripple?: Accessor<AndroidRipple> | null;
@@ -514,32 +459,39 @@ interface PressableProps extends HostProps {
 	children?: NeonNode | null;
 }
 
-export function Pressable(props: PressableProps): NeonNode {
-	const slop = props.hitSlop;
-	const pressability = new Pressability({
-		cancelable: props.cancelable,
-		hitSlop: slop === null ? null : (): PressRect => insetsRect((slop as Accessor<number | Insets>)()),
-		delayLongPress: props.delayLongPress,
-		onPress: props.onPress, onPressIn: props.onPressIn, onPressOut: props.onPressOut, onLongPress: props.onLongPress,
-		onHoverIn: props.onHoverIn, onHoverOut: props.onHoverOut,
-	});
-	// RN Pressable.js: `accessible: accessible !== false`, so a Pressable is one
-	// accessibility element whose label the host composes from its texts.
-	const declared = accessibleText(props);
-	const accessible = declared === null ? accessor((): string => "true") : declared as Accessor<string>;
-	const hitSlop: Accessor<string> | null = slop === null ? null : accessor((): string => insetsAttr((slop as Accessor<number | Insets>)()));
-	const ripple = props.android_ripple;
-	const androidRipple: Accessor<string> | null = ripple === null ? null : accessor((): string => rippleAttr((ripple as Accessor<AndroidRipple>)()));
-	const attrs: VAttr[] = [];
-	stringAttr(attrs, "hitSlop", hitSlop);
-	stringAttr(attrs, "androidRipple", androidRipple);
-	const evts: VEvent[] = [];
-	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
-	if (props.onHoverIn !== null || props.onHoverOut !== null) { evts.push(evt("onPointerEnter", (e: NeonEvent): void => { pressability.pointerEnter(e); })); }
-	if (props.onHoverOut !== null) { evts.push(evt("onPointerLeave", (e: NeonEvent): void => { pressability.pointerLeave(e); })); }
-	return withPressability(pressability, evts, props.children, (all: VEvent[], kids: NeonNode | null, grab: RefFn): NeonNode =>
-		primitive("pressable", { ...props, accessible: accessor((): boolean => accessible() === "true") }, attrs, all, kids, grab, props.ref));
+export function pressing(tag: string, props: PressableHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const { accessible, hitSlop, onHoverIn, onHoverOut, cancelable, delayLongPress, onPress, onPressIn, onPressOut, onLongPress } = props;
+		const pressability = new Pressability({
+			hitSlop: hitSlop === null ? null : (): PressRect => insetsRect((hitSlop as Accessor<number | Insets>)()),
+			cancelable, delayLongPress, onPress, onPressIn, onPressOut, onLongPress, onHoverIn, onHoverOut,
+		});
+		const entry = pressEntry(host, pressability);
+		const node = host.createElement(tag);
+		if (hitSlop !== null) {
+			const read = hitSlop as Accessor<number | Insets>;
+			bindAttr(host, node, "hitSlop", (): string | null => insetsAttr(read()));
+		}
+		// RN Pressable.js: `accessible: accessible !== false`, so a Pressable is one
+		// accessibility element whose label the host composes from its texts.
+		if (accessible === null) { setAttr(host, node, "accessible", "true"); }
+		else {
+			const read = accessible as Accessor<boolean>;
+			bindAttr(host, node, "accessible", (): string | null => read() ? "true" : "false");
+		}
+		wire(host, node);
+		if (onHoverIn !== null || onHoverOut !== null) { addEvent(host, node, "onPointerEnter", (e: NeonEvent): void => { pressability.pointerEnter(e); }); }
+		if (onHoverOut !== null) { addEvent(host, node, "onPointerLeave", (e: NeonEvent): void => { pressability.pointerLeave(e); }); }
+		addEvents(host, node, pressEvents(entry, pressability));
+		if (kids !== null) { insideResponder(entry, kids as NeonNode)(host, node, null); }
+		entry.node = node;
+		pressability.attach(host, node);
+		if (take !== null) { (take as Wire)(host, node); }
+		place(host, parent, node, before);
+	};
 }
+
+export const Pressable: HeldTag<"pressable", PressableProps, PressableHeldProps> = { tag: "pressable", held: pressing };
 
 export interface ScrollToOptions {
 	x?: number | null;
@@ -676,10 +628,6 @@ export function scrollingView(tag: string, props: ScrollViewHeldProps, wire: Wir
 
 export const ScrollView: HeldTag<"scrollview", ScrollViewProps, ScrollViewHeldProps> = { tag: "scrollview", held: scrollingView };
 
-export type KeyboardType = "default" | "numeric" | "number-pad" | "decimal-pad" | "email-address" | "phone-pad" | "url";
-export type ReturnKeyType = "done" | "go" | "next" | "search" | "send";
-export type AutoCapitalize = "none" | "sentences" | "words" | "characters";
-
 export class TextInputHandle extends ElementHandle {
 	private host: Host;
 	private focused: () => boolean;
@@ -709,22 +657,15 @@ export class TextInputHandle extends ElementHandle {
 	}
 }
 
-// RN TextInput selection: character offsets, end exclusive; start === end is a caret.
-export interface TextSelection {
-	start: number;
-	end?: number | null;
+export interface TextInputHeldProps {
+	ref?: ((handle: TextInputHandle) => void) | null;
+	onFocus?: ((e: NeonEvent) => void) | null;
+	onBlur?: ((e: NeonEvent) => void) | null;
+	secureTextEntry?: Accessor<boolean> | null;
+	multiline?: Accessor<boolean> | null;
 }
 
-function selectionOf(value: string): TextSelection {
-	const parts = value.split(",");
-	const start: number = parts.length > 0 ? parseFloat(parts[0]) : 0;
-	const end: number = parts.length > 1 ? parseFloat(parts[1]) : start;
-	return { start, end };
-}
-
-interface TextInputProps extends AccessibilityProps {
-	style?: Accessor<Style> | null;
-	class?: Accessor<string> | null;
+export interface TextInputProps extends HostProps {
 	ref?: ((handle: TextInputHandle) => void) | null;
 	value?: Accessor<string> | null;
 	defaultValue?: Accessor<string> | null;
@@ -753,112 +694,51 @@ interface TextInputProps extends AccessibilityProps {
 	onLayout?: ((e: NeonEvent) => void) | null;
 }
 
-export function TextInput(props: TextInputProps): NeonNode {
-	// RN renders a different native view for a multiline input, chosen once.
-	const multiline = props.multiline;
-	const multilineHost = multiline !== null && untrack((): boolean => (multiline as Accessor<boolean>)());
-	const tag = multilineHost ? multilineTag() : "textinput";
-	const secureTextEntry = props.secureTextEntry;
-	const validateSecureEntry = (): void => {
-		if (secureTextEntry !== null && (secureTextEntry as Accessor<boolean>)()
-			&& (multilineHost || (multiline !== null && (multiline as Accessor<boolean>)()))) {
-			throw new Error("TextInput secureTextEntry is unsupported with multiline");
-		}
-	};
-	const attrs: VAttr[] = [];
-	stringAttr(attrs, "value", props.value);
-	stringAttr(attrs, "defaultValue", props.defaultValue);
-	stringAttr(attrs, "placeholder", props.placeholder);
-	stringAttr(attrs, "placeholderTextColor", props.placeholderTextColor);
-	flagAttr(attrs, "editable", props.editable);
-	flagAttr(attrs, "secureTextEntry", props.secureTextEntry);
-	flagAttr(attrs, "multiline", props.multiline);
-	for (const a of attrs) {
-		if (a.name === "value" || a.name === "defaultValue" || a.name === "secureTextEntry" || a.name === "multiline") {
-			const read = a.dyn;
-			a.dyn = (): string | null => {
-				validateSecureEntry();
-				return read();
-			};
-		}
-	}
-	stringAttr(attrs, "inputAccessoryViewID", props.inputAccessoryViewID);
-	flagAttr(attrs, "autoFocus", props.autoFocus);
-	flagAttr(attrs, "autoCorrect", props.autoCorrect);
-	flagAttr(attrs, "blurOnSubmit", props.blurOnSubmit);
-	const capitalize = props.autoCapitalize;
-	if (capitalize !== null) {
-		const read = capitalize as Accessor<AutoCapitalize>;
-		attrs.push(dynAttr("autoCapitalize", (): string | null => { const v: AutoCapitalize = read(); return v; }));
-	}
-	const maxLength = props.maxLength;
-	if (maxLength !== null) { attrs.push(dynAttr("maxLength", (): string | null => Math.round((maxLength as () => number)()).toString())); }
-	const keyboard = props.keyboardType;
-	if (keyboard !== null) {
-		const read = keyboard as Accessor<KeyboardType>;
-		attrs.push(dynAttr("keyboardType", (): string | null => { const v: KeyboardType = read(); return v; }));
-	}
-	const returnKey = props.returnKeyType;
-	if (returnKey !== null) {
-		const read = returnKey as Accessor<ReturnKeyType>;
-		attrs.push(dynAttr("returnKeyType", (): string | null => { const v: ReturnKeyType = read(); return v; }));
-	}
-	const selection = props.selection;
-	if (selection !== null) {
-		attrs.push(dynAttr("selection", (): string | null => {
-			const sel = (selection as Accessor<TextSelection>)();
-			const start = Math.max(0, Math.round(sel.start));
-			const end = sel.end === null ? start : Math.max(start, Math.round(sel.end as number));
-			return `${start},${end}`;
-		}));
-	}
-	const evts: VEvent[] = [];
-	if (props.onKeyDown !== null) { evts.push(evt("onKeyDown", props.onKeyDown as (e: NeonEvent) => void)); }
-	if (props.onKeyUp !== null) { evts.push(evt("onKeyUp", props.onKeyUp as (e: NeonEvent) => void)); }
-	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
-	if (props.onChangeText !== null) {
-		const user = props.onChangeText as (t: string) => void;
-		evts.push(evt("onChangeText", (e: NeonEvent): void => { user(e.value); }));
-	}
-	if (props.onSelectionChange !== null) {
-		const user = props.onSelectionChange as (selection: TextSelection) => void;
-		evts.push(evt("onSelectionChange", (e: NeonEvent): void => { user(selectionOf(e.value)); }));
-	}
-	if (props.onKeyPress !== null) { evts.push(evt("onKeyPress", props.onKeyPress as (e: NeonEvent) => void)); }
-	if (props.onSubmitEditing !== null) { evts.push(evt("onSubmitEditing", props.onSubmitEditing as (e: NeonEvent) => void)); }
-	accessibilityEvents(props, evts);
-	const userRef = props.ref;
-	let focused = false;
-	const userFocus = props.onFocus;
-	const userBlur = props.onBlur;
-	if (userFocus !== null || userRef !== null) {
-		evts.push(evt("onFocus", (e: NeonEvent): void => {
-			focused = true;
-			if (userFocus !== null) { (userFocus as (x: NeonEvent) => void)(e); }
-		}));
-	}
-	if (userBlur !== null || userRef !== null) {
-		evts.push(evt("onBlur", (e: NeonEvent): void => {
-			focused = false;
-			if (userBlur !== null) { (userBlur as (x: NeonEvent) => void)(e); }
-		}));
-	}
-	if (userRef === null) {
-		return primitive(tag, { style: props.style, class: props.class }, accessibilityAttrs(props, attrs), evts, null, null);
-	}
-	let mountedHost: Host | null = null;
-	let mounted = false;
-	const grab: RefFn = (node: HostNode): void => {
-		(userRef as (h: TextInputHandle) => void)(new TextInputHandle(mountedHost as Host, node, (): boolean => focused, (): boolean => mounted));
-	};
-	const field = primitive(tag, { style: props.style, class: props.class }, accessibilityAttrs(props, attrs), evts, null, grab);
+export function heldInput(tag: string, props: TextInputHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		mountedHost = host;
-		mounted = true;
-		onCleanup((): void => { mounted = false; });
-		field(host, parent, before);
+		const { ref, onFocus, onBlur, secureTextEntry, multiline } = props;
+		// RN renders a different native view for a multiline input, chosen once.
+		const tall = multiline !== null && untrack((): boolean => (multiline as Accessor<boolean>)());
+		const node = host.createElement(tall ? multilineTag() : tag);
+		const refuseSecureLines = (): void => {
+			if (secureTextEntry !== null && (secureTextEntry as Accessor<boolean>)()
+				&& (tall || (multiline !== null && (multiline as Accessor<boolean>)()))) {
+				throw new Error("TextInput secureTextEntry is unsupported with multiline");
+			}
+		};
+		const bindFlag = (name: string, on: Accessor<boolean>): void => {
+			bindAttr(host, node, name, (): string | null => {
+				refuseSecureLines();
+				return on() ? "true" : "false";
+			});
+		};
+		// Before the value, which a field that cannot hide it must never be given.
+		if (secureTextEntry !== null) { bindFlag("secureTextEntry", secureTextEntry as Accessor<boolean>); }
+		if (multiline !== null) { bindFlag("multiline", multiline as Accessor<boolean>); }
+		wire(host, node);
+		let focused = false;
+		if (onFocus !== null || ref !== null) {
+			addEvent(host, node, "onFocus", (e: NeonEvent): void => {
+				focused = true;
+				if (onFocus !== null) { (onFocus as (e: NeonEvent) => void)(e); }
+			});
+		}
+		if (onBlur !== null || ref !== null) {
+			addEvent(host, node, "onBlur", (e: NeonEvent): void => {
+				focused = false;
+				if (onBlur !== null) { (onBlur as (e: NeonEvent) => void)(e); }
+			});
+		}
+		if (ref !== null) {
+			let mounted = true;
+			onCleanup((): void => { mounted = false; });
+			applyRef(new TextInputHandle(host, node, (): boolean => focused, (): boolean => mounted), ref as (handle: TextInputHandle) => void);
+		}
+		place(host, parent, node, before);
 	};
 }
+
+export const TextInput: HostTag<"textinput", TextInputProps, TextInputHeldProps> = { tag: "textinput", held: heldInput };
 
 interface VoidProps extends AccessibilityProps {
 	style?: Accessor<Style> | null;

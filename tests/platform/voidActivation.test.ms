@@ -122,8 +122,7 @@ test "Void cheap and raw ordinary presses retire with owner but unowned listener
 		let raw: HostNode | null = null;
 		const dispose = createRoot((end: () => void): () => void => {
 			if (cheap) {
-				Pressable({ style: accessor(() => ({ width: 100, height: 50 })),
-					onPress: (): void => { hits += 1; } })(vh.host, vh.root, null);
+				element(<Pressable style={{ width: 100, height: 50 }} onPress={(): void => { hits += 1; }} />)(vh.host, vh.root, null);
 			} else {
 				const node = vh.host.createElement("view");
 				raw = node;

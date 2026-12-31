@@ -81,22 +81,11 @@ function touchable(
 	children: NeonNode | null,
 	ripple: Accessor<AndroidRipple> | null = null,
 ): NeonNode {
-	return Pressable({
-		style,
-		android_ripple: ripple,
-		accessible: props.accessible,
-		accessibilityLabel: props.accessibilityLabel,
-		accessibilityHint: props.accessibilityHint,
-		accessibilityRole: props.accessibilityRole,
-		accessibilityState: props.accessibilityState,
-		onPress: feedback.onPress,
-		onPressIn: feedback.onPressIn,
-		onPressOut: feedback.onPressOut,
-		onLongPress: feedback.onLongPress,
-		delayLongPress: props.delayLongPress,
-		onLayout: props.onLayout,
-		children,
-	});
+	return element(<Pressable style={style} android_ripple={ripple} accessible={props.accessible}
+		accessibilityLabel={props.accessibilityLabel} accessibilityHint={props.accessibilityHint}
+		accessibilityRole={props.accessibilityRole} accessibilityState={props.accessibilityState}
+		onPress={feedback.onPress} onPressIn={feedback.onPressIn} onPressOut={feedback.onPressOut} onLongPress={feedback.onLongPress}
+		delayLongPress={props.delayLongPress} onLayout={props.onLayout}>{children}</Pressable>);
 }
 
 // TouchableOpacity.js: the whole touchable fades to activeOpacity (0.2) while

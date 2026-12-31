@@ -27,9 +27,13 @@ import {
 	ref as _ref, refOrNone as _refOrNone, shapingBreaks as _shapingBreaks,
 	scrollEnabled as _scrollEnabled, showsHorizontalScrollIndicator as _showsHorizontalScrollIndicator, showsVerticalScrollIndicator as _showsVerticalScrollIndicator, pagingEnabled as _pagingEnabled,
 	keyboardDismissMode as _keyboardDismissMode, keyboardShouldPersistTaps as _keyboardShouldPersistTaps, maintainVisibleContentPosition as _maintainVisibleContentPosition, source as _source,
-	resizeMode as _resizeMode, blurRadius as _blurRadius, value as _value, disabled as _disabled,
+	resizeMode as _resizeMode, blurRadius as _blurRadius, switch_value as _switch_value, value as _value, disabled as _disabled,
 	thumbColor as _thumbColor, trackColorOn as _trackColorOn, trackColorOff as _trackColorOff, animating as _animating,
 	hidesWhenStopped as _hidesWhenStopped, color as _color,
+	android_ripple as _android_ripple, defaultValue as _defaultValue, placeholder as _placeholder, placeholderTextColor as _placeholderTextColor,
+	editable as _editable, autoFocus as _autoFocus, autoCorrect as _autoCorrect, blurOnSubmit as _blurOnSubmit, autoCapitalize as _autoCapitalize,
+	maxLength as _maxLength, keyboardType as _keyboardType, returnKeyType as _returnKeyType, inputAccessoryViewID as _inputAccessoryViewID,
+	selection as _selection, onChangeText as _onChangeText, onSelectionChange as _onSelectionChange,
 } from "../../components/props";
 import { applyRef, applyStaticStyle, bindAttr, bindStyleAll, bindStyleFields, bindStyleProp, bindText, composeRefs, setupRef, writeAttr } from "../../render/bind";
 import { place } from "../../render/reconcile";
@@ -579,7 +583,7 @@ export macro element(node: Node): Node {
 		return tag === null ? c.jsxTag : stringValue(tag.elements[0]);
 	}
 	// What a tag written out where it stands declares (render/hostTag.ms): its name, the function that takes the props which
-	// need each other, all its props and those. Null for a component.
+	// need each other, all its props, those, and whether that function always builds it. Null for a component.
 	function hostTagOf(c: Node): Node | null {
 		if (c.kind !== NodeKind.JSXElement || !startsUpper(c.jsxTag)) { return null; }
 		if (hostTags.has(c.jsxTag)) { return hostTags.get(c.jsxTag) as Node | null; }
@@ -633,7 +637,7 @@ export macro element(node: Node): Node {
 		const tag = hostTagOf(c);
 		if (tag === null) { return false; }
 		if (tag.elements.length > 4 && tag.elements[4].kind === NodeKind.NullLiteral) { return true; }
-		for (const a of c.jsxAttrs) { if (a.kind === NodeKind.JSXAttribute && holds(tag as Node, a.jsxAttrName) && bindSym("_" + a.jsxAttrName) === null) { return true; } }
+		for (const a of c.jsxAttrs) { if (a.kind === NodeKind.JSXAttribute && holds(tag as Node, a.jsxAttrName) && (a.jsxAttrName === "ref" || bindSym("_" + a.jsxAttrName) === null)) { return true; } }
 		return false;
 	}
 	function componentType(c: Node): Node | null {
@@ -1725,23 +1729,26 @@ export macro element(node: Node): Node {
 		return k === NodeKind.StringLiteral || k === NodeKind.NumberLiteral || k === NodeKind.BooleanLiteral;
 	}
 	// Each prop a tag declares has its function in components/props.ms, so one that is declared and not written cannot build.
-	function propFunction(name: string, at: Node): Node {
-		const found = bindSym("_" + name);
+	// A name two tags give another type, such as a Switch's value beside a TextInput's, has the tag's own before the shared one.
+	function propFunction(name: string, wire: string, at: Node): Node {
+		const own = bindSym("_" + wire + "_" + name);
+		const found = own === null ? bindSym("_" + name) : own;
 		if (found === null) { error("prop '" + name + "' has no function in components/props.ms", at); }
 		return found === null ? at : found as Node;
 	}
-	function propCall(name: string, value: Node): Node {
-		return call(propFunction(name === "class" ? "className" : name, value), [value], value);
+	function propCall(name: string, wire: string, value: Node): Node {
+		return call(propFunction(name === "class" ? "className" : name, wire, value), [value], value);
 	}
 	function propLead(elVar: string, a: Node): Node[] {
-		return [ident("_host$", a.line, a.column), ident(elVar, a.line, a.column), strLit(a.jsxAttrName === "tabIndex" ? "focusable" : a.jsxAttrName, a.line, a.column)];
+		const wire = a.jsxAttrName === "tabIndex" ? "focusable" : a.jsxAttrName === "android_ripple" ? "androidRipple" : a.jsxAttrName;
+		return [ident("_host$", a.line, a.column), ident(elVar, a.line, a.column), strLit(wire, a.line, a.column)];
 	}
 	function attrNamed(attrs: Node[], name: string): Node | null {
 		for (const a of attrs) { if (a.kind === NodeKind.JSXAttribute && a.jsxAttrName === name) { return a; } }
 		return null;
 	}
 	function yieldsToTabIndex(a: Node, attrs: Node[]): boolean { return a.jsxAttrName === "focusable" && attrNamed(attrs, "tabIndex") !== null; }
-	function pushTagProp(into: Node[], elVar: string, a: Node, otherwise: Node[]): void {
+	function pushTagProp(into: Node[], elVar: string, wire: string, a: Node, otherwise: Node[]): void {
 		const v = a.jsxAttrValue;
 		const name = a.jsxAttrName;
 		const lead = propLead(elVar, a);
@@ -1749,14 +1756,14 @@ export macro element(node: Node): Node {
 			const present = "_o$" + optIdx.toString();
 			optIdx = optIdx + 1;
 			const sure: Node = { kind: NodeKind.TypeAssertion, line: a.line, column: a.column, asExpr: ident(present, v.line, v.column), asType: "!" };
-			pushIfPresent(into, present, made(v), call(boundBindAttr, [...lead, thunk(propCall(name, readOf(sure)))], a), otherwise, a.line, a.column);
+			pushIfPresent(into, present, made(v), call(boundBindAttr, [...lead, thunk(propCall(name, wire, readOf(sure)))], a), otherwise, a.line, a.column);
 		} else if (isAccessorTyped(v)) {
 			const source = sourceOf(into, v);
-			push(into, call(boundBindAttr, [...lead, thunk(propCall(name, readOf(source)))], a));
+			push(into, call(boundBindAttr, [...lead, thunk(propCall(name, wire, readOf(source)))], a));
 		} else if (isLiteral(v) || !isReactiveExpr(v) || isFixed(v, false)) {
-			push(into, call(boundSetAttr, [...lead, propCall(name, v)], a));
+			push(into, call(boundSetAttr, [...lead, propCall(name, wire, v)], a));
 		} else {
-			push(into, call(boundBindAttr, [...lead, thunk(propCall(name, v))], a));
+			push(into, call(boundBindAttr, [...lead, thunk(propCall(name, wire, v))], a));
 		}
 	}
 	// The props a tag declares, each checked by name; a live handler would stay the first one, so it is refused.
@@ -1777,9 +1784,20 @@ export macro element(node: Node): Node {
 		}
 		return out;
 	}
-	function pushEvent(into: Node[], elVar: string, a: Node): void {
+	function pushEvent(into: Node[], elVar: string, a: Node, own: Node | null): void {
 		const name = a.jsxAttrName;
 		const lead = eventLead(elVar, name, a.line, a.column);
+		if (own !== null) {
+			const heard = (handler: Node): Node => call(eventCallee(name), [...lead, call(own as Node, [handler], a.jsxAttrValue)], a.jsxAttrValue);
+			if (presentKind(a.jsxAttrValue) === "") {
+				push(into, heard(made(a.jsxAttrValue)));
+				return;
+			}
+			const present = "_o$" + optIdx.toString();
+			optIdx = optIdx + 1;
+			pushIfPresent(into, present, made(a.jsxAttrValue), heard(ident(present, a.line, a.column)), [], a.line, a.column);
+			return;
+		}
 		if (presentKind(a.jsxAttrValue) !== "") {
 			if (name === "onChangeText") {
 				errNodes.push(a.jsxAttrValue);
@@ -1832,13 +1850,13 @@ export macro element(node: Node): Node {
 			} else if (a.jsxAttrName === "style" && v.kind !== NodeKind.StringLiteral) {
 				pushStyle(into, elVar, a, false);
 			} else if (isEventName(a.jsxAttrName)) {
-				pushEvent(into, elVar, a);
+				pushEvent(into, elVar, a, isTag ? bindSym("_" + a.jsxAttrName) : null);
 			} else if (isTag) {
 				if (yieldsToTabIndex(a, attrs)) { continue; }
 				const instead: Node[] = [];
 				const focusable = a.jsxAttrName === "tabIndex" ? attrNamed(attrs, "focusable") : null;
-				if (focusable !== null) { pushTagProp(instead, elVar, focusable as Node, []); }
-				pushTagProp(into, elVar, a, instead);
+				if (focusable !== null) { pushTagProp(instead, elVar, wireTag(el), focusable as Node, []); }
+				pushTagProp(into, elVar, wireTag(el), a, instead);
 			} else {
 				pushHtmlAttr(into, elVar, a, inTemplate);
 			}
@@ -1862,14 +1880,15 @@ export macro element(node: Node): Node {
 	}
 	function pushRefOf(into: Node[], el: Node, elVar: string): void {
 		const a = attrNamed(el.jsxAttrs, "ref");
-		if (a === null || (hasHeld(el) && holds(hostTagOf(el) as Node, "ref"))) { return; }
-		if (hostTagOf(el) === null) {
+		const tag = hostTagOf(el);
+		if (a === null || (tag !== null && holds(tag as Node, "ref"))) { return; }
+		if (tag === null) {
 			pushRef(into, el.jsxTag, elVar, a.jsxAttrValue, el.line, el.column);
 			return;
 		}
 		const given = a.jsxAttrValue;
 		const source = refSource(given);
-		push(into, call(propFunction(isFunctionNode(source) ? "ref" : "refOrNone", a),
+		push(into, call(propFunction(isFunctionNode(source) ? "ref" : "refOrNone", "", a),
 			[ident("_host$", a.line, a.column), ident(elVar, a.line, a.column), given.kind === NodeKind.ArrayLiteral ? source : made(source)], a));
 	}
 

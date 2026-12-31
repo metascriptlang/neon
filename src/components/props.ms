@@ -1,5 +1,6 @@
 // What each prop of a tag writes into the host attribute it names; the element macro calls these by the prop's own name.
 import { Host, HostNode } from "../render/hostTypes";
+import { NeonEvent } from "../render/event";
 import { ViewHandle } from "../render/viewHandle";
 import { applyRef } from "../render/bind";
 import { onCleanup } from "../core/cleanup";
@@ -105,6 +106,25 @@ export interface ImeRect {
 	height: number;
 }
 
+export type KeyboardType = "default" | "numeric" | "number-pad" | "decimal-pad" | "email-address" | "phone-pad" | "url";
+export type ReturnKeyType = "done" | "go" | "next" | "search" | "send";
+export type AutoCapitalize = "none" | "sentences" | "words" | "characters";
+
+// RN TextInput selection: character offsets, end exclusive; start === end is a caret.
+export interface TextSelection {
+	start: number;
+	end?: number | null;
+}
+
+// RN PressableAndroidRippleConfig; a no-op off Android.
+export interface AndroidRipple {
+	color?: string | null;
+	borderless?: boolean | null;
+	radius?: number | null;
+	foreground?: boolean | null;
+	attribute?: string | null;
+}
+
 export type EllipsizeMode = "head" | "middle" | "tail" | "clip";
 
 export interface MaintainVisibleContentPosition {
@@ -197,6 +217,38 @@ export function numberOfLines(n: number): string { return Math.max(0, Math.round
 export function ellipsizeMode(mode: EllipsizeMode): string { return mode; }
 export function selectable(on: boolean): string { return flag(on); }
 export function shapingBreaks(at: int32[]): string { return at.join(","); }
+export function android_ripple(ripple: AndroidRipple): string {
+	const { color = "", borderless = false, radius = -1, foreground = false, attribute = "" } = ripple;
+	if (attribute === "" && ripple.color === null && ripple.borderless === null && ripple.radius === null) { return ""; }
+	return `${color},${flag(borderless)},${radius >= 0 ? radius.toString() : ""},${flag(foreground)},${attribute}`;
+}
+export function value(text: string): string { return text; }
+export function defaultValue(text: string): string { return text; }
+export function placeholder(text: string): string { return text; }
+export function placeholderTextColor(color: string): string { return color; }
+export function editable(on: boolean): string { return flag(on); }
+export function autoFocus(on: boolean): string { return flag(on); }
+export function autoCorrect(on: boolean): string { return flag(on); }
+export function blurOnSubmit(on: boolean): string { return flag(on); }
+export function autoCapitalize(how: AutoCapitalize): string { return how; }
+export function maxLength(n: number): string { return Math.round(n).toString(); }
+export function keyboardType(of: KeyboardType): string { return of; }
+export function returnKeyType(of: ReturnKeyType): string { return of; }
+export function inputAccessoryViewID(id: string): string { return id; }
+export function selection(at: TextSelection): string {
+	const start = Math.max(0, Math.round(at.start));
+	return `${start},${at.end === null ? start : Math.max(start, Math.round(at.end as number))}`;
+}
+
+// A handler that takes something else than the event.
+export function onChangeText(tell: (text: string) => void): (e: NeonEvent) => void { return (e: NeonEvent): void => { tell(e.value); }; }
+export function onSelectionChange(tell: (at: TextSelection) => void): (e: NeonEvent) => void {
+	return (e: NeonEvent): void => {
+		const parts = e.value.split(",");
+		const start: number = parts.length > 0 ? parseFloat(parts[0]) : 0;
+		tell({ start, end: parts.length > 1 ? parseFloat(parts[1]) : start });
+	};
+}
 
 export function scrollEnabled(on: boolean): string { return flag(on); }
 export function showsHorizontalScrollIndicator(on: boolean): string { return flag(on); }
@@ -208,7 +260,7 @@ export function maintainVisibleContentPosition(at: MaintainVisibleContentPositio
 export function source(of: ImageSource): string { return of.uri; }
 export function resizeMode(mode: ImageResizeMode): string { return mode; }
 export function blurRadius(radius: number): string { return Math.max(0, radius).toString(); }
-export function value(on: boolean): string { return flag(on); }
+export function switch_value(on: boolean): string { return flag(on); }
 export function disabled(on: boolean): string { return flag(on); }
 export function thumbColor(color: string): string { return color; }
 export function trackColorOn(color: string): string { return color; }
