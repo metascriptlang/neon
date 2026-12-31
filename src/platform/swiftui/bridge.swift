@@ -41,7 +41,7 @@ func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Color(.sRG
 
 func detach(_ child: Model) {
 	relist(from: child.parent)
-	child.parent?.children.removeAll { $0 === child }
+	if let parent = child.parent { parent.children.remove(at: parent.children.firstIndex { $0 === child }!) }
 	child.parent = nil
 }
 
@@ -57,7 +57,8 @@ func detach(_ child: Model) {
 @_cdecl("niBringChildToFront") func niBringChildToFront(_ child: UnsafeMutableRawPointer) {
 	let c = model(child)
 	guard let parent = c.parent, parent.children.last !== c else { return }
-	parent.children.removeAll { $0 === c }
+	// A list that mounts brings each of its rows to the front in turn, so the next one is the first here.
+	parent.children.remove(at: parent.children.firstIndex { $0 === c }!)
 	parent.children.append(c)
 	relist(from: parent)
 }
