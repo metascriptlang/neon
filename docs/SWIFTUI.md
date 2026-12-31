@@ -1,11 +1,16 @@
 # The SwiftUI host
 
-`-d:neonSwiftUI` builds an app on SwiftUI in place of UIKit. It is the only way to draw on an Apple Watch, whose SDK has no `UIView`, `UIHostingController` or `UIViewRepresentable`; on iOS and macOS it stands beside UIKit and AppKit. The code is `src/platform/swiftui/`, behind the same `src/platform/native/bridge.h` as the other hosts, so a program links one of them: they define the same C names.
+`-d:neonSwiftUI` builds an app on SwiftUI in place of UIKit on iOS and AppKit on macOS. It is the only way to draw on an Apple Watch, whose SDK has no `UIView`, `UIHostingController` or `UIViewRepresentable`. The code is `src/platform/swiftui/`, behind the same `src/platform/native/bridge.h` as the other hosts, so a program links one of them: they define the same C names.
 
 ```
+msc build app.ms -d:neonSwiftUI                  macOS, in the Ion window of src/platform/macos/ion.ms
+Target.defines: ["neonSwiftUI"], deploymentTarget: "18.0"     an Xcode project of Ion's
 bash tools/watchSim.sh examples/watch/app.ms     an Apple Watch simulator, over ssh
 bash bench/hosts/run.sh build && bash bench/hosts/run.sh run     UIKit against SwiftUI on an iPhone simulator of this Mac
+HOST=swiftui tests/ios/class.sh SettingsUITests  one class of the UIKit host's UI tests on this one
 ```
+
+`library.ms` compiles the Swift files while msc runs, through `build.sh`: 3.6 s once, then 0.03 s from `~/.metascript/cache/neon-swiftui`. SwiftUI here needs iOS 18, macOS 15 and watchOS 11.
 
 ## What SwiftUI is asked to do
 
@@ -29,15 +34,18 @@ SwiftUI by itself, no Neon, same simulator: 200 idle views cost nothing over an 
 
 ## Against UIKit
 
-iPhone 17 Pro simulator on an M3 Max, tree dd74e64a1, one pair at load 240. Two pairs before it, at load 35 to 70, gave SwiftUI 1.46 to 1.65 for a scroll and 1.30 to 1.31 for one label, and otherwise the same order. Main thread, ms a frame:
+iPhone 17 Pro simulator on an M3 Max, commit 8d40979c (before the scroll lane), two pairs at load 49 to 73. Main thread, ms a frame:
 
 | | UIKit | SwiftUI |
 |---|---|---|
-| idle | 0.08 | 0.12 |
-| scroll | 0.45 | 1.30 |
-| one label a frame | 1.13 | 1.35 |
-| 100 labels a frame | 14.9, 42 fps | 6.1, 60 fps |
-| memory at the end | 62 MB | 33 MB |
+| idle | 0.08, 0.07 | 0.06, 0.08 |
+| scroll | 0.28, 0.40 | 0.91, 1.32 |
+| one label a frame | 1.10, 1.28 | 1.15, 1.27 |
+| 100 labels a frame | 6.36, 7.19 | 4.76, 4.40 |
+| content on screen after launch | 570, 478 ms | 370, 349 ms |
+| memory at the end | 57 MB | 33, 30 MB |
+
+The load moves these by a factor: compare a pair, never two days.
 
 - **A scroll has a floor.** SwiftUI's `ScrollView` with nothing watched and a list that never changes takes 0.98. A `UIScrollView` under SwiftUI with Neon's lists takes 0.79, on iOS only.
 - UIKit builds all 707 views at mount; SwiftUI makes rows as they come near.
@@ -56,35 +64,44 @@ iPhone 17 Pro simulator on an M3 Max, tree dd74e64a1, one pair at load 240. Two 
 - A `ScrollView` draws and takes touches past its frame, up to the edge of the screen, so the host clips it.
 - Insets read as zero inside `ignoresSafeArea`, and wrong (8.5 points for 53) around a view that cannot shrink.
 
-## Text input
+## What is not SwiftUI's
 
-`TextInput` is SwiftUI's `TextField`, vertical when `multiline`, and `SecureField` for a password. `examples/watch/inputs.ms` was typed into through XCTest on both simulators, 2026-12-31: a text the program rewrites, a limit, a submit that moves the focus, line breaks, and on iOS a field scrolled off the screen that goes on taking keys.
+SwiftUI places and draws; where it could not match the older hosts, their own code is used, so that a behaviour is written once.
 
-- **A field writes its text again only when the value it reads differs from the last.** A text the limit refuses is therefore given back for one update and then taken away; without that the field goes on showing it.
-- **A field being typed in stays in its plane when it scrolls away,** or the keyboard would close.
-- **The keyboard** is reported from UIKit's notification on iOS, as on the UIKit host, and kept out of the safe area.
+- **A press and a drag** come from a hit test over the models (`touch.swift`), fed by a recognizer on iOS and an event monitor on macOS. SwiftUI tells neither where nor when to a view that must not take the event. A watch keeps SwiftUI's `Button`.
+- **A TextInput** is UIKit's or AppKit's (`src/platform/ios/input.m`, `src/platform/macos/input.m`), in both hosts. SwiftUI's `TextField` failed 12 checks of `ionInput`, and its binding tells nothing of a composition. Per input on an iPhone simulator at load 130 to 280: 1.6 to 2.3 ms and 59 KB, UIKit's host 3.4 to 4.2 ms and 120 KB, a `TextField` 0.7 to 1.4 ms and 43 to 47 KB. A watch keeps `TextField`.
+- **A node that Pulse moves, a Modal, a node that starts to turn** is hosted in a `Mover` (`motion.swift`), whose layer takes the older hosts' keyframe tracks. With the main thread asleep for 500 ms SwiftUI's own animation stopped on macOS 26, and on iOS 26.5 whenever another view had changed just before; Core Animation went on. The first move of a node costs 0.5 ms on iOS, 0.7 on macOS.
+- **WebView, Video, CameraView and `<Void>`** are the older hosts' views (`foreign.swift`), kept alive while they are scrolled away. **App services** on iOS are UIKit's files; on macOS Ion's.
+- **An Svg** is drawn by `src/platform/apple/svg.m` in every host, here in a `Canvas`. 24 of them changing at each frame on an M1 Pro: 7.0 ms a frame against 11.9 in a hosted view. On an iPhone simulator, at a load that went over 20, `Canvas` showed fewer frames (30 to 52 a second against 40 to 59).
+- **A Mac's accessibility tree** is answered by the root (`speech.swift`): SwiftUI has no word for most of AppKit's roles.
 
-On a watch the system types on a screen of its own, and the program hears the text and the submit when it closes. Seen there: no focus or blur event, and `focus()` opens nothing. Its SDK has no `TextEditor`, caret or keyboard type, so `selection` is named as unwritten and `keyboardType` does nothing. A field draws itself there as a button wider than its text in every style, so the host draws the text and lays the field over it unseen.
+## What an app author sees, against the older hosts
 
-`onKeyPress` and `inputAccessoryViewID` are not written. Not tried: an input method that composes, macOS.
+- A single-line iOS input is 38 points high where UIKit's is 54: the UIKit host counts its padding twice.
+- `onKeyPress` works on iOS; the UIKit host never sends it. A paste over `maxLength` is cut, not refused. A controlled value that rewrites waits for the end of a composition; on the UIKit host it doubles the text.
+- An endless animation goes on after the app returns from the background; on the UIKit host it stops.
+- A Text in a taller box stands at its top, as on AppKit; UIKit centres it. `writingDirection` works on a plain text; the UIKit host drops it.
+- A Mac reports dark mode, and draws a Switch's `trackColorOff`.
+- A `<Void>` clears to its own `backgroundColor`, to black on the older hosts.
+- A row far from the screen is not in the accessibility tree, and XCTest does not find it.
+- On a watch: no focus or blur event, no clipboard, one tap for every haptic, no camera, no share sheet (`Share.share` stops the program with an error). `Platform.OS` reads `ios`. It opens `tel:` and `sms:` alone.
 
-## Pictures, text and controls
+## Traps
 
-`examples/watch/images.ms`, `texts.ms` and `controls.ms`, looked at on both simulators, 2026-12-31.
+- **Each node is one SwiftUI view, whatever it holds.** `Placed` pairs views with nodes by their order.
+- A child view with the same `model` is not drawn again unless it reads `model.drawn`.
+- `.opacity` fades each child alone; `.compositingGroup()` before it fades the group.
+- `accessibilityAction` makes a view a button. SwiftUI takes a paragraph's direction from its first letter only. Both roots force left to right, because Yoga has mirrored already.
+- AppKit resets a layer's transform when its view enters a window and at each resize. SwiftUI's own macOS views count y from the bottom, so a moved layer needs a flipped parent: read off the layer the values look right while the picture goes the other way.
+- `UIHostingConfiguration` applies the safe area. UIKit does not hit a control moved outside its frame unless `point(inside:)` says so. A hosted `UIView` gets no `setBounds:`.
+- Swift's `UIApplicationMain` traps on a nil argv.
+- `NSTextView` posts no `textDidChange` while text is marked; AppKit moves the focus on Tab inside `[super textDidEndEditing:]`.
+- iOS 26.5 gives an app no touches under the status bar.
 
-- **Each node is one SwiftUI view, whatever it holds.** `Placed` pairs views with nodes by their order. A picture that had not loaded gave no view, and all after it stood one place too early.
-- A picture is fetched by `URLSession` (`file:`, `data:`, `https:`) and decoded away from the main thread. `blurRadius` is SwiftUI's blur, in points; the UIKit host blurs in the picture's own pixels, so a large picture shown small is softer here.
-- A stretch of text that takes a press is a link inside one `Text`. It reports down, up and press together, at the middle of the whole text.
-- A pull to refresh is SwiftUI's own, so a program that sets `refreshing` by itself shows no spinner.
+## Not written, not checked
 
-`examples/watch/services.ms` keeps a count in `AsyncStorage` between launches and shows `useNetInfo()`, on both simulators. The device, the time zone and, on iOS, the clipboard read right there too; the haptics and the vibration were called, and a simulator plays neither. `Geolocation` and `Notifications` build for both and were not run. A watch has one tap for every haptic impact and no clipboard: calling it stops the program and says so. A new service opens in two places, `src/platform/native/<name>.ms` and `src/api/<name>.ms`: left shut in the second, its call throws.
-
-`examples/watch/alerts.ms` was answered by touch on both simulators: an alert is SwiftUI's own, shown one at a time, and `AppState` told inactive, background and active on iOS. A notification permission was asked and granted on iOS, and a link opened the app there both running and from cold. `Linking.getInitialURL()` is empty while the app mounts: SwiftUI hands the first link over later, so the `url` event brings it. On a watch the permission and the links were built and not run; it opens `tel:` and `sms:` alone, and has no camera to ask for. `Platform.OS` reads `ios` on a watch.
-
-## Not written
-
-- `thumbColor`, `hidesWhenStopped={false}`, `keyboardShouldPersistTaps`, the colour and title of a refresh, `writingDirection`, `hitSlop`, `accessibilityActions`, `accessibilityViewIsModal`, `accessible` on a plain view, the other app services (accessibility, share, action sheets, settings, capture, sound), void areas, and the components of `src/platform/native/elements.ms` other than `<Switch>` and `<ActivityIndicator>`. The host names a prop or call it lacks once on stderr.
-- `<FontFaces>` on a watch: it reads its files through `void2d/fontLoad`, which brings Void's Metal backend into the build, and the watch's SDK has no Metal header. An installed family works.
+- Not written: an area has no keys, input method or cursor shapes; a watch's area takes one finger and no crown; a refresh a program starts itself shows no spinner on a watch.
+- Not checked: any device, VoiceOver itself, a real input method, a live camera, a second monitor, a push or pop seen mid-way on an iPhone.
 - Borders and shadows: no native host draws them, UIKit and AppKit included.
 
 msc has no watchOS target, so a watch app builds as iOS code against the watch's SDK and `when (ios)` holds there.
