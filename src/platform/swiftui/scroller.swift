@@ -9,7 +9,7 @@ struct ScrollerView: View {
 		let size = model.frame.size, options = model.scroll!
 		optioned(ScrollView(axes) { Plane(model: model) }, options)
 		.scrollPosition($position)
-		.onScrollGeometryChange(for: CGPoint.self) { $0.contentOffset } action: { _, offset in
+		.onScrollGeometryChange(for: CGPoint.self) { CGPoint(x: $0.contentOffset.x + $0.contentInsets.leading, y: $0.contentOffset.y + $0.contentInsets.top) } action: { _, offset in
 			model.offset = offset
 			let now = CGPoint(x: (offset.x * steps / max(size.width, 1)).rounded(.down), y: (offset.y * steps / max(size.height, 1)).rounded(.down))
 			if now != model.page {
