@@ -256,6 +256,7 @@ extension Model {
 	}
 	fileprivate func heard(_ root: RootView) -> [Any] {
 		if hides { return [] }
+		if let foreign { return NSAccessibility.unignoredChildren(from: [foreign]) }
 		// Nothing under a Modal is heard while it stands.
 		return (children.last { $0.modal != nil }.map { [$0] } ?? children).flatMap { child -> [Any] in
 			if child.hides { return [] }
@@ -265,7 +266,6 @@ extension Model {
 				return NSAccessibility.unignoredChildren(from: [field])
 			}
 			if child.kind == .toggle { return root.native(child).map { [$0] } ?? [] }
-			if let view = child.foreign { return NSAccessibility.unignoredChildren(from: [view]) }
 			return child.isElement ? [child.element] : child.heard(root)
 		}
 	}
@@ -373,8 +373,8 @@ extension RootView {
 		var at: Model? = found.model
 		while let m = at {
 			if m.kind == .input || m.kind == .toggle { return native(m) }
-			if let view = m.foreign { return view.accessibilityHitTest(screen) ?? view }
 			if m.isElement { return m.element }
+			if let view = m.foreign { return view.accessibilityHitTest(screen) ?? view }
 			at = m.parent
 		}
 		return self
