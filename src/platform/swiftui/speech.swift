@@ -88,7 +88,8 @@ struct Spoken: ViewModifier {
 			let named = model.actions.filter { !$0.label.isEmpty }
 			view
 				.accessibilityActions { ForEach(named, id: \.name) { action in Button { model.act(action.name) } label: { Text(verbatim: action.label) } } }
-				.when(isPressed || model.has("activate")) { $0.accessibilityAction { if !model.act("activate") { model.press() } } }
+				// SwiftUI calls what has an action a button, which only a role does.
+				.when(isPressed || model.has("activate")) { $0.accessibilityAction { if !model.act("activate") { model.press() } }.accessibilityRemoveTraits(.isButton) }
 				.when(model.has("increment") || model.has("decrement")) { $0.accessibilityAdjustableAction { model.act($0 == .increment ? "increment" : "decrement") } }
 				.when(model.has("escape")) { $0.accessibilityAction(.escape) { model.act("escape") } }
 				#if os(iOS)

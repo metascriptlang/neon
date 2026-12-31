@@ -84,7 +84,11 @@ struct SpinnerView: View {
 struct SpinnerView: UIViewRepresentable {
 	let widget: Widget
 	let drawn: Int
-	func makeUIView(context: Context) -> UIActivityIndicatorView { UIActivityIndicatorView(style: .medium) }
+	func makeUIView(context: Context) -> UIActivityIndicatorView {
+		let view = UIActivityIndicatorView(style: .medium)
+		view.accessibilityTraits = .updatesFrequently // which it loses to SwiftUI's own
+		return view
+	}
 	func updateUIView(_ view: UIActivityIndicatorView, context: Context) {
 		view.color = widget.tint.map(UIColor.init) ?? .gray
 		view.hidesWhenStopped = !widget.staysWhenStopped
