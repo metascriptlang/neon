@@ -480,10 +480,10 @@ function acceptsAll(branch: Branch): boolean {
 function checkShapes(branches: Branch[], places: Placed[]): void {
 	for (let i: int32 = 0; i < branches.length; i += 1) {
 		for (let j: int32 = 0; j < i; j += 1) {
+			if (branches[j].shape !== branches[i].shape) { continue; }
 			const earlier = leafOf(branches[j]);
 			const later = leafOf(branches[i]);
-			const same = branches[j].shape === branches[i].shape;
-			if (same && earlier !== later && acceptsAll(branches[j])) {
+			if (earlier !== later && acceptsAll(branches[j])) {
 				throw new Error(
 					"routing: \"" + labelFor(places, earlier) + "\" and \"" +
 						labelFor(places, later) + "\" match the same addresses",
@@ -503,19 +503,15 @@ function ranksBefore(a: Branch, b: Branch): boolean {
 }
 
 function rank(branches: Branch[]): Branch[] {
-	let ranked: Branch[] = [];
+	const ranked: Branch[] = [];
 	for (const branch of branches) {
-		const next: Branch[] = [];
-		let placed = false;
-		for (const other of ranked) {
-			if (!placed && ranksBefore(branch, other)) {
-				next.push(branch);
-				placed = true;
-			}
-			next.push(other);
+		ranked.push(branch);
+		let at = ranked.length - 1;
+		while (at > 0 && ranksBefore(branch, ranked[at - 1])) {
+			ranked[at] = ranked[at - 1];
+			at -= 1;
 		}
-		if (!placed) { next.push(branch); }
-		ranked = next;
+		ranked[at] = branch;
 	}
 	return ranked;
 }

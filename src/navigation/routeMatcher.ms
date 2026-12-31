@@ -1,3 +1,4 @@
+import { percentByte } from "./queryParams";
 import { decodeRouteComponent } from "./routing";
 
 export interface PathMatch {
@@ -185,28 +186,27 @@ export function expandOptionals(pattern: string): string[] {
 }
 
 function keptLiteral(byte: int32): boolean {
-	return (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) ||
-		(byte >= 48 && byte <= 57) || byte === 45 || byte === 95 || byte === 46 ||
-		byte === 33 || byte === 126 || (byte >= 36 && byte <= 44 && byte !== 37) ||
-		byte === 58 || byte === 59 || byte === 61 || byte === 64;
+	return (byte >= 97 && byte <= 122) || (byte >= 36 && byte <= 59 && byte !== 37) ||
+		(byte >= 64 && byte <= 90) || byte === 95 || byte === 61 || byte === 33 || byte === 126;
 }
 
 function encodeSegment(segment: string): string {
-	const hex = "0123456789ABCDEF";
 	let encoded = "";
 	for (let i: int32 = 0; i < segment.byteLength(); i += 1) {
 		const byte = segment.byteAt(i);
 		if (keptLiteral(byte)) {
 			encoded += String.fromCharCode(byte);
 		} else {
-			encoded += "%" + hex.substring(byte / 16, byte / 16 + 1) +
-				hex.substring(byte % 16, byte % 16 + 1);
+			encoded += percentByte(byte);
 		}
 	}
 	return encoded;
 }
 
 export function encodePattern(pattern: string): string {
+	let kept: int32 = 0;
+	while (kept < pattern.length && keptLiteral(pattern.charCodeAt(kept))) { kept += 1; }
+	if (kept === pattern.length) { return pattern; }
 	const parts: string[] = [];
 	for (const part of pattern.split("/")) {
 		parts.push(part.startsWith(":") || part.startsWith("*") ? part : encodeSegment(part));

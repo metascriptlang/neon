@@ -1,5 +1,9 @@
-export function encodeRouteComponent(value: string): string {
+export function percentByte(byte: int32): string {
 	const hex = "0123456789ABCDEF";
+	return "%" + hex[byte / 16] + hex[byte % 16];
+}
+
+export function encodeRouteComponent(value: string): string {
 	let encoded = "";
 	for (let i = 0; i < value.byteLength(); i += 1) {
 		const byte = value.byteAt(i);
@@ -8,8 +12,7 @@ export function encodeRouteComponent(value: string): string {
 			byte === 95 || byte === 126) {
 			encoded += String.fromCharCode(byte);
 		} else {
-			encoded += "%" + hex.substring(byte / 16, byte / 16 + 1) +
-				hex.substring(byte % 16, byte % 16 + 1);
+			encoded += percentByte(byte);
 		}
 	}
 	return encoded;
