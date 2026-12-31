@@ -8,6 +8,9 @@ import { render, mockHost, mockNode, HostNode, NeonNode } from "../../src/render
 import { styleToCss } from "../../src/render/css";
 import { GridTemplate } from "../../../yoga/src/style";
 import { createSignal, Accessor } from "../../src/core/signal";
+import { createAsyncMemo } from "../../src/core/memo";
+import { Loading } from "../../src/macros/ui/flow";
+import { Gate, gated, release } from "../core/asyncClock";
 
 class Pane { left: number = 0; ink: string = "a"; get wide(): number { return this.left * 2; } }
 class Holder { read: Accessor<number>; constructor(read: Accessor<number>) { this.read = read; } }
@@ -80,4 +83,39 @@ test "a live grid template follows its signal, beside a live field and on its ow
 	const out = styleToCss(outer.style as Style) + styleToCss(outer.children[0].style as Style);
 	dispose();
 	assert out === "grid-template-columns:3fr;width:3px;grid-template-columns:3fr;", out;
+}
+
+function ByProps(props: { wide: Accessor<string>; order: Accessor<number> }): NeonNode { return <View style={{ color: props.wide(), zIndex: props.order(), left: 3 }} />; }
+
+test "a field that loads again keeps its value and the ones beside it move at once, for a signal of the module and of a prop" {
+	const gate = new Gate();
+	const [key, setKey] = createSignal<string>("a");
+	const [order, setOrder] = createSignal<number>(1);
+	const root = mockNode("root");
+	const Page = (): NeonNode => {
+		const wide = createAsyncMemo((p: string | null): Promise<string> => gated(gate, "ink" + key()));
+		return <view><View style={{ color: wide(), zIndex: order(), left: 3 }} /><ByProps wide={wide()} order={order()} /></view>;
+	};
+	const dispose = render(<Loading fallback={<b />}><Page /></Loading>, mockHost(), root as unknown as HostNode);
+	await release(gate);
+	flush();
+	const read = (): string => root.children[0].children.map((n): string => styleToCss(n.style as Style)).join(" ");
+	const settled = read();
+	gate.open = false;
+	setKey("b");
+	flush();
+	setOrder(2);
+	flush();
+	const loading = read();
+	await release(gate);
+	flush();
+	const done = read();
+	dispose();
+	const each = (ink: string, z: string): string => { const one = `left:3px;color:${ink};z-index:${z};`; return one + " " + one; };
+	assert settled === each("inka", "1") && loading === each("inka", "2") && done === each("inkb", "2"), settled + "|" + loading + "|" + done;
+}
+
+test "live fields that move together reach a host without a write of one field as one write" {
+	const out = moved((t) => <View style={{ zIndex: t(), left: t(), top: t(), width: t() }} />, (): void => {}, true);
+	assert out === "0/ 1/ style", out;
 }

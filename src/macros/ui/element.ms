@@ -1025,11 +1025,7 @@ export macro element(node: Node): Node {
 	}
 	function pushStyleObject(into: Node[], sv: Node, nodeVar: string, tempName: string, ln: int32, col: int32, typed: boolean): void {
 		let live = false;
-		let together = false;
-		for (const v of sv.properties) {
-			if (isLiveValue(v)) { live = true; }
-			if (!isFixed(v, true)) { together = true; }
-		}
+		for (const v of sv.properties) { if (isLiveValue(v)) { live = true; } }
 		const layered = isLayered(sv);
 		if (!layered && (!live || (typed && !namesStyleFields(sv)))) {
 			pushSetStyle(into, sv, nodeVar, ln, col);
@@ -1061,7 +1057,7 @@ export macro element(node: Node): Node {
 		pushConst(into, tempName, fixed);
 		pushSetStyle(into, ident(tempName, ln, col), nodeVar, ln, col);
 		const lead = [ident("_host$", ln, col), ident(nodeVar, ln, col), ident(tempName, ln, col)];
-		if (together && names.length > 1) {
+		if (names.length > 1) {
 			const listed: Node[] = [];
 			const reads: Node[] = [];
 			for (let i = 0; i < names.length; i = i + 1) {

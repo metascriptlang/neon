@@ -126,43 +126,61 @@ function followStyleProp(host: Host, node: HostNode, own: Style, name: string, g
 	);
 }
 
-// The live fields of a style that a plain value stands beside: one effect reads them all again when any of them moves, so
-// the plain one is never left behind, and writes those that changed (Solid's one effect per element, each value held
-// against its last).
+// The live fields of a style, and the plain values that may move with them: one effect reads them all again when any of them
+// moves and writes those that changed (Solid's one effect per element, each value held against its last). A field that loads
+// again keeps what it last wrote, and one that never landed is left out, so the ones beside it move at once.
 export function bindStyleFields(host: Host, node: HostNode, own: Style, names: string[], reads: (() => StyleValue)[]): void {
-	if (isServer()) { writeStyleFields(host, node, own, names, [], untrack((): StyleValue[] => readAll(reads))); return; }
+	if (isServer()) { serverStyleFields(host, node, own, names, reads); return; }
 	followStyleFields(host, node, own, names, reads);
 }
 
-function readAll(reads: (() => StyleValue)[]): StyleValue[] {
-	const out: StyleValue[] = [];
-	for (const read of reads) { out.push(read()); }
-	return out;
+function serverStyleFields(host: Host, node: HostNode, own: Style, names: string[], reads: (() => StyleValue)[]): void {
+	const setProp = setStylePropOf(host);
+	for (let i = 0; i < names.length; i += 1) {
+		const v = untrack(reads[i]);
+		if (setProp !== null) { setProp(node, names[i], v); } else { setStyleField(own, names[i], v); }
+	}
+	if (setProp === null) { setStyle(host, node, own); }
 }
 
 function followStyleFields(host: Host, node: HostNode, own: Style, names: string[], reads: (() => StyleValue)[]): void {
-	let written: StyleValue[] = [];
-	createRenderEffect<StyleValue[]>(
-		(last: StyleValue[] | null): StyleValue[] => readAll(reads),
-		(now: StyleValue[], before: StyleValue[] | null): Cleanup | null => {
-			writeStyleFields(host, node, own, names, written, now);
-			written = now;
-			return null;
-		},
-		{ transparent: true },
-	);
+	const setProp = setStylePropOf(host);
+	const values: StyleValue[] = [];
+	const moved: boolean[] = [];
+	for (const name of names) { values.push(null); moved.push(true); }
+	const late: int32[] = [];
+	let bound = false;
+	bindEffect((): void => {
+		for (let i = 0; i < reads.length; i += 1) {
+			try {
+				const v = reads[i]();
+				if (bound && v === values[i]) { continue; }
+				values[i] = v;
+				moved[i] = true;
+			} catch (e) {
+				if (!(e instanceof NotReadyError)) { throw e; }
+				if (!bound) { moved[i] = false; late.push(i); }
+			}
+		}
+		bound = true;
+	}, (): void => {
+		let whole = false;
+		for (let i = 0; i < names.length; i += 1) {
+			if (!moved[i]) { continue; }
+			moved[i] = false;
+			if (setProp !== null) { setProp(node, names[i], values[i]); continue; }
+			setStyleField(own, names[i], values[i]);
+			whole = true;
+		}
+		if (whole) { setStyle(host, node, own); }
+	});
+	for (const i of late) { holdUntilReady(reads[i]); }
 }
 
-function writeStyleFields(host: Host, node: HostNode, own: Style, names: string[], before: StyleValue[], now: StyleValue[]): void {
-	const setProp = setStylePropOf(host);
-	let moved = false;
-	for (let i = 0; i < names.length; i += 1) {
-		if (i < before.length && before[i] === now[i]) { continue; }
-		if (setProp !== null) { setProp(node, names[i], now[i]); continue; }
-		setStyleField(own, names[i], now[i]);
-		moved = true;
-	}
-	if (moved) { setStyle(host, node, own); }
+// The boundary around waits for a first value that is still loading.
+function holdUntilReady(read: () => StyleValue): void {
+	let ready = false;
+	bindEffect((): void => { if (!ready) { read(); ready = true; } }, (): void => {});
 }
 
 function noBreakpointTable(s: Style): Style {
