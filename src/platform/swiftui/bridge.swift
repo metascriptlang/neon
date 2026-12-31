@@ -116,102 +116,6 @@ func detach(_ child: Model) {
 	if m.kind == .input { letter(m) }
 }
 
-var measured = CGSize.zero
-@_cdecl("niMeasureText") func niMeasureText(_ view: UnsafeMutableRawPointer, _ maxWidth: Float) {
-	let m = model(view)
-	if m.kind == .toggle { return measured = MainActor.assumeIsolated { switchSize } }
-	if m.kind == .input { return measured = inputSize(m, CGFloat(maxWidth)) }
-	let size = fit(m.lettered, CGFloat(maxWidth), m.lines)
-	measured = CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
-	#if os(iOS)
-	m.sinks = (measured.height - size.height) / 2
-	#endif
-}
-extension Model {
-	var lettered: NSAttributedString {
-		let all = NSMutableAttributedString()
-		for run in runs { all.append(NSAttributedString(string: run.text, attributes: [.font: run.font])) }
-		if runs.isEmpty { all.append(NSAttributedString(string: text, attributes: [.font: native])) }
-		let lines = NSMutableParagraphStyle()
-		// How UIKit's label and SwiftUI's Text break a line, and a paragraph style does not by itself.
-		lines.lineBreakStrategy = .standard
-		(lines.alignment, lines.baseWritingDirection) = (alignment, direction)
-		all.addAttribute(.paragraphStyle, value: lines, range: NSRange(location: 0, length: all.length))
-		return all
-	}
-	var alignment: NSTextAlignment {
-		switch aligned {
-		case "left": .left
-		case "center": .center
-		case "right": .right
-		case "justify": .justified
-		default: .natural
-		}
-	}
-	var align: TextAlignment {
-		switch aligned {
-		case "left": .leading
-		case "center": .center
-		case "right": .trailing
-		default: direction == .rightToLeft || direction == .natural && isMirrored ? .trailing : .leading
-		}
-	}
-}
-// The app is laid out from the right.
-let isMirrored = NSParagraphStyle.defaultWritingDirection(forLanguage: nil) == .rightToLeft
-// SwiftUI has no measure outside a layout but the renderer's. An iPhone's switch draws 2 points past what SwiftUI lays out.
-@MainActor let switchSize: CGSize = {
-	#if os(iOS)
-	return UISwitch().sizeThatFits(.zero)
-	#else
-	var size = CGSize.zero
-	ImageRenderer(content: Toggle(isOn: .constant(true)) { EmptyView() }.labelsHidden().toggleStyle(.switch).fixedSize()).render { made, _ in size = made }
-	return size
-	#endif
-}()
-// SwiftUI draws a Text with the string drawing of UIKit and AppKit, so that is what measures it.
-let inLines: NSString.DrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
-func fit(_ text: NSAttributedString, _ width: CGFloat, _ lines: Int?) -> CGSize {
-	func measured(_ text: NSAttributedString, _ height: CGFloat = .greatestFiniteMagnitude) -> CGSize { text.boundingRect(with: CGSize(width: width, height: height), options: inLines, context: nil).size }
-	// The height of the lines that may show: all are as tall as each other in one font, whatever the script.
-	func most(_ lines: Int) -> CGFloat {
-		let whole = NSRange(location: 0, length: text.length)
-		var same = NSRange()
-		_ = text.attribute(.font, at: 0, longestEffectiveRange: &same, in: whole)
-		if same == whole { return measured(NSAttributedString(string: "x", attributes: text.attributes(at: 0, effectiveRange: nil))).height * CGFloat(lines) }
-		let set = CTFrameGetLines(CTFramesetterCreateFrame(CTFramesetterCreateWithAttributedString(text), CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: width, height: 1e6), transform: nil), nil)) as! [CTLine]
-		if set.count <= lines { return .greatestFiniteMagnitude }
-		return measured(text.attributedSubstring(from: NSRange(location: 0, length: CTLineGetStringRange(set[lines]).location))).height
-	}
-	#if !os(macOS)
-	if text.length == 0 { return .zero }
-	#endif
-	var size = measured(text)
-	if let lines, text.length > 0, case let most = most(lines) + 0.5, size.height > most {
-		size = measured(text, most)
-		size.width = lines == 1 ? cut(text, width) : width
-	}
-	return size
-}
-// How wide a line that is cut asks to be: a label of UIKit's takes all it may have, one of AppKit's what it then shows.
-private func cut(_ text: NSAttributedString, _ width: CGFloat) -> CGFloat {
-	let first = NSMutableAttributedString(attributedString: text), end = first.mutableString.range(of: "\n").location
-	if end != NSNotFound { first.replaceCharacters(in: NSRange(location: end, length: text.length - end), with: "\u{2026}") }
-	let whole = first.size().width
-	if whole <= width { return whole }
-	#if os(macOS)
-	let letters = NSTextStorage(attributedString: first), set = NSLayoutManager(), box = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
-	(box.lineFragmentPadding, box.maximumNumberOfLines, box.lineBreakMode) = (0, 1, .byTruncatingTail)
-	set.addTextContainer(box)
-	letters.addLayoutManager(set)
-	return set.boundingRect(forGlyphRange: set.glyphRange(for: box), in: box).width
-	#else
-	return width
-	#endif
-}
-@_cdecl("niMeasuredW") func niMeasuredW() -> Float { Float(measured.width) }
-@_cdecl("niMeasuredH") func niMeasuredH() -> Float { Float(measured.height) }
-
 // Its corners through every transform and scroll above it, as a box along the window's edges; nil outside a window.
 func placeInWindow(_ model: Model) -> CGRect? {
 	var place = model.toParent(CGRect(origin: .zero, size: model.frame.size)), m = model
@@ -241,45 +145,6 @@ var told = Set<String>()
 func unwritten(_ what: String) {
 	if told.insert(what).inserted { FileHandle.standardError.write(Data("neon swiftui host: \(what) is not written yet\n".utf8)) }
 }
-
-let pictures = NSCache<NSString, Picture>()
-var loading: Int32 = 0
-@_cdecl("niImagesLoading") func niImagesLoading() -> Int32 { loading }
-
-// Tells the program of each picture or failure in a later turn, as the UIKit host does.
-func load(_ m: Model, _ source: String) {
-	if source == m.source { return }
-	m.source = source
-	m.image = nil
-	m.redraw()
-	if source.isEmpty { return }
-	func show(_ picture: Picture?, _ failure: String) {
-		guard m.source == source else { return }
-		m.image = picture
-		m.redraw()
-		neonControl(m.tag, picture == nil ? 6 : 5, failure, Float(picture?.size.width ?? 0), Float(picture?.size.height ?? 0))
-	}
-	if let kept = pictures.object(forKey: source as NSString) {
-		m.image = kept
-		return DispatchQueue.main.async { show(kept, "") }
-	}
-	fetch(source, show)
-}
-
-func fetch(_ source: String, _ done: @escaping (Picture?, String) -> Void) {
-	guard let url = URL(string: source) else { return DispatchQueue.main.async { done(nil, "malformed URI") } }
-	loading += 1
-	URLSession.shared.dataTask(with: url) { file, response, error in
-		let picture = file.flatMap(Picture.init), status = (response as? HTTPURLResponse)?.statusCode ?? 200
-		let failure = error?.localizedDescription ?? (200..<300 ~= status ? picture == nil ? "cannot decode image" : "" : "HTTP \(status)")
-		DispatchQueue.main.async {
-			loading -= 1
-			if failure.isEmpty, let picture { pictures.setObject(picture, forKey: source as NSString) }
-			done(failure.isEmpty ? picture : nil, failure)
-		}
-	}.resume()
-}
-
 
 private let empty = strdup("")!
 @_cdecl("niSetProp") func niSetProp(_ view: UnsafeMutableRawPointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>?) {
@@ -333,18 +198,6 @@ func setWidget(_ m: Model, _ widget: Widget, _ name: String, _ text: String) -> 
 	}
 	m.redraw()
 	return true
-}
-
-// Records split by 0x1e, fields by 0x1f: text, colour, size, bold, italic, underline, line-through, press tag.
-func setSpans(_ m: Model, _ spans: String) {
-	m.spans = spans
-	m.runs = spans.split(separator: "\u{1e}").compactMap { record in
-		let f = record.split(separator: "\u{1f}", omittingEmptySubsequences: false)
-		guard f.count == 8 else { return nil }
-		return Run(text: String(f[0]), color: cssColor(String(f[1])), font: face(m.family, CGFloat(Double(f[2]) ?? 17), f[3] == "1", f[4] == "1"), underlined: f[5] == "1", struck: f[6] == "1", tag: Int32(f[7]) ?? 0)
-	}
-	m.text = m.runs.map(\.text).joined()
-	m.redraw()
 }
 
 func cssColor(_ css: String) -> Color? {

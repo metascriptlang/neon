@@ -166,35 +166,6 @@ struct LeafView: View {
 	private func touch(_ phase: Int32) { model.touch(phase, model.tag) }
 }
 
-// What SwiftUI's Text cannot do: lines that fill the width, and a last line cut without an ellipsis.
-struct Lettered: View {
-	let model: Model
-	var body: some View {
-		let _ = model.drawn, text = NSMutableAttributedString(attributedString: model.lettered), plain = NativeColor(model.color)
-		text.addAttribute(.foregroundColor, value: plain, range: NSRange(location: 0, length: text.length))
-		let clips = model.ellipsis == "clip"
-		if clips, model.lines == 1 {
-			// One line that runs on past the edge, not the words that fit.
-			let line = NSMutableParagraphStyle()
-			(line.lineBreakMode, line.alignment, line.baseWritingDirection) = (.byClipping, model.alignment, model.direction)
-			text.addAttribute(.paragraphStyle, value: line, range: NSRange(location: 0, length: text.length))
-		}
-		var at = 0
-		for run in model.runs {
-			let range = NSRange(location: at, length: run.text.utf16.count)
-			if let color = run.color { text.addAttribute(.foregroundColor, value: NativeColor(color), range: range) }
-			if run.underlined { text.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
-			if run.struck { text.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
-			at += range.length
-		}
-		return Canvas { context, size in
-			context.withCurrent { _ in text.draw(with: CGRect(origin: .zero, size: size), options: clips ? .usesLineFragmentOrigin : inLines, context: nil) }
-		}
-		.accessibilityElement()
-		.accessibilityLabel(Text(verbatim: model.text))
-	}
-}
-
 struct SvgView: View {
 	let model: Model
 	var body: some View {
@@ -231,7 +202,7 @@ extension Model {
 	}
 	// Plain words are placed by the side they are aligned to, any other view by its corner.
 	var side: TextAlignment? { plain == .words ? align : nil }
-	fileprivate var truncation: Text.TruncationMode { ellipsis == "head" ? .head : ellipsis == "middle" ? .middle : .tail }
+	var truncation: Text.TruncationMode { ellipsis == "head" ? .head : ellipsis == "middle" ? .middle : .tail }
 }
 
 extension TextAlignment {

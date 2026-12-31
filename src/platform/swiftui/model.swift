@@ -3,11 +3,7 @@
 // counters a model and works nothing out: `drawn` when the model itself has to be drawn again, `listed` when a plane holds
 // other views than before, `placed` when they stand elsewhere. SwiftUI walks every view it holds at each frame of a scroll, so a plane holds no container and
 // nothing far from the screen.
-#if !os(watchOS)
-import CoreImage.CIFilterBuiltins
-#endif
 import CoreText
-import ImageIO
 import SwiftUI
 #if os(macOS)
 import AppKit
@@ -22,23 +18,6 @@ typealias NativeFont = UIFont
 typealias NativeColor = UIColor
 extension NSString { typealias DrawingOptions = NSStringDrawingOptions }
 #endif
-
-// One stretch of a text in a style of its own, and the tag a tap on it goes to.
-struct Run: Equatable {
-	let text: String, color: Color?, font: CTFont, underlined: Bool, struck: Bool, tag: Int32
-}
-
-func face(_ family: String, _ size: CGFloat, _ bold: Bool, _ italic: Bool) -> CTFont {
-	if family.isEmpty || family == "monospace" {
-		let weight: NativeFont.Weight = bold ? .bold : .regular
-		let system = family.isEmpty ? NativeFont.systemFont(ofSize: size, weight: weight) : NativeFont.monospacedSystemFont(ofSize: size, weight: weight)
-		return italic ? CTFontCreateCopyWithSymbolicTraits(system, 0, nil, .traitItalic, .traitItalic) ?? system : system
-	}
-	if let declared = neonDeclaredFont(family, size, bold, italic) { return declared }
-	guard let installed = NativeFont(name: family, size: size) else { fatalError("neon swiftui host: fontFamily \"\(family)\" names no installed font") }
-	let traits: CTFontSymbolicTraits = [bold ? .traitBold : [], italic ? .traitItalic : []]
-	return traits.isEmpty ? installed : CTFontCreateCopyWithSymbolicTraits(installed, 0, nil, traits, traits) ?? installed
-}
 
 // What only a Switch or an ActivityIndicator has.
 final class Widget {
@@ -74,46 +53,6 @@ final class ScrollOptions {
 }
 
 enum ModelKind { case view, text, image, svg, scroll, input, toggle, spinner, foreign, accessory }
-
-final class Picture {
-	let pixels: CGImage, orientation: Image.Orientation
-	init?(_ file: Data) {
-		guard let source = CGImageSourceCreateWithData(file as CFData, nil), let pixels = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
-		let kept = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-		self.pixels = pixels
-		orientation = switch (kept?[kCGImagePropertyOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init) {
-		case .upMirrored: .upMirrored
-		case .down: .down
-		case .downMirrored: .downMirrored
-		case .left: .left
-		case .leftMirrored: .leftMirrored
-		case .right: .right
-		case .rightMirrored: .rightMirrored
-		default: .up
-		}
-	}
-	#if os(watchOS)
-	func blurred(_ radius: CGFloat) -> CGImage { pixels }
-	#else
-	private var blur: (radius: CGFloat, pixels: CGImage)?
-	// Blurred in its own pixels, as the older hosts do, and once.
-	func blurred(_ radius: CGFloat) -> CGImage {
-		if radius <= 0 { return pixels }
-		if let blur, blur.radius == radius { return blur.pixels }
-		let clear = CIImage(cgImage: pixels), filter = CIFilter.gaussianBlur()
-		(filter.inputImage, filter.radius) = (clear.clampedToExtent(), Float(radius))
-		let made = filter.outputImage.flatMap { CIContext().createCGImage($0, from: clear.extent) } ?? pixels
-		blur = (radius, made)
-		return made
-	}
-	#endif
-	var size: CGSize {
-		switch orientation {
-		case .left, .leftMirrored, .right, .rightMirrored: CGSize(width: pixels.height, height: pixels.width)
-		default: CGSize(width: pixels.width, height: pixels.height)
-		}
-	}
-}
 
 @Observable
 final class Model {
@@ -239,3 +178,4 @@ final class Model {
 extension Model {
 	func tell(_ phase: Int32, _ value: String) { neonControl(tag, phase, value, 0, 0) }
 }
+
