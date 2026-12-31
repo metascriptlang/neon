@@ -22,7 +22,7 @@ AudioBufferSourceNode.prototype.start = function (at, ...rest) {
 	return begin.call(this, at, ...rest);
 };
 // How many frames the last decoded track is off from where the page's player had come, when it takes over. Listen before the tap.
-window.jump = () => new Promise((done) => {
+window.jump = () => new Promise((done, refuse) => {
 	const { context } = meter;
 	const blocks = [];
 	// The second channel counts frames, because a block's playbackTime is not exact.
@@ -39,9 +39,14 @@ window.jump = () => new Promise((done) => {
 		const first = e.inputBuffer.getChannelData(1)[0];
 		if (first > 0) blocks.push({ frame: zero + first - 1, heard: e.inputBuffer.getChannelData(0).slice() });
 		if (!(context.currentTime > window.crossedAt + 0.6)) return;
+		const crossed = window.crossedAt * context.sampleRate;
+		const before = blocks.filter((block) => block.frame + 2048 < crossed).at(-1);
+		const after = blocks.find((block) => block.frame > crossed + 2048);
+		if (before && !after) return;
 		meter.disconnect(both);
 		tape.disconnect();
 		tape.onaudioprocess = null;
+		if (!before) { refuse(new Error("the recorder heard no whole block before the music went over")); return; }
 		const track = lastDecoded.getChannelData(0);
 		// Where the track would have begun, by the sound of one block; the place of a block says it to the frame.
 		const began = (block) => {
@@ -53,9 +58,6 @@ window.jump = () => new Promise((done) => {
 			}
 			return place - block.frame;
 		};
-		const crossed = window.crossedAt * context.sampleRate;
-		const before = blocks.filter((block) => block.frame + 2048 < crossed).at(-1);
-		const after = blocks.find((block) => block.frame > crossed + 2048);
 		done(began(after) - began(before));
 	};
 	connect.call(both, tape);

@@ -12,6 +12,7 @@ const { server, port } = await startServer(process.cwd());
 const browser = await launchChrome(process.argv[2], {
 	args: ["--mute-audio", "--autoplay-policy=document-user-activation-required"],
 });
+const STEP_MS = 30000;
 let failed = 0;
 const said = [];
 let crossing;
@@ -30,13 +31,18 @@ try {
 		await step(name, async () => { await page.waitForTimeout(300); waited = said.length; }, "suspended 0.00", reported);
 	};
 	const step = async (name, act, want, read = heard, tries = 400) => {
-		await act();
 		let now;
-		for (let i = 0; i < tries; i++) {
-			now = await read();
-			if (now === want) break;
-			await page.waitForTimeout(25);
-		}
+		const run = async () => {
+			await act();
+			for (let i = 0; i < tries; i++) {
+				now = await read();
+				if (now === want) break;
+				await page.waitForTimeout(25);
+			}
+		};
+		let timer;
+		const late = new Promise((_, refuse) => { timer = setTimeout(() => refuse(new Error(`no answer in ${STEP_MS / 1000} s`)), STEP_MS); });
+		await Promise.race([run(), late]).catch((e) => { now = e.message; }).finally(() => clearTimeout(timer));
 		if (now !== want) failed++;
 		console.log(`${now === want ? "ok  " : "FAIL"} ${name}: ${now}${now === want ? "" : `, want ${want}`}`);
 	};
@@ -88,6 +94,7 @@ try {
 		await untouched("once more nothing before a tap", "?hiss");
 		await step("music goes over from the page's player to its decoded track without a jump", async () => {
 			crossing = page.evaluate(() => window.jump());
+			crossing.catch(() => {});
 			await page.waitForTimeout(100);
 			await press("Hiss")();
 			for (let tap = 0; tap < 12; tap++) { await page.waitForTimeout(50); await page.mouse.click(400, 500); }
