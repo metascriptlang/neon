@@ -100,8 +100,10 @@ struct LeafView: View {
 				.frame(maxWidth: model.align == .leading ? nil : .infinity, alignment: Alignment(horizontal: model.align.edge, vertical: .top))
 		case .image:
 			if let picture = model.image {
-				resized(Image(decorative: picture.pixels, scale: 1, orientation: picture.orientation))
-					.blur(radius: model.blur, opaque: model.blur > 0)
+				resized(Image(decorative: picture.blurred(model.blur), scale: 1, orientation: picture.orientation))
+					#if os(watchOS)
+					.blur(radius: model.blur * model.frame.width / picture.size.width, opaque: model.blur > 0)
+					#endif
 					.frame(width: model.frame.width, height: model.frame.height)
 					.clipShape(outline)
 					.contentShape(outline)

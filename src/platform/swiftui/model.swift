@@ -3,6 +3,9 @@
 // counters a model and works nothing out: `drawn` when the model itself has to be drawn again, `listed` when a plane holds
 // other views than before, `placed` when they stand elsewhere. SwiftUI walks every view it holds at each frame of a scroll, so a plane holds no container and
 // nothing far from the screen.
+#if !os(watchOS)
+import CoreImage.CIFilterBuiltins
+#endif
 import CoreText
 import ImageIO
 import SwiftUI
@@ -85,6 +88,21 @@ final class Picture {
 		default: .up
 		}
 	}
+	#if os(watchOS)
+	func blurred(_ radius: CGFloat) -> CGImage { pixels }
+	#else
+	private var blur: (radius: CGFloat, pixels: CGImage)?
+	// Blurred in its own pixels, as the older hosts do, and once.
+	func blurred(_ radius: CGFloat) -> CGImage {
+		if radius <= 0 { return pixels }
+		if let blur, blur.radius == radius { return blur.pixels }
+		let clear = CIImage(cgImage: pixels), filter = CIFilter.gaussianBlur()
+		(filter.inputImage, filter.radius) = (clear.clampedToExtent(), Float(radius))
+		let made = filter.outputImage.flatMap { CIContext().createCGImage($0, from: clear.extent) } ?? pixels
+		blur = (radius, made)
+		return made
+	}
+	#endif
 	var size: CGSize {
 		switch orientation {
 		case .left, .leftMirrored, .right, .rightMirrored: CGSize(width: pixels.height, height: pixels.width)
