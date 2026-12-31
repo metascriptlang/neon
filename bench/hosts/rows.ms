@@ -1,12 +1,11 @@
 // The same hundred rows on whichever host the build picked (bench/hosts/run.sh), changing by a fixed timetable that
 // driver.m measures: one label from 11 s, a hundred from 15 s, each at every frame. HOSTS_ONLY=scroll|one|many keeps to
-// one part for 40 s, for a profiler.
+// one part for 40 s, for a profiler, and HOSTS_WAY=40 scrolls so many points a frame in place of 5.
 import { createSignal } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
 import { For } from "../../src/macros/ui/flow";
 import { NeonNode } from "../../src/render/node";
 import { Pressable, ScrollView, Text, View } from "../../src/components/primitives";
-import { runApp } from "../../src/platform/native/host";
 import { hostsOnly } from "./driver.h";
 
 when (macos || ios) { @compile("./driver.m", "-fobjc-arc"); }
@@ -38,7 +37,7 @@ function Row(props: { index: number }): NeonNode {
 	);
 }
 
-function App(): NeonNode {
+export function Rows(): NeonNode {
 	const rows: number[] = [];
 	for (let i = 0; i < ROWS; i++) { rows.push(i); }
 	const every = (from: number, to: number, change: () => void): void => {
@@ -63,5 +62,3 @@ function App(): NeonNode {
 		</ScrollView>
 	);
 }
-
-runApp(App);

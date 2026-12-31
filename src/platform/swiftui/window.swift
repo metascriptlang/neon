@@ -102,7 +102,9 @@ struct NeonWindow: View {
 			.ignoresSafeArea()
 			// Outside ignoresSafeArea, inside which every inset reads as zero.
 			.background { GeometryReader { screen in Color.clear.onAppear { show(screen) }.onChange(of: Shape(screen)) { show(screen) } }.ignoresSafeArea(.keyboard) }
+			#if os(watchOS)
 			.background { FrameClock() }
+			#endif
 			.onChange(of: scheme) { neonScheme(scheme == .dark ? 1 : 0) }
 			#if os(iOS)
 			.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
@@ -140,6 +142,36 @@ struct NeonWindow: View {
 }
 
 // Ticks only while the program waits for a frame.
+#if os(iOS)
+// src/platform/ios/bridge.m niRequestFrame: a link paused after every frame loses frames, so it first runs idle for a few.
+private final class FrameClock: NSObject {
+	private var link: CADisplayLink?
+	private var wanted = false, idle = 0
+
+	func ask() {
+		(wanted, idle) = (true, 0)
+		if let link { return link.isPaused = false }
+		let link = CADisplayLink(target: self, selector: #selector(tick)), fastest = Float(UIScreen.main.maximumFramesPerSecond)
+		link.preferredFrameRateRange = CAFrameRateRange(minimum: fastest, maximum: fastest, preferred: fastest)
+		link.add(to: .main, forMode: .common)
+		self.link = link
+	}
+	@objc private func tick(_ link: CADisplayLink) {
+		if !wanted {
+			idle += 1
+			link.isPaused = idle >= 4
+			return
+		}
+		(wanted, idle) = (false, 0)
+		neonFrame((link.targetTimestamp - CACurrentMediaTime()) * 1000)
+	}
+}
+private let clock = FrameClock()
+@_cdecl("niRequestFrame") func niRequestFrame() -> Int32 {
+	clock.ask()
+	return 1
+}
+#else
 @Observable final class FrameRequest { var wanted = false }
 let frames = FrameRequest()
 @_cdecl("niRequestFrame") func niRequestFrame() -> Int32 {
@@ -158,4 +190,5 @@ struct FrameClock: View {
 		}
 	}
 }
+#endif
 #endif
