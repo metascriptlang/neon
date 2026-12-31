@@ -869,6 +869,36 @@ test "a pressed node keeps the pointer until that button's release, with coordin
 	assert log.join("|") === "outer:pointermove@250,80/250,80 b0 up d0,0", "released, the node under the pointer hears again: " + log.join("|");
 }
 
+test "a View hears the pointer enter it and leave it once, not when it goes between its children, and leave with the window" {
+	const vh = host();
+	const log: string[] = [];
+	const say = (who: string): ((e: NeonEvent) => void) => (e: NeonEvent): void => { log.push(`${who} ${e.type} ${e.locationX}`); };
+	render(element(
+		<View style={{ width: 300, height: 100, flexDirection: "row" }}>
+			<View style={{ width: 200, height: 100, flexDirection: "row" }} onPointerEnter={say("pane")} onPointerLeave={say("pane")}>
+				<View style={{ width: 100, height: 100 }} onPointerLeave={say("left")} />
+				<View style={{ width: 100, height: 100 }} />
+			</View>
+		</View>
+	), vh.host, vh.root);
+	vh.layout(300.0, 100.0);
+	const heard = (): string => { const all = log.join("|"); log.length = 0; return all; };
+	vh.pointerMove(10.0, 10.0, 0, false);
+	assert heard() === "pane pointerenter 10";
+	vh.pointerMove(150.0, 10.0, 0, false);
+	const between = heard();
+	assert between === "left pointerleave 150", between;
+	vh.pointerMove(250.0, 10.0, 0, false);
+	const gone = heard();
+	assert gone === "pane pointerleave 250", gone;
+	vh.pointerMove(150.0, 10.0, 0, false);
+	vh.pointerLeave();
+	const out = heard();
+	assert out.startsWith("pane pointerenter 150|pane pointerleave"), out;
+	vh.pointerLeave();
+	assert heard() === "", "a pointer that is out leaves nothing";
+}
+
 test "a captured node that unmounts gives the pointer back to the node under it" {
 	const vh = host();
 	const [shown, setShown] = createSignal<boolean>(true);

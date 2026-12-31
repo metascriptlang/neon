@@ -133,6 +133,18 @@ View.onPointerMove.name made +onPointerMove | events: noop
 View.onPointerMove.call made-c made +onPointerMove | events: fired-c
 View.onPointerMove.member made +onPointerMove | events: noop
 View.onPointerMove.none made
+View.onPointerEnter.arrow made +onPointerEnter | events: arrow
+View.onPointerEnter.bare made +onPointerEnter | events: bare
+View.onPointerEnter.name made +onPointerEnter | events: noop
+View.onPointerEnter.call made-c made +onPointerEnter | events: fired-c
+View.onPointerEnter.member made +onPointerEnter | events: noop
+View.onPointerEnter.none made
+View.onPointerLeave.arrow made +onPointerLeave | events: arrow
+View.onPointerLeave.bare made +onPointerLeave | events: bare
+View.onPointerLeave.name made +onPointerLeave | events: noop
+View.onPointerLeave.call made-c made +onPointerLeave | events: fired-c
+View.onPointerLeave.member made +onPointerLeave | events: noop
+View.onPointerLeave.none made
 View.onPointerUp.arrow made +onPointerUp | events: arrow
 View.onPointerUp.bare made +onPointerUp | events: bare
 View.onPointerUp.name made +onPointerUp | events: noop

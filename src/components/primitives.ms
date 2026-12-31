@@ -310,6 +310,8 @@ export interface InteractiveProps extends HostProps {
 	onPreedit?: ((e: NeonEvent) => void) | null;
 	onPointerDown?: ((e: NeonEvent) => void) | null;
 	onPointerMove?: ((e: NeonEvent) => void) | null;
+	onPointerEnter?: ((e: NeonEvent) => void) | null;
+	onPointerLeave?: ((e: NeonEvent) => void) | null;
 	onPointerUp?: ((e: NeonEvent) => void) | null;
 	onWheel?: ((e: NeonEvent) => void) | null;
 	// The View took or lost the pointer its ref asked for; hasPointerLock() says which.
@@ -338,6 +340,8 @@ function interactiveEvents(props: InteractiveProps, evts: VEvent[]): VEvent[] {
 	if (props.onPreedit !== null) { evts.push(evt("onPreedit", props.onPreedit as (e: NeonEvent) => void)); }
 	if (props.onPointerDown !== null) { evts.push(evt("onPointerDown", props.onPointerDown as (e: NeonEvent) => void)); }
 	if (props.onPointerMove !== null) { evts.push(evt("onPointerMove", props.onPointerMove as (e: NeonEvent) => void)); }
+	if (props.onPointerEnter !== null) { evts.push(evt("onPointerEnter", props.onPointerEnter as (e: NeonEvent) => void)); }
+	if (props.onPointerLeave !== null) { evts.push(evt("onPointerLeave", props.onPointerLeave as (e: NeonEvent) => void)); }
 	if (props.onPointerUp !== null) { evts.push(evt("onPointerUp", props.onPointerUp as (e: NeonEvent) => void)); }
 	if (props.onWheel !== null) { evts.push(evt("onWheel", props.onWheel as (e: NeonEvent) => void)); }
 	if (props.onPointerLockChange !== null) { evts.push(evt("onPointerLockChange", props.onPointerLockChange as (e: NeonEvent) => void)); }
