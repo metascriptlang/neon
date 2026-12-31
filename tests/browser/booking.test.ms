@@ -39,11 +39,23 @@ function shows(root: HTMLElement, text: string): boolean {
 	return root.textContent.indexOf(text) >= 0;
 }
 
+extern function js(code: cstring): string from "String((0, eval)(#))";
+
+const THUMB_PLACED = "(() => { const s = document.querySelector(`[aria-label=\"Guests\"]`).firstChild; return s.lastChild.getBoundingClientRect().left > s.getBoundingClientRect().left; })()";
+
+async function waitFor(what: string, ready: () => boolean, ms: number): Promise<void> {
+	const end = performance.now() + ms;
+	while (!ready()) {
+		if (performance.now() > end) { throw new Error("timed out waiting for " + what); }
+		await sleepAsync(20);
+	}
+}
+
 test "the booking form runs in Chrome on neon-ui controls, ARIA state and the overlay flow" {
 	const mount = document.createElement("div");
 	document.body.appendChild(mount);
 	const dispose = render(element(<BookingForm />), domHost(), mount as unknown as HostNode);
-	await sleepAsync(50);
+	await waitFor("the slider to be laid out", (): boolean => js(THUMB_PLACED) === "true", 5000);
 	labelled(mount, "Check-in date").click();
 	flush();
 	labelled(document.body, "October 24, 2026").click();
