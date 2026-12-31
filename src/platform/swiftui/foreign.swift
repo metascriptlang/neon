@@ -24,6 +24,10 @@ struct ForeignView: PlatformHolder {
 	#endif
 }
 
+#if os(macOS)
+@_cdecl("neonCssColor") func neonCssColor(_ css: NSString) -> NSColor? { cssColor(css as String).map(NSColor.init) }
+#endif
+
 @_cdecl("neonForeign") func neonForeign(_ view: UnsafeMutableRawPointer) -> UnsafeMutableRawPointer {
 	let m = Model(.foreign)
 	m.foreign = Unmanaged<PlatformView>.fromOpaque(view).takeRetainedValue()

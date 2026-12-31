@@ -10,11 +10,16 @@ when (ios && !neonSwiftUI) {
 } else when (android) {
 	androidLibrary("../android/activityIndicator");
 	@compile("../android/widgets.c");
-} else when (macos && !testBuild && !neonSwiftUI) {
+} else when (macos && !testBuild) {
 	import "../macos/library";
 	@compile("../macos/activityIndicator.m", "-fobjc-arc");
 } else when (windows && !testBuild) {
 	import "../windows/library";
 }
 
-registerNativeElement("activityindicator", { create: (): Ptr<void> | null => niIndicatorCreate(), sizesItself: false });
+when (macos && neonSwiftUI && !testBuild) {
+	import { foreignView } from "./foreign";
+	registerNativeElement("activityindicator", { create: (): Ptr<void> | null => foreignView(niIndicatorCreate()), sizesItself: false });
+} else {
+	registerNativeElement("activityindicator", { create: (): Ptr<void> | null => niIndicatorCreate(), sizesItself: false });
+}

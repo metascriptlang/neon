@@ -22,18 +22,43 @@ struct ModalView: View {
 	}
 }
 
+#if os(iOS)
+// UIKit's own, which SwiftUI's Toggle is too: SwiftUI has no colour for the thumb.
+struct SwitchView: UIViewRepresentable {
+	let model: Model
+	let widget: Widget
+	let drawn: Int
+
+	func makeUIView(context: Context) -> UISwitch {
+		let view = UISwitch()
+		view.addAction(UIAction { [weak view] _ in
+			guard let view else { return }
+			model.tell(4, view.isOn ? "true" : "false")
+			// The program holds the value: a flip it does not take goes back.
+			if view.isOn != widget.on { view.setOn(widget.on, animated: true) }
+		}, for: .valueChanged)
+		return view
+	}
+	func updateUIView(_ view: UISwitch, context: Context) {
+		if view.isOn != widget.on { view.setOn(widget.on, animated: true) }
+		view.thumbTintColor = widget.thumb.map(UIColor.init)
+		view.onTintColor = widget.tint.map(UIColor.init)
+		view.backgroundColor = widget.offTint.map(UIColor.init)
+		view.layer.cornerRadius = switchSize.height / 2
+	}
+}
+#else
 struct SwitchView: View {
 	let model: Model
 	let widget: Widget
+	let drawn: Int
 
 	var body: some View {
-		let _ = model.drawn
 		Toggle(isOn: Binding(get: { widget.flipped ?? widget.on }, set: flip)) { EmptyView() }
 			.labelsHidden()
 			.toggleStyle(.switch)
 			.tint(widget.tint)
 			.background { if let color = widget.offTint { Capsule().fill(color) } }
-			.disabled(!widget.enabled)
 	}
 
 	// The program holds the value: a flip it does not take goes back.
@@ -47,3 +72,24 @@ struct SwitchView: View {
 		}
 	}
 }
+#endif
+
+#if os(watchOS)
+struct SpinnerView: View {
+	let widget: Widget
+	let drawn: Int
+	var body: some View { if widget.spins { ProgressView().tint(widget.tint ?? .gray) } else { Color.clear } }
+}
+#elseif os(iOS)
+struct SpinnerView: UIViewRepresentable {
+	let widget: Widget
+	let drawn: Int
+	func makeUIView(context: Context) -> UIActivityIndicatorView { UIActivityIndicatorView(style: .medium) }
+	func updateUIView(_ view: UIActivityIndicatorView, context: Context) {
+		view.color = widget.tint.map(UIColor.init) ?? .gray
+		view.hidesWhenStopped = !widget.staysWhenStopped
+		if widget.spins { view.startAnimating() } else { view.stopAnimating() }
+	}
+	func sizeThatFits(_ size: ProposedViewSize, uiView: UIActivityIndicatorView, context: Context) -> CGSize? { size.replacingUnspecifiedDimensions() }
+}
+#endif

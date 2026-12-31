@@ -13,7 +13,9 @@ func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Color(.sRG
 @_cdecl("niTextAreaCreate") func niTextAreaCreate() -> UnsafeMutableRawPointer { madeInput(true) }
 @_cdecl("niSwitchCreate") func niSwitchCreate() -> UnsafeMutableRawPointer { made(.toggle) }
 @_cdecl("niSvgCreate") func niSvgCreate() -> UnsafeMutableRawPointer { made(.svg) }
+#if !os(macOS)
 @_cdecl("niIndicatorCreate") func niIndicatorCreate() -> UnsafeMutableRawPointer { made(.spinner) }
+#endif
 @_cdecl("niModalCreate") func niModalCreate() -> UnsafeMutableRawPointer {
 	let m = Model(.view)
 	m.modal = Modal()
@@ -304,7 +306,8 @@ func setWidget(_ m: Model, _ widget: Widget, _ name: String, _ text: String) -> 
 	case "trackColorOn", "color": widget.tint = cssColor(text)
 	case "trackColorOff": widget.offTint = cssColor(text)
 	case "animating": widget.spins = text != "false"
-	case "hidesWhenStopped": if text == "false" { return false }
+	case "hidesWhenStopped": widget.staysWhenStopped = text == "false"
+	case "thumbColor": widget.thumb = cssColor(text)
 	default: return false
 	}
 	m.redraw()

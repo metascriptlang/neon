@@ -116,11 +116,15 @@ struct LeafView: View {
 			FieldView(model: model, field: model.field!)
 		#endif
 		case .toggle:
-			SwitchView(model: model, widget: model.widget!)
+			SwitchView(model: model, widget: model.widget!, drawn: model.drawn).disabled(!model.widget!.enabled)
 		case .svg:
 			SvgView(model: model)
 		case .spinner:
-			if model.widget!.spins { ProgressView().tint(model.widget!.tint ?? .gray) } else { Color.clear }
+			#if os(macOS)
+			Color.clear
+			#else
+			SpinnerView(widget: model.widget!, drawn: model.drawn)
+			#endif
 		#if os(watchOS)
 		case .view where model.pressable:
 			Button { touch(2) } label: { Plane(model: model).contentShape(Rectangle()) }

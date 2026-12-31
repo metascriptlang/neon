@@ -43,6 +43,8 @@ final class Widget {
 	var tint: Color?
 	var offTint: Color?
 	var spins = true
+	var staysWhenStopped = false
+	var thumb: Color?
 }
 
 // What only a Modal has.
