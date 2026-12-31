@@ -1,33 +1,21 @@
+import { Node, NodeKind, childAt, childCount } from "std/meta";
 import { NeonNode } from "../../src/render/node";
 import { element } from "../../src/macros/ui/element";
-import { HostNode, mockHost, mockNode, render } from "../../src/render/host";
 import { createSignal, Accessor } from "../../src/core/signal";
 
-let seen = "";
-
-function declaredIndex(declared: boolean | null): string {
-	return declared === null ? "absent" : ((declared as boolean) ? "true" : "false");
-}
-
-function For<T>(props: {
-	each: Accessor<T[]>;
-	children: (item: T, index: Accessor<number>) => NeonNode;
-	fallback?: NeonNode | null;
-	usesIndex?: boolean | null;
-}): NeonNode {
-	seen = declaredIndex(props.usesIndex);
-	return element(<i></i>);
-}
-
-function ForKeyedBy<T, K>(props: {
-	each: Accessor<T[]>;
-	keyed: (item: T) => K;
-	children: (item: Accessor<T>, index: Accessor<number>) => NeonNode;
-	fallback?: NeonNode | null;
-	usesIndex?: boolean | null;
-}): NeonNode {
-	seen = declaredIndex(props.usesIndex);
-	return element(<i></i>);
+// NeonNode is a function type, so the view is checked, its own macros expanded, before this macro reads it.
+macro decided(view: NeonNode): Node {
+	const found: string[] = [];
+	function visit(n: Node): void {
+		if (n.kind === NodeKind.ObjectLiteral) {
+			for (let i = 0; i < n.keys.length; i = i + 1) {
+				if (n.keys[i] === "usesIndex") { found.push(n.properties[i].boolValue ? "true" : "false"); }
+			}
+		}
+		for (let i = 0; i < childCount(n); i = i + 1) { visit(childAt(n, i)); }
+	}
+	visit(view);
+	return { kind: NodeKind.StringLiteral, line: view.line, column: view.column, value: found.join(",") };
 }
 
 interface Row {
@@ -39,13 +27,6 @@ const [rows, _setRows] = createSignal<Row[]>([{ id: 1 }]);
 
 function namedRow(s: string, i: Accessor<number>): NeonNode {
 	return element(<li>{s}</li>);
-}
-
-function decided(view: NeonNode): string {
-	seen = "unset";
-	const dispose = render(view, mockHost(), mockNode("root") as unknown as HostNode);
-	dispose();
-	return seen;
 }
 
 test "map.ts:75 For is told a one-parameter row never reads its index" {
