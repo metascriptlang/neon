@@ -156,6 +156,7 @@ export macro element(node: Node): Node {
 	const boundShowWhen = bindSym("showWhen") as Node;
 	const boundCaseWhen = bindSym("caseWhen") as Node;
 	const ownTags = flowTags();
+	let styleShape: Node | null = null;
 	const hostTags = new Map<string, Node | null>();
 	const namedTags: string[] = [];
 	const boundNamed = bindSym("named") as Node;
@@ -988,23 +989,18 @@ export macro element(node: Node): Node {
 		}
 		return false;
 	}
-	function styleFields(): Node { return objectType(getType(bindSym("_Style") as Node)) as Node; }
+	function styleFields(): Node {
+		if (styleShape === null) { styleShape = objectType(getType(bindSym("_Style") as Node)); }
+		return styleShape as Node;
+	}
 	function namesStyleFields(sv: Node): boolean {
-		const fields = styleFields();
-		for (const key of sv.keys) { if (slotOf(fields, key) === null) { return false; } }
+		for (const key of sv.keys) { if (!styleFields().typExprFieldNames.includes(key)) { return false; } }
 		return true;
 	}
 	// A field that holds an object, such as a grid template, is no value a host is given on its own.
 	function hasMovingObjectField(sv: Node): boolean {
-		const fields = styleFields();
-		let live = false;
-		let moving = false;
-		for (let i = 0; i < sv.keys.length; i = i + 1) {
-			const slot = slotOf(fields, sv.keys[i]);
-			if (isLiveValue(sv.properties[i])) { live = true; }
-			if (slot !== null && !isFixed(sv.properties[i], false) && !isPlainType(slot)) { moving = true; }
-		}
-		return live && moving;
+		for (const v of sv.properties) { if (!isFixed(v, false) && !isPlainType(v.nodeType)) { return true; } }
+		return false;
 	}
 	// One live field, held to its own type where the style is a tag's. The type is written out to its members, since a name
 	// written as text is lost when the expansion goes through another macro.
@@ -1021,19 +1017,20 @@ export macro element(node: Node): Node {
 		] });
 	}
 	function pushStyleObject(into: Node[], sv: Node, nodeVar: string, tempName: string, ln: int32, col: int32, typed: boolean): void {
-		if (typed && !sv.keys.includes("...") && !namesStyleFields(sv)) {
-			pushSetStyle(into, sv, nodeVar, ln, col);
-			return;
-		}
-		if (sv.keys.includes("...") || liveFieldOverlaps(sv) || hasMovingObjectField(sv)) {
-			pushStyleLayers(into, { kind: NodeKind.ArrayLiteral, line: sv.line, column: sv.column, elements: [sv] }, nodeVar, tempName, ln, col);
-			return;
-		}
 		let live = false;
 		let together = false;
 		for (const v of sv.properties) {
 			if (isLiveValue(v)) { live = true; }
 			if (!isFixed(v, true)) { together = true; }
+		}
+		const spread = sv.keys.includes("...");
+		if (!spread && (!live || (typed && !namesStyleFields(sv)))) {
+			pushSetStyle(into, sv, nodeVar, ln, col);
+			return;
+		}
+		if (spread || liveFieldOverlaps(sv) || hasMovingObjectField(sv)) {
+			pushStyleLayers(into, { kind: NodeKind.ArrayLiteral, line: sv.line, column: sv.column, elements: [sv] }, nodeVar, tempName, ln, col);
+			return;
 		}
 		const staticKeys: string[] = [];
 		const staticProps: Node[] = [];
@@ -1041,7 +1038,7 @@ export macro element(node: Node): Node {
 		const values: Node[] = [];
 		for (let i = 0; i < sv.keys.length; i = i + 1) {
 			const v = sv.properties[i];
-			if (live && (isLiveValue(v) || !isFixed(v, true))) {
+			if (isLiveValue(v) || !isFixed(v, true)) {
 				names.push(sv.keys[i]);
 				values.push(v);
 			} else {
@@ -1049,7 +1046,6 @@ export macro element(node: Node): Node {
 				staticProps.push(v);
 			}
 		}
-		if (names.length === 0) { pushSetStyle(into, sv, nodeVar, ln, col); return; }
 		const fixed: Node = staticKeys.length === 0 ? boundCall(boundEmptyStyle, [], ln, col)
 			: boundCall(boundStyleOf, [{ kind: NodeKind.ObjectLiteral, line: ln, column: col, properties: staticProps, keys: staticKeys }], ln, col);
 		pushConst(into, tempName, fixed);
