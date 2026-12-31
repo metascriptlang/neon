@@ -14,4 +14,5 @@ reject() {
 	fi
 }
 reject tests/navigation/setParamsFieldTypoRejected.ms "'tba' does not exist in type"
+reject tests/navigation/ownNavigatorRejected.ms "not assignable to type 'LevelKind'"
 exit $fail
