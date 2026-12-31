@@ -3,6 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
+// Under the SwiftUI host alone (../swiftui/input.m), so that the AppKit host stays as it was: maxLength holds for a composition too,
+// once it is over.
+#ifndef NEON_SWIFTUI
+#define NEON_SWIFTUI 0
+#endif
+
 // --- TextInput: RN macOS's RCTUITextField (an NSTextField over the window's field editor, a secure cell
 // for secureTextEntry) and RCTUITextView (an NSTextView in an NSScrollView) inside a NeonView ---
 
@@ -274,7 +280,17 @@ static BOOL flagValue(const char *value, const char *name) {
 
 // An IME composition is no change until it commits, as on Windows.
 - (void)didChange {
-	if (self.writing > 0 || [self editor].hasMarkedText) return;
+	NSTextView *editor = [self editor];
+	if (self.writing > 0 || editor.hasMarkedText) return;
+	NSString *text = [self text];
+	if (NEON_SWIFTUI && self.maxLength >= 0 && (NSInteger)text.length > self.maxLength) {
+		NSUInteger most = (NSUInteger)self.maxLength, caret = editor.selectedRange.location;
+		NSRange last = most ? [text rangeOfComposedCharacterSequenceAtIndex:most - 1] : NSMakeRange(0, 0);
+		[self write:[text substringToIndex:NSMaxRange(last) > most ? last.location : most]];
+		self.writing += 1;
+		editor.selectedRange = NSMakeRange(MIN(caret, [self text].length), 0);
+		self.writing -= 1;
+	}
 	neonInputEvent(self, 0, [self text]);
 	if (self.multiline) neonRequestFrame();
 }

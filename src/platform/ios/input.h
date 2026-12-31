@@ -4,23 +4,28 @@
 #import "component.h"
 
 // The TextInputs of iOS, for the UIKit host (bridge.m) and the SwiftUI one (../swiftui/input.swift).
-@interface NeonInput : UITextField <UITextFieldDelegate>
+@protocol NeonComposing <UITextInput>
+// The program's value for a text still being composed: written over the composition, both would stand side by side.
+@property (nonatomic, copy) NSString *neonHeldValue;
+@property (nonatomic) NSInteger neonMaxLength;
+- (void)neonSetText:(NSString *)text;
+@end
+
+@interface NeonInput : UITextField <UITextFieldDelegate, NeonComposing>
 @property (nonatomic) BOOL neonWriting;
 @property (nonatomic) BOOL neonBlurOnSubmit;
 @property (nonatomic) BOOL neonAutoFocus;
 @property (nonatomic) BOOL neonPasting;
-@property (nonatomic) NSInteger neonMaxLength;
 @property (nonatomic) UIEdgeInsets neonInsets;
 @end
 
 // RN's multiline TextInput (RCTMultilineTextInputView): a UITextView with a
 // placeholder label, the same control phases as the single-line field.
-@interface NeonTextArea : UITextView <UITextViewDelegate>
+@interface NeonTextArea : UITextView <UITextViewDelegate, NeonComposing>
 @property (nonatomic) BOOL neonWriting;
 @property (nonatomic) BOOL neonBlurOnSubmit;
 @property (nonatomic) BOOL neonAutoFocus;
 @property (nonatomic) BOOL neonPasting;
-@property (nonatomic) NSInteger neonMaxLength;
 @property (nonatomic, strong) UILabel *neonPlaceholder;
 @end
 

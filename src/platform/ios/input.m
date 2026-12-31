@@ -4,6 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Under the SwiftUI host alone (../swiftui/input.m), so that the UIKit host stays as it was: key presses, and a composition the
+// program's value and maxLength wait for.
+#ifndef NEON_SWIFTUI
+#define NEON_SWIFTUI 0
+#endif
+
 // RN RCTNSWritingDirectionFromWritingDirection (RCTTextPrimitivesConversions.h:30, react-native 693e9628e8c):
 // auto is Natural, and a value it does not know is Natural too (conversions.h:630).
 NSWritingDirection neonWritingDirection(const char *value) {
@@ -57,10 +63,67 @@ static void setInputAccessoryID(UIView *input, const char *value) {
 
 // RN RCTTextInputComponentView.mm:444 textInputShouldChangeText and TextInputEventEmitter.cpp:116: a pasted text is no key.
 static void tellKey(UIView *input, NSString *text) {
+	if (!NEON_SWIFTUI) return;
 	neonInputEvent(input, 16, text.length == 0 ? @"Backspace" : [text isEqualToString:@"\n"] ? @"Enter" : [text isEqualToString:@"\t"] ? @"Tab" : text);
 }
 
+static NSString *cutTo(NSString *text, NSInteger most) {
+	if (most <= 0) return @"";
+	NSRange last = [text rangeOfComposedCharacterSequenceAtIndex:(NSUInteger)most - 1];
+	return [text substringToIndex:NSMaxRange(last) > (NSUInteger)most ? last.location : (NSUInteger)most];
+}
+
+static NSInteger caretOf(id<UITextInput> input) { return [input offsetFromPosition:input.beginningOfDocument toPosition:input.selectedTextRange.end]; }
+
+static void showText(UIView<NeonComposing> *input, NSString *text, NSInteger caret) {
+	[input neonSetText:text];
+	UITextPosition *at = [input positionFromPosition:input.beginningOfDocument offset:MIN(caret, (NSInteger)text.length)];
+	if (at) input.selectedTextRange = [input textRangeFromPosition:at toPosition:at];
+}
+
+static void reportText(UIView<NeonComposing> *input, NSString *now) {
+	if (NEON_SWIFTUI && !input.markedTextRange) {
+		if (input.neonMaxLength >= 0 && (NSInteger)now.length > input.neonMaxLength) {
+			now = cutTo(now, input.neonMaxLength);
+			showText(input, now, caretOf(input));
+		}
+		if (input.neonHeldValue) dispatch_async(dispatch_get_main_queue(), ^{
+			NSString *held = input.neonHeldValue;
+			if (!held || input.markedTextRange) return;
+			input.neonHeldValue = nil;
+			[input neonSetText:held];
+		});
+	}
+	neonInputEvent(input, 0, now);
+}
+
+// The part of a typed or pasted text that maxLength leaves room for goes in, as in RN's textInputShouldChangeText.
+static BOOL allowChange(UIView<NeonComposing> *input, NSString *now, NSRange range, NSString *text) {
+	if (input.neonMaxLength < 0 || (NEON_SWIFTUI && input.markedTextRange)) return YES;
+	NSInteger room = input.neonMaxLength - (NSInteger)(now.length - range.length);
+	if ((NSInteger)text.length <= room) return YES;
+	NSString *part = NEON_SWIFTUI ? cutTo(text, room) : @"";
+	if (part.length) {
+		showText(input, [now stringByReplacingCharactersInRange:range withString:part], (NSInteger)(range.location + part.length));
+		reportText(input, [now stringByReplacingCharactersInRange:range withString:part]);
+	}
+	return NO;
+}
+
+static BOOL holdsValue(UIView<NeonComposing> *input, NSString *text) {
+	input.neonHeldValue = NEON_SWIFTUI && input.markedTextRange && text.length ? text : nil;
+	return input.neonHeldValue != nil;
+}
+
 @implementation NeonInput
+@synthesize neonHeldValue, neonMaxLength;
+
+- (void)neonSetText:(NSString *)text {
+	if ([self.text isEqualToString:text]) return;
+	self.neonWriting = YES;
+	self.text = text;
+	self.neonWriting = NO;
+}
 
 - (instancetype)initWithFrame:(CGRect)frame {
 	self = [super initWithFrame:frame];
@@ -85,7 +148,7 @@ static void tellKey(UIView *input, NSString *text) {
 }
 
 - (void)neonChanged {
-	if (!self.neonWriting) neonInputEvent(self, 0, self.text);
+	if (!self.neonWriting) reportText(self, self.text);
 }
 
 - (void)didMoveToWindow {
@@ -132,8 +195,7 @@ static void tellKey(UIView *input, NSString *text) {
 - (BOOL)textField:(UITextField *)field shouldChangeCharactersInRange:(NSRange)range replacementString:(NSString *)string {
 	if (!self.neonPasting) tellKey(self, string);
 	self.neonPasting = NO;
-	if (self.neonMaxLength < 0) return YES;
-	return (NSInteger)(field.text.length - range.length + string.length) <= self.neonMaxLength;
+	return allowChange(self, self.text, range, string);
 }
 
 @end
@@ -160,7 +222,7 @@ static void setInputProp(NeonInput *input, const char *name, const char *value) 
 	BOOL defaultYes = value[0] == '\0' || yes;
 	NSString *text = [NSString stringWithUTF8String:value];
 	if (strcmp(name, "value") == 0) {
-		if (![input.text isEqualToString:text]) { input.neonWriting = YES; input.text = text; input.neonWriting = NO; }
+		if (!holdsValue(input, text)) [input neonSetText:text];
 	} else if (strcmp(name, "defaultValue") == 0) {
 		if (input.text.length == 0) input.text = text;
 	} else if (strcmp(name, "placeholder") == 0) input.placeholder = text;
@@ -191,6 +253,7 @@ static void setInputProp(NeonInput *input, const char *name, const char *value) 
 }
 
 @implementation NeonTextArea
+@synthesize neonHeldValue, neonMaxLength;
 
 - (void)didMoveToWindow {
 	[super didMoveToWindow];
@@ -236,7 +299,7 @@ static void setInputProp(NeonInput *input, const char *name, const char *value) 
 
 - (void)textViewDidChange:(UITextView *)view {
 	[self setNeedsLayout];
-	if (!self.neonWriting) neonInputEvent(self, 0, self.text);
+	if (!self.neonWriting) reportText(self, self.text);
 }
 
 - (void)textViewDidChangeSelection:(UITextView *)view {
@@ -261,8 +324,7 @@ static void setInputProp(NeonInput *input, const char *name, const char *value) 
 		[self resignFirstResponder];
 		return NO;
 	}
-	if (self.neonMaxLength < 0) return YES;
-	return (NSInteger)(view.text.length - range.length + text.length) <= self.neonMaxLength;
+	return allowChange(self, self.text, range, text);
 }
 
 @end
@@ -271,7 +333,7 @@ static void setTextAreaProp(NeonTextArea *area, const char *name, const char *va
 	BOOL yes = strcmp(value, "true") == 0;
 	BOOL defaultYes = value[0] == '\0' || yes;
 	NSString *text = [NSString stringWithUTF8String:value];
-	if (strcmp(name, "value") == 0) [area neonSetText:text];
+	if (strcmp(name, "value") == 0) { if (!holdsValue(area, text)) [area neonSetText:text]; }
 	else if (strcmp(name, "defaultValue") == 0) { if (area.text.length == 0) [area neonSetText:text]; }
 	else if (strcmp(name, "placeholder") == 0) { area.neonPlaceholder.text = text; [area setNeedsLayout]; }
 	else if (strcmp(name, "placeholderTextColor") == 0) area.neonPlaceholder.textColor = neonCssColor(value, UIColor.placeholderTextColor);

@@ -336,9 +336,7 @@ void neonEmitControl(int tag, int phase, NSString *value, float width, float hei
 	emitControl(tag, phase, value, width, height);
 }
 
-void neonInputEvent(UIView *input, int phase, NSString *value) {
-	if (phase != 16) emitControl((int)input.tag, phase, value, 0, 0);
-}
+void neonInputEvent(UIView *input, int phase, NSString *value) { emitControl((int)input.tag, phase, value, 0, 0); }
 
 static void publishEnvironment(float keyboard, int dark) {
 	if (keyboard == g_keyboardH && dark == g_dark) return;
