@@ -62,6 +62,15 @@ static vs dynamic; it is *does the SHAPE of this subtree change while it runs?*
 | that, plus a component tag, a region or a NeonNode-valued `{child}` anywhere inside | one flat inline mount block; the component / region / child parts are NeonNode calls at their position | **flat** |
 | a root fragment `<>…</>` | the flat block with every root placed in front of `before` | **flat** |
 
+`<View>` and `<Text>` are no components: each is a `HostTag` (`src/render/hostTag.ms`), a const that names its
+wire tag, and the macro writes the element out where the tag stands, one call per prop written, each to that prop's
+function in `src/components/props.ms`. So a program carries only what its tags use. The props that need each other (a
+View's touch responder, a Text's press, spans and cell widths) are the ones the const's second type names; a tag given
+one of them hands those to the const's `held` function. A `HostTag` is not callable: write the tag. What a tag is given that
+is no live expression (a handler, a ref, an accessor) is read when the tag is made, as a call's arguments are, even
+when the node is mounted later. A plain style field beside a live one is read again with it
+(`tests/render/hostTag.test.ms`, `tests/render/styleFields.test.ms`).
+
 A dynamic VALUE (`{count()}`, `class={cls()}`, `style={s()}`) never changes the node
 count, so a fully reactive element is still template-emitted: six changing text spots
 are six render effects over a skeleton whose shape never moves. A dynamic STRUCTURE (`<For>`,
