@@ -314,22 +314,15 @@ private let empty = strdup("")!
 @_cdecl("niSetProp") func niSetProp(_ view: UnsafeMutableRawPointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>?) {
 	let m = model(view), text = value.map { String(cString: $0) } ?? ""
 	let prop = String(cString: name)
+	if spokenProps.contains(prop) { return m.speak(prop, text) }
 	if m.kind == .input, setField(m, prop, text) { return }
 	if let widget = m.widget, setWidget(m, widget, prop, text) { return }
 	switch prop {
 	case "overflow": m.place(\.clips, text == "hidden")
-	case "accessibilityLabel": m.place(\.label, text.isEmpty ? nil : text)
 	case "numberOfLines": m.set(\.lines, Int(text).flatMap { $0 > 0 ? $0 : nil })
-	case "accessibilityHint": m.set(\.hint, text.isEmpty ? nil : text)
-	case "accessibilityRole", "role": m.set(\.role, text)
-	case "accessibilityState": m.set(\.state, text.split(separator: ","))
-	case "accessibilityValue": m.set(\.value, spokenValue(text))
 	case "hitSlop":
 		let side = text.split(separator: ",").compactMap { Double($0) }
 		m.slop = side.count == 4 ? EdgeInsets(top: side[0], leading: side[1], bottom: side[2], trailing: side[3]) : EdgeInsets()
-	case "accessibilityElementsHidden": m.set(\.hidden, text == "true")
-	// A Button and a Text are elements already.
-	case "accessible" where m.pressable || m.kind == .text: break
 	#if !os(watchOS)
 	case _ where m.foreign != nil: neonForeignProp(m.foreign!, name, value ?? UnsafePointer(empty))
 	#endif
@@ -381,14 +374,6 @@ func setSpans(_ m: Model, _ spans: String) {
 	}
 	m.text = m.runs.map(\.text).joined()
 	m.redraw()
-}
-
-// "min,max,now,text"; the text is last and may hold commas.
-func spokenValue(_ value: String) -> String {
-	let f = value.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: false)
-	guard f.count == 4, f[3].isEmpty else { return f.count == 4 ? String(f[3]) : "" }
-	guard let least = Int(f[0]), let most = Int(f[1]), let now = Int(f[2]), least < most, least...most ~= now else { return "" }
-	return "\(now * 100 / (most - least)) percent"
 }
 
 func cssColor(_ css: String) -> Color? {

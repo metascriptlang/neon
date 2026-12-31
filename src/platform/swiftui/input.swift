@@ -303,7 +303,6 @@ private func write(_ m: Model, _ name: String, _ text: String) {
 
 #if os(macOS)
 @_cdecl("neonFont") func neonFont(_ family: NSString?, _ size: CGFloat, _ bold: ObjCBool, _ italic: ObjCBool) -> NSFont { face((family ?? "") as String, size, bold.boolValue, italic.boolValue) }
-@_cdecl("neonCssColor") func neonCssColor(_ css: NSString) -> NSColor? { cssColor(css as String).map { NSColor($0) } }
 #elseif os(iOS)
 // An InputAccessoryView (src/platform/ios/inputAccessoryView.m): UIKit puts it above the keyboard, in a window of its own, and
 // SwiftUI draws its children there.

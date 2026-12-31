@@ -139,12 +139,13 @@ final class Model {
 	@ObservationIgnored var slop = EdgeInsets()
 	// A window's own node: what lies in it is on screen.
 	@ObservationIgnored var isRoot = false
-	@ObservationIgnored var label: String?
-	@ObservationIgnored var hint: String?
-	@ObservationIgnored var role = ""
-	@ObservationIgnored var state: [Substring] = []
-	@ObservationIgnored var value = ""
-	@ObservationIgnored var hidden = false
+	// The accessibility props as they were given, by name (speech.swift).
+	@ObservationIgnored var spoken: [String: String] = [:]
+	#if os(macOS)
+	@ObservationIgnored var speaker: Speaker?
+	#else
+	@ObservationIgnored var hear: (() -> Void)?
+	#endif
 	@ObservationIgnored var lines: Int?
 	@ObservationIgnored var ellipsis = "tail"
 	@ObservationIgnored var text = ""
@@ -192,8 +193,8 @@ final class Model {
 	@ObservationIgnored var leaves: [Model]?
 
 	// Its children are drawn inside it, in a plane of its own.
-	var whole: Bool { kind != .view || modal != nil || isTurned || clips || pressable || isMoved || carries }
-	var shows: Bool { whole || background != nil || label != nil }
+	var whole: Bool { kind != .view || modal != nil || isTurned || clips || pressable || isMoved || carries || gathers }
+	var shows: Bool { whole || background != nil }
 
 	func redraw() { drawn &+= 1 }
 	func set<T: Equatable>(_ field: ReferenceWritableKeyPath<Model, T>, _ value: T) {
@@ -220,7 +221,6 @@ final class Model {
 
 	var isTurned: Bool { opacity != 1 || degrees != 0 || scale != CGSize(width: 1, height: 1) || shift != .zero }
 	var native: CTFont { face(family, size, bold, false) }
-	var speaks: Bool { label != nil || hint != nil || !role.isEmpty || !state.isEmpty || !value.isEmpty || hidden }
 }
 
 extension Model {

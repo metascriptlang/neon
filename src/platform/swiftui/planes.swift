@@ -23,6 +23,9 @@ func relist(from model: Model?) {
 		list(plane)
 		plane.placed &+= 1
 	}
+	#if os(macOS)
+	heardAnew()
+	#endif
 }
 
 // The live pages, players and cameras.

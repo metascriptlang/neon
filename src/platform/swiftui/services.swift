@@ -53,6 +53,7 @@ func answer(_ name: String, _ arg: String) -> String {
 		#if os(watchOS)
 		return answerOnWatch(name, arg)
 		#else
+		if name.hasPrefix("a11y.") { return spokenAnswer(name, arg) }
 		fatalError("neon swiftui host: Ion answers \"\(name)\" on a Mac")
 		#endif
 	}
@@ -161,40 +162,5 @@ extension DynamicTypeSize {
 		default: 1
 		}
 	}
-}
-#endif
-
-// Moves VoiceOver to a node. SwiftUI makes the elements, so the one that lies where the node does is looked for.
-@_cdecl("niAccessibilityFocus") func niAccessibilityFocus(_ view: UnsafeMutableRawPointer) {
-	#if os(watchOS)
-	unwritten("accessibility focus")
-	#else
-	let m = model(view)
-	DispatchQueue.main.async {
-		guard let place = placeInWindow(m), let host = hostView(m) else { return }
-		func find(_ at: NSObject, _ want: CGRect) -> NSObject? {
-			let (frame, inside) = spoken(at)
-			if inside.isEmpty { return frame.map { abs($0.minX - want.minX) + abs($0.minY - want.minY) + abs($0.maxX - want.maxX) + abs($0.maxY - want.maxY) < 4 } == true ? at : nil }
-			return inside.lazy.compactMap { find($0, want) }.first
-		}
-		#if os(iOS)
-		if let found = find(host, host.convert(place, to: nil)) { UIAccessibility.post(notification: .layoutChanged, argument: found) }
-		#else
-		guard let window = host.window, let found = find(host, window.convertToScreen(host.convert(place, to: nil))) else { return }
-		NSAccessibility.post(element: found, notification: .focusedUIElementChanged)
-		#endif
-	}
-	#endif
-}
-#if os(iOS)
-private func hostView(_ m: Model) -> UIView? { NeonController.shown?.view }
-private func spoken(_ at: NSObject) -> (CGRect?, [NSObject]) {
-	(at.isAccessibilityElement ? at.accessibilityFrame : nil, at.isAccessibilityElement ? [] : at.accessibilityElements as? [NSObject] ?? (at as? UIView)?.subviews ?? [])
-}
-#elseif os(macOS)
-private func hostView(_ m: Model) -> NSView? { rootView(of: m) }
-private func spoken(_ at: NSObject) -> (CGRect?, [NSObject]) {
-	guard let element = at as? NSAccessibilityProtocol else { return (nil, []) }
-	return (element.accessibilityFrame(), element.accessibilityChildren() as? [NSObject] ?? [])
 }
 #endif

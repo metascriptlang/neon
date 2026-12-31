@@ -11,7 +11,7 @@ import {
 
 when (js && !server) {
 	import { browserAccessibilityServices as platform, watchReduceMotion } from "../platform/browser/accessibilityInfo";
-} else when (!raiser && (ios || android)) {
+} else when (!raiser && (ios || android || (macos && neonSwiftUI && !testBuild))) {
 	import { nativeAccessibilityServices as platform } from "../platform/native/accessibilityInfo";
 } else {
 	import type { AccessibilityServices } from "./accessibilityServices";

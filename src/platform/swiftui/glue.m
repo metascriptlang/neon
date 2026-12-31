@@ -222,6 +222,7 @@ int niRequestFrame(void) {
 }
 void nimSetFrameRequester(msClosure requester) { s_requester = requester; }
 int nimStoredAccessibility(const char *name, const char *value) { return neonCountStored(name, value); }
+void *nimLabelled(void *content, const char *label) { return neonLabelled(content, label); }
 int nimLayoutsBuilt(void) { return 0; } // SwiftUI lays its text out itself and tells no count.
 void nimShutdown(void) { if (s_teardown.fn) invoke(s_teardown); }
 #else

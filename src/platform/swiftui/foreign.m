@@ -4,6 +4,7 @@
 #include <string.h>
 #if TARGET_OS_OSX
 #import "../macos/view.h"
+#import "../apple/roles.h"
 #elif TARGET_OS_IOS
 #import "../ios/component.h"
 #endif
@@ -32,6 +33,10 @@ void neonEmitControl(int32_t tag, int phase, NSString *value, float width, float
 }
 @end
 
+NSString *neonSpokenRole(NSString *role, NSString *accessibilityRole) {
+	NSString *mapped = role && ![role isEqualToString:@"rowgroup"] ? (ariaRole(role) ?: traitRole(role)) : nil;
+	return mapped ?: accessibilityRole ? traitRole(accessibilityRole) : nil;
+}
 void neonRequireRoot(const char *what) { (void)what; }
 void neonUnimplemented(const char *what) {
 	fprintf(stderr, "neon swiftui host: %s is not written yet\n", what);

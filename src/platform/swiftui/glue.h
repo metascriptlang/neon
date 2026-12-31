@@ -10,6 +10,8 @@
 #if TARGET_OS_OSX
 #import <AppKit/AppKit.h>
 #import "../macos/input.h"
+// What src/platform/macos/bridge.m accessibilityRole answers, nil for a node that names no role.
+NSAccessibilityRole _Nullable neonSpokenRole(NSString * _Nullable role, NSString * _Nullable accessibilityRole);
 void neonForeignTag(NSView *view, int32_t tag);
 void neonForeignProp(NSView *view, const char *name, const char *value);
 void neonForeignRelease(NSView *view);
@@ -63,6 +65,7 @@ void *neonOpenRoot(void *parent, float scale, float width, float height);
 void neonSizeRoot(void *root, float scale, float width, float height);
 void neonCloseRoot(void *root);
 int32_t neonCountStored(const char *name, const char *value);
+void *neonLabelled(void *content, const char *label);
 #else
 // Runs the app, and returns when it has ended.
 void neonRun(void);

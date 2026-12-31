@@ -32,47 +32,7 @@ struct LeafView: View {
 		}
 	}
 
-	@ViewBuilder private var described: some View {
-		if model.speaks || model.pressable {
-			spoken
-				.accessibilityHidden(model.hidden)
-				.accessibilityLabel(Text(verbatim: model.label ?? ""), isEnabled: model.label != nil)
-				.accessibilityHint(Text(verbatim: model.hint ?? ""))
-				.accessibilityValue(Text(verbatim: spokenState), isEnabled: model.kind != .input || !spokenState.isEmpty)
-				.accessibilityAddTraits(traits)
-		} else {
-			painted
-		}
-	}
-
-	private var spokenState: String { (model.state.filter { $0 != "selected" && $0 != "disabled" }.map(String.init) + (model.value.isEmpty ? [] : [model.value])).joined(separator: ", ") }
-
-	@ViewBuilder private var spoken: some View {
-		#if os(watchOS)
-		painted
-		#else
-		if model.pressable {
-			painted.accessibilityElement(children: .combine).accessibilityAction { for phase: Int32 in [0, 1, 2] { touch(phase) } }
-		} else {
-			painted
-		}
-		#endif
-	}
-
-	private var traits: AccessibilityTraits {
-		var all: AccessibilityTraits = switch model.role {
-		case "header", "heading": .isHeader
-		case "button", "imagebutton", "checkbox", "radio", "tab", "togglebutton", "combobox", "menuitem": .isButton
-		case "link": .isLink
-		case "image", "img": .isImage
-		case "search": .isSearchField
-		case "text", "summary": .isStaticText
-		case "progressbar": .updatesFrequently
-		default: []
-		}
-		if model.state.contains("selected") { _ = all.insert(.isSelected) }
-		return all
-	}
+	@ViewBuilder private var described: some View { if model.speaks { painted.modifier(Spoken(model: model)) } else { painted } }
 
 	private var outline: RoundedRectangle { RoundedRectangle(cornerRadius: model.radius, style: .circular) }
 
