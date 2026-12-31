@@ -268,6 +268,9 @@ private let empty = strdup("")!
 	case "accessibilityElementsHidden": m.set(\.hidden, text == "true")
 	// A Button and a Text are elements already.
 	case "accessible" where m.pressable || m.kind == .text: break
+	#if !os(watchOS)
+	case _ where m.foreign != nil: neonForeignProp(m.foreign!, name, value ?? UnsafePointer(empty))
+	#endif
 	case "ellipsizeMode": m.set(\.ellipsis, text == "head" ? .head : text == "middle" ? .middle : .tail)
 	case "fontFamily":
 		m.set(\.family, text)
@@ -278,8 +281,10 @@ private let empty = strdup("")!
 	case "resizeMode": m.set(\.resizes, text)
 	case "blurRadius": m.set(\.blur, CGFloat(Double(text) ?? 0))
 	case "animationType" where m.modal != nil: m.modal?.arrives = text
-	#if !os(watchOS)
-	case _ where m.foreign != nil: neonForeignProp(m.foreign!, name, value ?? UnsafePointer(empty))
+	#if os(iOS)
+	case "statusBarStyle": NeonController.style = text == "light-content" ? .lightContent : text == "dark-content" ? .darkContent : .default
+	case "statusBarTranslucent": break
+	case "statusBarHidden": NeonController.hidesBar = text == "true"
 	#endif
 	case let other: unwritten("prop " + other)
 	}
