@@ -6,8 +6,9 @@
 msc build app.ms -d:neonSwiftUI                  macOS, in the Ion window of src/platform/macos/ion.ms
 Target.defines: ["neonSwiftUI"], deploymentTarget: "18.0"     an Xcode project of Ion's
 bash tools/watchSim.sh examples/watch/app.ms     an Apple Watch simulator, over ssh
-bash bench/hosts/run.sh build && bash bench/hosts/run.sh run     UIKit against SwiftUI on an iPhone simulator of this Mac
+bash bench/hosts/run.sh build && bash bench/hosts/run.sh run     UIKit against SwiftUI on an iPhone simulator of this Mac; PHONE=<udid> takes an iPhone
 HOST=swiftui tests/ios/class.sh SettingsUITests  one class of the UIKit host's UI tests on this one
+IOS_DEVICE=<udid> HOST=swiftui tests/ios/iphone.sh [class:example ...]     the same on an iPhone
 ```
 
 `library.ms` compiles the Swift files while msc runs, through `build.sh`: 3.6 s once, then 0.03 s from `~/.metascript/cache/neon-swiftui`. SwiftUI here needs iOS 18, macOS 15 and watchOS 11.
@@ -35,7 +36,19 @@ SwiftUI by itself, no Neon, same simulator: 200 idle views cost nothing over an 
 
 ## Against UIKit
 
-iPhone 17 Pro simulator on an M3 Max, tree 67eee3cbe5, one pair back to back at load 16 (`bench/hosts/run.sh`). Main thread, ms a frame and million instructions a frame:
+**On an iPhone 13 Pro** (iOS 27.2.1, msc a0f5c79d9cb, 2027-01-01, `PHONE=<udid> bash bench/hosts/run.sh build`, then `run`). Main thread, ms a frame and million instructions a frame; UIKit ran once, SwiftUI twice, with instructions within 1% of each other:
+
+| | UIKit | SwiftUI |
+|---|---|---|
+| scroll | 1.00 / 0.81 | 1.15 / 0.68 |
+| one label a frame | 2.28 / 1.89 | 2.88 / 2.10 |
+| 100 labels a frame | 6.91 / 68.4 | 6.64 / 23.1 |
+| content on screen after launch | 261 ms | 162 ms |
+| memory at the end | 46 MB | 23 MB |
+
+Both show 60 frames a second in the label parts. In the scroll UIKit ran at 73, so its cost a frame is not on quite the same footing. Compare instructions: the phone sets its clock by the load, so a cheaper frame can take longer.
+
+**On a simulator:** iPhone 17 Pro on an M3 Max, tree 67eee3cbe5, one pair back to back at load 16 (`bench/hosts/run.sh`). Main thread, ms a frame and million instructions a frame:
 
 | | UIKit | SwiftUI |
 |---|---|---|
@@ -50,10 +63,10 @@ A FlatList of 10,000 rows (`HOSTS_ONLY=list`), before the merge with the other l
 
 The load moves the time by a factor and the instructions hardly: compare a pair, never two days.
 
-- **One label has a floor.** Sampled side by side, Yoga, Neon and Core Animation cost the two hosts the same; what is over is one SwiftUI update of the row, a third of the busy time. About a fifth of that update passes through this host's own code (placing, and the words a screen reader is given).
+- **One label has a floor.** Sampled side by side, Yoga, Neon and Core Animation cost the two hosts the same; what is over is one SwiftUI update of the row, a third of the busy time. The words a screen reader is given are worked out only when something asks (`Named` in `speech.swift`): 2.35 to 2.10 on the phone, and 28.1 to 23.1 for 100 labels.
 - **A scroll through SwiftUI's `ScrollView` has one too:** 0.98 ms with nothing watched and a list that never changes. Hence the system's own scroll view.
 - UIKit builds all 707 views at mount; SwiftUI makes rows as they come near.
-- Not measured: a device, the render server's own time.
+- Not measured: the render server's own time.
 
 ## Tried and dropped
 
@@ -73,6 +86,7 @@ The load moves the time by a factor and the instructions hardly: compare a pair,
 SwiftUI places and draws; where it could not match the older hosts, their own code is used, so that a behaviour is written once.
 
 - **A press and a drag** come from a hit test over the models (`touch.swift`), fed by a recognizer on iOS and an event monitor on macOS. SwiftUI tells neither where nor when to a view that must not take the event. A watch keeps SwiftUI's `Button`.
+- **A drag and a scroll on a Mac** are told once a frame, before the program's own frame, and any other event first tells what waits (`moves.swift`; the rule is `docs/SCHEDULING.md`, "The frame").
 - **A scroll** on iOS and macOS is `UIScrollView` or `NSScrollView` (`ScrollBox` in `scroller.swift`). A watch has neither and keeps SwiftUI's `ScrollView`.
 - **A TextInput** is UIKit's or AppKit's (`src/platform/ios/input.m`, `src/platform/macos/input.m`), in both hosts. SwiftUI's `TextField` failed 12 checks of `ionInput`, and its binding tells nothing of a composition. Per input on an iPhone simulator at load 130 to 280: 1.6 to 2.3 ms and 59 KB, UIKit's host 3.4 to 4.2 ms and 120 KB, a `TextField` 0.7 to 1.4 ms and 43 to 47 KB. A watch keeps `TextField`.
 - **A node that Pulse moves, a Modal, a node that starts to turn** is hosted in a `Mover` (`motion.swift`), whose layer takes the older hosts' keyframe tracks. With the main thread asleep for 500 ms SwiftUI's own animation stopped on macOS 26, and on iOS 26.5 whenever another view had changed just before; Core Animation went on. The first move of a node costs 0.5 ms on iOS, 0.7 on macOS.
@@ -111,7 +125,7 @@ SwiftUI places and draws; where it could not match the older hosts, their own co
 ## Not written, not checked
 
 - Not written: an area has no keys, input method or cursor shapes; a watch's area takes one finger and no crown; a refresh a program starts itself shows no spinner on a watch.
-- Not checked: any device, VoiceOver itself, a real input method, a live camera, a second monitor, a push or pop seen mid-way on an iPhone.
+- Not checked: VoiceOver itself, a real input method, a live camera, a second monitor, a push or pop seen mid-way on an iPhone.
 - Borders and shadows: no native host draws them, UIKit and AppKit included.
 
 msc has no watchOS target, so a watch app builds as iOS code against the watch's SDK and `when (ios)` holds there.
