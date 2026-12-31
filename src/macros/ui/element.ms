@@ -596,7 +596,7 @@ export macro element(node: Node): Node {
 				? decl.initializer.properties[decl.initializer.keys.indexOf("held")]
 				: { kind: NodeKind.MemberExpr, line: c.line, column: c.column, object: tagPath(parts, c), property: "held", isOptional: false };
 			const args = generic.typExprArgs;
-			found = { kind: NodeKind.ArrayLiteral, line: c.line, column: c.column, elements: [args[0], held, objectType(args[1]) as Node, objectType(args[2]) as Node] };
+			found = { kind: NodeKind.ArrayLiteral, line: c.line, column: c.column, elements: [args[0], held, args[1], args[2]] };
 		}
 		hostTags.set(c.jsxTag, found);
 		return found;
@@ -611,7 +611,15 @@ export macro element(node: Node): Node {
 		for (let i = 0; i < props.typExprFieldNames.length; i = i + 1) { if (props.typExprFieldNames[i] === name) { return props.typExprFieldTypes[i]; } }
 		return null;
 	}
-	function holds(tag: Node, name: string): boolean { return slotOf(tag.elements[3], name) !== null; }
+	function tagSlot(tag: Node, name: string): Node | null {
+		tag.elements[2] = objectType(tag.elements[2]) as Node;
+		return slotOf(tag.elements[2], name);
+	}
+	function holds(tag: Node, name: string): boolean {
+		if (name === "style") { return false; }
+		tag.elements[3] = objectType(tag.elements[3]) as Node;
+		return slotOf(tag.elements[3], name) !== null;
+	}
 	function hasHeld(c: Node): boolean {
 		const tag = hostTagOf(c);
 		if (tag === null) { return false; }
@@ -1747,7 +1755,8 @@ export macro element(node: Node): Node {
 		const out: Node[] = [];
 		for (const a of c.jsxAttrs) {
 			if (a.kind !== NodeKind.JSXAttribute || a.jsxAttrName === "children" || holds(tag, a.jsxAttrName) !== held) { continue; }
-			const slot = slotOf(tag.elements[2], a.jsxAttrName);
+			if (a.jsxAttrName === "style") { out.push(a); continue; }
+			const slot = tagSlot(tag, a.jsxAttrName);
 			if (slot === null) {
 				error("<" + c.jsxTag + "> has no prop '" + a.jsxAttrName + "'", a);
 				continue;
@@ -1911,7 +1920,7 @@ export macro element(node: Node): Node {
 		const values: Node[] = [];
 		for (const a of tagAttrs(c, true)) {
 			keys.push(a.jsxAttrName);
-			values.push(propValue(slotOf(tag.elements[2], a.jsxAttrName) as Node, a.jsxAttrName, a.jsxAttrValue, a));
+			values.push(propValue(tagSlot(tag, a.jsxAttrName) as Node, a.jsxAttrName, a.jsxAttrValue, a));
 		}
 		const wired: Node[] = [];
 		pushAttrs(wired, c, "_r$", false);
