@@ -16,14 +16,10 @@ import { bindText, bindAttr, bindStyleAll, applyRef } from "./bind";
 import { setAttr } from "./hostAttrs";
 import { addEvent } from "./hostEvents";
 
-export { NeonNode, RefFn } from "./hostTypes";
+import { VAttr } from "./attrs";
 
-export interface VAttr {
-	name: string;
-	value: string | null;  // static value ("" when dynamic)
-	isDyn: boolean;        // true → `dyn` is the live value source
-	dyn: () => string | null;
-}
+export { NeonNode, RefFn } from "./hostTypes";
+export { VAttr, attr, dynAttr } from "./attrs";
 
 export interface VEvent {
 	name: string;          // raw JSX name, e.g. "onPress" (host maps to "click")
@@ -52,14 +48,6 @@ export class RowHome {
 export type RegionFn = (host: Host, home: RowHome) => () => Row[];
 
 export type ComponentFn<P = unknown> = (props: P) => NeonNode;
-
-export function attr(name: string, value: string | null): VAttr {
-	return { name, value, isDyn: false, dyn: () => "" };
-}
-
-export function dynAttr(name: string, thunk: () => string | null): VAttr {
-	return { name, value: "", isDyn: true, dyn: thunk };
-}
 
 export function evt(name: string, handler: (e: NeonEvent) => void): VEvent {
 	return { name, handler };
@@ -265,18 +253,6 @@ export function regionNode(fn: RegionFn): NeonNode {
 		sealRegion(host, parent, anchor);
 		mounting = false;
 	};
-}
-
-// Universal wire tags → html. One table shared by SSR (renderToString) and the
-// browser host's createElement — the user-facing names (View/Text/…) are the
-// the component vocabulary in src/components/primitives.ms; hosts receive the lowercase wire
-// tag and translate (browser: this table; terminal: its boxes; void ignores).
-export function htmlTagFor(tag: string): string {
-	if (tag === "view" || tag === "holder") { return "div"; }
-	if (tag === "text") { return "span"; }
-	if (tag === "textinput") { return "input"; }
-	if (tag === "pressable") { return "button"; }
-	return tag;
 }
 
 // Gives the closure JSX becomes its type, wherever the JSX stands.

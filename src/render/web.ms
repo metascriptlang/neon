@@ -1,4 +1,4 @@
-import { VAttr, attr, htmlTagFor } from "./node";
+import { VAttr, attr } from "./attrs";
 
 export const VIEW_CLASS = "neon-view";
 export const TEXT_CLASS = "neon-text";
@@ -87,6 +87,18 @@ export function linesClass(value: string): string {
 
 export function linesRule(value: string): WebRule {
 	return { id: linesClass(value), css: `.${linesClass(value)}{-webkit-line-clamp:${value}}` };
+}
+
+// Universal wire tags → html. One table shared by SSR (renderToString) and the
+// browser host's createElement — the user-facing names (View/Text/…) are the
+// the component vocabulary in src/components/primitives.ms; hosts receive the lowercase wire
+// tag and translate (browser: this table; terminal: its boxes; void ignores).
+export function htmlTagFor(tag: string): string {
+	if (tag === "view" || tag === "holder") { return "div"; }
+	if (tag === "text") { return "span"; }
+	if (tag === "textinput") { return "input"; }
+	if (tag === "pressable") { return "button"; }
+	return tag;
 }
 
 export function webHtmlTag(tag: string): string {

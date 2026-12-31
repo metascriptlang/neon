@@ -9,7 +9,7 @@ import { createSignal } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
 import { View, Text, TextInput, Pressable } from "../../src/components/primitives";
 import { neonEvent } from "../../src/render/event";
-import { htmlTagFor } from "../../src/render/node";
+import { htmlTagFor } from "../../src/render/web";
 import { HostNode, MockNode, mockHost, mockNode, render, fireEvent, fireEventWith, mockToString } from "../../src/render/host";
 import { terminalHost } from "../../src/platform/terminal/host";
 import { TerminalNode } from "../../src/platform/terminal/types";
