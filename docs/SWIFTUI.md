@@ -19,7 +19,8 @@ Yoga has placed every node and a signal knows what it changed, so SwiftUI is giv
 - **It holds the leaves near the screen, side by side.** At each frame of a scroll AttributeGraph marks and walks every view under the scroller though no body runs: 81% of the busy main thread in a sample. The cost follows the views held, not what changes.
 - **It observes three counters a model** (`drawn`, `listed`, `placed`), not its fields. Neon raises them; `neonSettle` works a plane's list out once a turn.
 - **It lays nothing out.** `Placed` is a `Layout` that answers with Yoga's rectangles.
-- Text, buttons and the scroller stay SwiftUI's own, so the watch's crown, momentum, haptics and bounce are the system's.
+- **Each row of a scroller is a SwiftUI of its own** on iOS and macOS (`RowsView`), and a row that leaves gives its view to the next one. A label then has SwiftUI work in one row, and a scroll only in the rows that arrive.
+- Text stays SwiftUI's own, and on a watch the scroller and buttons too, so its crown, momentum, haptics and bounce are the system's.
 
 Each step alone, 100 rows (702 nodes) scrolled for 15 s on the watch simulator (M1 Pro, load 30 to 50), share of one core:
 
@@ -34,22 +35,25 @@ SwiftUI by itself, no Neon, same simulator: 200 idle views cost nothing over an 
 
 ## Against UIKit
 
-iPhone 17 Pro simulator on an M3 Max, commit 8d40979c (before the scroll lane), two pairs at load 49 to 73. Main thread, ms a frame:
+iPhone 17 Pro simulator on an M3 Max, tree 67eee3cbe5, one pair back to back at load 16 (`bench/hosts/run.sh`). Main thread, ms a frame and million instructions a frame:
 
 | | UIKit | SwiftUI |
 |---|---|---|
-| idle | 0.08, 0.07 | 0.06, 0.08 |
-| scroll | 0.28, 0.40 | 0.91, 1.32 |
-| one label a frame | 1.10, 1.28 | 1.15, 1.27 |
-| 100 labels a frame | 6.36, 7.19 | 4.76, 4.40 |
-| content on screen after launch | 570, 478 ms | 370, 349 ms |
-| memory at the end | 57 MB | 33, 30 MB |
+| idle | 0.12 / 0.11 | 0.08 / 0.06 |
+| scroll | 0.45 / 0.39 | 0.63 / 0.69 |
+| one label a frame | 1.16 / 1.90 | 1.81 / 2.54 |
+| 100 labels a frame | 11.4 / 73.5, 48 frames a second | 6.7 / 31.3, 60 frames a second |
+| content on screen after launch | 639 ms | 707 ms |
+| memory at the end | 57 MB | 37 MB |
 
-The load moves these by a factor: compare a pair, never two days.
+A FlatList of 10,000 rows (`HOSTS_ONLY=list`), before the merge with the other lanes: 1.29 / 4.05 on UIKit, 0.88 / 1.41 on SwiftUI.
 
-- **A scroll has a floor.** SwiftUI's `ScrollView` with nothing watched and a list that never changes takes 0.98. A `UIScrollView` under SwiftUI with Neon's lists takes 0.79, on iOS only.
+The load moves the time by a factor and the instructions hardly: compare a pair, never two days.
+
+- **One label has a floor.** Sampled side by side, Yoga, Neon and Core Animation cost the two hosts the same; what is over is one SwiftUI update of the row, a third of the busy time. About a fifth of that update passes through this host's own code (placing, and the words a screen reader is given).
+- **A scroll through SwiftUI's `ScrollView` has one too:** 0.98 ms with nothing watched and a list that never changes. Hence the system's own scroll view.
 - UIKit builds all 707 views at mount; SwiftUI makes rows as they come near.
-- Not measured: a device, AppKit, the render server's own time.
+- Not measured: a device, the render server's own time.
 
 ## Tried and dropped
 
@@ -61,7 +65,7 @@ The load moves these by a factor: compare a pair, never two days.
 
 ## What SwiftUI does without a message
 
-- A `ScrollView` draws and takes touches past its frame, up to the edge of the screen, so the host clips it.
+- A watch's `ScrollView` draws and takes touches past its frame, up to the edge of the screen, so the host clips it.
 - Insets read as zero inside `ignoresSafeArea`, and wrong (8.5 points for 53) around a view that cannot shrink.
 
 ## What is not SwiftUI's
@@ -69,6 +73,7 @@ The load moves these by a factor: compare a pair, never two days.
 SwiftUI places and draws; where it could not match the older hosts, their own code is used, so that a behaviour is written once.
 
 - **A press and a drag** come from a hit test over the models (`touch.swift`), fed by a recognizer on iOS and an event monitor on macOS. SwiftUI tells neither where nor when to a view that must not take the event. A watch keeps SwiftUI's `Button`.
+- **A scroll** on iOS and macOS is `UIScrollView` or `NSScrollView` (`ScrollBox` in `scroller.swift`). A watch has neither and keeps SwiftUI's `ScrollView`.
 - **A TextInput** is UIKit's or AppKit's (`src/platform/ios/input.m`, `src/platform/macos/input.m`), in both hosts. SwiftUI's `TextField` failed 12 checks of `ionInput`, and its binding tells nothing of a composition. Per input on an iPhone simulator at load 130 to 280: 1.6 to 2.3 ms and 59 KB, UIKit's host 3.4 to 4.2 ms and 120 KB, a `TextField` 0.7 to 1.4 ms and 43 to 47 KB. A watch keeps `TextField`.
 - **A node that Pulse moves, a Modal, a node that starts to turn** is hosted in a `Mover` (`motion.swift`), whose layer takes the older hosts' keyframe tracks. With the main thread asleep for 500 ms SwiftUI's own animation stopped on macOS 26, and on iOS 26.5 whenever another view had changed just before; Core Animation went on. The first move of a node costs 0.5 ms on iOS, 0.7 on macOS.
 - **WebView, Video, CameraView and `<Void>`** are the older hosts' views (`foreign.swift`), kept alive while they are scrolled away. **App services** on iOS are UIKit's files; on macOS Ion's.
@@ -94,6 +99,7 @@ SwiftUI places and draws; where it could not match the older hosts, their own co
 - `accessibilityAction` makes a view a button. SwiftUI takes a paragraph's direction from its first letter only. Both roots force left to right, because Yoga has mirrored already.
 - AppKit resets a layer's transform when its view enters a window and at each resize. SwiftUI's own macOS views count y from the bottom, so a moved layer needs a flipped parent: read off the layer the values look right while the picture goes the other way.
 - `UIHostingConfiguration` applies the safe area. UIKit does not hit a control moved outside its frame unless `point(inside:)` says so. A hosted `UIView` gets no `setBounds:`.
+- iOS keeps the scene settings of an app that was installed before. An app that ran on SwiftUI's own `App` and is then updated to this host stays black until it is deleted, and says nothing; an update from the UIKit host is fine.
 - Swift's `UIApplicationMain` traps on a nil argv.
 - `NSTextView` posts no `textDidChange` while text is marked; AppKit moves the focus on Tab inside `[super textDidEndEditing:]`.
 - iOS 26.5 gives an app no touches under the status bar.
