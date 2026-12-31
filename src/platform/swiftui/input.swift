@@ -48,7 +48,7 @@ private var leaving: Set<Model> = []
 			neonSettle()
 		}
 	}
-	m.tell(ControlPhase(rawValue: phase)!, value as String)
+	if m.tag != 0 { neonControl(m.tag, phase, value as String, 0, 0) }
 }
 
 private func focusOnArrival(_ view: PlatformView, _ wanted: Bool) {

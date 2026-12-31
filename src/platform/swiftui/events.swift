@@ -1,6 +1,6 @@
 import SwiftUI
 
-// What the program is told, by the numbers of src/platform/native/bridge.h and app.h.
+// What this host tells the program itself, by the numbers of src/platform/native/bridge.h and app.h.
 enum TouchPhase: Int32 { case down, up, press, cancel, move }
 enum ScrollPhase: Int32 { case moved, beginDrag, endDrag, beginMomentum, endMomentum, refresh }
 enum ControlPhase: Int32 { case text, focus, blur, submit, value, load, error, close, action = 15 }
@@ -13,7 +13,10 @@ func tellTouch(_ tag: Int32, _ phase: TouchPhase, _ at: CGPoint, _ time: Double)
 var systemTime: Double { ProcessInfo.processInfo.systemUptime * 1000 }
 
 extension Model {
-	func tell(_ phase: ControlPhase, _ value: String, _ size: CGSize = .zero) { neonControl(tag, phase.rawValue, value, Float(size.width), Float(size.height)) }
+	// Nothing for a node that no longer has a tag: a picture may come after its node has gone.
+	func tell(_ phase: ControlPhase, _ value: String, _ size: CGSize = .zero) {
+		if tag != 0 { neonControl(tag, phase.rawValue, value, Float(size.width), Float(size.height)) }
+	}
 	func tellScroll(_ phase: ScrollPhase) {
 		if tag != 0 { neonScrolled(tag, phase.rawValue, Float(offset.x), Float(offset.y), Float(frame.width), Float(frame.height), Float(contentSize.width), Float(contentSize.height)) }
 	}
