@@ -25,7 +25,7 @@ function App(): NeonNode {
 		await AsyncStorage.setItem("launches", String(now));
 		console.error(`launch ${String(now)}`);
 		setLaunches(now);
-		await Haptics.notificationAsync(NotificationFeedbackType.Success);
+		Haptics.notification(NotificationFeedbackType.Success);
 		Vibration.vibrate();
 		if (DeviceInfo.getSystemName() !== "watchOS") {
 			Clipboard.setString(`launch ${String(now)}`);

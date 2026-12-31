@@ -105,9 +105,9 @@ test "Geolocation reads navigator.geolocation with the options and clears its wa
 test "Haptics vibrate a short pattern, DeviceInfo names the page, battery reads navigator.getBattery" {
 	mount();
 	js("window.__buzz = []; navigator.vibrate = (p) => { window.__buzz.push(JSON.stringify(p)); return true; }; document.title = 'Neon device test'; navigator.getBattery = () => Promise.resolve({ level: 0.5, charging: false })");
-	await Haptics.impactAsync(ImpactFeedbackStyle.Light);
-	await Haptics.notificationAsync(NotificationFeedbackType.Error);
-	await Haptics.selectionAsync();
+	Haptics.impact(ImpactFeedbackStyle.Light);
+	Haptics.notification(NotificationFeedbackType.Error);
+	Haptics.selection();
 	assert js("window.__buzz.join(';')") === "[10];[30,40,30,40,30];[5]", js("window.__buzz.join(';')");
 	assert DeviceInfo.getApplicationName() === "Neon device test";
 	assert DeviceInfo.getBundleId() === js("location.host");

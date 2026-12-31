@@ -171,7 +171,7 @@ export function DeviceDemo(): NeonNode {
 					);
 				}}>watch location</Pressable>
 				<Pressable style={styles.button} onPress={() => {
-					Haptics.impactAsync(heavy);
+					Haptics.impact(heavy);
 					setHaptics(haptics() + 1);
 				}}>haptic</Pressable>
 				<Pressable style={styles.button} onPress={() => { readBattery(); }}>battery</Pressable>

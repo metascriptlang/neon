@@ -45,15 +45,15 @@ function notificationName(type: NotificationFeedbackType): string {
 }
 
 export class Haptics {
-	static async impactAsync(style: ImpactFeedbackStyle = ImpactFeedbackStyle.Medium): Promise<void> {
-		hapticsServices(platform, "Haptics.impactAsync").haptic("impact", impactName(style));
+	static impact(style: ImpactFeedbackStyle = ImpactFeedbackStyle.Medium): void {
+		hapticsServices(platform, "Haptics.impact").haptic("impact", impactName(style));
 	}
 
-	static async notificationAsync(type: NotificationFeedbackType = NotificationFeedbackType.Success): Promise<void> {
-		hapticsServices(platform, "Haptics.notificationAsync").haptic("notification", notificationName(type));
+	static notification(type: NotificationFeedbackType = NotificationFeedbackType.Success): void {
+		hapticsServices(platform, "Haptics.notification").haptic("notification", notificationName(type));
 	}
 
-	static async selectionAsync(): Promise<void> {
-		hapticsServices(platform, "Haptics.selectionAsync").haptic("selection", "");
+	static selection(): void {
+		hapticsServices(platform, "Haptics.selection").haptic("selection", "");
 	}
 }

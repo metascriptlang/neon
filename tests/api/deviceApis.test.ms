@@ -11,6 +11,7 @@ import {
 	Geolocation, GeolocationError, GeolocationResponse, Location, LocationAccuracy, LocationObject,
 } from "../../src/api/geolocation";
 import { Haptics, ImpactFeedbackStyle, NotificationFeedbackType } from "../../src/api/haptics";
+import { installHapticsServices } from "../../src/api/hapticsServices";
 import { DeviceInfo } from "../../src/api/deviceInfo";
 import {
 	getCalendars, getCountry, getCurrencies, getLocales, getLocalizeLocales, getNumberFormatSettings, getTemperatureUnit,
@@ -340,11 +341,18 @@ async function locationRejection(): Promise<string> {
 test "Haptics names expo's styles and types on the haptic service" {
 	const fake = new FakeServices();
 	fake.install();
-	await Haptics.impactAsync();
-	await Haptics.impactAsync(ImpactFeedbackStyle.Heavy);
-	await Haptics.notificationAsync(NotificationFeedbackType.Error);
-	await Haptics.selectionAsync();
+	Haptics.impact();
+	Haptics.impact(ImpactFeedbackStyle.Heavy);
+	Haptics.notification(NotificationFeedbackType.Error);
+	Haptics.selection();
 	assert fake.joined() === "haptic impact medium;haptic impact heavy;haptic notification error;haptic selection ", fake.joined();
+}
+
+test "Haptics on a host without them throws where it is called" {
+	installHapticsServices(null);
+	let refused = "";
+	try { Haptics.selection(); } catch (e) { refused = e.message; }
+	assert refused === "Haptics.selection is not available on this host", refused;
 }
 
 test "DeviceInfo reads react-native-device-info's fields from the host snapshot" {

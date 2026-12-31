@@ -239,8 +239,8 @@ test "Geolocation encodes its options, decodes fixes with absent fields as null 
 
 test "Haptics, DeviceInfo and the locale readout go through their commands and decode the host's fields" {
 	mount();
-	await Haptics.impactAsync(ImpactFeedbackStyle.Rigid);
-	await Haptics.selectionAsync();
+	Haptics.impact(ImpactFeedbackStyle.Rigid);
+	Haptics.selection();
 	nmAppReply("device.info", ["Google", "Google", "Pixel 9", "tokay", "Android", "16", "Neon Device", "dev.neon.NeonDevice",
 		"1.0", "1", "0", "0"].join(FIELD));
 	assert DeviceInfo.getModel() === "Pixel 9" && DeviceInfo.getDeviceId() === "tokay" && DeviceInfo.getSystemVersion() === "16";

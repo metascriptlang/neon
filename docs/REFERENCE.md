@@ -132,6 +132,15 @@ at `d604b18`); an entry there names it in an **R3F** field.
 - **Pin:** `tests/browser/motion.test.ms` ("a handed backgroundColor shows Pulse's Oklab mix, so an interrupt at any progress starts from the shown colour"; red on authored keyframes: 184,51,66 shown where Pulse mixes 184,60,73); probe `bench/motion/colors.mjs`.
 - **Checked:** 2026-12-02, read (Motion `6390e6d2`) and measured in Chrome 158, Firefox (Playwright 1543) and WebKit 26.6; the person delegated the choice ("chọn option tốt nhất").
 
+### SF-11 · `Haptics.impact`, `notification` and `selection` carry no `Async` and return nothing
+
+- **Verdict:** DIVERGE-INTENTIONAL
+- **RN:** none in core; expo-haptics names them `impactAsync`, `notificationAsync`, `selectionAsync` and returns `Promise<void>` (from its public API; its source is not on this disk)
+- **MS:** `Haptics` in `src/api/haptics.ms`; the enums keep expo's names
+- **Why:** the call is done when it returns, and a promise nobody awaits hides the error of a host without haptics; a plain call throws it where it is made. The person left the choice to Neon (2027-01-01, relayed by alloium-ur). An API whose promise carries a value, such as `launchCameraAsync`, keeps its name.
+- **Pin:** `tests/api/deviceApis.test.ms` ("Haptics on a host without them throws where it is called")
+- **Checked:** 2027-01-01.
+
 ## Props
 
 ### PR-1 · `children` is one `NeonNode`; no `children()` helper
