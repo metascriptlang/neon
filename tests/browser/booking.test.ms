@@ -32,7 +32,7 @@ function labelled(root: HTMLElement, label: string): HTMLElement {
 
 // A touch drag on the slider's gesture surface, its first child, far enough to reach the maximum.
 function dragToEnd(label: string): void {
-	window.eval(`(() => { const el = document.querySelector('[aria-label="${label}"]').firstChild; const at = (type, x) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', clientX: x, clientY: 10 }); el.dispatchEvent(at('pointerdown', 10)); el.dispatchEvent(at('pointermove', 400)); el.dispatchEvent(at('pointermove', 2000)); el.dispatchEvent(at('pointerup', 2000)); })()`);
+	window.eval(`(() => { const el = document.querySelector('[aria-label="${label}"]').firstChild; const tick = () => { const s = performance.now(); while (performance.now() - s < 2) {} }; const at = (type, x) => { tick(); return new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', clientX: x, clientY: 10 }); }; el.dispatchEvent(at('pointerdown', 10)); el.dispatchEvent(at('pointermove', 400)); el.dispatchEvent(at('pointermove', 2000)); el.dispatchEvent(at('pointerup', 2000)); })()`);
 }
 
 function shows(root: HTMLElement, text: string): boolean {
