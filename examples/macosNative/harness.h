@@ -20,6 +20,8 @@ void harnessClick(const char *title, int x, int y);
 void harnessPointer(const char *title, int kind, int x, int y);
 // A pixel-unit wheel event of the given points; negative moves the content up, as a scroll down does.
 void harnessWheel(const char *title, int x, int y, int points);
+// The drawables Metal layers have given since the first call.
+int harnessDrawables(void);
 // "\n" is Return, "\b" Delete and "\x1b" Escape.
 int harnessPostKeys(const char *title, const char *keys);
 // The first responder's NSTextInputClient, as an input method drives it: marked text, then a commit replacing it.

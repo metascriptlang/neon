@@ -4,6 +4,8 @@
 #include "harness.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdatomic.h>
+#import <objc/runtime.h>
 
 typedef struct {
 	char name[64];
@@ -219,6 +221,20 @@ void harnessWheel(const char *title, int x, int y, int points) {
 	NSEvent *event = [NSEvent eventWithCGEvent:cg];
 	CFRelease(cg);
 	[window sendEvent:event];
+}
+
+int harnessDrawables(void) {
+	static atomic_int given;
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{
+		Method next = class_getInstanceMethod(CAMetalLayer.class, @selector(nextDrawable));
+		id (*original)(id, SEL) = (id (*)(id, SEL))method_getImplementation(next);
+		method_setImplementation(next, imp_implementationWithBlock(^id(id layer) {
+			atomic_fetch_add(&given, 1);
+			return original(layer, @selector(nextDrawable));
+		}));
+	});
+	return atomic_load(&given);
 }
 
 int harnessPostKeys(const char *title, const char *keys) {
