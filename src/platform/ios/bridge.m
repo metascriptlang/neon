@@ -230,7 +230,11 @@ NEON_ACCESSIBILITY_ACTIONS
 @interface NeonRootTouchHandler : UIGestureRecognizer <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UITouch *primaryTouch;
 @property (nonatomic) int primaryTag;
+@property (nonatomic) NSTimeInterval primaryBegan;
 @end
+
+// When the last touch began that a ScrollView took to put the keyboard away. It presses nothing.
+static NSTimeInterval g_dismissingTouch = -1;
 
 @implementation NeonRootTouchHandler
 
@@ -259,6 +263,7 @@ NEON_ACCESSIBILITY_ACTIONS
 	for (UITouch *touch in touches) {
 		if (self.primaryTouch) { [self ignoreTouch:touch forEvent:event]; continue; }
 		self.primaryTouch = touch;
+		self.primaryBegan = touch.timestamp;
 		self.primaryTag = 0;
 		for (UIView *at = touch.view; at; at = at.superview) {
 			int tag = [at isKindOfClass:NeonLabel.class]
@@ -281,8 +286,12 @@ NEON_ACCESSIBILITY_ACTIONS
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
 	[super touchesEnded:touches withEvent:event];
 	if (![touches containsObject:self.primaryTouch]) return;
-	[self neonEmit:1];
-	[self neonEmit:2];
+	if (self.primaryBegan == g_dismissingTouch) {
+		[self neonEmit:3];
+	} else {
+		[self neonEmit:1];
+		[self neonEmit:2];
+	}
 	self.primaryTouch = nil;
 	self.state = UIGestureRecognizerStateEnded;
 }
@@ -702,7 +711,9 @@ static UIView *focusedInput(UIView *view) {
 		if ([target isKindOfClass:UITextField.class] || [target isKindOfClass:UITextView.class]) return NO;
 		if ([target isKindOfClass:UIControl.class] || ([target isKindOfClass:NeonTouchView.class] && ((NeonTouchView *)target).neonHandlesPress)) handled = YES;
 	}
-	return _neonPersistTaps == 0 || !handled;
+	if (_neonPersistTaps == 2 && handled) return NO;
+	g_dismissingTouch = touch.timestamp;
+	return YES;
 }
 
 // RN RCTScrollViewComponentView touchesShouldCancelInContentView: the scroll view takes a drag

@@ -27,7 +27,7 @@ struct TouchWatch: UIViewRepresentable {
 final class Touches: UIGestureRecognizer, UIGestureRecognizerDelegate {
 	private let root: Model
 	private var finger: UITouch?
-	private var began: Touched?
+	private var began: Touched?, beganAt: TimeInterval = 0
 
 	init(_ root: Model) {
 		self.root = root
@@ -38,7 +38,7 @@ final class Touches: UIGestureRecognizer, UIGestureRecognizerDelegate {
 	override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
 		for touch in touches {
 			if finger != nil { ignore(touch, for: event); continue }
-			finger = touch
+			(finger, beganAt) = (touch, touch.timestamp)
 			began = touchBegan(root, touch.location(in: nil), touch.timestamp * 1000, local: touch.location(in: view))
 		}
 		state = .began
@@ -52,7 +52,7 @@ final class Touches: UIGestureRecognizer, UIGestureRecognizerDelegate {
 	override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { end(touches, .cancelled) }
 	private func end(_ touches: Set<UITouch>, _ how: State) {
 		guard let finger, touches.contains(finger) else { return }
-		leave(cancelled: how == .cancelled)
+		leave(cancelled: how == .cancelled || beganAt == ScrollBox.dismissing)
 		state = how
 	}
 	override func reset() {

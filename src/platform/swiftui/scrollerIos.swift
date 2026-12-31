@@ -139,12 +139,16 @@ final class ScrollBox: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDe
 		return recognizer !== panGestureRecognizer || !blocks(model, recognizer.location(in: nil))
 	}
 
+	// When the last touch began that a scroller took to put the keyboard away. It presses nothing.
+	static var dismissing: TimeInterval = -1
 	func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
 		guard recognizer === keyboardTap else { return true }
 		guard persistsTaps != "always", !typing.isEmpty, NeonController.keyboard > 0 else { return false }
 		let under = hit(model.root, touch.location(in: nil))?.model.upward.prefix { $0 !== model } ?? []
 		if under.contains(where: { $0.kind == .input }) { return false }
-		return persistsTaps != "handled" || !under.contains { $0.pressable || $0.kind == .toggle }
+		if persistsTaps == "handled", under.contains(where: { $0.pressable || $0.kind == .toggle }) { return false }
+		Self.dismissing = touch.timestamp
+		return true
 	}
 	@objc private func dismissKeyboard() { window?.endEditing(true) }
 }
