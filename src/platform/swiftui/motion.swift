@@ -99,6 +99,10 @@ private final class MovingLayer: CALayer {
 	override var transform: CATransform3D { get { super.transform } set { if model() !== self { super.transform = newValue } } }
 	func turn(_ matrix: CATransform3D) { super.transform = matrix }
 }
+private final class Turned: NSView {
+	override var isFlipped: Bool { true }
+	override func makeBackingLayer() -> CALayer { MovingLayer() }
+}
 #endif
 
 // A node that Pulse may move, or a Modal. SwiftUI runs its own animations on the main thread on macOS, and on iOS as soon as
@@ -115,8 +119,10 @@ final class Mover: PlatformView {
 		let content = LeafView(model: model, moved: true).frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
 		#if os(macOS)
 		let hosted = NSHostingView(rootView: content)
-		(hosted.sizingOptions, hosted.safeAreaRegions) = ([], [])
-		drawn = hosted
+		(hosted.sizingOptions, hosted.safeAreaRegions, hosted.autoresizingMask) = ([], [], [.width, .height])
+		drawn = Turned()
+		drawn.wantsLayer = true
+		drawn.addSubview(hosted)
 		#else
 		drawn = MainActor.assumeIsolated { UIHostingConfiguration { content.ignoresSafeArea() }.margins(.all, 0).makeContentView() }
 		#endif
@@ -134,8 +140,8 @@ final class Mover: PlatformView {
 	required init?(coder: NSCoder) { nil }
 
 	#if os(macOS)
+	// A layer turns in the coordinates of the one above it, and SwiftUI's own views count from the bottom.
 	override var isFlipped: Bool { true }
-	override func makeBackingLayer() -> CALayer { MovingLayer() }
 	override func setFrameSize(_ size: NSSize) {
 		super.setFrameSize(size)
 		fit()
@@ -153,7 +159,7 @@ final class Mover: PlatformView {
 		}
 		return m.mover?.drawn.hitTest(at)
 	}
-	private var moving: CALayer { layer! }
+	private var moving: CALayer { drawn.layer! }
 	// AppKit keeps a layer's anchor at its corner, so the matrix itself turns about the middle.
 	private var middle: CGPoint { CGPoint(x: built.width / 2, y: built.height / 2) }
 	private func fit() {
@@ -189,7 +195,7 @@ final class Mover: PlatformView {
 	func turn() {
 		let matrix = matrix(model.scale.width, model.scale.height, model.shift.width, model.shift.height, model.degrees)
 		#if os(macOS)
-		alphaValue = model.opacity
+		drawn.alphaValue = model.opacity
 		(moving as! MovingLayer).turn(matrix)
 		#else
 		drawn.alpha = model.opacity
@@ -288,7 +294,7 @@ extension Model {
 }
 
 @_cdecl("niHasLayers") func niHasLayers() -> Int32 { 1 }
-// For a check (examples/layerMotion/harness.m): on iOS its first subview is what moves.
+// For a check (examples/layerMotion/harness.m): its first subview is what moves.
 @_cdecl("neonMover") func neonMover(_ view: UnsafeMutableRawPointer) -> UnsafeMutableRawPointer? { model(view).mover.map { Unmanaged.passUnretained($0).toOpaque() } }
 
 @_cdecl("niLayerAnimate") func niLayerAnimate(_ view: UnsafeMutableRawPointer, _ property: Int32, _ keyTimes: UnsafePointer<Double>, _ keyCount: Int64, _ values: UnsafePointer<Double>, _ valueCount: Int64, _ durationMs: Double, _ repeatCount: Double, _ autoreverses: Int32, _ startMs: Double, _ offsetMs: Double, _ speed: Double, _ lagMs: Double) {

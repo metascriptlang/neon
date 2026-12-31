@@ -15,11 +15,7 @@ typedef NSView PlatformView;
 #ifdef NEON_SWIFTUI
 void *neonMover(void *view);
 static PlatformView *viewOf(void *view) { return (__bridge PlatformView *)neonMover(view); }
-#if TARGET_OS_IPHONE
 static CALayer *layerOf(void *view) { return viewOf(view).subviews.firstObject.layer; }
-#else
-static CALayer *layerOf(void *view) { return viewOf(view).layer; }
-#endif
 #else
 static PlatformView *viewOf(void *view) { return (__bridge PlatformView *)view; }
 static CALayer *layerOf(void *view) { return viewOf(view).layer; }
@@ -98,6 +94,17 @@ void motionReattach(void *view) {
 	[g_detachedParent addSubview:viewOf(view)];
 	g_detachedParent = nil;
 	[CATransaction flush];
+}
+
+double motionCentreFromTop(void *view) {
+	CALayer *layer = layerOf(view);
+#if TARGET_OS_IPHONE
+	CALayer *window = viewOf(view).window.layer;
+#else
+	CALayer *window = viewOf(view).window.contentView.layer;
+#endif
+	const double y = [layer convertPoint:CGPointMake(CGRectGetMidX(layer.bounds), CGRectGetMidY(layer.bounds)) toLayer:window].y;
+	return window.contentsAreFlipped || TARGET_OS_IPHONE ? y : window.bounds.size.height - y;
 }
 
 int32_t motionHasAnimation(void *view, int32_t property) {

@@ -1,12 +1,12 @@
 import { nativeViewOf } from "../../src/platform/native/host";
 import { niSetFrame } from "../../src/platform/native/bridge.h";
-import { motionCommit, motionDetach, motionHasAnimation, motionReattach } from "./harness.h";
+import { motionCentreFromTop, motionCommit, motionDetach, motionHasAnimation, motionReattach } from "./harness.h";
 import { NeonNode } from "../../src/render/node";
 import { HostNode } from "../../src/render/hostTypes";
 import { ScrollView, ScrollViewHandle, View, ViewHandle } from "../../src/components/primitives";
 import { MotionSignals, neonClock, useMotion } from "../../src/motion/neon";
-import { LayerComponent } from "../../src/platform/native/layerEngine";
-import { presentedComponent } from "../../src/platform/native/layerMotion";
+import { LayerComponent, LayerProperty } from "../../src/platform/native/layerEngine";
+import { layerWrite, presentedComponent } from "../../src/platform/native/layerMotion";
 import { MotionDocument, MotionTrack, linearKeyframe } from "pulse/src/document";
 import { motionOptions } from "pulse/src/player";
 import { exit } from "std/process";
@@ -140,6 +140,12 @@ function checkScrolledBack(): void {
 	const want = 200 * (elapsed() % DURATION_MS) / DURATION_MS;
 	expect("a forever track goes on in a row that was scrolled away and back",
 		motionHasAnimation(view, TRANSFORM) === 1 && Math.abs(x - want) < 10, `translateX ${x.toFixed(2)}, want ${want.toFixed(2)}`);
+	const spin = viewOf("spin");
+	layerWrite(spin, LayerProperty.Transform, [1, 1, 0, 0, 0]);
+	const from = motionCentreFromTop(spin);
+	layerWrite(spin, LayerProperty.Transform, [1, 1, 0, 30, 0]);
+	const down = motionCentreFromTop(spin) - from;
+	expect("translateY moves a view down", Math.abs(down - 30) < 0.01, `${down.toFixed(2)}`);
 	console.log(`failures ${failures}`);
 	exit(failures);
 }
