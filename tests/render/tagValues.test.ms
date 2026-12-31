@@ -1,5 +1,5 @@
 // What a tag is given: which value it takes, when it reads it, and which of two props that say the same thing stands.
-import { View, Text, ViewHandle } from "../../src/components/primitives";
+import { View, Text, TextInput, ViewHandle } from "../../src/components/primitives";
 import { element } from "../../src/macros/ui/element";
 import { createStyles } from "../../src/macros/ui/style";
 import { createSignal } from "../../src/core/signal";
@@ -152,4 +152,20 @@ function titled(title: string, on: (e: NeonEvent) => void): NeonNode { return el
 test "a function that returns a tag is a child as the tag itself is, with no region kept for it" {
 	const outer = shown(element(<View>{titled("a", (e: NeonEvent): void => {})}</View>)).children[0];
 	assert outer.children.length === 1, outer.children.length.toString();
+}
+
+test "a prop that changes what another one gave is written after it, whichever is written first" {
+	const host = mockHost();
+	const setAttr = host.features.setAttr!;
+	const order: string[] = [];
+	host.features.setAttr = (n: HostNode, name: string, v: string): void => { order.push(name); setAttr(n, name, v); };
+	const root = mockNode("root");
+	render(element(<View>
+		<TextInput selection={{ start: 0, end: 5 }} defaultValue="d" value="hello" placeholderTextColor="red" placeholder="name" />
+		<Text ellipsizeMode="clip" numberOfLines={1}>t</Text>
+		<View importantForAccessibility="no" accessible={false} />
+	</View>), host, root as unknown as HostNode);
+	const asked = ["value", "placeholder", "placeholderTextColor", "defaultValue", "selection", "numberOfLines", "ellipsizeMode", "accessible", "importantForAccessibility"];
+	const kept = order.filter((n: string): boolean => asked.includes(n)).join(",");
+	assert kept === asked.join(","), kept;
 }

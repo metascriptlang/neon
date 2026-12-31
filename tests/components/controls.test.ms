@@ -128,7 +128,7 @@ test "Text forwards numberOfLines, ellipsizeMode and selectable, and stays a pla
 	const [lines, setLines] = createSignal(2);
 	const root: MockNode = mockNode("root");
 	render(element(<View><Text numberOfLines={lines()} ellipsizeMode="middle" selectable={true}>long</Text><Text>plain</Text></View>), mockHost(), root as unknown as HostNode);
-	assert mockToString(root) === "<root><view><text numberOfLines=\"2\" ellipsizeMode=\"middle\" selectable=\"true\">long</text><text>plain</text></view></root>", "shape: " + mockToString(root);
+	assert mockToString(root) === "<root><view><text numberOfLines=\"2\" selectable=\"true\" ellipsizeMode=\"middle\">long</text><text>plain</text></view></root>", "shape: " + mockToString(root);
 	setLines(0);
 	flush();
 	assert mockToString(root).indexOf("numberOfLines=\"0\"") > 0, "reactive";

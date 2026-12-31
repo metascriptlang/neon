@@ -760,6 +760,9 @@ export macro element(node: Node): Node {
 	let componentHome = "";
 	const followed: string[] = [];
 	let inComponent = false;
+	// Written after the others, in this order, wherever they stand: each writes an attribute another prop writes too, or changes
+	// what another one gave (the colour of a placeholder, the selection of a text).
+	const writtenLast = ["importantForAccessibility", "accessibilityElementsHidden", "role", "ellipsizeMode", "placeholderTextColor", "defaultValue", "selection"];
 	const readsNothing = [
 		"accessor", "createAsyncMemo", "createComponent", "createEffect", "createMemo", "createRenderEffect", "createSignal", "createStore",
 		"createTemplate", "getOwner", "given", "mountTemplate", "onCleanup", "onSettled",
@@ -1864,8 +1867,6 @@ export macro element(node: Node): Node {
 			push(into, call(boundApplyStaticStyle, [...lead, ident(temp, sv.line, sv.column)], sv));
 		}
 	}
-	// Of two props that write one attribute of the page, this one stands over the other wherever it is written.
-	function overs(name: string): string { return name === "role" ? "accessibilityRole" : name === "accessibilityElementsHidden" ? "importantForAccessibility" : ""; }
 	// Everything an element is given but its children; gives back its ref, read in its turn, for when the element stands. A
 	// template's skeleton already holds the string literals of an HTML tag.
 	function pushAttrs(into: Node[], el: Node, elVar: string, place: string): Node | null {
@@ -1887,7 +1888,7 @@ export macro element(node: Node): Node {
 				pushEvent(into, elVar, a, isTag ? bindSym("_" + a.jsxAttrName) : null);
 			} else if (isTag) {
 				if (yieldsToTabIndex(a, attrs)) { continue; }
-				if (overs(a.jsxAttrName) !== "") { last.push(a); continue; }
+				if (writtenLast.includes(a.jsxAttrName)) { last.push(a); continue; }
 				const instead: Node[] = [];
 				const focusable = a.jsxAttrName === "tabIndex" ? attrNamed(attrs, "focusable") : null;
 				if (focusable !== null) { pushTagProp(instead, elVar, wireTag(el), focusable as Node, []); }
@@ -1896,7 +1897,9 @@ export macro element(node: Node): Node {
 				pushHtmlAttr(into, elVar, a, place === "template");
 			}
 		}
-		for (const a of last) { pushTagProp(into, elVar, wireTag(el), a, []); }
+		for (const name of writtenLast) {
+			for (const a of last) { if (a.jsxAttrName === name) { pushTagProp(into, elVar, wireTag(el), a, []); } }
+		}
 		if (style !== null) { pushStyle(into, elVar, style as Node, true); }
 		return take;
 	}
