@@ -101,8 +101,9 @@ struct NeonWindow: View {
 			.onChange(of: scheme) { neonScheme(scheme == .dark ? 1 : 0) }
 			#if os(iOS)
 			.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-				guard let root, let keys = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-				neonKeyboard(Float(max(0, root.frame.height - keys.minY)))
+				guard let window = NeonController.shown?.view.window, let keys = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+				let covered = window.bounds.intersection(window.convert(keys, from: window.screen.coordinateSpace))
+				neonKeyboard(covered.isNull ? 0 : Float(covered.height))
 			}
 			#endif
 	}
