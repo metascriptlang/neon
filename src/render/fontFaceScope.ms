@@ -7,10 +7,6 @@ import { Host, HostNode, NeonNode } from "./hostTypes";
 import { AssetUrl, assetUrlScope } from "./assetScope";
 import { FontFace, FaceRequest, faceRequests, unreadable } from "./fontFace";
 import { LoadState } from "../../../void/src/loader/load";
-when (!emcc) {
-	import { finishLoad, loadFile, releaseFile, resolvedUrl } from "../../../void/src/loader/file";
-	import { DeclaredFamilies, RegisterFace, declaredFamilies } from "./declaredFamilies";
-}
 when (neonSwiftUI && !testBuild) {
 	import { LoadEntry } from "../../../void/src/loader/load";
 	export type FaceFile = LoadEntry;
@@ -21,6 +17,10 @@ when (neonSwiftUI && !testBuild) {
 } else {
 	import { FontFileEntry, loadFont } from "../../../void/src/void2d/fontLoad";
 	export type FaceFile = FontFileEntry;
+}
+when (!emcc) {
+	import { finishLoad, loadFile, releaseFile, resolvedUrl } from "../../../void/src/loader/file";
+	import { DeclaredFamilies, RegisterFace, declaredFamilies } from "./declaredFamilies";
 }
 
 export interface DeclaredFace {
