@@ -199,7 +199,8 @@ final class Mover: PlatformView {
 		(moving as! MovingLayer).turn(matrix)
 		#else
 		drawn.alpha = model.opacity
-		moving.transform = matrix
+		// Through the view and not its layer, so that UIKit tells SwiftUI that what a screen reader is shown has moved.
+		drawn.transform3D = matrix
 		#endif
 	}
 
