@@ -29,6 +29,7 @@ if [ -z "$device" ]; then
 fi
 xcrun simctl bootstatus "$device" -b > "$r/boot.log" 2>&1
 xcrun simctl location "$device" set 10.7769,106.7009
+xcrun simctl uninstall "$device" "dev.neon.$name" # with the permissions it was given
 xcrun simctl install "$device" "$r/products/Debug-iphonesimulator/$name.app"
 status=0
 rm -rf "$r/result.xcresult"
