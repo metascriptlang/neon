@@ -117,16 +117,45 @@ var measured = CGSize.zero
 @_cdecl("niMeasureText") func niMeasureText(_ view: UnsafeMutableRawPointer, _ maxWidth: Float) {
 	let m = model(view)
 	if m.kind == .toggle { return measured = MainActor.assumeIsolated { switchSize } }
-	measured = m.kind == .input ? inputSize(m, CGFloat(maxWidth)) : fit(m.lettered, CGFloat(maxWidth), m.lines)
+	if m.kind == .input { return measured = inputSize(m, CGFloat(maxWidth)) }
+	let size = fit(m.lettered, CGFloat(maxWidth), m.lines)
+	measured = CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
+	#if os(iOS)
+	m.sinks = (measured.height - size.height) / 2
+	#endif
 }
 extension Model {
 	var lettered: NSAttributedString {
-		if runs.isEmpty { return NSAttributedString(string: text, attributes: [.font: native]) }
 		let all = NSMutableAttributedString()
 		for run in runs { all.append(NSAttributedString(string: run.text, attributes: [.font: run.font])) }
+		if runs.isEmpty { all.append(NSAttributedString(string: text, attributes: [.font: native])) }
+		let lines = NSMutableParagraphStyle()
+		// How UIKit's label and SwiftUI's Text break a line, and a paragraph style does not by itself.
+		lines.lineBreakStrategy = .standard
+		(lines.alignment, lines.baseWritingDirection) = (alignment, direction)
+		all.addAttribute(.paragraphStyle, value: lines, range: NSRange(location: 0, length: all.length))
 		return all
 	}
+	private var alignment: NSTextAlignment {
+		switch aligned {
+		case "left": .left
+		case "center": .center
+		case "right": .right
+		case "justify": .justified
+		default: .natural
+		}
+	}
+	var align: TextAlignment {
+		switch aligned {
+		case "left": .leading
+		case "center": .center
+		case "right": .trailing
+		default: direction == .rightToLeft || direction == .natural && isMirrored ? .trailing : .leading
+		}
+	}
 }
+// The app speaks a language that is read from the right.
+private let isMirrored = NSParagraphStyle.defaultWritingDirection(forLanguage: Bundle.main.preferredLocalizations.first ?? "en") == .rightToLeft
 // SwiftUI has no measure outside a layout but the renderer's. An iPhone's switch draws 2 points past what SwiftUI lays out.
 @MainActor let switchSize: CGSize = {
 	#if os(iOS)
@@ -137,19 +166,45 @@ extension Model {
 	return size
 	#endif
 }()
+// SwiftUI draws a Text with the string drawing of UIKit and AppKit, so that is what measures it.
+let inLines: NSString.DrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
 func fit(_ text: NSAttributedString, _ width: CGFloat, _ lines: Int?) -> CGSize {
-	let setter = CTFramesetterCreateWithAttributedString(text)
-	var shown = CFRange()
-	if let lines {
-		let whole = CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: width, height: 1e6), transform: nil), nil)
-		let all = CTFrameGetLines(whole) as! [CTLine]
-		if all.count > lines {
-			let last = CTLineGetStringRange(all[lines - 1])
-			shown.length = last.location + last.length
-		}
+	func measured(_ text: NSAttributedString, _ height: CGFloat = .greatestFiniteMagnitude) -> CGSize { text.boundingRect(with: CGSize(width: width, height: height), options: inLines, context: nil).size }
+	// The height of the lines that may show: all are as tall as each other in one font, whatever the script.
+	func most(_ lines: Int) -> CGFloat {
+		let whole = NSRange(location: 0, length: text.length)
+		var same = NSRange()
+		_ = text.attribute(.font, at: 0, longestEffectiveRange: &same, in: whole)
+		if same == whole { return measured(NSAttributedString(string: "x", attributes: text.attributes(at: 0, effectiveRange: nil))).height * CGFloat(lines) }
+		let set = CTFrameGetLines(CTFramesetterCreateFrame(CTFramesetterCreateWithAttributedString(text), CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: width, height: 1e6), transform: nil), nil)) as! [CTLine]
+		if set.count <= lines { return .greatestFiniteMagnitude }
+		return measured(text.attributedSubstring(from: NSRange(location: 0, length: CTLineGetStringRange(set[lines]).location))).height
 	}
-	let size = CTFramesetterSuggestFrameSizeWithConstraints(setter, shown, nil, CGSize(width: width, height: .greatestFiniteMagnitude), nil)
-	return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
+	#if !os(macOS)
+	if text.length == 0 { return .zero }
+	#endif
+	var size = measured(text)
+	if let lines, text.length > 0, case let most = most(lines) + 0.5, size.height > most {
+		size = measured(text, most)
+		size.width = lines == 1 ? cut(text, width) : width
+	}
+	return size
+}
+// How wide a line that is cut asks to be: a label of UIKit's takes all it may have, one of AppKit's what it then shows.
+private func cut(_ text: NSAttributedString, _ width: CGFloat) -> CGFloat {
+	let first = NSMutableAttributedString(attributedString: text), end = first.mutableString.range(of: "\n").location
+	if end != NSNotFound { first.replaceCharacters(in: NSRange(location: end, length: text.length - end), with: "\u{2026}") }
+	let whole = first.size().width
+	if whole <= width { return whole }
+	#if os(macOS)
+	let letters = NSTextStorage(attributedString: first), set = NSLayoutManager(), box = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+	(box.lineFragmentPadding, box.maximumNumberOfLines, box.lineBreakMode) = (0, 1, .byTruncatingTail)
+	set.addTextContainer(box)
+	letters.addLayoutManager(set)
+	return set.boundingRect(forGlyphRange: set.glyphRange(for: box), in: box).width
+	#else
+	return width
+	#endif
 }
 @_cdecl("niMeasuredW") func niMeasuredW() -> Float { Float(measured.width) }
 @_cdecl("niMeasuredH") func niMeasuredH() -> Float { Float(measured.height) }
@@ -258,9 +313,10 @@ func fetch(_ source: String, _ done: @escaping (Picture?, String) -> Void) {
 private let empty = strdup("")!
 @_cdecl("niSetProp") func niSetProp(_ view: UnsafeMutableRawPointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>?) {
 	let m = model(view), text = value.map { String(cString: $0) } ?? ""
-	if m.kind == .input, setField(m, String(cString: name), text) { return }
-	if let widget = m.widget, setWidget(m, widget, String(cString: name), text) { return }
-	switch String(cString: name) {
+	let prop = String(cString: name)
+	if m.kind == .input, setField(m, prop, text) { return }
+	if let widget = m.widget, setWidget(m, widget, prop, text) { return }
+	switch prop {
 	case "overflow": m.place(\.clips, text == "hidden")
 	case "accessibilityLabel": m.place(\.label, text.isEmpty ? nil : text)
 	case "numberOfLines": m.set(\.lines, Int(text).flatMap { $0 > 0 ? $0 : nil })
@@ -277,12 +333,13 @@ private let empty = strdup("")!
 	#if !os(watchOS)
 	case _ where m.foreign != nil: neonForeignProp(m.foreign!, name, value ?? UnsafePointer(empty))
 	#endif
-	case "ellipsizeMode": m.set(\.ellipsis, text == "head" ? .head : text == "middle" ? .middle : .tail)
+	case "ellipsizeMode": m.set(\.ellipsis, text)
 	case "fontFamily":
 		m.set(\.family, text)
 		if !m.spans.isEmpty { setSpans(m, m.spans) }
 	case "textSpans": setSpans(m, text)
-	case "textAlign": m.set(\.align, text == "center" ? .center : text == "right" ? .trailing : .leading)
+	case "textAlign": m.set(\.aligned, text)
+	case "writingDirection": m.set(\.direction, text == "rtl" ? .rightToLeft : text == "ltr" ? .leftToRight : .natural)
 	case "displayList" where m.kind == .svg: m.set(\.displayList, text.isEmpty ? [] : text.components(separatedBy: " "))
 	case "source": load(m, text)
 	case "resizeMode": m.set(\.resizes, text)
@@ -294,8 +351,8 @@ private let empty = strdup("")!
 	#endif
 	// UIKit's and AppKit's hosts have nothing for these either.
 	case "accessibilityLiveRegion", "accessibilityLabelledBy", "importantForAccessibility", "focusable", "nativeID", "androidRipple", "class": break
-	case let prop where prop.hasPrefix("statusBar"): break
-	case let other: unwritten("prop " + other)
+	case _ where prop.hasPrefix("statusBar"): break
+	default: unwritten("prop " + prop)
 	}
 }
 

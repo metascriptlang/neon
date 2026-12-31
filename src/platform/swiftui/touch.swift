@@ -84,13 +84,15 @@ extension Model {
 		let lines = CTFrameGetLines(shown) as! [CTLine]
 		var origins = [CGPoint](repeating: .zero, count: lines.count)
 		CTFrameGetLineOrigins(shown, CFRange(), &origins)
-		for (line, origin) in zip(lines, origins) {
+		// The lines are drawn a little further apart than Core Text sets them.
+		let set = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil, CGSize(width: frame.width, height: .greatestFiniteMagnitude), nil).height
+		let y = point.y * set / max(1, fit(lettered, frame.width, nil).height)
+		for (line, origin) in zip(lines, origins).prefix(self.lines ?? .max) {
 			var ascent: CGFloat = 0, descent: CGFloat = 0
 			let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
 			let baseline = 1e6 - origin.y
-			let left = origin.x + (align == .center ? (frame.width - width) / 2 : align == .trailing ? frame.width - width : 0)
-			guard baseline - ascent - 4...baseline + descent + 4 ~= point.y, left - 4...left + width + 4 ~= point.x else { continue }
-			let index = CTLineGetStringIndexForPosition(line, CGPoint(x: point.x - left, y: 0))
+			guard baseline - ascent - 4...baseline + descent + 4 ~= y, origin.x - 4...origin.x + width + 4 ~= point.x else { continue }
+			let index = CTLineGetStringIndexForPosition(line, CGPoint(x: point.x - origin.x, y: 0))
 			var from = 0
 			for run in runs {
 				let to = from + run.text.utf16.count

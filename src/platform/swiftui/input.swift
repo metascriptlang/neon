@@ -49,7 +49,7 @@ func inputSize(_ m: Model, _ width: CGFloat) -> CGSize {
 	let sides = field.insets.leading + field.insets.trailing, ends = field.insets.top + field.insets.bottom
 	// Core Text gives no line to an empty text or after a last line break, where the caret stands.
 	let text = !field.multiline ? " " : m.text.isEmpty || m.text.hasSuffix("\n") ? m.text + " " : m.text
-	return CGSize(width: width, height: fit(NSAttributedString(string: text, attributes: [.font: m.native]), max(0, width - sides), nil).height + ends)
+	return CGSize(width: width, height: fit(NSAttributedString(string: text, attributes: [.font: m.native]), max(0, width - sides), nil).height.rounded(.up) + ends)
 }
 func focus(_ m: Model, _ focused: Bool) {
 	guard let field = m.field else { return }

@@ -12,12 +12,15 @@ import SwiftUI
 #if os(macOS)
 import AppKit
 typealias NativeFont = NSFont
+typealias NativeColor = NSColor
 #else
 #if os(watchOS)
 import WatchKit
 #endif
 import UIKit
 typealias NativeFont = UIFont
+typealias NativeColor = UIColor
+extension NSString { typealias DrawingOptions = NSStringDrawingOptions }
 #endif
 
 // One stretch of a text in a style of its own, and the tag a tap on it goes to.
@@ -143,15 +146,22 @@ final class Model {
 	@ObservationIgnored var value = ""
 	@ObservationIgnored var hidden = false
 	@ObservationIgnored var lines: Int?
-	@ObservationIgnored var ellipsis = Text.TruncationMode.tail
+	@ObservationIgnored var ellipsis = "tail"
 	@ObservationIgnored var text = ""
 	@ObservationIgnored var runs: [Run] = []
 	@ObservationIgnored var spans = ""
 	@ObservationIgnored var family = ""
+	#if os(macOS)
+	@ObservationIgnored var color = Color.black
+	#else
 	@ObservationIgnored var color = Color.white
+	#endif
 	@ObservationIgnored var size: CGFloat = 17
 	@ObservationIgnored var bold = false
-	@ObservationIgnored var align = TextAlignment.leading
+	// How far below its top a text is drawn: UIKit's label stands in the middle of a height that layout has rounded up.
+	@ObservationIgnored var sinks: CGFloat = 0
+	@ObservationIgnored var aligned = "auto"
+	@ObservationIgnored var direction = NSWritingDirection.natural
 	@ObservationIgnored var image: Picture?
 	@ObservationIgnored var source = ""
 	@ObservationIgnored var resizes = "cover"

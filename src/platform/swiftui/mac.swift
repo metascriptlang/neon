@@ -32,6 +32,7 @@ struct RootPlane: View {
 	var body: some View {
 		ZStack(alignment: .topLeading) { Plane(model: model) }
 			.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+			.environment(\.layoutDirection, .leftToRight) // Yoga has mirrored already
 			.onChange(of: scheme) { neonScheme(scheme == .dark ? 1 : 0) }
 	}
 }

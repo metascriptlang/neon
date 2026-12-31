@@ -89,13 +89,15 @@ struct LeafView: View {
 	// One view in every case: Placed pairs the views with the models in order, so an empty one would shift all after it.
 	@ViewBuilder private var content: some View {
 		switch model.kind {
+		case .text where model.aligned == "justify" || model.ellipsis == "clip":
+			Lettered(model: model)
 		case .text:
 			words
 				.font(Font(model.native))
 				.foregroundStyle(model.color)
 				.multilineTextAlignment(model.align)
 				.lineLimit(model.lines)
-				.truncationMode(model.ellipsis)
+				.truncationMode(model.ellipsis == "head" ? .head : model.ellipsis == "middle" ? .middle : .tail)
 				.fixedSize(horizontal: false, vertical: true)
 				.frame(maxWidth: model.align == .leading ? nil : .infinity, alignment: Alignment(horizontal: model.align.edge, vertical: .top))
 		case .image:
@@ -151,10 +153,10 @@ struct LeafView: View {
 
 	// On a watch a stretch with a tag is a link, so that the system finds the tap in the text.
 	private var words: some View {
-		if model.runs.isEmpty { return AnyView(Text(verbatim: model.text)) }
+		if model.runs.isEmpty { return AnyView(Text(verbatim: directed(model.text))) }
 		var all = AttributedString()
 		for run in model.runs {
-			var part = AttributedString(run.text)
+			var part = AttributedString(directed(run.text, first: all.characters.isEmpty))
 			part.swiftUI.font = Font(run.font)
 			part.swiftUI.foregroundColor = run.color ?? model.color
 			if run.underlined { part.swiftUI.underlineStyle = .single }
@@ -175,6 +177,13 @@ struct LeafView: View {
 		#endif
 	}
 
+	// SwiftUI takes a paragraph's direction from its first letter alone, so an unseen mark goes before it.
+	private func directed(_ text: String, first: Bool = true) -> String {
+		if model.direction == .natural { return text }
+		let mark = model.direction == .rightToLeft ? "\u{200F}" : "\u{200E}"
+		return (first ? mark : "") + text.replacingOccurrences(of: "\n", with: "\n" + mark)
+	}
+
 	@ViewBuilder private func resized(_ image: Image) -> some View {
 		switch model.resizes {
 		case "contain": image.resizable().scaledToFit()
@@ -186,6 +195,28 @@ struct LeafView: View {
 	}
 
 	private func touch(_ phase: Int32) { model.touch(phase, model.tag) }
+}
+
+// What SwiftUI's Text cannot do: lines that fill the width, and a last line cut without an ellipsis.
+struct Lettered: View {
+	let model: Model
+	var body: some View {
+		let _ = model.drawn, text = NSMutableAttributedString(attributedString: model.lettered), plain = NativeColor(model.color)
+		text.addAttribute(.foregroundColor, value: plain, range: NSRange(location: 0, length: text.length))
+		var at = 0
+		for run in model.runs {
+			let range = NSRange(location: at, length: run.text.utf16.count)
+			if let color = run.color { text.addAttribute(.foregroundColor, value: NativeColor(color), range: range) }
+			if run.underlined { text.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
+			if run.struck { text.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range) }
+			at += range.length
+		}
+		return Canvas { context, size in
+			context.withCurrent { _ in text.draw(with: CGRect(origin: .zero, size: size), options: model.ellipsis == "clip" ? .usesLineFragmentOrigin : inLines, context: nil) }
+		}
+		.accessibilityElement()
+		.accessibilityLabel(Text(verbatim: model.text))
+	}
 }
 
 struct SvgView: View {
