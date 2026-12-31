@@ -40,7 +40,9 @@ import { spring } from "pulse/src/value";
 import { CONFORMANCE_FRAME_MS } from "pulse/src/headless";
 import { exit } from "std/process";
 
-when (macos || ios) {
+when (neonSwiftUI) {
+	@compile("./harness.m", "-fobjc-arc -DNEON_SWIFTUI");
+} else when (macos || ios) {
 	@compile("./harness.m", "-fobjc-arc");
 }
 

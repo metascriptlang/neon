@@ -44,7 +44,9 @@ import { CHANNEL, boundDocument, conformanceReport } from "../../tests/motion/co
 import { layerSupport } from "../../tests/platform/layerClassification";
 import { exit } from "std/process";
 
-when (macos || ios) {
+when (neonSwiftUI) {
+	@compile("./harness.m", "-fobjc-arc -DNEON_SWIFTUI");
+} else when (macos || ios) {
 	@compile("./harness.m", "-fobjc-arc");
 }
 

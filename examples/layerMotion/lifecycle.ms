@@ -11,7 +11,9 @@ import { MotionDocument, MotionTrack, linearKeyframe } from "pulse/src/document"
 import { motionOptions } from "pulse/src/player";
 import { exit } from "std/process";
 
-when (macos || ios) {
+when (neonSwiftUI) {
+	@compile("./harness.m", "-fobjc-arc -DNEON_SWIFTUI");
+} else when (macos || ios) {
 	@compile("./harness.m", "-fobjc-arc");
 }
 
