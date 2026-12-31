@@ -12,6 +12,35 @@ import {
 	isFloatLiteral,
 } from "std/meta";
 import { projectFile } from "./projectFile";
+when (refresh || hcr) {
+	import { bindSym } from "std/meta";
+	import {
+		refreshAfterReload, refreshBoundary, refreshBoundary0, refreshComponent, refreshComponent0, refreshDeclared, refreshModuleEval,
+		refreshModuleSeen, refreshReads, refreshRegion, refreshState, refreshTemplate, refreshTemplate0,
+	} from "../render/refresh";
+}
+
+function runtime(name: string): Node {
+	when (refresh || hcr) {
+		const bound: Node[] = [
+			bindSym("refreshState") as Node,
+			bindSym("refreshRegion") as Node,
+			bindSym("refreshTemplate") as Node,
+			bindSym("refreshTemplate0") as Node,
+			bindSym("refreshBoundary") as Node,
+			bindSym("refreshBoundary0") as Node,
+			bindSym("refreshComponent") as Node,
+			bindSym("refreshComponent0") as Node,
+			bindSym("refreshModuleEval") as Node,
+			bindSym("refreshReads") as Node,
+			bindSym("refreshDeclared") as Node,
+			bindSym("refreshModuleSeen") as Node,
+			bindSym("refreshAfterReload") as Node,
+		];
+		for (const each of bound) { if (each.resolvedSym.name == name) return each; }
+	}
+	throw new Error("refresh: " + name + " is not a routine of the refresh runtime");
+}
 
 function isComponentName(name: string): boolean {
 	if (name.length == 0) return false;
@@ -80,28 +109,6 @@ function sourceKey(file: string, source: string): string {
 	if (!source.startsWith(".")) return source;
 	const path = file.split("\\").join("/");
 	return moduleKey(path.slice(0, path.lastIndexOf("/")) + "/" + source);
-}
-
-export macro refreshTypeKey(value: Node): Node {
-	let key = "";
-	const type = value.nodeType;
-	if (type !== null) {
-		let stack: Node[] = [type as Node];
-		while (stack.length > 0) {
-			const m = stack.pop() as Node;
-			key = key + "|" + m.kind.toString();
-			if (m.kind == NodeKind.Identifier) {
-				key = key + ":" + m.name;
-			} else if (m.kind == NodeKind.TypeObject) {
-				key = key + ":" + m.typExprTypeName + ":" + m.typExprFieldNames.join(",");
-			} else if (m.kind == NodeKind.TypeArray) {
-				key = key + ":" + m.typExprSize.toString();
-			}
-			const k = childCount(m);
-			for (let i = k - 1; i >= 0; i -= 1) stack.push(childAt(m, i));
-		}
-	}
-	return { kind: NodeKind.StringLiteral, line: value.line, column: value.column, value: key };
 }
 
 // A build whose modules can be swapped while they run: a native HCR image, or any Raiser program, which
@@ -546,7 +553,7 @@ export macro refreshPass(mod: Node): Node {
 				kind: NodeKind.CallExpr,
 				line: st.line,
 				column: st.column,
-				callee: { kind: NodeKind.Identifier, line: st.line, column: st.column, name: "refreshState" },
+				callee: runtime("refreshState"),
 				arguments: [
 					{
 						kind: NodeKind.StringLiteral,
@@ -672,12 +679,7 @@ export macro refreshPass(mod: Node): Node {
 					kind: NodeKind.CallExpr,
 					line: L,
 					column: C,
-					callee: {
-						kind: NodeKind.Identifier,
-						line: L,
-						column: C,
-						name: "refreshRegion",
-					},
+					callee: runtime("refreshRegion"),
 					arguments: [
 						{ kind: NodeKind.StringLiteral, line: L, column: C, value: file },
 						{ kind: NodeKind.StringLiteral, line: L, column: C, value: tid },
@@ -702,12 +704,7 @@ export macro refreshPass(mod: Node): Node {
 				kind: NodeKind.CallExpr,
 				line: L,
 				column: C,
-				callee: {
-					kind: NodeKind.Identifier,
-					line: L,
-					column: C,
-					name: hasProps ? "refreshTemplate" : "refreshTemplate0",
-				},
+				callee: runtime(hasProps ? "refreshTemplate" : "refreshTemplate0"),
 				arguments: [
 					{ kind: NodeKind.StringLiteral, line: L, column: C, value: file },
 					{ kind: NodeKind.StringLiteral, line: L, column: C, value: tid },
@@ -769,12 +766,7 @@ export macro refreshPass(mod: Node): Node {
 				kind: NodeKind.CallExpr,
 				line: L,
 				column: C,
-				callee: {
-					kind: NodeKind.Identifier,
-					line: L,
-					column: C,
-					name: hasProps ? "refreshBoundary" : "refreshBoundary0",
-				},
+				callee: runtime(hasProps ? "refreshBoundary" : "refreshBoundary0"),
 				arguments: mountArgs,
 			},
 		}] };
@@ -783,12 +775,7 @@ export macro refreshPass(mod: Node): Node {
 			kind: NodeKind.CallExpr,
 			line: L,
 			column: C,
-			callee: {
-				kind: NodeKind.Identifier,
-				line: L,
-				column: C,
-				name: hasProps ? "refreshComponent" : "refreshComponent0",
-			},
+			callee: runtime(hasProps ? "refreshComponent" : "refreshComponent0"),
 			arguments: [
 				{ kind: NodeKind.StringLiteral, line: L, column: C, value: file },
 				{ kind: NodeKind.StringLiteral, line: L, column: C, value: id },
@@ -877,7 +864,7 @@ export macro refreshPass(mod: Node): Node {
 			kind: NodeKind.CallExpr,
 			line: ML,
 			column: MC,
-			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshModuleEval" },
+			callee: runtime("refreshModuleEval"),
 			arguments: [
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: file },
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[0] },
@@ -893,7 +880,7 @@ export macro refreshPass(mod: Node): Node {
 				kind: NodeKind.CallExpr,
 				line: ML,
 				column: MC,
-				callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshReads" },
+				callee: runtime("refreshReads"),
 				arguments: [text(file), text(readIds[k]), list(pairs)],
 			} });
 		}
@@ -924,7 +911,7 @@ export macro refreshPass(mod: Node): Node {
 			kind: NodeKind.CallExpr,
 			line: ML,
 			column: MC,
-			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshDeclared" },
+			callee: runtime("refreshDeclared"),
 			arguments: [text(moduleKey(path)), { kind: NodeKind.Identifier, line: ML, column: MC, name: "__refreshDeclared" }],
 		} });
 		out.push(declaresOnce());
@@ -933,7 +920,7 @@ export macro refreshPass(mod: Node): Node {
 				kind: NodeKind.CallExpr,
 				line: ML,
 				column: MC,
-				callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshModuleSeen" },
+				callee: runtime("refreshModuleSeen"),
 				arguments: [
 					{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: file },
 					{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[0] },
@@ -944,7 +931,7 @@ export macro refreshPass(mod: Node): Node {
 			kind: NodeKind.CallExpr,
 			line: ML,
 			column: MC,
-			callee: { kind: NodeKind.Identifier, line: ML, column: MC, name: "refreshAfterReload" },
+			callee: runtime("refreshAfterReload"),
 			arguments: [
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: file },
 				{ kind: NodeKind.StringLiteral, line: ML, column: MC, value: jobSig[0] },

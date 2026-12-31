@@ -7,7 +7,7 @@ import { disposeChildren, flush, getOwner, isDisposed, resetErrorHalt } from "..
 import { runWithOwner } from "../core/owner";
 import { createMemo } from "../core/memo";
 import { Accessor, Setter, Signal, untrack } from "../core/signal";
-import { refreshTypeKey } from "../macros/refresh";
+import { refreshTypeKey } from "../macros/refreshTypeKey";
 import { onCleanup } from "../core/cleanup";
 import { Listeners, Unsubscribe, listeners } from "./voidAreaHandle";
 import { hasJsonForm } from "std/typetraits";
