@@ -24,6 +24,7 @@ struct LeafView: View {
 			described
 				.scaleEffect(model.scale)
 				.rotationEffect(.degrees(model.degrees))
+				.compositingGroup() // one opacity for all it holds
 				.opacity(model.opacity)
 				.offset(model.shift)
 		} else {
