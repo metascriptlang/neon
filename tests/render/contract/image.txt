@@ -1,0 +1,129 @@
+Image.. <image> accessibilityRole=image
+Image.accessible.yes made +accessible=true
+Image.accessible.no made +accessible=false
+Image.accessible.read made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Image.accessible.whole made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Image.accessible.call made eval-v +accessible=true | b: eval-v -accessible=true +accessible=false | back: eval-v -accessible=false +accessible=true
+Image.accessible.compare made +accessible=false | n: -accessible=false +accessible=true
+Image.accessible.member made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Image.accessible.fixed made eval-w +accessible=false
+Image.accessibilityLabel.text made +accessibilityLabel=x
+Image.accessibilityLabel.read made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Image.accessibilityLabel.whole made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Image.accessibilityLabel.call made eval-v +accessibilityLabel=a | s: eval-v -accessibilityLabel=a +accessibilityLabel=z
+Image.accessibilityLabel.pick made +accessibilityLabel=y | b: -accessibilityLabel=y +accessibilityLabel=n | back: -accessibilityLabel=n +accessibilityLabel=y
+Image.accessibilityLabel.name made +accessibilityLabel=plain
+Image.accessibilityLabel.getter made +accessibilityLabel=a! | s: -accessibilityLabel=a! +accessibilityLabel=z!
+Image.accessibilityLabel.member made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Image.accessibilityLabel.own made-counter made +accessibilityLabel=a0 | s: -accessibilityLabel=a0 +accessibilityLabel=z0 | end: counter-gone
+Image.accessibilityHint.text made +accessibilityHint=x
+Image.accessibilityHint.read made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Image.accessibilityHint.whole made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Image.accessibilityHint.call made eval-v +accessibilityHint=a | s: eval-v -accessibilityHint=a +accessibilityHint=z
+Image.accessibilityHint.pick made +accessibilityHint=y | b: -accessibilityHint=y +accessibilityHint=n | back: -accessibilityHint=n +accessibilityHint=y
+Image.accessibilityHint.name made +accessibilityHint=plain
+Image.accessibilityHint.getter made +accessibilityHint=a! | s: -accessibilityHint=a! +accessibilityHint=z!
+Image.accessibilityHint.member made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Image.accessibilityHint.own made-counter made +accessibilityHint=a0 | s: -accessibilityHint=a0 +accessibilityHint=z0 | end: counter-gone
+Image.accessibilityRole.button made -accessibilityRole=image +accessibilityRole=button
+Image.accessibilityRole.pick made -accessibilityRole=image +accessibilityRole=link | b: -accessibilityRole=link +accessibilityRole=none | back: -accessibilityRole=none +accessibilityRole=link
+Image.accessibilityState.fixed made +accessibilityState=busy
+Image.accessibilityState.live made +accessibilityState=selected,busy | b: -accessibilityState=selected,busy +accessibilityState=busy | back: -accessibilityState=busy +accessibilityState=selected,busy
+Image.accessibilityState.whole made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+Image.accessibilityState.read made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+Image.role.tab made +role=tab
+Image.role.pick made +role=cell | b: -role=cell +role=tab | back: -role=tab +role=cell
+Image.accessibilityValue.fixed made +accessibilityValue=0,10,1,
+Image.accessibilityValue.live made +accessibilityValue=0,10,5, | n: -accessibilityValue=0,10,5, +accessibilityValue=0,10,6,
+Image.accessibilityLiveRegion.polite made +accessibilityLiveRegion=polite
+Image.accessibilityLiveRegion.pick made +accessibilityLiveRegion=none | b: -accessibilityLiveRegion=none +accessibilityLiveRegion=assertive | back: -accessibilityLiveRegion=assertive +accessibilityLiveRegion=none
+Image.importantForAccessibility.no made +importantForAccessibility=no
+Image.importantForAccessibility.pick made +importantForAccessibility=yes | b: -importantForAccessibility=yes +importantForAccessibility=no | back: -importantForAccessibility=no +importantForAccessibility=yes
+Image.accessibilityElementsHidden.yes made +accessibilityElementsHidden=true
+Image.accessibilityElementsHidden.no made +accessibilityElementsHidden=false
+Image.accessibilityElementsHidden.read made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Image.accessibilityElementsHidden.whole made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Image.accessibilityElementsHidden.call made eval-v +accessibilityElementsHidden=true | b: eval-v -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: eval-v -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Image.accessibilityElementsHidden.compare made +accessibilityElementsHidden=false | n: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Image.accessibilityElementsHidden.member made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Image.accessibilityElementsHidden.fixed made eval-w +accessibilityElementsHidden=false
+Image.accessibilityViewIsModal.yes made +accessibilityViewIsModal=true
+Image.accessibilityViewIsModal.no made +accessibilityViewIsModal=false
+Image.accessibilityViewIsModal.read made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Image.accessibilityViewIsModal.whole made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Image.accessibilityViewIsModal.call made eval-v +accessibilityViewIsModal=true | b: eval-v -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: eval-v -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Image.accessibilityViewIsModal.compare made +accessibilityViewIsModal=false | n: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Image.accessibilityViewIsModal.member made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Image.accessibilityViewIsModal.fixed made eval-w +accessibilityViewIsModal=false
+Image.accessibilityLabelledBy.one made +accessibilityLabelledBy=x
+Image.accessibilityLabelledBy.list made +accessibilityLabelledBy=x,y
+Image.accessibilityLabelledBy.read made +accessibilityLabelledBy=a | s: -accessibilityLabelledBy=a +accessibilityLabelledBy=z
+Image.nativeID.text made +nativeID=x
+Image.nativeID.read made +nativeID=a | s: -nativeID=a +nativeID=z
+Image.nativeID.whole made +nativeID=a | s: -nativeID=a +nativeID=z
+Image.nativeID.call made eval-v +nativeID=a | s: eval-v -nativeID=a +nativeID=z
+Image.nativeID.pick made +nativeID=y | b: -nativeID=y +nativeID=n | back: -nativeID=n +nativeID=y
+Image.nativeID.name made +nativeID=plain
+Image.nativeID.getter made +nativeID=a! | s: -nativeID=a! +nativeID=z!
+Image.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
+Image.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
+Image.accessibilityActions.fixed made +accessibilityActions=a
+Image.accessibilityActions.live made +accessibilityActions=a | s: -accessibilityActions=a +accessibilityActions=z
+Image.onAccessibilityAction.arrow made
+Image.onAccessibilityAction.bare made
+Image.onAccessibilityAction.name made
+Image.onAccessibilityAction.call made-c made
+Image.onAccessibilityAction.member made
+Image.onAccessibilityAction.none made
+Image.tabIndex.three made +focusable=false
+Image.tabIndex.half made +focusable=false
+Image.tabIndex.read made +focusable=false
+Image.tabIndex.whole made +focusable=false
+Image.tabIndex.sum made +focusable=false
+Image.tabIndex.getter made +focusable=false
+Image.tabIndex.member made +focusable=false
+Image.source.fixed made +source=u
+Image.source.live made +source=a | s: -source=a +source=z
+Image.source.whole made +source=a | s: -source=a +source=z
+Image.defaultSource.fixed made
+Image.resizeMode.cover made +resizeMode=cover
+Image.resizeMode.pick made +resizeMode=contain | b: -resizeMode=contain +resizeMode=stretch | back: -resizeMode=stretch +resizeMode=contain
+Image.blurRadius.three made +blurRadius=3
+Image.blurRadius.half made +blurRadius=1.5
+Image.blurRadius.read made +blurRadius=5 | n: -blurRadius=5 +blurRadius=6
+Image.blurRadius.whole made +blurRadius=5 | n: -blurRadius=5 +blurRadius=6
+Image.blurRadius.sum made +blurRadius=2.5 | n: -blurRadius=2.5 +blurRadius=3
+Image.blurRadius.getter made +blurRadius=5 | n: -blurRadius=5 +blurRadius=6
+Image.blurRadius.member made +blurRadius=5 | n: -blurRadius=5 +blurRadius=6
+Image.style.fixed made +color:red +width:3px
+Image.style.live made +opacity:0.5 +width:5px | n: -opacity:0.5 -width:5px +opacity:0.6 +width:6px
+Image.style.plainBeside made +height:10px +left:0px +z-index:5 | n: -height:10px -left:0px -z-index:5 +height:20px +left:40px +z-index:6
+Image.style.half made +padding-top:5px +padding:4px | n: -padding-top:5px +padding-top:6px
+Image.style.spread made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+Image.style.whole made +color:red +height:1px
+Image.style.layers made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+Image.style.read made +color:red +height:1px | b: -color:red -height:1px +width:2px | back: -width:2px +color:red +height:1px
+Image.ref.arrow made ref
+Image.ref.list made ref1 ref2
+Image.onLoadStart.arrow made
+Image.onLoad.arrow made +onLoad | events: arrow
+Image.onLoad.bare made +onLoad | events: bare
+Image.onLoad.name made +onLoad | events: noop
+Image.onLoad.call made-c made +onLoad | events: fired-c
+Image.onLoad.member made +onLoad | events: noop
+Image.onLoad.none made
+Image.onError.arrow made +onError | events: arrow
+Image.onError.bare made +onError | events: bare
+Image.onError.name made +onError | events: noop
+Image.onError.call made-c made +onError | events: fired-c
+Image.onError.member made +onError | events: noop
+Image.onError.none made
+Image.onLoadEnd.arrow made +onError +onLoad | events: end end
+Image.onLayout.arrow made +onLayout | events: arrow
+Image.onLayout.bare made +onLayout | events: bare
+Image.onLayout.name made +onLayout | events: noop
+Image.onLayout.call made-c made +onLayout | events: fired-c
+Image.onLayout.member made +onLayout | events: noop
+Image.onLayout.none made
+Image.loading made start +onError +onLoad +source=a | s: start -source=a +source=z | events: load end error end
+Image.role made -accessibilityRole=image +accessibilityLabel=a +accessibilityRole=button +source=u +width:5px | n: -width:5px +width:6px | s: -accessibilityLabel=a +accessibilityLabel=z

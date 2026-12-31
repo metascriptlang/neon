@@ -1,0 +1,133 @@
+ScrollView.. 0/0/0/'k' 0/0/<text> 0/<view> 0/display:flex 0/flex-direction:column 0/flex-shrink:0 <scrollview> display:flex flex-direction:column flex-grow:1 flex-shrink:1 onScroll onTouchCancel onTouchEnd onTouchMove onTouchStart overflow:scroll
+ScrollView.nativeID.text made +nativeID=x
+ScrollView.nativeID.read made +nativeID=a | s: -nativeID=a +nativeID=z
+ScrollView.nativeID.whole made +nativeID=a | s: -nativeID=a +nativeID=z
+ScrollView.nativeID.call made eval-v +nativeID=a | s: eval-v -nativeID=a +nativeID=z
+ScrollView.nativeID.pick made +nativeID=y | b: -nativeID=y +nativeID=n | back: -nativeID=n +nativeID=y
+ScrollView.nativeID.name made +nativeID=plain
+ScrollView.nativeID.getter made +nativeID=a! | s: -nativeID=a! +nativeID=z!
+ScrollView.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
+ScrollView.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
+ScrollView.style.fixed made +color:red +width:3px
+ScrollView.style.live made +opacity:0.5 +width:5px | n: -opacity:0.5 -width:5px +opacity:0.6 +width:6px
+ScrollView.style.plainBeside made +height:10px +left:0px +z-index:5 | n: -height:10px -left:0px -z-index:5 +height:20px +left:40px +z-index:6
+ScrollView.style.half made +padding-top:5px +padding:4px | n: -padding-top:5px +padding-top:6px
+ScrollView.style.spread made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+ScrollView.style.whole made +color:red +height:1px
+ScrollView.style.layers made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+ScrollView.style.read made +color:red +height:1px | b: -color:red -height:1px +width:2px | back: -width:2px +color:red +height:1px
+ScrollView.contentContainerStyle.fixed made +0/padding:3px
+ScrollView.contentContainerStyle.live made +0/padding:5px | n: -0/padding:5px +0/padding:6px
+ScrollView.contentContainerStyle.read made +0/color:red +0/height:1px | b: -0/color:red -0/height:1px +0/width:2px | back: -0/width:2px +0/color:red +0/height:1px
+ScrollView.class.text made +class=x
+ScrollView.class.read made +class=a | s: -class=a +class=z
+ScrollView.class.whole made +class=a | s: -class=a +class=z
+ScrollView.class.call made eval-v +class=a | s: eval-v -class=a +class=z
+ScrollView.class.pick made +class=y | b: -class=y +class=n | back: -class=n +class=y
+ScrollView.class.name made +class=plain
+ScrollView.class.getter made +class=a! | s: -class=a! +class=z!
+ScrollView.class.member made +class=a | s: -class=a +class=z
+ScrollView.class.own made-counter made +class=a0 | s: -class=a0 +class=z0 | end: counter-gone
+ScrollView.ref.arrow made ref
+ScrollView.onScroll.arrow made | events: arrow
+ScrollView.onScroll.bare made | events: bare
+ScrollView.onScroll.name made | events: noop
+ScrollView.onScroll.call made-c made | events: fired-c
+ScrollView.onScroll.member made | events: noop
+ScrollView.onScroll.none made
+ScrollView.scrollEventThrottle.three made
+ScrollView.scrollEventThrottle.half made
+ScrollView.scrollEventThrottle.read made
+ScrollView.scrollEventThrottle.whole made
+ScrollView.scrollEventThrottle.sum made
+ScrollView.scrollEventThrottle.getter made
+ScrollView.scrollEventThrottle.member made
+ScrollView.onLayout.arrow made +onLayout | events: arrow
+ScrollView.onLayout.bare made +onLayout | events: bare
+ScrollView.onLayout.name made +onLayout | events: noop
+ScrollView.onLayout.call made-c made +onLayout | events: fired-c
+ScrollView.onLayout.member made +onLayout | events: noop
+ScrollView.onLayout.none made
+ScrollView.onContentSizeChange.arrow made +0/onLayout | events: size
+ScrollView.horizontal.yes made -0/flex-direction:column -flex-direction:column +0/flex-direction:row +flex-direction:row +horizontal=true
+ScrollView.horizontal.no made +horizontal=false
+ScrollView.horizontal.read made -0/flex-direction:column -flex-direction:column +0/flex-direction:row +flex-direction:row +horizontal=true | b: -0/flex-direction:row -flex-direction:row -horizontal=true +0/flex-direction:column +flex-direction:column +horizontal=false | back: -0/flex-direction:column -flex-direction:column -horizontal=false +0/flex-direction:row +flex-direction:row +horizontal=true
+ScrollView.horizontal.whole made -0/flex-direction:column -flex-direction:column +0/flex-direction:row +flex-direction:row +horizontal=true | b: -0/flex-direction:row -flex-direction:row -horizontal=true +0/flex-direction:column +flex-direction:column +horizontal=false | back: -0/flex-direction:column -flex-direction:column -horizontal=false +0/flex-direction:row +flex-direction:row +horizontal=true
+ScrollView.horizontal.call made eval-v eval-v eval-v -0/flex-direction:column -flex-direction:column +0/flex-direction:row +flex-direction:row +horizontal=true | b: eval-v eval-v eval-v -0/flex-direction:row -flex-direction:row -horizontal=true +0/flex-direction:column +flex-direction:column +horizontal=false | back: eval-v eval-v eval-v -0/flex-direction:column -flex-direction:column -horizontal=false +0/flex-direction:row +flex-direction:row +horizontal=true
+ScrollView.horizontal.compare made +horizontal=false | n: -0/flex-direction:column -flex-direction:column -horizontal=false +0/flex-direction:row +flex-direction:row +horizontal=true
+ScrollView.horizontal.member made -0/flex-direction:column -flex-direction:column +0/flex-direction:row +flex-direction:row +horizontal=true | b: -0/flex-direction:row -flex-direction:row -horizontal=true +0/flex-direction:column +flex-direction:column +horizontal=false | back: -0/flex-direction:column -flex-direction:column -horizontal=false +0/flex-direction:row +flex-direction:row +horizontal=true
+ScrollView.horizontal.fixed made eval-w eval-w eval-w +horizontal=false
+ScrollView.scrollEnabled.yes made +scrollEnabled=true
+ScrollView.scrollEnabled.no made +scrollEnabled=false
+ScrollView.scrollEnabled.read made +scrollEnabled=true | b: -scrollEnabled=true +scrollEnabled=false | back: -scrollEnabled=false +scrollEnabled=true
+ScrollView.scrollEnabled.whole made +scrollEnabled=true | b: -scrollEnabled=true +scrollEnabled=false | back: -scrollEnabled=false +scrollEnabled=true
+ScrollView.scrollEnabled.call made eval-v +scrollEnabled=true | b: eval-v -scrollEnabled=true +scrollEnabled=false | back: eval-v -scrollEnabled=false +scrollEnabled=true
+ScrollView.scrollEnabled.compare made +scrollEnabled=false | n: -scrollEnabled=false +scrollEnabled=true
+ScrollView.scrollEnabled.member made +scrollEnabled=true | b: -scrollEnabled=true +scrollEnabled=false | back: -scrollEnabled=false +scrollEnabled=true
+ScrollView.scrollEnabled.fixed made eval-w +scrollEnabled=false
+ScrollView.showsHorizontalScrollIndicator.yes made +showsHorizontalScrollIndicator=true
+ScrollView.showsHorizontalScrollIndicator.no made +showsHorizontalScrollIndicator=false
+ScrollView.showsHorizontalScrollIndicator.read made +showsHorizontalScrollIndicator=true | b: -showsHorizontalScrollIndicator=true +showsHorizontalScrollIndicator=false | back: -showsHorizontalScrollIndicator=false +showsHorizontalScrollIndicator=true
+ScrollView.showsHorizontalScrollIndicator.whole made +showsHorizontalScrollIndicator=true | b: -showsHorizontalScrollIndicator=true +showsHorizontalScrollIndicator=false | back: -showsHorizontalScrollIndicator=false +showsHorizontalScrollIndicator=true
+ScrollView.showsHorizontalScrollIndicator.call made eval-v +showsHorizontalScrollIndicator=true | b: eval-v -showsHorizontalScrollIndicator=true +showsHorizontalScrollIndicator=false | back: eval-v -showsHorizontalScrollIndicator=false +showsHorizontalScrollIndicator=true
+ScrollView.showsHorizontalScrollIndicator.compare made +showsHorizontalScrollIndicator=false | n: -showsHorizontalScrollIndicator=false +showsHorizontalScrollIndicator=true
+ScrollView.showsHorizontalScrollIndicator.member made +showsHorizontalScrollIndicator=true | b: -showsHorizontalScrollIndicator=true +showsHorizontalScrollIndicator=false | back: -showsHorizontalScrollIndicator=false +showsHorizontalScrollIndicator=true
+ScrollView.showsHorizontalScrollIndicator.fixed made eval-w +showsHorizontalScrollIndicator=false
+ScrollView.showsVerticalScrollIndicator.yes made +showsVerticalScrollIndicator=true
+ScrollView.showsVerticalScrollIndicator.no made +showsVerticalScrollIndicator=false
+ScrollView.showsVerticalScrollIndicator.read made +showsVerticalScrollIndicator=true | b: -showsVerticalScrollIndicator=true +showsVerticalScrollIndicator=false | back: -showsVerticalScrollIndicator=false +showsVerticalScrollIndicator=true
+ScrollView.showsVerticalScrollIndicator.whole made +showsVerticalScrollIndicator=true | b: -showsVerticalScrollIndicator=true +showsVerticalScrollIndicator=false | back: -showsVerticalScrollIndicator=false +showsVerticalScrollIndicator=true
+ScrollView.showsVerticalScrollIndicator.call made eval-v +showsVerticalScrollIndicator=true | b: eval-v -showsVerticalScrollIndicator=true +showsVerticalScrollIndicator=false | back: eval-v -showsVerticalScrollIndicator=false +showsVerticalScrollIndicator=true
+ScrollView.showsVerticalScrollIndicator.compare made +showsVerticalScrollIndicator=false | n: -showsVerticalScrollIndicator=false +showsVerticalScrollIndicator=true
+ScrollView.showsVerticalScrollIndicator.member made +showsVerticalScrollIndicator=true | b: -showsVerticalScrollIndicator=true +showsVerticalScrollIndicator=false | back: -showsVerticalScrollIndicator=false +showsVerticalScrollIndicator=true
+ScrollView.showsVerticalScrollIndicator.fixed made eval-w +showsVerticalScrollIndicator=false
+ScrollView.pagingEnabled.yes made +pagingEnabled=true
+ScrollView.pagingEnabled.no made +pagingEnabled=false
+ScrollView.pagingEnabled.read made +pagingEnabled=true | b: -pagingEnabled=true +pagingEnabled=false | back: -pagingEnabled=false +pagingEnabled=true
+ScrollView.pagingEnabled.whole made +pagingEnabled=true | b: -pagingEnabled=true +pagingEnabled=false | back: -pagingEnabled=false +pagingEnabled=true
+ScrollView.pagingEnabled.call made eval-v +pagingEnabled=true | b: eval-v -pagingEnabled=true +pagingEnabled=false | back: eval-v -pagingEnabled=false +pagingEnabled=true
+ScrollView.pagingEnabled.compare made +pagingEnabled=false | n: -pagingEnabled=false +pagingEnabled=true
+ScrollView.pagingEnabled.member made +pagingEnabled=true | b: -pagingEnabled=true +pagingEnabled=false | back: -pagingEnabled=false +pagingEnabled=true
+ScrollView.pagingEnabled.fixed made eval-w +pagingEnabled=false
+ScrollView.keyboardDismissMode.drag made +keyboardDismissMode=on-drag
+ScrollView.keyboardDismissMode.pick made +keyboardDismissMode=none | b: -keyboardDismissMode=none +keyboardDismissMode=interactive | back: -keyboardDismissMode=interactive +keyboardDismissMode=none
+ScrollView.keyboardShouldPersistTaps.always made +keyboardShouldPersistTaps=always
+ScrollView.keyboardShouldPersistTaps.pick made +keyboardShouldPersistTaps=never | b: -keyboardShouldPersistTaps=never +keyboardShouldPersistTaps=handled | back: -keyboardShouldPersistTaps=handled +keyboardShouldPersistTaps=never
+ScrollView.onScrollBeginDrag.arrow made +onScrollBeginDrag | events: arrow
+ScrollView.onScrollBeginDrag.bare made +onScrollBeginDrag | events: bare
+ScrollView.onScrollBeginDrag.name made +onScrollBeginDrag | events: noop
+ScrollView.onScrollBeginDrag.call made-c made +onScrollBeginDrag | events: fired-c
+ScrollView.onScrollBeginDrag.member made +onScrollBeginDrag | events: noop
+ScrollView.onScrollBeginDrag.none made
+ScrollView.onScrollEndDrag.arrow made +onScrollEndDrag | events: arrow
+ScrollView.onScrollEndDrag.bare made +onScrollEndDrag | events: bare
+ScrollView.onScrollEndDrag.name made +onScrollEndDrag | events: noop
+ScrollView.onScrollEndDrag.call made-c made +onScrollEndDrag | events: fired-c
+ScrollView.onScrollEndDrag.member made +onScrollEndDrag | events: noop
+ScrollView.onScrollEndDrag.none made
+ScrollView.onMomentumScrollBegin.arrow made +onMomentumScrollBegin | events: arrow
+ScrollView.onMomentumScrollBegin.bare made +onMomentumScrollBegin | events: bare
+ScrollView.onMomentumScrollBegin.name made +onMomentumScrollBegin | events: noop
+ScrollView.onMomentumScrollBegin.call made-c made +onMomentumScrollBegin | events: fired-c
+ScrollView.onMomentumScrollBegin.member made +onMomentumScrollBegin | events: noop
+ScrollView.onMomentumScrollBegin.none made
+ScrollView.onMomentumScrollEnd.arrow made +onMomentumScrollEnd | events: arrow
+ScrollView.onMomentumScrollEnd.bare made +onMomentumScrollEnd | events: bare
+ScrollView.onMomentumScrollEnd.name made +onMomentumScrollEnd | events: noop
+ScrollView.onMomentumScrollEnd.call made-c made +onMomentumScrollEnd | events: fired-c
+ScrollView.onMomentumScrollEnd.member made +onMomentumScrollEnd | events: noop
+ScrollView.onMomentumScrollEnd.none made
+ScrollView.onRefresh.arrow made error ScrollView: refreshing must be provided with onRefresh -0/0/0/'k' -0/0/<text> -0/<view> -0/display:flex -0/flex-direction:column -0/flex-shrink:0 -<scrollview> -display:flex -flex-direction:column -flex-grow:1 -flex-shrink:1 -onScroll -onTouchCancel -onTouchEnd -onTouchMove -onTouchStart -overflow:scroll
+ScrollView.refreshing.yes made +refreshing=true
+ScrollView.refreshing.no made +refreshing=false
+ScrollView.refreshing.read made +refreshing=true | b: -refreshing=true +refreshing=false | back: -refreshing=false +refreshing=true
+ScrollView.refreshing.whole made +refreshing=true | b: -refreshing=true +refreshing=false | back: -refreshing=false +refreshing=true
+ScrollView.refreshing.call made eval-v +refreshing=true | b: eval-v -refreshing=true +refreshing=false | back: eval-v -refreshing=false +refreshing=true
+ScrollView.refreshing.compare made +refreshing=false | n: -refreshing=false +refreshing=true
+ScrollView.refreshing.member made +refreshing=true | b: -refreshing=true +refreshing=false | back: -refreshing=false +refreshing=true
+ScrollView.refreshing.fixed made eval-w +refreshing=false
+ScrollView.maintainVisibleContentPosition.fixed made +maintainVisibleContentPosition=1
+ScrollView.maintainVisibleContentPosition.live made +maintainVisibleContentPosition=5,2 | n: -maintainVisibleContentPosition=5,2 +maintainVisibleContentPosition=6,2
+ScrollView.refreshControl.node made +1/0/'k' +1/<text>
+ScrollView.refreshing made +onRefresh +refreshEnabled=true +refreshing=true | events: refresh | b: -refreshing=true +refreshing=false | back: -refreshing=false +refreshing=true
+ScrollView.sideways made -0/flex-direction:column -flex-direction:column +0/flex-direction:row +0/padding:5px +flex-direction:row +horizontal=true +width:5px | n: -0/padding:5px -width:5px +0/padding:6px +width:6px | b: -0/flex-direction:row -flex-direction:row -horizontal=true +0/flex-direction:column +flex-direction:column +horizontal=false | back: -0/flex-direction:column -flex-direction:column -horizontal=false +0/flex-direction:row +flex-direction:row +horizontal=true

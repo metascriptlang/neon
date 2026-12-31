@@ -1,0 +1,126 @@
+ActivityIndicator.. <activityindicator> accessibilityRole=progressbar align-items:center animating=true height:20px justify-content:center width:20px
+ActivityIndicator.accessible.yes made +accessible=true
+ActivityIndicator.accessible.no made +accessible=false
+ActivityIndicator.accessible.read made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+ActivityIndicator.accessible.whole made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+ActivityIndicator.accessible.call made eval-v +accessible=true | b: eval-v -accessible=true +accessible=false | back: eval-v -accessible=false +accessible=true
+ActivityIndicator.accessible.compare made +accessible=false | n: -accessible=false +accessible=true
+ActivityIndicator.accessible.member made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+ActivityIndicator.accessible.fixed made eval-w +accessible=false
+ActivityIndicator.accessibilityLabel.text made +accessibilityLabel=x
+ActivityIndicator.accessibilityLabel.read made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+ActivityIndicator.accessibilityLabel.whole made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+ActivityIndicator.accessibilityLabel.call made eval-v +accessibilityLabel=a | s: eval-v -accessibilityLabel=a +accessibilityLabel=z
+ActivityIndicator.accessibilityLabel.pick made +accessibilityLabel=y | b: -accessibilityLabel=y +accessibilityLabel=n | back: -accessibilityLabel=n +accessibilityLabel=y
+ActivityIndicator.accessibilityLabel.name made +accessibilityLabel=plain
+ActivityIndicator.accessibilityLabel.getter made +accessibilityLabel=a! | s: -accessibilityLabel=a! +accessibilityLabel=z!
+ActivityIndicator.accessibilityLabel.member made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+ActivityIndicator.accessibilityLabel.own made-counter made +accessibilityLabel=a0 | s: -accessibilityLabel=a0 +accessibilityLabel=z0 | end: counter-gone
+ActivityIndicator.accessibilityHint.text made +accessibilityHint=x
+ActivityIndicator.accessibilityHint.read made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+ActivityIndicator.accessibilityHint.whole made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+ActivityIndicator.accessibilityHint.call made eval-v +accessibilityHint=a | s: eval-v -accessibilityHint=a +accessibilityHint=z
+ActivityIndicator.accessibilityHint.pick made +accessibilityHint=y | b: -accessibilityHint=y +accessibilityHint=n | back: -accessibilityHint=n +accessibilityHint=y
+ActivityIndicator.accessibilityHint.name made +accessibilityHint=plain
+ActivityIndicator.accessibilityHint.getter made +accessibilityHint=a! | s: -accessibilityHint=a! +accessibilityHint=z!
+ActivityIndicator.accessibilityHint.member made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+ActivityIndicator.accessibilityHint.own made-counter made +accessibilityHint=a0 | s: -accessibilityHint=a0 +accessibilityHint=z0 | end: counter-gone
+ActivityIndicator.accessibilityRole.button made -accessibilityRole=progressbar +accessibilityRole=button
+ActivityIndicator.accessibilityRole.pick made -accessibilityRole=progressbar +accessibilityRole=link | b: -accessibilityRole=link +accessibilityRole=none | back: -accessibilityRole=none +accessibilityRole=link
+ActivityIndicator.accessibilityState.fixed made +accessibilityState=busy
+ActivityIndicator.accessibilityState.live made +accessibilityState=selected,busy | b: -accessibilityState=selected,busy +accessibilityState=busy | back: -accessibilityState=busy +accessibilityState=selected,busy
+ActivityIndicator.accessibilityState.whole made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+ActivityIndicator.accessibilityState.read made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+ActivityIndicator.role.tab made +role=tab
+ActivityIndicator.role.pick made +role=cell | b: -role=cell +role=tab | back: -role=tab +role=cell
+ActivityIndicator.accessibilityValue.fixed made +accessibilityValue=0,10,1,
+ActivityIndicator.accessibilityValue.live made +accessibilityValue=0,10,5, | n: -accessibilityValue=0,10,5, +accessibilityValue=0,10,6,
+ActivityIndicator.accessibilityLiveRegion.polite made +accessibilityLiveRegion=polite
+ActivityIndicator.accessibilityLiveRegion.pick made +accessibilityLiveRegion=none | b: -accessibilityLiveRegion=none +accessibilityLiveRegion=assertive | back: -accessibilityLiveRegion=assertive +accessibilityLiveRegion=none
+ActivityIndicator.importantForAccessibility.no made +importantForAccessibility=no
+ActivityIndicator.importantForAccessibility.pick made +importantForAccessibility=yes | b: -importantForAccessibility=yes +importantForAccessibility=no | back: -importantForAccessibility=no +importantForAccessibility=yes
+ActivityIndicator.accessibilityElementsHidden.yes made +accessibilityElementsHidden=true
+ActivityIndicator.accessibilityElementsHidden.no made +accessibilityElementsHidden=false
+ActivityIndicator.accessibilityElementsHidden.read made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+ActivityIndicator.accessibilityElementsHidden.whole made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+ActivityIndicator.accessibilityElementsHidden.call made eval-v +accessibilityElementsHidden=true | b: eval-v -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: eval-v -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+ActivityIndicator.accessibilityElementsHidden.compare made +accessibilityElementsHidden=false | n: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+ActivityIndicator.accessibilityElementsHidden.member made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+ActivityIndicator.accessibilityElementsHidden.fixed made eval-w +accessibilityElementsHidden=false
+ActivityIndicator.accessibilityViewIsModal.yes made +accessibilityViewIsModal=true
+ActivityIndicator.accessibilityViewIsModal.no made +accessibilityViewIsModal=false
+ActivityIndicator.accessibilityViewIsModal.read made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+ActivityIndicator.accessibilityViewIsModal.whole made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+ActivityIndicator.accessibilityViewIsModal.call made eval-v +accessibilityViewIsModal=true | b: eval-v -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: eval-v -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+ActivityIndicator.accessibilityViewIsModal.compare made +accessibilityViewIsModal=false | n: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+ActivityIndicator.accessibilityViewIsModal.member made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+ActivityIndicator.accessibilityViewIsModal.fixed made eval-w +accessibilityViewIsModal=false
+ActivityIndicator.accessibilityLabelledBy.one made +accessibilityLabelledBy=x
+ActivityIndicator.accessibilityLabelledBy.list made +accessibilityLabelledBy=x,y
+ActivityIndicator.accessibilityLabelledBy.read made +accessibilityLabelledBy=a | s: -accessibilityLabelledBy=a +accessibilityLabelledBy=z
+ActivityIndicator.nativeID.text made +nativeID=x
+ActivityIndicator.nativeID.read made +nativeID=a | s: -nativeID=a +nativeID=z
+ActivityIndicator.nativeID.whole made +nativeID=a | s: -nativeID=a +nativeID=z
+ActivityIndicator.nativeID.call made eval-v +nativeID=a | s: eval-v -nativeID=a +nativeID=z
+ActivityIndicator.nativeID.pick made +nativeID=y | b: -nativeID=y +nativeID=n | back: -nativeID=n +nativeID=y
+ActivityIndicator.nativeID.name made +nativeID=plain
+ActivityIndicator.nativeID.getter made +nativeID=a! | s: -nativeID=a! +nativeID=z!
+ActivityIndicator.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
+ActivityIndicator.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
+ActivityIndicator.accessibilityActions.fixed made +accessibilityActions=a
+ActivityIndicator.accessibilityActions.live made +accessibilityActions=a | s: -accessibilityActions=a +accessibilityActions=z
+ActivityIndicator.onAccessibilityAction.arrow made
+ActivityIndicator.onAccessibilityAction.bare made
+ActivityIndicator.onAccessibilityAction.name made
+ActivityIndicator.onAccessibilityAction.call made-c made
+ActivityIndicator.onAccessibilityAction.member made
+ActivityIndicator.onAccessibilityAction.none made
+ActivityIndicator.tabIndex.three made +focusable=false
+ActivityIndicator.tabIndex.half made +focusable=false
+ActivityIndicator.tabIndex.read made +focusable=false
+ActivityIndicator.tabIndex.whole made +focusable=false
+ActivityIndicator.tabIndex.sum made +focusable=false
+ActivityIndicator.tabIndex.getter made +focusable=false
+ActivityIndicator.tabIndex.member made +focusable=false
+ActivityIndicator.animating.yes made
+ActivityIndicator.animating.no made -animating=true +animating=false
+ActivityIndicator.animating.read made | b: -animating=true +animating=false | back: -animating=false +animating=true
+ActivityIndicator.animating.whole made | b: -animating=true +animating=false | back: -animating=false +animating=true
+ActivityIndicator.animating.call made eval-v | b: eval-v -animating=true +animating=false | back: eval-v -animating=false +animating=true
+ActivityIndicator.animating.compare made -animating=true +animating=false | n: -animating=false +animating=true
+ActivityIndicator.animating.member made | b: -animating=true +animating=false | back: -animating=false +animating=true
+ActivityIndicator.animating.fixed made eval-w -animating=true +animating=false
+ActivityIndicator.color.text made +color=x
+ActivityIndicator.color.read made +color=a | s: -color=a +color=z
+ActivityIndicator.color.whole made +color=a | s: -color=a +color=z
+ActivityIndicator.color.call made eval-v +color=a | s: eval-v -color=a +color=z
+ActivityIndicator.color.pick made +color=y | b: -color=y +color=n | back: -color=n +color=y
+ActivityIndicator.color.name made +color=plain
+ActivityIndicator.color.getter made +color=a! | s: -color=a! +color=z!
+ActivityIndicator.color.member made +color=a | s: -color=a +color=z
+ActivityIndicator.color.own made-counter made +color=a0 | s: -color=a0 +color=z0 | end: counter-gone
+ActivityIndicator.size.large made -height:20px -width:20px +height:36px +width:36px
+ActivityIndicator.size.pick made | b: -height:20px -width:20px +height:36px +width:36px | back: -height:36px -width:36px +height:20px +width:20px
+ActivityIndicator.hidesWhenStopped.yes made +hidesWhenStopped=true
+ActivityIndicator.hidesWhenStopped.no made +hidesWhenStopped=false
+ActivityIndicator.hidesWhenStopped.read made +hidesWhenStopped=true | b: -hidesWhenStopped=true +hidesWhenStopped=false | back: -hidesWhenStopped=false +hidesWhenStopped=true
+ActivityIndicator.hidesWhenStopped.whole made +hidesWhenStopped=true | b: -hidesWhenStopped=true +hidesWhenStopped=false | back: -hidesWhenStopped=false +hidesWhenStopped=true
+ActivityIndicator.hidesWhenStopped.call made eval-v +hidesWhenStopped=true | b: eval-v -hidesWhenStopped=true +hidesWhenStopped=false | back: eval-v -hidesWhenStopped=false +hidesWhenStopped=true
+ActivityIndicator.hidesWhenStopped.compare made +hidesWhenStopped=false | n: -hidesWhenStopped=false +hidesWhenStopped=true
+ActivityIndicator.hidesWhenStopped.member made +hidesWhenStopped=true | b: -hidesWhenStopped=true +hidesWhenStopped=false | back: -hidesWhenStopped=false +hidesWhenStopped=true
+ActivityIndicator.hidesWhenStopped.fixed made eval-w +hidesWhenStopped=false
+ActivityIndicator.style.fixed made -width:20px +color:red +width:3px
+ActivityIndicator.style.live made -width:20px +opacity:0.5 +width:5px | n: -opacity:0.5 -width:5px +opacity:0.6 +width:6px
+ActivityIndicator.style.plainBeside made -height:20px +height:10px +left:0px +z-index:5 | n: -height:10px -left:0px -z-index:5 +height:20px +left:40px +z-index:6
+ActivityIndicator.style.half made +padding-top:5px +padding:4px | n: -padding-top:5px +padding-top:6px
+ActivityIndicator.style.spread made -height:20px -width:20px +color:red +height:1px +width:5px | n: -width:5px +width:6px
+ActivityIndicator.style.whole made -height:20px +color:red +height:1px
+ActivityIndicator.style.layers made -height:20px -width:20px +color:red +height:1px +width:5px | n: -width:5px +width:6px
+ActivityIndicator.style.read made -height:20px +color:red +height:1px | b: -color:red -height:1px -width:20px +height:20px +width:2px | back: -height:20px -width:2px +color:red +height:1px +width:20px
+ActivityIndicator.onLayout.arrow made +onLayout | events: arrow
+ActivityIndicator.onLayout.bare made +onLayout | events: bare
+ActivityIndicator.onLayout.name made +onLayout | events: noop
+ActivityIndicator.onLayout.call made-c made +onLayout | events: fired-c
+ActivityIndicator.onLayout.member made +onLayout | events: noop
+ActivityIndicator.onLayout.none made
+ActivityIndicator.together made -height:20px -width:20px +color=a +height:36px +width:5px | n: -width:5px +width:6px | s: -color=a +color=z | b: -animating=true -height:36px +animating=false +height:20px | back: -animating=false -height:20px +animating=true +height:36px

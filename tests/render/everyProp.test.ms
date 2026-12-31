@@ -1,6 +1,9 @@
 // Each prop of a component against tests/render/contract/<component>.txt, on C and JS alike. After a change that is meant,
 // write the files again with RECORD=1 and read their diff.
-import { View, Text, TextInput, TextInputHandle, TextSelection, Pressable, ViewHandle, AccessibilityState } from "../../src/components/primitives";
+import { View, Text, TextInput, TextInputHandle, TextSelection, Pressable, ScrollView, ScrollViewHandle, ViewHandle, AccessibilityState } from "../../src/components/primitives";
+import { ActivityIndicator } from "../../src/components/activityIndicator";
+import { Image, ImageSource } from "../../src/components/image";
+import { Switch } from "../../src/components/switch";
 import { createSignal, Accessor } from "../../src/core/signal";
 import { createMemo } from "../../src/core/memo";
 import { onCleanup } from "../../src/core/cleanup";
@@ -18,6 +21,7 @@ const [b, setB] = createSignal<boolean>(true);
 const [st, setSt] = createSignal<AccessibilityState>({ selected: true });
 class Pane { left: number = 0; zoom: number = 1; }
 const pane = new Pane();
+const [src, setSrc] = createSignal<ImageSource>({ uri: "a" });
 const plain = "plain";
 const base: Style = { height: 1, color: "red" };
 const noHandler: ((e: NeonEvent) => void) | null = null;
@@ -43,7 +47,8 @@ interface Case { name: string; make: () => NeonNode; }
 
 const fired = ["onPress", "onKeyDown", "onKeyUp", "onFocus", "onBlur", "onLayout", "onTextInput", "onPreedit", "onPointerDown", "onPointerMove", "onPointerUp", "onWheel", "onDrop",
 	"onPointerEnter", "onPointerLeave", "onPointerLockChange", "onAccessibilityAction", "onPointerDownCapture", "onWheelCapture", "onTouchCancel", "onChangeText",
-	"onSelectionChange", "onKeyPress", "onSubmitEditing"];
+	"onSelectionChange", "onKeyPress", "onSubmitEditing", "onValueChange", "onLoad", "onError", "onScroll", "onScrollBeginDrag", "onScrollEndDrag",
+	"onMomentumScrollBegin", "onMomentumScrollEnd", "onRefresh"];
 let clock = 0;
 function everyEvent(node: MockNode): void {
 	if (node.tag !== "") {
@@ -57,7 +62,7 @@ function everyEvent(node: MockNode): void {
 }
 const steps: Step[] = [
 	{ name: "n", run: (root: MockNode): void => { pane.left = 40; pane.zoom = 2; setN(6); } },
-	{ name: "s", run: (root: MockNode): void => { setS("z"); } },
+	{ name: "s", run: (root: MockNode): void => { setS("z"); setSrc({ uri: "z" }); } },
 	{ name: "events", run: (root: MockNode): void => { for (const kid of root.children) { everyEvent(kid); } } },
 	{ name: "b", run: (root: MockNode): void => { setB(false); setSt({ busy: true }); } },
 	{ name: "back", run: (root: MockNode): void => { setB(true); } },
@@ -68,6 +73,7 @@ function reset(): void {
 	pane.zoom = 1;
 	setN(5);
 	setS("a");
+	setSrc({ uri: "a" });
 	setB(true);
 	setSt({ selected: true });
 	flush();
@@ -195,5 +201,108 @@ test "every prop of TextInput does what is recorded" {
 	onSelectionChange: { arrow: (at: TextSelection): void => { say("selected " + at.start.toString()); } },
 	ref: { arrow: (v: TextInputHandle): void => { say("ref " + v.isFocused().toString()); } },
 	}, null)));
+	assert diff === "", diff;
+}
+
+test "every prop of Switch does what is recorded" {
+	const more: Case[] = [
+		{ name: "Switch.together", make: (): NeonNode => <Switch value={b()} disabled={n() > 5} trackColorOn={s()} style={{ width: n() }} onValueChange={(v: boolean): void => { say("value " + v.toString()); }} /> },
+	];
+	const single: Case[] = everyProp(Switch, {
+	string: { text: "x", read: s(), whole: s, call: told("v", s()), pick: b() ? "y" : "n", name: plain, getter: vm.label, member: given.label, own: counter() },
+	boolean: { yes: true, no: false, read: b(), whole: b, call: told("v", b()), compare: n() > 5, member: given.flag, fixed: told("w", false) },
+	number: { three: 3, half: 1.5, read: n(), whole: n, sum: n() / 2, getter: vm.wide, member: given.width },
+	accessibilityRole: { button: "button", pick: b() ? "link" : "none" },
+	role: { tab: "tab", pick: b() ? "cell" : "tab" },
+	accessibilityState: { fixed: { busy: true }, live: { selected: b(), busy: true }, whole: st, read: st() },
+	accessibilityValue: { fixed: { min: 0, max: 10, now: 1 }, live: { min: 0, max: 10, now: n() } },
+	accessibilityLiveRegion: { polite: "polite", pick: b() ? "none" : "assertive" },
+	importantForAccessibility: { no: "no", pick: b() ? "yes" : "no" },
+	accessibilityLabelledBy: { one: "x", list: "x , y", read: s() },
+	accessibilityActions: { fixed: [{ name: "a" }], live: [{ name: s() }] },
+	style: { fixed: { width: 3, color: "red" }, live: { width: n(), opacity: n() / 10 }, plainBeside: { zIndex: n(), left: pane.left, height: 10 * pane.zoom }, half: { padding: 4, paddingTop: n() }, spread: { ...base, width: n() }, whole: base, layers: [base, { width: n() }], read: b() ? base : ({ width: 2 } as Style) },
+	ref: { arrow: (v: ViewHandle): void => { say("ref"); }, list: [(v: ViewHandle): void => { say("ref1"); }, (v: ViewHandle): void => { say("ref2"); }] },
+	handler: { arrow: (e: NeonEvent): void => { say("arrow"); }, bare: (): void => { say("bare"); }, name: noop, call: made("c"), member: given.on, none: noHandler },
+	onValueChange: { arrow: (v: boolean): void => { say("value " + v.toString()); } },
+	}, null);
+	const diff = heldTo("tests/render/contract/switch.txt", tracedAll(single.concat(more)));
+	assert diff === "", diff;
+}
+
+test "every prop of ActivityIndicator does what is recorded" {
+	const more: Case[] = [
+		{ name: "ActivityIndicator.together", make: (): NeonNode => <ActivityIndicator size={b() ? "large" : "small"} animating={b()} color={s()} style={{ width: n() }} /> },
+	];
+	const single: Case[] = everyProp(ActivityIndicator, {
+	string: { text: "x", read: s(), whole: s, call: told("v", s()), pick: b() ? "y" : "n", name: plain, getter: vm.label, member: given.label, own: counter() },
+	boolean: { yes: true, no: false, read: b(), whole: b, call: told("v", b()), compare: n() > 5, member: given.flag, fixed: told("w", false) },
+	number: { three: 3, half: 1.5, read: n(), whole: n, sum: n() / 2, getter: vm.wide, member: given.width },
+	accessibilityRole: { button: "button", pick: b() ? "link" : "none" },
+	role: { tab: "tab", pick: b() ? "cell" : "tab" },
+	accessibilityState: { fixed: { busy: true }, live: { selected: b(), busy: true }, whole: st, read: st() },
+	accessibilityValue: { fixed: { min: 0, max: 10, now: 1 }, live: { min: 0, max: 10, now: n() } },
+	accessibilityLiveRegion: { polite: "polite", pick: b() ? "none" : "assertive" },
+	importantForAccessibility: { no: "no", pick: b() ? "yes" : "no" },
+	accessibilityLabelledBy: { one: "x", list: "x , y", read: s() },
+	accessibilityActions: { fixed: [{ name: "a" }], live: [{ name: s() }] },
+	style: { fixed: { width: 3, color: "red" }, live: { width: n(), opacity: n() / 10 }, plainBeside: { zIndex: n(), left: pane.left, height: 10 * pane.zoom }, half: { padding: 4, paddingTop: n() }, spread: { ...base, width: n() }, whole: base, layers: [base, { width: n() }], read: b() ? base : ({ width: 2 } as Style) },
+	handler: { arrow: (e: NeonEvent): void => { say("arrow"); }, bare: (): void => { say("bare"); }, name: noop, call: made("c"), member: given.on, none: noHandler },
+	size: { large: "large", pick: b() ? "small" : "large" },
+	}, null);
+	const diff = heldTo("tests/render/contract/activityIndicator.txt", tracedAll(single.concat(more)));
+	assert diff === "", diff;
+}
+
+test "every prop of Image does what is recorded" {
+	const more: Case[] = [
+		{ name: "Image.loading", make: (): NeonNode => <Image source={{ uri: s() }} onLoadStart={(): void => { say("start"); }} onLoad={(e: NeonEvent): void => { say("load"); }} onError={(e: NeonEvent): void => { say("error"); }} onLoadEnd={(): void => { say("end"); }} /> },
+		{ name: "Image.role", make: (): NeonNode => <Image source={{ uri: "u" }} accessibilityRole="button" accessibilityLabel={s()} style={{ width: n() }} /> },
+	];
+	const single: Case[] = everyProp(Image, {
+	string: { text: "x", read: s(), whole: s, call: told("v", s()), pick: b() ? "y" : "n", name: plain, getter: vm.label, member: given.label, own: counter() },
+	boolean: { yes: true, no: false, read: b(), whole: b, call: told("v", b()), compare: n() > 5, member: given.flag, fixed: told("w", false) },
+	number: { three: 3, half: 1.5, read: n(), whole: n, sum: n() / 2, getter: vm.wide, member: given.width },
+	accessibilityRole: { button: "button", pick: b() ? "link" : "none" },
+	role: { tab: "tab", pick: b() ? "cell" : "tab" },
+	accessibilityState: { fixed: { busy: true }, live: { selected: b(), busy: true }, whole: st, read: st() },
+	accessibilityValue: { fixed: { min: 0, max: 10, now: 1 }, live: { min: 0, max: 10, now: n() } },
+	accessibilityLiveRegion: { polite: "polite", pick: b() ? "none" : "assertive" },
+	importantForAccessibility: { no: "no", pick: b() ? "yes" : "no" },
+	accessibilityLabelledBy: { one: "x", list: "x , y", read: s() },
+	accessibilityActions: { fixed: [{ name: "a" }], live: [{ name: s() }] },
+	style: { fixed: { width: 3, color: "red" }, live: { width: n(), opacity: n() / 10 }, plainBeside: { zIndex: n(), left: pane.left, height: 10 * pane.zoom }, half: { padding: 4, paddingTop: n() }, spread: { ...base, width: n() }, whole: base, layers: [base, { width: n() }], read: b() ? base : ({ width: 2 } as Style) },
+	ref: { arrow: (v: ViewHandle): void => { say("ref"); }, list: [(v: ViewHandle): void => { say("ref1"); }, (v: ViewHandle): void => { say("ref2"); }] },
+	handler: { arrow: (e: NeonEvent): void => { say("arrow"); }, bare: (): void => { say("bare"); }, name: noop, call: made("c"), member: given.on, none: noHandler },
+	source: { fixed: { uri: "u" }, live: { uri: s() }, whole: src },
+	defaultSource: { fixed: { uri: "d" } },
+	resizeMode: { cover: "cover", pick: b() ? "contain" : "stretch" },
+	onLoadStart: { arrow: (): void => { say("start"); } },
+	onLoadEnd: { arrow: (): void => { say("end"); } },
+	}, null);
+	const diff = heldTo("tests/render/contract/image.txt", tracedAll(single.concat(more)));
+	assert diff === "", diff;
+}
+
+test "every prop of ScrollView does what is recorded" {
+	const more: Case[] = [
+		{ name: "ScrollView.refreshing", make: (): NeonNode => <ScrollView refreshing={b()} onRefresh={(): void => { say("refresh"); }}><Text>k</Text></ScrollView> },
+		{ name: "ScrollView.sideways", make: (): NeonNode => <ScrollView horizontal={b()} style={{ width: n() }} contentContainerStyle={{ padding: n() }}><Text>k</Text></ScrollView> },
+	];
+	const single: Case[] = everyProp(ScrollView, {
+	string: { text: "x", read: s(), whole: s, call: told("v", s()), pick: b() ? "y" : "n", name: plain, getter: vm.label, member: given.label, own: counter() },
+	boolean: { yes: true, no: false, read: b(), whole: b, call: told("v", b()), compare: n() > 5, member: given.flag, fixed: told("w", false) },
+	number: { three: 3, half: 1.5, read: n(), whole: n, sum: n() / 2, getter: vm.wide, member: given.width },
+	style: { fixed: { width: 3, color: "red" }, live: { width: n(), opacity: n() / 10 }, plainBeside: { zIndex: n(), left: pane.left, height: 10 * pane.zoom }, half: { padding: 4, paddingTop: n() }, spread: { ...base, width: n() }, whole: base, layers: [base, { width: n() }], read: b() ? base : ({ width: 2 } as Style) },
+	handler: { arrow: (e: NeonEvent): void => { say("arrow"); }, bare: (): void => { say("bare"); }, name: noop, call: made("c"), member: given.on, none: noHandler },
+	contentContainerStyle: { fixed: { padding: 3 }, live: { padding: n() }, read: b() ? base : ({ width: 2 } as Style) },
+	ref: { arrow: (v: ScrollViewHandle): void => { say("ref"); } },
+	onContentSizeChange: { arrow: (w: number, h: number): void => { say("size"); } },
+	keyboardDismissMode: { drag: "on-drag", pick: b() ? "none" : "interactive" },
+	keyboardShouldPersistTaps: { always: "always", pick: b() ? "never" : "handled" },
+	onRefresh: { arrow: (): void => { say("refresh"); } },
+	maintainVisibleContentPosition: { fixed: { minIndexForVisible: 1 }, live: { minIndexForVisible: n(), autoscrollToTopThreshold: 2 } },
+	refreshControl: { node: kidNode },
+	}, kidNode);
+	const diff = heldTo("tests/render/contract/scrollView.txt", tracedAll(single.concat(more)));
 	assert diff === "", diff;
 }

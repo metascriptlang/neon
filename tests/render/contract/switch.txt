@@ -1,0 +1,145 @@
+Switch.. <switch> onTouchCancel onTouchEnd onTouchMove onTouchStart
+Switch.accessible.yes made +accessible=true
+Switch.accessible.no made +accessible=false
+Switch.accessible.read made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Switch.accessible.whole made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Switch.accessible.call made eval-v +accessible=true | b: eval-v -accessible=true +accessible=false | back: eval-v -accessible=false +accessible=true
+Switch.accessible.compare made +accessible=false | n: -accessible=false +accessible=true
+Switch.accessible.member made +accessible=true | b: -accessible=true +accessible=false | back: -accessible=false +accessible=true
+Switch.accessible.fixed made eval-w +accessible=false
+Switch.accessibilityLabel.text made +accessibilityLabel=x
+Switch.accessibilityLabel.read made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Switch.accessibilityLabel.whole made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Switch.accessibilityLabel.call made eval-v +accessibilityLabel=a | s: eval-v -accessibilityLabel=a +accessibilityLabel=z
+Switch.accessibilityLabel.pick made +accessibilityLabel=y | b: -accessibilityLabel=y +accessibilityLabel=n | back: -accessibilityLabel=n +accessibilityLabel=y
+Switch.accessibilityLabel.name made +accessibilityLabel=plain
+Switch.accessibilityLabel.getter made +accessibilityLabel=a! | s: -accessibilityLabel=a! +accessibilityLabel=z!
+Switch.accessibilityLabel.member made +accessibilityLabel=a | s: -accessibilityLabel=a +accessibilityLabel=z
+Switch.accessibilityLabel.own made-counter made +accessibilityLabel=a0 | s: -accessibilityLabel=a0 +accessibilityLabel=z0 | end: counter-gone
+Switch.accessibilityHint.text made +accessibilityHint=x
+Switch.accessibilityHint.read made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Switch.accessibilityHint.whole made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Switch.accessibilityHint.call made eval-v +accessibilityHint=a | s: eval-v -accessibilityHint=a +accessibilityHint=z
+Switch.accessibilityHint.pick made +accessibilityHint=y | b: -accessibilityHint=y +accessibilityHint=n | back: -accessibilityHint=n +accessibilityHint=y
+Switch.accessibilityHint.name made +accessibilityHint=plain
+Switch.accessibilityHint.getter made +accessibilityHint=a! | s: -accessibilityHint=a! +accessibilityHint=z!
+Switch.accessibilityHint.member made +accessibilityHint=a | s: -accessibilityHint=a +accessibilityHint=z
+Switch.accessibilityHint.own made-counter made +accessibilityHint=a0 | s: -accessibilityHint=a0 +accessibilityHint=z0 | end: counter-gone
+Switch.accessibilityRole.button made +accessibilityRole=button
+Switch.accessibilityRole.pick made +accessibilityRole=link | b: -accessibilityRole=link +accessibilityRole=none | back: -accessibilityRole=none +accessibilityRole=link
+Switch.accessibilityState.fixed made +accessibilityState=busy
+Switch.accessibilityState.live made +accessibilityState=selected,busy | b: -accessibilityState=selected,busy +accessibilityState=busy | back: -accessibilityState=busy +accessibilityState=selected,busy
+Switch.accessibilityState.whole made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+Switch.accessibilityState.read made +accessibilityState=selected | b: -accessibilityState=selected +accessibilityState=busy
+Switch.role.tab made +role=tab
+Switch.role.pick made +role=cell | b: -role=cell +role=tab | back: -role=tab +role=cell
+Switch.accessibilityValue.fixed made +accessibilityValue=0,10,1,
+Switch.accessibilityValue.live made +accessibilityValue=0,10,5, | n: -accessibilityValue=0,10,5, +accessibilityValue=0,10,6,
+Switch.accessibilityLiveRegion.polite made +accessibilityLiveRegion=polite
+Switch.accessibilityLiveRegion.pick made +accessibilityLiveRegion=none | b: -accessibilityLiveRegion=none +accessibilityLiveRegion=assertive | back: -accessibilityLiveRegion=assertive +accessibilityLiveRegion=none
+Switch.importantForAccessibility.no made +importantForAccessibility=no
+Switch.importantForAccessibility.pick made +importantForAccessibility=yes | b: -importantForAccessibility=yes +importantForAccessibility=no | back: -importantForAccessibility=no +importantForAccessibility=yes
+Switch.accessibilityElementsHidden.yes made +accessibilityElementsHidden=true
+Switch.accessibilityElementsHidden.no made +accessibilityElementsHidden=false
+Switch.accessibilityElementsHidden.read made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Switch.accessibilityElementsHidden.whole made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Switch.accessibilityElementsHidden.call made eval-v +accessibilityElementsHidden=true | b: eval-v -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: eval-v -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Switch.accessibilityElementsHidden.compare made +accessibilityElementsHidden=false | n: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Switch.accessibilityElementsHidden.member made +accessibilityElementsHidden=true | b: -accessibilityElementsHidden=true +accessibilityElementsHidden=false | back: -accessibilityElementsHidden=false +accessibilityElementsHidden=true
+Switch.accessibilityElementsHidden.fixed made eval-w +accessibilityElementsHidden=false
+Switch.accessibilityViewIsModal.yes made +accessibilityViewIsModal=true
+Switch.accessibilityViewIsModal.no made +accessibilityViewIsModal=false
+Switch.accessibilityViewIsModal.read made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Switch.accessibilityViewIsModal.whole made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Switch.accessibilityViewIsModal.call made eval-v +accessibilityViewIsModal=true | b: eval-v -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: eval-v -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Switch.accessibilityViewIsModal.compare made +accessibilityViewIsModal=false | n: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Switch.accessibilityViewIsModal.member made +accessibilityViewIsModal=true | b: -accessibilityViewIsModal=true +accessibilityViewIsModal=false | back: -accessibilityViewIsModal=false +accessibilityViewIsModal=true
+Switch.accessibilityViewIsModal.fixed made eval-w +accessibilityViewIsModal=false
+Switch.accessibilityLabelledBy.one made +accessibilityLabelledBy=x
+Switch.accessibilityLabelledBy.list made +accessibilityLabelledBy=x,y
+Switch.accessibilityLabelledBy.read made +accessibilityLabelledBy=a | s: -accessibilityLabelledBy=a +accessibilityLabelledBy=z
+Switch.nativeID.text made +nativeID=x
+Switch.nativeID.read made +nativeID=a | s: -nativeID=a +nativeID=z
+Switch.nativeID.whole made +nativeID=a | s: -nativeID=a +nativeID=z
+Switch.nativeID.call made eval-v +nativeID=a | s: eval-v -nativeID=a +nativeID=z
+Switch.nativeID.pick made +nativeID=y | b: -nativeID=y +nativeID=n | back: -nativeID=n +nativeID=y
+Switch.nativeID.name made +nativeID=plain
+Switch.nativeID.getter made +nativeID=a! | s: -nativeID=a! +nativeID=z!
+Switch.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
+Switch.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
+Switch.accessibilityActions.fixed made +accessibilityActions=a
+Switch.accessibilityActions.live made +accessibilityActions=a | s: -accessibilityActions=a +accessibilityActions=z
+Switch.onAccessibilityAction.arrow made
+Switch.onAccessibilityAction.bare made
+Switch.onAccessibilityAction.name made
+Switch.onAccessibilityAction.call made-c made
+Switch.onAccessibilityAction.member made
+Switch.onAccessibilityAction.none made
+Switch.tabIndex.three made +focusable=false
+Switch.tabIndex.half made +focusable=false
+Switch.tabIndex.read made +focusable=false
+Switch.tabIndex.whole made +focusable=false
+Switch.tabIndex.sum made +focusable=false
+Switch.tabIndex.getter made +focusable=false
+Switch.tabIndex.member made +focusable=false
+Switch.value.yes made +value=true
+Switch.value.no made +value=false
+Switch.value.read made +value=true | b: -value=true +value=false | back: -value=false +value=true
+Switch.value.whole made +value=true | b: -value=true +value=false | back: -value=false +value=true
+Switch.value.call made eval-v +value=true | b: eval-v -value=true +value=false | back: eval-v -value=false +value=true
+Switch.value.compare made +value=false | n: -value=false +value=true
+Switch.value.member made +value=true | b: -value=true +value=false | back: -value=false +value=true
+Switch.value.fixed made eval-w +value=false
+Switch.onValueChange.arrow made +onValueChange | events: value false
+Switch.disabled.yes made +disabled=true
+Switch.disabled.no made +disabled=false
+Switch.disabled.read made +disabled=true | b: -disabled=true +disabled=false | back: -disabled=false +disabled=true
+Switch.disabled.whole made +disabled=true | b: -disabled=true +disabled=false | back: -disabled=false +disabled=true
+Switch.disabled.call made eval-v +disabled=true | b: eval-v -disabled=true +disabled=false | back: eval-v -disabled=false +disabled=true
+Switch.disabled.compare made +disabled=false | n: -disabled=false +disabled=true
+Switch.disabled.member made +disabled=true | b: -disabled=true +disabled=false | back: -disabled=false +disabled=true
+Switch.disabled.fixed made eval-w +disabled=false
+Switch.thumbColor.text made +thumbColor=x
+Switch.thumbColor.read made +thumbColor=a | s: -thumbColor=a +thumbColor=z
+Switch.thumbColor.whole made +thumbColor=a | s: -thumbColor=a +thumbColor=z
+Switch.thumbColor.call made eval-v +thumbColor=a | s: eval-v -thumbColor=a +thumbColor=z
+Switch.thumbColor.pick made +thumbColor=y | b: -thumbColor=y +thumbColor=n | back: -thumbColor=n +thumbColor=y
+Switch.thumbColor.name made +thumbColor=plain
+Switch.thumbColor.getter made +thumbColor=a! | s: -thumbColor=a! +thumbColor=z!
+Switch.thumbColor.member made +thumbColor=a | s: -thumbColor=a +thumbColor=z
+Switch.thumbColor.own made-counter made +thumbColor=a0 | s: -thumbColor=a0 +thumbColor=z0 | end: counter-gone
+Switch.trackColorOn.text made +trackColorOn=x
+Switch.trackColorOn.read made +trackColorOn=a | s: -trackColorOn=a +trackColorOn=z
+Switch.trackColorOn.whole made +trackColorOn=a | s: -trackColorOn=a +trackColorOn=z
+Switch.trackColorOn.call made eval-v +trackColorOn=a | s: eval-v -trackColorOn=a +trackColorOn=z
+Switch.trackColorOn.pick made +trackColorOn=y | b: -trackColorOn=y +trackColorOn=n | back: -trackColorOn=n +trackColorOn=y
+Switch.trackColorOn.name made +trackColorOn=plain
+Switch.trackColorOn.getter made +trackColorOn=a! | s: -trackColorOn=a! +trackColorOn=z!
+Switch.trackColorOn.member made +trackColorOn=a | s: -trackColorOn=a +trackColorOn=z
+Switch.trackColorOn.own made-counter made +trackColorOn=a0 | s: -trackColorOn=a0 +trackColorOn=z0 | end: counter-gone
+Switch.trackColorOff.text made +trackColorOff=x
+Switch.trackColorOff.read made +trackColorOff=a | s: -trackColorOff=a +trackColorOff=z
+Switch.trackColorOff.whole made +trackColorOff=a | s: -trackColorOff=a +trackColorOff=z
+Switch.trackColorOff.call made eval-v +trackColorOff=a | s: eval-v -trackColorOff=a +trackColorOff=z
+Switch.trackColorOff.pick made +trackColorOff=y | b: -trackColorOff=y +trackColorOff=n | back: -trackColorOff=n +trackColorOff=y
+Switch.trackColorOff.name made +trackColorOff=plain
+Switch.trackColorOff.getter made +trackColorOff=a! | s: -trackColorOff=a! +trackColorOff=z!
+Switch.trackColorOff.member made +trackColorOff=a | s: -trackColorOff=a +trackColorOff=z
+Switch.trackColorOff.own made-counter made +trackColorOff=a0 | s: -trackColorOff=a0 +trackColorOff=z0 | end: counter-gone
+Switch.style.fixed made +color:red +width:3px
+Switch.style.live made +opacity:0.5 +width:5px | n: -opacity:0.5 -width:5px +opacity:0.6 +width:6px
+Switch.style.plainBeside made +height:10px +left:0px +z-index:5 | n: -height:10px -left:0px -z-index:5 +height:20px +left:40px +z-index:6
+Switch.style.half made +padding-top:5px +padding:4px | n: -padding-top:5px +padding-top:6px
+Switch.style.spread made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+Switch.style.whole made +color:red +height:1px
+Switch.style.layers made +color:red +height:1px +width:5px | n: -width:5px +width:6px
+Switch.style.read made +color:red +height:1px | b: -color:red -height:1px +width:2px | back: -width:2px +color:red +height:1px
+Switch.ref.arrow made ref
+Switch.ref.list made ref1 ref2
+Switch.onLayout.arrow made +onLayout | events: arrow
+Switch.onLayout.bare made +onLayout | events: bare
+Switch.onLayout.name made +onLayout | events: noop
+Switch.onLayout.call made-c made +onLayout | events: fired-c
+Switch.onLayout.member made +onLayout | events: noop
+Switch.onLayout.none made
+Switch.together made +disabled=false +onValueChange +trackColorOn=a +value=true +width:5px | n: -disabled=false -width:5px +disabled=true +width:6px | s: -trackColorOn=a +trackColorOn=z | events: value false | b: -value=true +value=false | back: -value=false +value=true
