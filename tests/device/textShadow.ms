@@ -98,10 +98,13 @@ function frame(): void {
 	} else if (step === 2) {
 		if (red.top > sharp.top - 3 || red.bottom < sharp.bottom + 3 || red.left > sharp.left - 3) { fail("a blurred shadow reaches past the sharp one"); }
 		if (red.top < sharp.top - 24 || red.bottom > sharp.bottom + 24) { fail("a blurred shadow stays near its glyphs"); }
+		setLook({ fontSize: 60, color: "#00ff00", textShadow: `0 ${DROP}px 0 #ff0000`, filter: "invert(1)" });
+	} else if (step === 3) {
+		if (Math.abs(ink(2).bottom - sharp.bottom) > 1 || Math.abs(green.bottom - sharp.bottom) > 1 || red.bottom > sharp.top) { fail("the Text's own filter covers its shadow"); }
 		setLook({ fontSize: 60, color: "#00ff00", textShadow: "none" });
 	} else {
 		if (red.count !== 0) { fail("none takes the shadow away"); }
-		console.log("PASS textShadow device: a sharp shadow is the glyphs at its offset, a blurred one reaches past them, and none clears it");
+		console.log("PASS textShadow device: a sharp shadow is the glyphs at its offset, a blurred one reaches past them, the Text's filter covers both, and none clears it");
 		process.exit(0);
 	}
 	step += 1;
