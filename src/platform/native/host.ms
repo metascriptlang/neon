@@ -1121,8 +1121,6 @@ let frameFire: ((target: number) => void) | null = null;
 export interface NativeVoidAreas {
 	open: (view: Ptr<void>) => VoidArea;
 	frame: () => void;
-	// An area draws over its view, so it clears to the view's colour itself.
-	clear: (view: Ptr<void>, color: string | null) => void;
 }
 
 let voidAreas: NativeVoidAreas | null = null;
@@ -1135,16 +1133,23 @@ export function installVoidAreas(areas: NativeVoidAreas): void {
 function openVoidArea(node: HostNode): VoidArea {
 	const n = node as unknown as NativeNode;
 	if (n.view === null) { throw new Error("native host: a <Void> needs its native view, and this node has none"); }
-	const area = (voidAreas as NativeVoidAreas).open(n.view as Ptr<void>);
 	when (neonSwiftUI) {
+		const area = (voidAreas as NativeVoidAreas).open(n.view as Ptr<void>);
 		if (n.styleCache !== null) { clearVoidArea(n, n.view as Ptr<void>, n.styleCache as Style); }
+		return area;
+	} else {
+		return (voidAreas as NativeVoidAreas).open(n.view as Ptr<void>);
 	}
-	return area;
 }
 
 when (neonSwiftUI) {
+	let clearArea: ((view: Ptr<void>, color: string | null) => void) | null = null;
+
+	// An area draws over its view, so it clears to the view's colour itself.
+	export function clearVoidAreasWith(clear: (view: Ptr<void>, color: string | null) => void): void { clearArea = clear; }
+
 	function clearVoidArea(n: NativeNode, view: Ptr<void>, s: Style): void {
-		if (n.tag === "void" && voidAreas !== null) { (voidAreas as NativeVoidAreas).clear(view, s.backgroundColor); }
+		if (n.tag === "void" && clearArea !== null) { (clearArea as (view: Ptr<void>, color: string | null) => void)(view, s.backgroundColor); }
 	}
 }
 
