@@ -48,7 +48,7 @@ test "Snackbar shows a bottom alert with its action, and the action dismisses it
 	assert mockToString(root) === "<root></root>", "hidden: " + mockToString(root);
 	setOpen(true);
 	flush();
-	assert mockToString(root) === "<root><view class=\"neon-screen-overlay\" accessibilityLabel=\"Saved\" accessibilityRole=\"alert\"><view><text>Saved</text></view><pressable accessible=\"true\" accessibilityLabel=\"Undo\" accessibilityRole=\"button\"><text>UNDO</text></pressable></view></root>", "shown: " + mockToString(root);
+	assert mockToString(root) === "<root><view class=\"neon-screen-overlay\" accessibilityLabel=\"Saved\" accessibilityRole=\"alert\"><view><text>Saved</text></view><pressable accessible=\"true\" accessibilityRole=\"button\" accessibilityLabel=\"Undo\"><text>UNDO</text></pressable></view></root>", "shown: " + mockToString(root);
 	const bar = firstTag(root, "view");
 	const layer = bar.style as Style;
 	assert layer.position === "absolute" && layer.bottom === 8 && layer.backgroundColor === "#323232", "pinned to the bottom";
@@ -88,7 +88,7 @@ test "Snackbar takes paper's action object and an accent colour" {
 		action={{ label: "Retry", onPress: (): void => { setLog((p: string): string => p + "retry;"); } }}
 		onDismiss={(): void => { setLog((p: string): string => p + "dismiss;"); }} />), screenHost(root), root as unknown as HostNode);
 	const button = firstTag(root, "view").children[1];
-	assert mockToString(button) === "<pressable accessible=\"true\" accessibilityLabel=\"Retry\" accessibilityRole=\"button\"><text>RETRY</text></pressable>", "action: " + mockToString(button);
+	assert mockToString(button) === "<pressable accessible=\"true\" accessibilityRole=\"button\" accessibilityLabel=\"Retry\"><text>RETRY</text></pressable>", "action: " + mockToString(button);
 	assert (button.children[0].style as Style).color === "#ffcc80", "accent";
 	fireEvent(button, "onPress");
 	flush();
@@ -175,7 +175,7 @@ test "Dialog lays a scrim under a titled card, and the scrim and the actions dis
 	assert mockToString(root) === "<root></root>", "hidden: " + mockToString(root);
 	setOpen(true);
 	flush();
-	assert mockToString(root) === "<root><view class=\"neon-screen-overlay\"><pressable accessible=\"true\" accessibilityLabel=\"Dismiss\"></pressable><view accessibilityRole=\"alert\" accessibilityLabel=\"Discard draft?\"><text accessibilityRole=\"header\">Discard draft?</text><view><text>The draft will be lost.</text></view><view><view><pressable accessible=\"true\" accessibilityLabel=\"Cancel\" accessibilityRole=\"button\"><text>Cancel</text></pressable><pressable accessible=\"true\" accessibilityLabel=\"Discard\" accessibilityRole=\"button\"><text>Discard</text></pressable></view></view></view></view></root>", "shown: " + mockToString(root);
+	assert mockToString(root) === "<root><view class=\"neon-screen-overlay\"><pressable accessible=\"true\" accessibilityLabel=\"Dismiss\"></pressable><view accessibilityRole=\"alert\" accessibilityLabel=\"Discard draft?\"><text accessibilityRole=\"header\">Discard draft?</text><view><text>The draft will be lost.</text></view><view><view><pressable accessible=\"true\" accessibilityRole=\"button\" accessibilityLabel=\"Cancel\"><text>Cancel</text></pressable><pressable accessible=\"true\" accessibilityRole=\"button\" accessibilityLabel=\"Discard\"><text>Discard</text></pressable></view></view></view></view></root>", "shown: " + mockToString(root);
 	const layer = firstTag(root, "view");
 	assert (layer.style as Style).position === "absolute", "native and mock dialog layer";
 	const scrim = firstTag(layer, "pressable");
@@ -244,9 +244,9 @@ test "Stepper numbers its steps, checks the done ones and drives the active step
 		onStepContinue={(): void => { setLog(log() + "continue;"); setCurrent(current() + 1); }}
 		onStepCancel={(): void => { setLog((p: string): string => p + "cancel;"); }} />), screenHost(root), root as unknown as HostNode);
 	const text = mockToString(root);
-	assert text.indexOf("<pressable accessible=\"true\" accessibilityLabel=\"Cart, step 1 of 3, completed\" accessibilityRole=\"button\"><view><text>✓</text></view>") > 0, "done: " + text;
-	assert text.indexOf("<pressable accessible=\"true\" accessibilityLabel=\"Shipping, step 2 of 3\" accessibilityRole=\"button\"><view><text>2</text></view><view><text>Shipping</text><text>Address and speed</text></view></pressable>") > 0, "active: " + text;
-	assert text.indexOf("<text>body 1</text><view><pressable accessible=\"true\" accessibilityLabel=\"Continue\" accessibilityRole=\"button\"><text>Continue</text></pressable><pressable accessible=\"true\" accessibilityLabel=\"Cancel\" accessibilityRole=\"button\"><text>Cancel</text></pressable></view>") > 0, "body and controls: " + text;
+	assert text.indexOf("<pressable accessible=\"true\" accessibilityRole=\"button\" accessibilityLabel=\"Cart, step 1 of 3, completed\"><view><text>✓</text></view>") > 0, "done: " + text;
+	assert text.indexOf("<pressable accessible=\"true\" accessibilityRole=\"button\" accessibilityLabel=\"Shipping, step 2 of 3\"><view><text>2</text></view><view><text>Shipping</text><text>Address and speed</text></view></pressable>") > 0, "active: " + text;
+	assert text.indexOf("<text>body 1</text><view><pressable accessible=\"true\" accessibilityRole=\"button\" accessibilityLabel=\"Continue\"><text>Continue</text></pressable><pressable accessible=\"true\" accessibilityRole=\"button\" accessibilityLabel=\"Cancel\"><text>Cancel</text></pressable></view>") > 0, "body and controls: " + text;
 	assert text.indexOf("body 0") < 0 && text.indexOf("body 2") < 0, "only the active body";
 	const steps0 = firstTag(root, "view");
 	const pay = lastTag(steps0, "view");
