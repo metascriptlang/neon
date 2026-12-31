@@ -4,7 +4,7 @@
 #include <string.h>
 
 // Under the SwiftUI host alone (../swiftui/input.m), so that the AppKit host stays as it was: maxLength holds for a composition too,
-// once it is over.
+// once it is over, and a Tab, which moves the focus inside AppKit's own textDidEndEditing, tells the blur before the next focus.
 #ifndef NEON_SWIFTUI
 #define NEON_SWIFTUI 0
 #endif
@@ -429,8 +429,9 @@ static BOOL flagValue(const char *value, const char *name) {
 		[self.owner didChange]; \
 	} \
 	- (void)textDidEndEditing:(NSNotification *)note { \
+		if (NEON_SWIFTUI) [self.owner didBlur]; \
 		[super textDidEndEditing:note]; \
-		[self.owner didBlur]; \
+		if (!NEON_SWIFTUI) [self.owner didBlur]; \
 	} \
 	- (void)textViewDidChangeSelection:(NSNotification *)note { (void)note; [self.owner didChangeSelection]; } \
 	- (BOOL)textView:(NSTextView *)view shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)replacement { \

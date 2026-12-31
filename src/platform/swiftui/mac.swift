@@ -88,6 +88,7 @@ private extension RootView {
 	neonScheme(NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1 : 0)
 	if roots.isEmpty { (desk.pixels, desk.screen) = (Double(scale), made.frame.size) }
 	root.resting = above.window?.firstResponder
+	above.window?.autorecalculatesKeyViewLoop = true
 	above.addSubview(root)
 	roots.append(root)
 	return Unmanaged.passUnretained(made).toOpaque()
