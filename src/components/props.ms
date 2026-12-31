@@ -196,25 +196,25 @@ export function cellDigits(widths: uint8[]): string {
 function flag(on: boolean): string { return on ? "true" : "false"; }
 
 export function accessible(on: boolean): string { return flag(on); }
-export function accessibilityLabel(text: string): string { return text; }
-export function accessibilityHint(text: string): string { return text; }
-export function nativeID(id: string): string { return id; }
-export function accessibilityRole(role: AccessibilityRole): string { return role; }
-export function role(of: Role): string { return of; }
+export function accessibilityLabel(sink text: string): string { return text; }
+export function accessibilityHint(sink text: string): string { return text; }
+export function nativeID(sink id: string): string { return id; }
+export function accessibilityRole(sink role: AccessibilityRole): string { return role; }
+export function role(sink of: Role): string { return of; }
 export function accessibilityState(state: AccessibilityState): string { return accessibilityStateTokens(state); }
 export function accessibilityValue(v: AccessibilityValue): string { return accessibilityValueText(v); }
-export function accessibilityLiveRegion(region: AccessibilityLiveRegion): string { return region; }
-export function importantForAccessibility(how: ImportantForAccessibility): string { return how; }
+export function accessibilityLiveRegion(sink region: AccessibilityLiveRegion): string { return region; }
+export function importantForAccessibility(sink how: ImportantForAccessibility): string { return how; }
 export function accessibilityElementsHidden(on: boolean): string { return flag(on); }
 export function accessibilityViewIsModal(on: boolean): string { return flag(on); }
 export function accessibilityLabelledBy(ids: string): string { return labelledByIds(ids); }
 export function accessibilityActions(actions: AccessibilityAction[]): string { return accessibilityActionsText(actions); }
 export function tabIndex(at: number): string { return flag(at === 0); }
-export function className(names: string): string { return names; }
+export function className(sink names: string): string { return names; }
 export function focusable(on: boolean): string { return flag(on); }
 export function imeRect(r: ImeRect | null): string | null { return r === null ? null : `${r.x},${r.y},${r.width},${r.height}`; }
 export function numberOfLines(n: number): string { return Math.max(0, Math.round(n)).toString(); }
-export function ellipsizeMode(mode: EllipsizeMode): string { return mode; }
+export function ellipsizeMode(sink mode: EllipsizeMode): string { return mode; }
 export function selectable(on: boolean): string { return flag(on); }
 export function shapingBreaks(at: int32[]): string { return at.join(","); }
 export function android_ripple(ripple: AndroidRipple): string {
@@ -222,19 +222,19 @@ export function android_ripple(ripple: AndroidRipple): string {
 	if (attribute === "" && ripple.color === null && ripple.borderless === null && ripple.radius === null) { return ""; }
 	return `${color},${flag(borderless)},${radius >= 0 ? radius.toString() : ""},${flag(foreground)},${attribute}`;
 }
-export function value(text: string): string { return text; }
-export function defaultValue(text: string): string { return text; }
-export function placeholder(text: string): string { return text; }
-export function placeholderTextColor(color: string): string { return color; }
+export function value(sink text: string): string { return text; }
+export function defaultValue(sink text: string): string { return text; }
+export function placeholder(sink text: string): string { return text; }
+export function placeholderTextColor(sink color: string): string { return color; }
 export function editable(on: boolean): string { return flag(on); }
 export function autoFocus(on: boolean): string { return flag(on); }
 export function autoCorrect(on: boolean): string { return flag(on); }
 export function blurOnSubmit(on: boolean): string { return flag(on); }
-export function autoCapitalize(how: AutoCapitalize): string { return how; }
+export function autoCapitalize(sink how: AutoCapitalize): string { return how; }
 export function maxLength(n: number): string { return Math.round(n).toString(); }
-export function keyboardType(of: KeyboardType): string { return of; }
-export function returnKeyType(of: ReturnKeyType): string { return of; }
-export function inputAccessoryViewID(id: string): string { return id; }
+export function keyboardType(sink of: KeyboardType): string { return of; }
+export function returnKeyType(sink of: ReturnKeyType): string { return of; }
+export function inputAccessoryViewID(sink id: string): string { return id; }
 export function selection(at: TextSelection): string {
 	const start = Math.max(0, Math.round(at.start));
 	return `${start},${at.end === null ? start : Math.max(start, Math.round(at.end as number))}`;
@@ -254,20 +254,20 @@ export function scrollEnabled(on: boolean): string { return flag(on); }
 export function showsHorizontalScrollIndicator(on: boolean): string { return flag(on); }
 export function showsVerticalScrollIndicator(on: boolean): string { return flag(on); }
 export function pagingEnabled(on: boolean): string { return flag(on); }
-export function keyboardDismissMode(mode: KeyboardDismissMode): string { return mode; }
-export function keyboardShouldPersistTaps(when: KeyboardShouldPersistTaps): string { return when; }
+export function keyboardDismissMode(sink mode: KeyboardDismissMode): string { return mode; }
+export function keyboardShouldPersistTaps(sink when: KeyboardShouldPersistTaps): string { return when; }
 export function maintainVisibleContentPosition(at: MaintainVisibleContentPosition): string { return visibleContentAttr(at.minIndexForVisible, at.autoscrollToTopThreshold); }
 export function source(of: ImageSource): string { return of.uri; }
-export function resizeMode(mode: ImageResizeMode): string { return mode; }
+export function resizeMode(sink mode: ImageResizeMode): string { return mode; }
 export function blurRadius(radius: number): string { return Math.max(0, radius).toString(); }
 export function switch_value(on: boolean): string { return flag(on); }
 export function disabled(on: boolean): string { return flag(on); }
-export function thumbColor(color: string): string { return color; }
-export function trackColorOn(color: string): string { return color; }
-export function trackColorOff(color: string): string { return color; }
+export function thumbColor(sink color: string): string { return color; }
+export function trackColorOn(sink color: string): string { return color; }
+export function trackColorOff(sink color: string): string { return color; }
 export function animating(on: boolean): string { return flag(on); }
 export function hidesWhenStopped(on: boolean): string { return flag(on); }
-export function color(of: string): string { return of; }
+export function color(sink of: string): string { return of; }
 
 export function ref(host: Host, node: HostNode, take: (handle: ViewHandle) => void): void {
 	applyRef(node, (n: HostNode): void => {
