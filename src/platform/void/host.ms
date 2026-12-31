@@ -27,7 +27,7 @@ import { AssetUrl, assetUrlScope } from "../../render/assetScope";
 import { countImageLoads } from "../../render/imageLoads";
 import { memoryWarnings } from "../../api/memoryWarning";
 import { FontFaceScope, fontFaceScope } from "../../render/fontFaces";
-import { awaitedFont, familyFont, scopedFamilies } from "./fontFaces";
+import { awaitedFace, awaitedFont, faceNow, familyFont, scopedFamilies } from "./fontFaces";
 import { FontFileEntry } from "../../../../void/src/void2d/fontLoad";
 import { AreaFace, getAreaFaceContext } from "./areaFace";
 import { useContext } from "../../render/context";
@@ -1368,7 +1368,7 @@ export function createVoidHostWith(
 	scene2dScope: boolean = false,
 ): VoidHost {
 	const rootDirection: Direction = I18nManager.isRTL() ? "rtl" : "ltr";
-	const ownFace: AreaFace = { font, family: defaultFamily };
+	const ownFace: AreaFace = { font, family: defaultFamily, declaredBy: null };
 	const events: EventEntry[] = [];
 	const clients: ClientEntry[] = [];
 	const fields: Field[] = [];
@@ -1814,7 +1814,7 @@ export function createVoidHostWith(
 	// The face text made here draws in when it names no family: the nearest one provided above it, else the host's.
 	const faceHere = (): AreaFace => {
 		const near = getOwner() !== null ? useContext(getAreaFaceContext()) : null;
-		return near ?? ownFace;
+		return faceNow(near, ownFace);
 	};
 
 	// A text the app gives a field nobody is typing in is where that field's history begins.
@@ -1919,8 +1919,8 @@ export function createVoidHostWith(
 
 	// A family whose file is still on its way draws in the font behind it, and `n` again once the file is in.
 	const awaitFamily = (n: VoidNode, family: string | null, again: (n: VoidNode) => void): void => {
-		if (family === null || n.awaitedFont !== null) { return; }
-		const font = awaitedFont(n.faces, family);
+		if (n.awaitedFont !== null) { return; }
+		const font = (family === null ? null : awaitedFont(n.faces, family)) ?? awaitedFace(n.face);
 		if (font !== null) { const _drawn = drawAgainWith(n, font, again); }
 	};
 
@@ -1956,7 +1956,7 @@ export function createVoidHostWith(
 	const showFieldFont = (n: VoidNode): void => {
 		const label = (fieldOf(n) as Field).label;
 		const style: Style = n.style ?? {};
-		const plain = n.face ?? ownFace;
+		const plain = faceNow(n.face, ownFace);
 		const font = fontOf({}, style, n.faces, plain);
 		if (label.textStyle().font !== font) { label.setFont(font); }
 		awaitFamily(n, style.fontFamily ?? plain.family, showFieldFont);
@@ -2060,7 +2060,7 @@ export function createVoidHostWith(
 		}
 		const baseColor = colorOr(base.color, WHITE);
 		const none: Style = {};
-		const plain = root.face ?? ownFace;
+		const plain = faceNow(root.face, ownFace);
 		const baseFont = fontOf(none, base, root.faces, plain);
 		awaitFamily(root, base.fontFamily ?? plain.family, refreshParagraph);
 		if (label.textStyle().font !== baseFont) { label.setFont(baseFont); }
@@ -2416,6 +2416,7 @@ export function createVoidHostWith(
 				if (getOwner() !== null) {
 					n.faces = useContext(fontFaceScope);
 					n.face = useContext(getAreaFaceContext());
+					awaitFamily(n, null, showFieldFont);
 				}
 			} else if (tag === "scrollview") {
 				n = new VoidNode(scene.group());
@@ -2482,6 +2483,10 @@ export function createVoidHostWith(
 		createText: (s: string): HostNode => {
 			const n = new VoidNode(textLabel(s));
 			n.bareText = s;
+			if (getOwner() !== null) {
+				n.face = useContext(getAreaFaceContext());
+				awaitFamily(n, null, (text: VoidNode): void => { text.ref.setFont(faceNow(text.face, ownFace).font); });
+			}
 			woke();
 			return n;
 		},

@@ -6,7 +6,12 @@ import { createVoidHost, createVoidHostWith, VoidHost, VoidNode } from "../../sr
 import { NodeRef, DrawKind, Scene2D, kind, text, numChildren, getChildAt } from "../../../void/src/void2d/node";
 import { create } from "../../../void/src/void2d/scene";
 import { rgba } from "../../../void/src/void2d/types";
-import { FontId, DEFAULT_FONT, FontStyle as FaceStyle, addFont, registerFace } from "../../../void/src/void2d/font";
+import { FontId, DEFAULT_FONT, FontStyle as FaceStyle, addFont, fontFace, registerFace } from "../../../void/src/void2d/font";
+import { LoadState } from "../../../void/src/loader/load";
+import { RemoteFile, readRemoteFilesWith } from "../../../void/src/loader/file";
+import { readFileBytes } from "../../../void/src/assets/imageFile";
+import { flush } from "../../src/core/runtime";
+import { sleepAsync } from "std/core/promise";
 
 const errors: string[] = [];
 let shared: GuestProgram | null = null;
@@ -113,4 +118,76 @@ test "a slot given a font its project does not have names the file" {
 	try { openSlot(program(), "plain", [], vh.host, vh.root, null, null, null, "missing/gone.ttf"); } catch (error) { refused = error.message; }
 	assert refused.includes("missing/gone.ttf") && refused.includes("cannot be read"), refused;
 	assert vh.tree.childrenOf(vh.root as VoidNode).length === 0, "the refused slot left its markers in the tree";
+}
+
+class HeldFile extends RemoteFile {
+	arrive(path: string): void {
+		this.read = readFileBytes(path);
+		this.state = LoadState.Ready;
+	}
+
+	fail(why: string): void {
+		this.error = why;
+		this.state = LoadState.Failed;
+	}
+}
+
+const asked: Map<string, HeldFile> = new Map<string, HeldFile>();
+readRemoteFilesWith((url, queued, revalidate, request): RemoteFile => {
+	const file = new HeldFile();
+	asked.set(url, file);
+	return file;
+});
+
+async function until(done: () => boolean): Promise<void> {
+	for (let turn = 0; turn < 200 && !done(); turn += 1) {
+		await sleepAsync(5);
+		flush();
+	}
+}
+
+function hostFace(): int32 {
+	const font = addFont(HOST_FONT);
+	if (!font.ok) { throw new Error(`${HOST_FONT}: ${font.error.toString()}`); }
+	return fontFace(font.value);
+}
+
+const LATE_FILE = "../void/tests/fonts/cascadiaSubset.ttf";
+
+function facesIn(n: NodeRef): int32[] { return fontsIn(n, []).map((font: FontId): int32 => fontFace(font)); }
+
+test "a slot given a font still on its way opens in the host's font, and all its unnamed text takes the file once it is in" {
+	const url = "https://fonts.test/slot.ttf";
+	errors.splice(0, errors.length);
+	const vh = hostWithFamily();
+	const own = vh.host.createElement("view");
+	vh.host.append(vh.root, own);
+	const slot = openSlot(program(), "plain", [], vh.host, own, null, null, null, url);
+	vh.layout(400.0, 300.0, 1.0);
+	const shown = (): int32[] => facesIn((own as VoidNode).ref);
+	const before = hostFace();
+	assert errors.length === 0, errors.join(" | ");
+	assert shown().length > 0 && shown().every((face: int32): boolean => face === before), `before the file: ${shown().join(", ")}, the host's is ${before}`;
+	(asked.get(url) as HeldFile).arrive(LATE_FILE);
+	await until((): boolean => !shown().includes(before));
+	assert shown().length > 0 && !shown().includes(before), `after the file: ${shown().join(", ")}, the host's is ${before}`;
+	assert errors.length === 0, errors.join(" | ");
+	closeSlot(slot);
+}
+
+test "a slot's font that never comes is the program's error naming the file, and its text stays in the host's font" {
+	const url = "https://fonts.test/never.ttf";
+	errors.splice(0, errors.length);
+	const vh = hostWithFamily();
+	const own = vh.host.createElement("view");
+	vh.host.append(vh.root, own);
+	const slot = openSlot(program(), "plain", [], vh.host, own, null, null, null, url);
+	vh.layout(400.0, 300.0, 1.0);
+	(asked.get(url) as HeldFile).fail("404");
+	await until((): boolean => errors.length > 0);
+	vh.layout(400.0, 300.0, 1.0);
+	assert errors.length === 1 && errors[0].includes(url) && errors[0].includes("404"), errors.join(" | ");
+	const shown = facesIn((own as VoidNode).ref);
+	assert shown.length > 0 && shown.every((face: int32): boolean => face === hostFace()), `faces ${shown.join(", ")}`;
+	closeSlot(slot);
 }

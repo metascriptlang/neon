@@ -18,7 +18,12 @@ import {
 	AreaWindow, WindowArea, windowHost, windowNode, deliverResize, deliverPointer, deliverRawPointer, deliverFocus,
 } from "../../src/platform/void/windowHost";
 import { AreaLayer, AreaPointerDevice, AreaPointerKind, AreaPointerEvent, AreaKeyMod } from "../../src/render/voidAreaHandle";
-import { FontId, addFont } from "../../../void/src/void2d/font";
+import { FontId, addFont, fontFace } from "../../../void/src/void2d/font";
+import { labelTexts } from "../../../void/src/void2d/labelText";
+import { LoadState } from "../../../void/src/loader/load";
+import { RemoteFile, readRemoteFilesWith } from "../../../void/src/loader/file";
+import { readFileBytes } from "../../../void/src/assets/imageFile";
+import { sleepAsync } from "std/core/promise";
 import { NodeId3D, Scene3D as VoidScene3D } from "../../../void/src/void3d/scene";
 
 const errors: string[] = [];
@@ -427,4 +432,36 @@ test "a guest's Scene2D outside a RenderTexture is refused by name" {
 	dispose();
 	errors.length = 0;
 	assert said.includes("<scene2d> mounts inside a <RenderTexture> in a guest"), said;
+}
+
+when (voidDummy) {
+	test "a guest's Label3D takes the slot's font once its file is in" {
+		doorSetup(null, null, 2, 0, 1);
+		errors.length = 0;
+		const late = new RemoteFile();
+		readRemoteFilesWith((url, queued, revalidate, request): RemoteFile => late);
+		const face = (): int32 => {
+			for (const entry of labelTexts) {
+				if (entry.text === "plain label") { return fontFace(entry.style.font); }
+			}
+			throw new Error("the guest's label is not mounted");
+		};
+		const dispose = render(element(<View>
+			<GuestSlot program={program()} view="plainLabel" args={[]} font="https://fonts.test/scene.ttf" />
+		</View>), mockHost(), mockNode("root") as unknown as HostNode);
+		flush();
+		assert errors.length === 0, errors.join("\n");
+		const before = face();
+		late.read = readFileBytes("../void/tests/fonts/cascadiaSubset.ttf");
+		late.state = LoadState.Ready;
+		for (let turn = 0; turn < 200 && face() === before; turn += 1) {
+			await sleepAsync(5);
+			flush();
+		}
+		assert face() !== before, `the label kept face ${before}`;
+		assert errors.length === 0, errors.join("\n");
+		dispose();
+		flush();
+		doorShutdown();
+	}
 }

@@ -26,5 +26,5 @@ export function canvasFont(font: string | null, fontFamily: string | null, fontB
 	const family = (fontFamily ?? font) as string;
 	const loaded = fontFamily !== null ? familyFont(family, 400, false) : addFont(family);
 	if (!loaded.ok) { return Result.err(`cannot load the font ${family}: ${loaded.error.toString()}`); }
-	return Result.ok({ font: loaded.value, family });
+	return Result.ok({ font: loaded.value, family, declaredBy: null });
 }

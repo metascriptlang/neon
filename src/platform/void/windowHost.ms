@@ -210,7 +210,7 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		requestFrame: w.requestFrame,
 		setImeRect: w.setImeRect,
 		enter: (mount: () => void): void => {
-			const face: AreaFace = { font: w.font, family: w.family };
+			const face: AreaFace = { font: w.font, family: w.family, declaredBy: null };
 			getAreaFaceContext().provider({
 				value: accessor((): AreaFace | null => face),
 				children: (host: Host, parent: HostNode, before: HostNode | null): void => { mount(); },

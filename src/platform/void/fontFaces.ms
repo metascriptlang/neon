@@ -1,5 +1,9 @@
+import { createSignal } from "../../core/signal";
+import { onCleanup } from "../../core/cleanup";
+import { flush } from "../../core/runtime";
+import { countImageLoads } from "../../render/imageLoads";
 import { DeclaredFace, FontFaceScope, declaringScope, familyKey } from "../../render/fontFaces";
-import { AreaFace } from "./areaFace";
+import { AreaFace, VOID_FACE } from "./areaFace";
 import { LoadState } from "../../../../void/src/loader/load";
 import { FontFileEntry } from "../../../../void/src/void2d/fontLoad";
 import { FontId, FontError, FontStyle as FaceStyle, SizeAdjust, resolveFont, registerFace } from "../../../../void/src/void2d/font";
@@ -94,9 +98,48 @@ export function awaitedFont(scope: FontFaceScope | null, families: string): Font
 }
 
 export function faceOfFamily(scope: FontFaceScope, family: string): AreaFace {
-	const name = scopedFamilies(scope, `"${family}"`);
-	if (name === null) { throw new Error(`void host: the file of font family "${family}" has not arrived`); }
+	const face: AreaFace = { ...VOID_FACE, family: `"${family}"`, declaredBy: scope };
+	faceNow(face, VOID_FACE);
+	return face;
+}
+
+// What text draws in at this moment: `behind` while the face's file is on its way, and for good if it failed.
+export function faceNow(face: AreaFace | null, behind: AreaFace): AreaFace {
+	if (face === null) { return behind; }
+	const scope = face.declaredBy;
+	if (scope === null) { return face; }
+	const name = scopedFamilies(scope, face.family as string);
+	if (name === null) { return behind; }
 	const got = familyFont(name, 400, false);
-	if (!got.ok) { throw new Error(`void host: font family "${family}" has no registered face (${got.error.toString()})`); }
-	return { font: got.value, family: name };
+	if (!got.ok) { throw new Error(`void host: font family ${face.family as string} has no registered face (${got.error.toString()})`); }
+	face.font = got.value;
+	face.family = name;
+	face.declaredBy = null;
+	return face;
+}
+
+export function awaitedFace(face: AreaFace | null): FontFileEntry | null {
+	if (face === null || face.declaredBy === null) { return null; }
+	return awaitedFont(face.declaredBy, face.family as string);
+}
+
+// For a component that draws its own text: a computation that hands it the file it waits for runs again once that is in.
+export function fontArrivals(): (awaited: FontFileEntry | null) => void {
+	const [arrivals, setArrivals] = createSignal<int32>(0);
+	let awaits = false;
+	let uncount: () => void = (): void => {};
+	const runAgainAfter = async (font: FontFileEntry): Promise<void> => {
+		awaits = true;
+		uncount = countImageLoads((): int32 => 1);
+		try { await font.loaded; } catch (e) {}
+		awaits = false;
+		uncount();
+		setArrivals((count: int32): int32 => count + 1);
+		flush();
+	};
+	onCleanup((): void => { uncount(); });
+	return (awaited: FontFileEntry | null): void => {
+		arrivals();
+		if (awaited !== null && !awaits) { const _again = runAgainAfter(awaited); }
+	};
 }

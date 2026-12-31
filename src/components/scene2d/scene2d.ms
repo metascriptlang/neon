@@ -15,6 +15,7 @@ import { place } from "../../render/reconcile";
 import { createVoidHostWith, VoidHost, VoidNode, freeVoidLayoutTree } from "../../platform/void/host";
 import { AreaTarget, ImageMaker, getAreaTargetContext, getAreaImageContext } from "../../platform/void/areaScope";
 import { VOID_FACE, getAreaFaceContext } from "../../platform/void/areaFace";
+import { awaitedFace, faceNow, fontArrivals } from "../../platform/void/fontFaces";
 import { AreaImage } from "../../platform/void/areaImage";
 import { RenderTarget, allocate, resize, close as closeTarget } from "../../../../void/src/gpu/target";
 import { PixelFormat, contextGeneration } from "../../../../void/src/gpu/door";
@@ -231,7 +232,7 @@ interface SceneClock {
 interface SceneState {
 	host: VoidHost;
 	clock: SceneClock;
-	font: FontId;
+	font: () => FontId;
 }
 
 interface ClockEntry { node: NodeRef; }
@@ -416,7 +417,13 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 			const anchor = layerAnchor(opened as VoidArea, host, parent, before);
 			const area = (opened as VoidArea).hub;
 			const scene = VoidScene2D.create(rgba(0.0, 0.0, 0.0, 0.0));
-			const face = useContext(getAreaFaceContext()) ?? VOID_FACE;
+			const near = useContext(getAreaFaceContext());
+			const face = faceNow(near, VOID_FACE);
+			const runAgainAfter = fontArrivals();
+			const fontHere = (): FontId => {
+				runAgainAfter(awaitedFace(near));
+				return faceNow(near, VOID_FACE).font;
+			};
 			const into = useContext(getAreaTargetContext());
 			const imageMaker = into === null ? useContext(getAreaImageContext()) : null;
 			const image: AreaImage | null = imageMaker === null ? null : (imageMaker as ImageMaker)(anchor);
@@ -565,7 +572,7 @@ export function Scene2D(props: Scene2DProps): NeonNode {
 				getVoidScopeContext().provider({
 					value: accessor(() => VoidSpace.Scene2D),
 					children: sceneScope.provider({
-						value: accessor((): SceneState => ({ host: vh, clock, font: face.font })), children: children,
+						value: accessor((): SceneState => ({ host: vh, clock, font: fontHere })), children: children,
 					}),
 				})(vh.host, vh.root, null);
 			}
@@ -881,13 +888,13 @@ export function Label(props: LabelProps): NeonNode {
 			}
 			const width = props.maxWidth;
 			const align = props.textAlign;
-			bindScene<[TextStyle | null, float32, float32 | null, Align | null]>(
-				(): [TextStyle | null, float32, float32 | null, Align | null] => [
+			bindScene<[TextStyle | null, float32, float32 | null, Align | null, FontId]>(
+				(): [TextStyle | null, float32, float32 | null, Align | null, FontId] => [
 					props.textStyle === null ? null : (props.textStyle as () => TextStyle)(), props.size(),
-					width === null ? null : (width as () => float32)(), align === null ? null : (align as () => Align)(),
+					width === null ? null : (width as () => float32)(), align === null ? null : (align as () => Align)(), state.font(),
 				],
-				(value: [TextStyle | null, float32, float32 | null, Align | null]): void => {
-					const style: TextStyle = value[0] === null ? { ...node.textStyle(), font: state.font } : value[0] as TextStyle;
+				(value: [TextStyle | null, float32, float32 | null, Align | null, FontId]): void => {
+					const style: TextStyle = value[0] === null ? { ...node.textStyle(), font: value[4] } : value[0] as TextStyle;
 					node.setTextStyle({ ...style, size: value[1], maxWidth: value[2] ?? style.maxWidth, align: value[3] ?? style.align });
 				},
 			);

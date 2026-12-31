@@ -1,16 +1,13 @@
-import { Accessor, createSignal, untrack } from "../../core/signal";
+import { Accessor, untrack } from "../../core/signal";
 import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
 import { onCleanup } from "../../core/cleanup";
-import { flush } from "../../core/runtime";
-import { countImageLoads } from "../../render/imageLoads";
 import { Host, HostNode, NeonNode } from "../../render/hostTypes";
 import { useContext } from "../../render/context";
 import { VOID_FACE, getAreaFaceContext } from "../../platform/void/areaFace";
 import { fontFaceScope, fontWeightNumber } from "../../render/fontFaces";
 import { FontWeight, FontStyle } from "../../render/style";
-import { awaitedFont, familyFont, scopedFamilies } from "../../platform/void/fontFaces";
-import { FontFileEntry } from "../../../../void/src/void2d/fontLoad";
+import { awaitedFace, awaitedFont, faceNow, familyFont, fontArrivals, scopedFamilies } from "../../platform/void/fontFaces";
 import { FontId } from "../../../../void/src/void2d/font";
 import { Mat4, vec3, identity, determinant3x3 } from "../../../../void/src/math/math3d";
 import { Color, rgba } from "../../../../void/src/void2d/types";
@@ -91,28 +88,20 @@ export function Label3D(props: Label3DProps): NeonNode {
 		if (props.fontFamily === null && namesFont(props)) {
 			throw new Error("Label3D: fontWeight and fontStyle choose a face in a fontFamily; give the fontFamily");
 		}
-		const areaFont = (useContext(getAreaFaceContext()) ?? VOID_FACE).font;
+		const near = useContext(getAreaFaceContext());
 		const faces = useContext(fontFaceScope);
-		const [arrivals, setArrivals] = createSignal<int32>(0);
-		let awaits = false;
-		let uncount: () => void = (): void => {};
-		const refreshWhenArrived = async (font: FontFileEntry): Promise<void> => {
-			awaits = true;
-			uncount = countImageLoads((): int32 => 1);
-			try { await font.loaded; } catch (e) {}
-			awaits = false;
-			uncount();
-			setArrivals((count: int32): int32 => count + 1);
-			flush();
-		};
+		const runAgainAfter = fontArrivals();
 		const fontNow = (): FontId => {
-			if (props.fontFamily === null) { return areaFont; }
+			const areaFont = faceNow(near, VOID_FACE).font;
+			if (props.fontFamily === null) {
+				runAgainAfter(awaitedFace(near));
+				return areaFont;
+			}
 			const family = (props.fontFamily as () => string)();
 			const weight = fontWeightNumber(props.fontWeight === null ? null : (props.fontWeight as () => FontWeight)());
 			const italic = props.fontStyle !== null && (props.fontStyle as () => FontStyle)() === "italic";
-			arrivals();
 			const awaited = awaitedFont(faces, family);
-			if (awaited !== null && !awaits) { const _refreshed = refreshWhenArrived(awaited); }
+			runAgainAfter(awaited ?? awaitedFace(near));
 			const scoped = scopedFamilies(faces, family);
 			if (scoped === null) { return areaFont; }
 			const got = familyFont(scoped, weight, italic);
@@ -121,7 +110,6 @@ export function Label3D(props: Label3DProps): NeonNode {
 			return got.value;
 		};
 		mountOwned((): void => {
-			onCleanup((): void => { uncount(); });
 			const state = scope.state;
 			const scene = state.handle.scene;
 			const local = localOf(props);
@@ -204,7 +192,7 @@ export function Label3D(props: Label3DProps): NeonNode {
 					return null;
 				},
 			);
-			if (props.size !== null || props.textStyle !== null || namesFont(props)) {
+			if (props.size !== null || props.textStyle !== null || namesFont(props) || awaitedFace(near) !== null) {
 				createRenderEffect<[TextStyle | null, float32, FontId]>(
 					(prev: [TextStyle | null, float32, FontId] | null): [TextStyle | null, float32, FontId] => [
 						props.textStyle === null ? null : (props.textStyle as () => TextStyle)(), sizeOf(props), fontNow(),

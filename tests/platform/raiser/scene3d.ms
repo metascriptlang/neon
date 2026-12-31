@@ -2,7 +2,7 @@ import { accessor, createSignal } from "../../../src/core/signal";
 import { flush } from "../../../src/core/runtime";
 import { NeonNode } from "../../../src/render/hostTypes";
 import { mountGuest } from "../../../src/platform/raiser/guest";
-import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, RibbonContent, BareContent, EditedModelContent, FontLabelContent, ParticlesContent, InScene, ScaledScene, GlowingContent, WarmedScene, MorphFlagContent, PictureScene, ShownPicture, OrphanedPicture, PictureList, LooseSceneContent } from "./scene3dViews";
+import { GraphContent, DrawnContent, CameraContent, TableContent, ShadowContent, RibbonContent, BareContent, EditedModelContent, FontLabelContent, PlainLabelContent, ParticlesContent, InScene, ScaledScene, GlowingContent, WarmedScene, MorphFlagContent, PictureScene, ShownPicture, OrphanedPicture, PictureList, LooseSceneContent } from "./scene3dViews";
 import { Pointer3DEvent } from "../../../src/components/scene3d";
 import { stopPropagation } from "../../../src/render/event";
 import { vec3 } from "../../../../void/src/math/math3d";
@@ -158,6 +158,10 @@ export function editedModelBadIndex(root: int32): void {
 
 export function fontLabel(root: int32): void {
 	mountGuest(root, (): NeonNode => FontLabelContent("Card"));
+}
+
+export function plainLabel(root: int32): void {
+	mountGuest(root, (): NeonNode => InScene(PlainLabelContent()));
 }
 
 export function fontLabelUndeclared(root: int32): void {

@@ -1088,11 +1088,17 @@ function uiRoutineOf(p: GuestProgram, ui: HostRoutine): HostRoutine {
 }
 
 function slotFaceOf(p: GuestProgram, font: string): AreaFace {
-	return faceOfFamily(declareFaces(assetUrls(p), [{ family: font, weight: 400, italic: false, src: font }], null), font);
+	const scope = declareFaces(assetUrls(p), [{ family: font, weight: 400, italic: false, src: font }], null);
+	reportLateFaces(p, scope);
+	return faceOfFamily(scope, font);
 }
 
 async function reportLateFace(p: GuestProgram, face: DeclaredFace): Promise<void> {
 	try { await faceArrived(face); } catch (error) { p.onError(error.message); }
+}
+
+function reportLateFaces(p: GuestProgram, scope: FontFaceScope): void {
+	for (const face of pendingFaces(scope)) { const _reported = reportLateFace(p, face); }
 }
 
 function inSlotFace<T>(r: BridgeRoot, make: () => T): T {
@@ -1256,7 +1262,7 @@ function implementUi(): void {
 			}));
 		}
 		const scope = declareFaces(assetUrls(r.program), requests, parent);
-		for (const face of pendingFaces(scope)) { const _reported = reportLateFace(r.program, face); }
+		reportLateFaces(r.program, scope);
 		const key = r.program.nextFaceScope;
 		r.program.nextFaceScope = key + 1;
 		r.faceScopes.set(key, scope);

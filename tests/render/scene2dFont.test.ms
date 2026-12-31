@@ -1,4 +1,4 @@
-import { createSignal } from "../../src/core/signal";
+import { accessor, createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
 import { HostNode, mockNode, mockHost, render } from "../../src/render/host";
@@ -10,6 +10,13 @@ import {
 	Font, FontId, FontStyle, SizeAdjust, addFont, registerFace, resolveFont, fontFace, fontKerns,
 } from "../../../void/src/void2d/font";
 import { TextStyle, TextLayout, Align, layout, xForIndex as layoutXForIndex } from "../../../void/src/void2d/textLayout";
+import { LoadState } from "../../../void/src/loader/load";
+import { RemoteFile, readRemoteFilesWith } from "../../../void/src/loader/file";
+import { readFileBytes } from "../../../void/src/assets/imageFile";
+import { AreaFace, getAreaFaceContext } from "../../src/platform/void/areaFace";
+import { faceOfFamily } from "../../src/platform/void/fontFaces";
+import { declareFaces } from "../../src/render/fontFaceScope";
+import { sleepAsync } from "std/core/promise";
 import { textLayout, textWidth, textHeight, xForIndex, lineBoxAt, indexAt } from "../../../void/src/void2d/render";
 
 function loadedFont(): FontId {
@@ -148,4 +155,29 @@ test "Label keeps resolved fallback and synthetic faces through borrowed font re
 	setFont(italic);
 	flush();
 	assert !node.isLive() && node.scene.closed;
+}
+
+test "a Label without a textStyle takes its area's font once the file is in" {
+	const late = new RemoteFile();
+	readRemoteFilesWith((url, queued, revalidate, request): RemoteFile => late);
+	const url = "https://fonts.test/area.ttf";
+	const scope = declareFaces((src: string): string => src, [{ family: "Area", weight: 400, italic: false, src: url }], null);
+	const area = faceOfFamily(scope, "Area");
+	const nodes: NodeRef[] = [];
+	const dispose = render(getAreaFaceContext().provider({
+		value: accessor((): AreaFace | null => area),
+		children: element(<Void><Scene2D>
+			<Label text="mmmiii" size={13.0} color={rgba(1.0, 1.0, 1.0, 1.0)} ref={(node: NodeRef): void => { nodes.push(node); }} />
+		</Scene2D></Void>),
+	}), mockHost(), mockNode("root") as unknown as HostNode);
+	const face = (): int32 => fontFace(nodes[0].textStyle().font);
+	const before = face();
+	late.read = readFileBytes("../void/tests/fonts/cascadiaSubset.ttf");
+	late.state = LoadState.Ready;
+	for (let turn = 0; turn < 200 && face() === before; turn += 1) {
+		await sleepAsync(5);
+		flush();
+	}
+	assert face() !== before, `the label kept face ${before}`;
+	dispose();
 }

@@ -170,6 +170,8 @@ export function FontLabelContent(family: string): NeonNode {
 	</FontFaces>);
 }
 
+export function PlainLabelContent(): NeonNode { return element(<Label3D name={"plain"} text="plain label" />); }
+
 export function InScene(content: NeonNode): NeonNode {
 	return element(<Void>
 		<Scene3D ambient={vec3(0.2, 0.2, 0.3)}>{content}</Scene3D>
