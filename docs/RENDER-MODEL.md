@@ -62,17 +62,23 @@ static vs dynamic; it is *does the SHAPE of this subtree change while it runs?*
 | that, plus a component tag, a region or a NeonNode-valued `{child}` anywhere inside | one flat inline mount block; the component / region / child parts are NeonNode calls at their position | **flat** |
 | a root fragment `<>…</>` | the flat block with every root placed in front of `before` | **flat** |
 
-`<View>`, `<Text>`, `<Pressable>`, `<TextInput>`, `<Image>`, `<Switch>`, `<ActivityIndicator>`, `<ScrollView>`, `<Video>`, `<WebView>`, `<CameraView>` and `<Svg>` are no components: each is a `HostTag` (`src/render/hostTag.ms`), a const that names its
-wire tag, and the macro writes the element out where the tag stands, one call per prop written, each to that prop's
-function in `src/components/props.ms`. So a program carries only what its tags use. The props that need each other (a
-View's touch responder, a Text's press, spans and cell widths) are the ones the const's second type names; a tag given
-one of them hands those to the const's `held` function. A `BasedTag` also gives every element parts nobody writes (an
-Image's role, a Switch's touch); a `HeldTag` always goes through `held`, because each element holds something of its own
-(a ScrollView's content container, a Pressable's touch). A handler that takes something else than the event has its
-function in `props.ms` too (`onChangeText`). A `HostTag` is not callable: write the tag. What a tag is given that
-is no live expression (a handler, a ref, an accessor) is read when the tag is made, as a call's arguments are, even
-when the node is mounted later. A plain style field beside a live one is read again with it
-(`tests/render/hostTag.test.ms`, `tests/render/styleFields.test.ms`).
+`<View>`, `<Text>`, `<Pressable>`, `<TextInput>`, `<Image>`, `<Switch>`, `<ActivityIndicator>`, `<ScrollView>`,
+`<Video>`, `<WebView>`, `<CameraView>` and `<Svg>` are no components. Each is a function that nothing calls: its
+parameter declares the props, which is where the editor reads them, and its return type (`HostElement`,
+`src/render/hostTag.ms`) tells the macro to write the element out where the tag stands, one call per prop written, each
+to that prop's function in `src/components/props.ms`. So a program carries only what its tags use.
+
+- The props that need each other (a View's touch responder, a Text's press, spans and cell widths) are the ones the
+  return type names; a tag given one of them hands those to its `held` function.
+- A `BasedElement` also gives every element parts nobody writes (an Image's role, a Switch's touch). A `HeldElement`
+  always goes through `held`, because each element holds something of its own (a ScrollView's content container, a
+  Pressable's touch). `NoKids` marks a tag nothing stands inside.
+- What a tag is given that is no live expression (a handler, a ref, an accessor, a node) is read when the tag is made, in
+  its written order, as a call's arguments are, even when the node is mounted later or twice. A plain style field beside
+  a live one is read again with it.
+- `role` stands over `accessibilityRole`, and `accessibilityElementsHidden` over `importantForAccessibility`, in any order.
+
+`tests/render/hostTag.test.ms`, `tests/render/tagValues.test.ms` and `tests/render/styleFields.test.ms` hold these.
 
 A dynamic VALUE (`{count()}`, `class={cls()}`, `style={s()}`) never changes the node
 count, so a fully reactive element is still template-emitted: six changing text spots
