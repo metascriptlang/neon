@@ -95,5 +95,5 @@ export converter jsxToNode(n: Node): NeonNode {
 	return { kind: NodeKind.MacroInvocation, line: n.line, column: n.column, macroName: "element", macroArgs: [n] };
 }
 
-export { For, Repeat, Show, Match, Case, Errored, Loading } from "./macros/ui/flow";
+export { For, ForList, Repeat, Show, Match, Case, Errored, Loading } from "./macros/ui/flow";
 export { refreshPass } from "./macros/refresh";
