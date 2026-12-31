@@ -19,6 +19,7 @@ when (neonSwiftUI && !testBuild) {
 		@compile("../ios/layerTracks.m", "-fobjc-arc");
 	}
 	@compile("../apple/fontFace.m", "-fobjc-arc");
+	@compile("../apple/svg.m", "-fobjc-arc");
 	@passL("-framework Foundation");
 	@passL("-framework CoreText");
 }

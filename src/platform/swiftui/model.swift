@@ -64,7 +64,7 @@ final class ScrollOptions {
 	var settled: CheckedContinuation<Void, Never>?
 }
 
-enum ModelKind { case view, text, image, scroll, input, toggle, spinner, foreign, accessory }
+enum ModelKind { case view, text, image, svg, scroll, input, toggle, spinner, foreign, accessory }
 
 final class Picture {
 	let pixels: CGImage, orientation: Image.Orientation
@@ -136,6 +136,7 @@ final class Model {
 	@ObservationIgnored var source = ""
 	@ObservationIgnored var resizes = "cover"
 	@ObservationIgnored var blur: CGFloat = 0
+	@ObservationIgnored var displayList: [String] = []
 	#if os(watchOS)
 	@ObservationIgnored var field: Field?
 	#endif

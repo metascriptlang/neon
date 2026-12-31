@@ -12,6 +12,7 @@ func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Color(.sRG
 @_cdecl("niInputCreate") func niInputCreate() -> UnsafeMutableRawPointer { madeInput(false) }
 @_cdecl("niTextAreaCreate") func niTextAreaCreate() -> UnsafeMutableRawPointer { madeInput(true) }
 @_cdecl("niSwitchCreate") func niSwitchCreate() -> UnsafeMutableRawPointer { made(.toggle) }
+@_cdecl("niSvgCreate") func niSvgCreate() -> UnsafeMutableRawPointer { made(.svg) }
 @_cdecl("niIndicatorCreate") func niIndicatorCreate() -> UnsafeMutableRawPointer { made(.spinner) }
 @_cdecl("niModalCreate") func niModalCreate() -> UnsafeMutableRawPointer {
 	let m = Model(.view)
@@ -280,6 +281,7 @@ private let empty = strdup("")!
 		if !m.spans.isEmpty { setSpans(m, m.spans) }
 	case "textSpans": setSpans(m, text)
 	case "textAlign": m.set(\.align, text == "center" ? .center : text == "right" ? .trailing : .leading)
+	case "displayList" where m.kind == .svg: m.set(\.displayList, text.isEmpty ? [] : text.components(separatedBy: " "))
 	case "source": load(m, text)
 	case "resizeMode": m.set(\.resizes, text)
 	case "blurRadius": m.set(\.blur, CGFloat(Double(text) ?? 0))

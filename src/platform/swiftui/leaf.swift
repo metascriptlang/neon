@@ -117,6 +117,8 @@ struct LeafView: View {
 		#endif
 		case .toggle:
 			SwitchView(model: model, widget: model.widget!)
+		case .svg:
+			SvgView(model: model)
 		case .spinner:
 			if model.widget!.spins { ProgressView().tint(model.widget!.tint ?? .gray) } else { Color.clear }
 		#if os(watchOS)
@@ -178,6 +180,32 @@ struct LeafView: View {
 	}
 
 	private func touch(_ phase: Int32) { model.touch(phase, model.tag) }
+}
+
+struct SvgView: View {
+	let model: Model
+	var body: some View {
+		let _ = model.drawn, list = model.displayList
+		Canvas { context, size in if !list.isEmpty { context.withCurrent { neonDrawSvg($0, size, list) } } }
+	}
+}
+
+extension GraphicsContext {
+	// The context as UIKit's or AppKit's current one, which their text drawing goes to.
+	func withCurrent(_ draw: (CGContext) -> Void) {
+		withCGContext { context in
+			#if os(macOS)
+			let last = NSGraphicsContext.current
+			NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+			draw(context)
+			NSGraphicsContext.current = last
+			#else
+			UIGraphicsPushContext(context)
+			draw(context)
+			UIGraphicsPopContext()
+			#endif
+		}
+	}
 }
 
 extension TextAlignment {
