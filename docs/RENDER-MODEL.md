@@ -84,12 +84,24 @@ compile error pointing at `<Show>`; the JSX-armed forms `{a && <X/>}`,
 (2) RUNTIME CORE   signals, effects, memos, owner    ← shared
                    regions, reconcileArrays,
                    createComponent, context scopes
-(3) HOST ADAPTERS  dom / terminal / void / mock      ← shared (Host contract:
-                                                        12 required ops + 3 optional)
+(3) HOST ADAPTERS  dom / terminal / void / mock      ← shared (Host: the structure,
+                                                        and a record of features)
 ```
 
-The optional capabilities are `cloneNode`, `setStyleProp` and `setStyleClass`; a host
-sets one to `null` and the runtime takes the coarser path with the same result.
+`Host` holds the structure, as the options of Solid's universal renderer do
+(`packages/universal/src/universal.ts` `RendererOptions`); it stays an object because hosts
+nest in one tree (an Svg or a Scene3D inside the page). Everything else a host does is in
+`Host.features` and is reached through a function named for it (`setStyle`, `addLayout`,
+`scrollToOf`, `imageTag` in `src/render/host*.ms`). The page's host leaves those fields `null`
+and sets `page`: there the function calls the browser's code directly, so a page carries the
+features it names and no others. Two things follow that the code does not say:
+
+- One function per feature is not enough on a split page. Each has a file of its own on both
+  sides, because a bundler places whole files in chunks.
+- A field the program sets is asked first, so `{ ...page, features: { ...page.features, setStyle } }`
+  lays one write over the page's own and keeps the rest (`tests/browser/pageHost.test.ms`).
+
+A feature a host lacks is `null`, and the runtime takes the coarser path with the same result.
 
 ## Lifecycle — four phases
 
@@ -1216,7 +1228,6 @@ browser timer coarsens at 0.1 ms, which is 400x the flat move cell); object rows
 `replaceAll` falls back to a ref-keyed `Map` — its cost is the one already measured on
 2026-09-20 (`Map` with a ref key, 15–70x a number key); memory; and the keyed `replaceAll` road, which
 is pinned by tests but has no figure here.
-
 
 ### 2026-09-22 — where the mount and reverse premiums actually live, and the one fixable slice
 

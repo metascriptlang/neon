@@ -592,7 +592,7 @@ No repeated unchanged submission demos or inferred protected-contract permission
   consumer check (they have not been re-run on `e5e932d0` yet).
 
 - **an Ion window whose content is one full-window `<Void>`** (2026-09-24) — `runWindow` in
-  `src/platform/ion/window.ms`, `<Void>` over the optional `Host.voidArea`, React Native's key, focus,
+  `src/platform/ion/window.ms`, `<Void>` over the optional `HostFeatures.voidArea`, React Native's key, focus,
   layout and submit handlers, and a Flutter-style text client for content drawn by hand. Measured on
   Windows 11 (96 DPI, UniKey running in Telex mode) with `examples/voidWindow.ms` driven by synthetic
   input: three clicks on `+1` read `Count: 3`; typing `ab cd`, Backspace and Enter logged each

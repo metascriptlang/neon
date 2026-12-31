@@ -181,7 +181,7 @@ dialogs on Windows remain source-read gaps, not measured freezes or verified pro
 
 Animation consumes the Loop's frame clock; it adds no contract. Ownership (2026-11-04): this
 arc owns the frame driver and clock; the animation arc owns the motion phase, paint-only
-`Host.setStyleProp`, and moving `LayerEngine` writes into the Host adapter in program order.
+`HostFeatures.setStyleProp`, and moving `LayerEngine` writes into the Host adapter in program order.
 
 Who animates:
 - Core Animation, DComp and WAAPI run a handed-off animation on the compositor.
