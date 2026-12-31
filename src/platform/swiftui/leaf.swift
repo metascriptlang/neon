@@ -7,6 +7,7 @@ struct LeafView: View {
 
 	var body: some View {
 		let _ = model.drawn
+		let _ = model.wasDrawn = true
 		if moved { described } else { turned }
 	}
 

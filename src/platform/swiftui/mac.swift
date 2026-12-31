@@ -21,8 +21,8 @@ final class RootView: NSHostingView<RootPlane> {
 	override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 	override func hitTest(_ point: NSPoint) -> NSView? {
 		let local = convert(point, from: superview)
-		guard bounds.contains(local), hit(model, local) != nil else { return nil }
-		return super.hitTest(point) ?? self
+		guard bounds.contains(local), let found = hit(model, local) else { return nil }
+		return Mover.view(under: found) ?? super.hitTest(point) ?? self
 	}
 }
 

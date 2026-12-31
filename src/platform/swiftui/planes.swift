@@ -3,10 +3,15 @@ import SwiftUI
 // Planes whose views may be others or stand elsewhere; neonSettle works each out once the program's turn is over.
 var stale: [Model] = []
 
-func relist(from model: Model?, ifScroller: Bool = false) {
+// The one a child of the model would be drawn in.
+func plane(_ model: Model?) -> Model? {
 	var m = model
 	while let at = m, !at.whole, at.parent != nil { m = at.parent }
-	guard let plane = m, plane.leaves != nil, !ifScroller || plane.kind == .scroll, !stale.contains(where: { $0 === plane }) else { return }
+	return m
+}
+
+func relist(from model: Model?) {
+	guard let plane = plane(model), plane.leaves != nil, !stale.contains(where: { $0 === plane }) else { return }
 	stale.append(plane)
 }
 

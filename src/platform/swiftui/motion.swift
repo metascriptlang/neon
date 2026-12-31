@@ -4,19 +4,24 @@ import SwiftUI
 extension Model {
 	func turn<T: Equatable>(_ field: ReferenceWritableKeyPath<Model, T>, _ value: T) {
 		if self[keyPath: field] == value { return }
-		let was = whole
+		let was = (whole, spot)
 		self[keyPath: field] = value
-		// A view that leaves its plane is made again, and an input would lose the caret.
-		if was, !whole, holdsViews { staysWhole = true }
 		#if os(watchOS)
 		redraw()
 		#else
+		// What is turned again after it was drawn, comes from elsewhere or cannot be seen yet is on its way.
+		if wasDrawn || shift != .zero || opacity == 0 || scale.width * scale.height == 0 { move() }
 		if isMoved { mover?.turn() } else { redraw() }
 		#endif
-		relist(from: parent, ifScroller: whole == was)
-		if whole != was { relist(from: self) }
+		if whole != was.0 {
+			relist(from: parent)
+			relist(from: self)
+		} else if spot != was.1, plane(parent)?.kind == .scroll {
+			relist(from: parent)
+		}
 	}
-	private var holdsViews: Bool { ![.view, .text, .image].contains(kind) || children.contains(where: \.holdsViews) }
+	// Within half of what a scroller holds past its edge, so that its list is not worked out at each step.
+	private var spot: [CGFloat] { [reach.minX, reach.minY, reach.maxX, reach.maxY].map { ($0 / 64).rounded() } }
 
 	// Where it shows in its parent, at any time of its tracks.
 	var reach: CGRect {
@@ -73,13 +78,6 @@ final class Track {
 private var heldMs = Double.nan
 private var heldTracks: [Track] = []
 
-private func quietly(_ change: () -> Void) {
-	CATransaction.begin()
-	CATransaction.setDisableActions(true)
-	change()
-	CATransaction.commit()
-}
-
 #if os(macOS)
 // AppKit clears a layer's transform when its view enters a window or is resized.
 private final class MovingLayer: CALayer {
@@ -113,6 +111,10 @@ final class Mover: PlatformView {
 		#endif
 		addSubview(drawn)
 		fit()
+		#if os(iOS)
+		// iOS takes every animation away from an app that leaves the screen.
+		NotificationCenter.default.addObserver(self, selector: #selector(rehand), name: UIApplication.willEnterForegroundNotification, object: nil)
+		#endif
 	}
 	required init?(coder: NSCoder) { nil }
 
@@ -127,6 +129,15 @@ final class Mover: PlatformView {
 		super.viewDidMoveToWindow()
 		rehand()
 	}
+	// AppKit looks for a view where it would be without the transform of a layer above it.
+	static func view(under found: (model: Model, local: CGPoint)) -> NSView? {
+		var m = found.model, at = found.local
+		while !m.isMoved, let parent = m.parent {
+			at = m.toParent(CGRect(origin: at, size: .zero)).origin
+			(m, at) = (parent, CGPoint(x: at.x - parent.offset.x, y: at.y - parent.offset.y))
+		}
+		return m.mover?.drawn.hitTest(at)
+	}
 	private var moving: CALayer { layer! }
 	// AppKit keeps a layer's anchor at its corner, so the matrix itself turns about the middle.
 	private var middle: CGPoint { CGPoint(x: built.width / 2, y: built.height / 2) }
@@ -137,7 +148,7 @@ final class Mover: PlatformView {
 		turn()
 		guard resized, let track = tracks[1] else { return }
 		track.motion.values = frames(track)
-		quietly { moving.add(track.installed, forKey: track.key) }
+		moving.add(track.installed, forKey: track.key)
 	}
 	#else
 	override func layoutSubviews() {
@@ -148,6 +159,8 @@ final class Mover: PlatformView {
 		super.didMoveToWindow()
 		rehand()
 	}
+	// Touched where it has been moved to.
+	override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { drawn.point(inside: convert(point, to: drawn), with: event) }
 	private var moving: CALayer { drawn.layer }
 	private let middle = CGPoint.zero
 	private func fit() {
@@ -156,20 +169,16 @@ final class Mover: PlatformView {
 	}
 	#endif
 
+	// No animation of the system's own runs on a view's layer, so this needs no transaction.
 	func turn() {
-		quietly {
-			#if os(macOS)
-			alphaValue = model.opacity
-			#else
-			drawn.alpha = model.opacity
-			#endif
-			let matrix = matrix(model.scale.width, model.scale.height, model.shift.width, model.shift.height, model.degrees)
-			#if os(macOS)
-			(moving as! MovingLayer).turn(matrix)
-			#else
-			moving.transform = matrix
-			#endif
-		}
+		let matrix = matrix(model.scale.width, model.scale.height, model.shift.width, model.shift.height, model.degrees)
+		#if os(macOS)
+		alphaValue = model.opacity
+		(moving as! MovingLayer).turn(matrix)
+		#else
+		drawn.alpha = model.opacity
+		moving.transform = matrix
+		#endif
 	}
 
 	private func matrix(_ sx: Double, _ sy: Double, _ x: Double, _ y: Double, _ degrees: Double) -> CATransform3D {
@@ -199,12 +208,12 @@ final class Mover: PlatformView {
 	func hold(_ track: Track, _ timeMs: Double) {
 		let was = track.heldAt
 		track.hold(timeMs)
-		if track.heldAt != was { quietly { moving.add(track.installed, forKey: track.key) } }
+		if track.heldAt != was { moving.add(track.installed, forKey: track.key) }
 	}
 	var now: Double { moving.convertTime(CACurrentMediaTime(), from: nil) }
 
 	// Core Animation drops a layer's animations when its view leaves the window: each goes on from where it would be by now.
-	private func rehand() {
+	@objc private func rehand() {
 		if window == nil { return }
 		arrive()
 		for (property, track) in tracks {
