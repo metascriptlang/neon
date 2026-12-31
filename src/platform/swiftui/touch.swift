@@ -3,7 +3,15 @@ import SwiftUI
 
 // A press and a drag as the older hosts report them: every phase of one finger or of the mouse, at its place in the
 // window, for the innermost node with a tag. SwiftUI tells neither where nor when to a view that must not take the event.
-struct Touched { let model: Model, tag: Int32 }
+struct Touched {
+	let model: Model, tag: Int32
+	func holds(_ at: CGPoint) -> Bool {
+		var root = model
+		while let parent = root.parent { root = parent }
+		guard let found = hit(root, at), found.model.isIn(model) else { return false }
+		return tag == model.tag || found.model.tagAt(found.local) == tag
+	}
+}
 
 private var touched: Touched?
 
@@ -25,6 +33,10 @@ func touchMoved(_ at: CGPoint, _ time: Double) {
 func touchEnded(_ at: CGPoint, _ time: Double, cancelled: Bool) {
 	guard let now = touched else { return }
 	touched = nil
+	#if os(macOS)
+	// AppKit's host takes a press only from a release on what was pressed.
+	let cancelled = cancelled || !now.holds(at)
+	#endif
 	if cancelled { return neonTouch(now.tag, 3, Float(at.x), Float(at.y), time) }
 	neonTouch(now.tag, 1, Float(at.x), Float(at.y), time)
 	neonTouch(now.tag, 2, Float(at.x), Float(at.y), time)
