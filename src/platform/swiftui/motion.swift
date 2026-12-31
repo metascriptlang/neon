@@ -124,7 +124,7 @@ final class Mover: PlatformView {
 		drawn.wantsLayer = true
 		drawn.addSubview(hosted)
 		#else
-		drawn = MainActor.assumeIsolated { UIHostingConfiguration { content.ignoresSafeArea() }.margins(.all, 0).makeContentView() }
+		drawn = MainActor.assumeIsolated { UIHostingConfiguration { content.accessibilityElement(children: .contain).ignoresSafeArea() }.margins(.all, 0).makeContentView() }
 		#endif
 		super.init(frame: CGRect(origin: .zero, size: model.frame.size))
 		#if os(macOS)
