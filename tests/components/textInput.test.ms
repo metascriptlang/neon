@@ -19,7 +19,7 @@ test "TextInput writes its RN props as attributes and routes typing and submit" 
 		keyboardType="email-address" returnKeyType="next" autoCapitalize="none" accessibilityLabel="Email"
 		onChangeText={(t: string): void => { setName(t); }}
 		onSubmitEditing={(e: NeonEvent): void => { submitted = e.value; }} />), mockHost(), root as unknown as HostNode);
-	assert mockToString(root) === "<root><textinput value=\"Ada\" placeholder=\"Name\" secureTextEntry=\"false\" autoCapitalize=\"none\" maxLength=\"12\" keyboardType=\"email-address\" returnKeyType=\"next\" accessibilityLabel=\"Email\"></textinput></root>", "attributes: " + mockToString(root);
+	assert mockToString(root) === "<root><textinput secureTextEntry=\"false\" value=\"Ada\" placeholder=\"Name\" maxLength=\"12\" keyboardType=\"email-address\" returnKeyType=\"next\" autoCapitalize=\"none\" accessibilityLabel=\"Email\"></textinput></root>", "attributes: " + mockToString(root);
 	const field = root.children[0];
 	fireEventWith(field, "onChangeText", typed("Grace"));
 	flush();
@@ -62,5 +62,5 @@ test "accessibility props reach every primitive as attributes" {
 test "a multiline TextInput is RN's separate multiline input, chosen once from its first value" {
 	const root: MockNode = mockNode("root");
 	render(element(<View><TextInput multiline={true} placeholder="Notes" /><TextInput multiline={false} /></View>), mockHost(), root as unknown as HostNode);
-	assert mockToString(root) === "<root><view><multilinetextinput placeholder=\"Notes\" multiline=\"true\"></multilinetextinput><textinput multiline=\"false\"></textinput></view></root>", "shape: " + mockToString(root);
+	assert mockToString(root) === "<root><view><multilinetextinput multiline=\"true\" placeholder=\"Notes\"></multilinetextinput><textinput multiline=\"false\"></textinput></view></root>", "shape: " + mockToString(root);
 }
