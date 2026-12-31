@@ -111,7 +111,7 @@ export macro element(node: Node): Node {
 	const nodeTypeOfNeon = getType(bindSym("_NeonNode") as Node);
 	const neonSource = (boundAccessor.resolvedSym.modulePath as string).slice(0, -"core/signal.ms".length);
 	function flowTag(name: string): Node {
-		for (const tag of ownTags) { if (tag.name === name) { return tag; } }
+		for (const tag of ownTags) { if (tag.resolvedSym.name === name) { return tag; } }
 		throw new Error("element: " + name + " is not a control flow tag");
 	}
 	const flowModule = boundShowWhen.resolvedSym.modulePath;
@@ -1589,7 +1589,7 @@ export macro element(node: Node): Node {
 		// name: fold the parts so the checker sees Palettes.tone and types the call
 		// through the field's declared component type.
 		let tagRef: Node = { kind: NodeKind.Identifier, line: c.line, column: c.column, name: tag };
-		for (const ours of ownTags) { if (ours.name === flow) { tagRef = ours; } }
+		for (const ours of ownTags) { if (ours.resolvedSym.name === flow) { tagRef = ours; } }
 		if (tag.indexOf(".") >= 0) {
 			const parts: string[] = tag.split(".");
 			tagRef = { kind: NodeKind.Identifier, line: c.line, column: c.column, name: parts[0] };
