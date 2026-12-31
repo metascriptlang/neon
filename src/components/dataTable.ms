@@ -225,9 +225,6 @@ export function DataTable(props: {
 		<For each={columns()}>{(column: DataColumn, at: Accessor<number>): NeonNode => dataColumn(column, at)}</For>
 	</View>);
 	const userStyle = props.style;
-	return ScrollView({
-		horizontal: accessor((): boolean => true),
-		style: accessor((): Style => mergeStyle({ flexGrow: 0, backgroundColor: "#ffffff" }, userStyle === null ? {} : userStyle())),
-		children: table,
-	});
+	return element(<ScrollView horizontal={true}
+		style={accessor((): Style => mergeStyle({ flexGrow: 0, backgroundColor: "#ffffff" }, userStyle === null ? {} : userStyle()))}>{table}</ScrollView>);
 }

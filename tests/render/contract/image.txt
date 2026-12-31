@@ -69,11 +69,11 @@ Image.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
 Image.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
 Image.accessibilityActions.fixed made +accessibilityActions=a
 Image.accessibilityActions.live made +accessibilityActions=a | s: -accessibilityActions=a +accessibilityActions=z
-Image.onAccessibilityAction.arrow made
-Image.onAccessibilityAction.bare made
-Image.onAccessibilityAction.name made
-Image.onAccessibilityAction.call made-c made
-Image.onAccessibilityAction.member made
+Image.onAccessibilityAction.arrow made +onAccessibilityAction | events: arrow
+Image.onAccessibilityAction.bare made +onAccessibilityAction | events: bare
+Image.onAccessibilityAction.name made +onAccessibilityAction | events: noop
+Image.onAccessibilityAction.call made-c made +onAccessibilityAction | events: fired-c
+Image.onAccessibilityAction.member made +onAccessibilityAction | events: noop
 Image.onAccessibilityAction.none made
 Image.tabIndex.three made +focusable=false
 Image.tabIndex.half made +focusable=false
@@ -86,6 +86,20 @@ Image.source.fixed made +source=u
 Image.source.live made +source=a | s: -source=a +source=z
 Image.source.whole made +source=a | s: -source=a +source=z
 Image.defaultSource.fixed made
+Image.onLoadStart.arrow made
+Image.onLoad.arrow made +onLoad | events: arrow
+Image.onLoad.bare made +onLoad | events: bare
+Image.onLoad.name made +onLoad | events: noop
+Image.onLoad.call made-c made +onLoad | events: fired-c
+Image.onLoad.member made +onLoad | events: noop
+Image.onLoad.none made
+Image.onError.arrow made +onError | events: arrow
+Image.onError.bare made +onError | events: bare
+Image.onError.name made +onError | events: noop
+Image.onError.call made-c made +onError | events: fired-c
+Image.onError.member made +onError | events: noop
+Image.onError.none made
+Image.onLoadEnd.arrow made +onError +onLoad | events: end end
 Image.resizeMode.cover made +resizeMode=cover
 Image.resizeMode.pick made +resizeMode=contain | b: -resizeMode=contain +resizeMode=stretch | back: -resizeMode=stretch +resizeMode=contain
 Image.blurRadius.three made +blurRadius=3
@@ -105,20 +119,6 @@ Image.style.layers made +color:red +height:1px +width:5px | n: -width:5px +width
 Image.style.read made +color:red +height:1px | b: -color:red -height:1px +width:2px | back: -width:2px +color:red +height:1px
 Image.ref.arrow made ref
 Image.ref.list made ref1 ref2
-Image.onLoadStart.arrow made
-Image.onLoad.arrow made +onLoad | events: arrow
-Image.onLoad.bare made +onLoad | events: bare
-Image.onLoad.name made +onLoad | events: noop
-Image.onLoad.call made-c made +onLoad | events: fired-c
-Image.onLoad.member made +onLoad | events: noop
-Image.onLoad.none made
-Image.onError.arrow made +onError | events: arrow
-Image.onError.bare made +onError | events: bare
-Image.onError.name made +onError | events: noop
-Image.onError.call made-c made +onError | events: fired-c
-Image.onError.member made +onError | events: noop
-Image.onError.none made
-Image.onLoadEnd.arrow made +onError +onLoad | events: end end
 Image.onLayout.arrow made +onLayout | events: arrow
 Image.onLayout.bare made +onLayout | events: bare
 Image.onLayout.name made +onLayout | events: noop

@@ -21,22 +21,20 @@ import { NeonEvent } from "../render/event";
 import { Style, layerStyles } from "../render/style";
 import { onCleanup } from "../core/cleanup";
 import { Accessor, accessor, untrack } from "../core/signal";
-import { element } from "../macros/ui/element";
 import { NeonNode, VAttr, VEvent, RefFn, addEvents, hostElement, evt, dynAttr } from "../render/node";
 import { Host, HostNode, VoidArea, TextSpan } from "../render/hostTypes";
 import { paragraphChildren } from "../render/paragraph";
 import { VoidAreaHandle } from "../render/voidAreaHandle";
-import { applyRef, bindAttr } from "../render/bind";
-import { HostTag, Wire } from "../render/hostTag";
+import { applyRef, bindAttr, bindStyleAll } from "../render/bind";
+import { HeldTag, HostTag, Wire } from "../render/hostTag";
 import { place } from "../render/reconcile";
 import { ViewHandle, ViewRef, viewGrab, viewMount, viewRef } from "../render/viewHandle";
-import { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, EllipsizeMode, ImeRect, ImportantForAccessibility, Role, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, cellDigits, labelledByIds } from "./props";
+import { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, EllipsizeMode, ImeRect, ImportantForAccessibility, KeyboardDismissMode, KeyboardShouldPersistTaps, MaintainVisibleContentPosition, Role, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, cellDigits, labelledByIds } from "./props";
 export { ViewHandle, ViewRef, viewGrab, viewMount, viewRef } from "../render/viewHandle";
-export { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, EllipsizeMode, ImeRect, ImportantForAccessibility, Role, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, labelledByIds } from "./props";
+export { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, EllipsizeMode, ImeRect, ImportantForAccessibility, KeyboardDismissMode, KeyboardShouldPersistTaps, MaintainVisibleContentPosition, Role, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, labelledByIds } from "./props";
 import { VoidSpace, getVoidScopeContext, getVoidAreaContext } from "../render/voidScope";
 import { ElementHandle } from "../render/measure";
 export { ElementHandle, DOMRect, MeasureRect, MeasureError } from "../render/measure";
-import { visibleContentAttr } from "../render/visibleContent";
 import {
 	ResponderEntry,
 	ResponderHandlers,
@@ -49,10 +47,12 @@ import {
 } from "../render/responder";
 import { Pressability, PressRect } from "../render/pressability";
 import { setAttr } from "../render/hostAttrs";
+import { addEvent } from "../render/hostEvents";
+import { addLayout } from "../render/hostLayout";
+import { setStyle } from "../render/hostStyle";
 import { focusOf } from "../render/hostFocus";
 import { scrollToOf } from "../render/hostScroll";
 import { multilineTag } from "../render/hostMultiline";
-import { scrollViewTag } from "../render/hostScrollView";
 
 // Parked on ~/metascript/.inbox/compiler/2026-10-18-quoted-member-names-are-refused-outside-object-literals.md: React Native's aria-* aliases (aria-label, aria-busy, aria-checked, aria-disabled, aria-expanded, aria-selected, aria-hidden, aria-live, aria-modal, aria-valuemax/min/now/text, aria-labelledby) join these fields once a quoted interface field parses.
 export interface AccessibilityProps {
@@ -336,7 +336,7 @@ export function respondingView(tag: string, props: ViewHeldProps, wire: Wire, ki
 	};
 }
 
-function responderEntry(host: Host, handlers: ResponderHandlers): ResponderEntry {
+export function responderEntry(host: Host, handlers: ResponderHandlers): ResponderEntry {
 	const entry = new ResponderEntry(handlers, parentResponder());
 	entry.host = host;
 	onCleanup((): void => { responderUnmounted(entry); });
@@ -566,25 +566,24 @@ export class ScrollViewHandle extends ElementHandle {
 	}
 }
 
-export interface MaintainVisibleContentPosition {
-	minIndexForVisible: number;
-	autoscrollToTopThreshold?: number | null;
-}
-
-export type KeyboardDismissMode = "none" | "on-drag" | "interactive";
-export type KeyboardShouldPersistTaps = "never" | "always" | "handled";
-
-export interface ScrollViewProps {
-	nativeID?: Accessor<string> | null;
+export interface ScrollViewHeldProps {
 	style?: Accessor<Style> | null;
 	contentContainerStyle?: Accessor<Style> | null;
-	class?: Accessor<string> | null;
+	horizontal?: Accessor<boolean> | null;
 	ref?: ((handle: ScrollViewHandle) => void) | null;
 	onScroll?: ((e: NeonEvent) => void) | null;
 	scrollEventThrottle?: Accessor<number> | null;
-	onLayout?: ((e: NeonEvent) => void) | null;
 	onContentSizeChange?: ((width: number, height: number) => void) | null;
-	horizontal?: Accessor<boolean> | null;
+	onRefresh?: (() => void) | null;
+	refreshing?: Accessor<boolean> | null;
+	refreshControl?: NeonNode | null;
+}
+
+export interface ScrollViewProps extends ScrollViewHeldProps {
+	children?: NeonNode | null;
+	nativeID?: Accessor<string> | null;
+	class?: Accessor<string> | null;
+	onLayout?: ((e: NeonEvent) => void) | null;
 	scrollEnabled?: Accessor<boolean> | null;
 	showsHorizontalScrollIndicator?: Accessor<boolean> | null;
 	showsVerticalScrollIndicator?: Accessor<boolean> | null;
@@ -595,128 +594,87 @@ export interface ScrollViewProps {
 	onScrollEndDrag?: ((e: NeonEvent) => void) | null;
 	onMomentumScrollBegin?: ((e: NeonEvent) => void) | null;
 	onMomentumScrollEnd?: ((e: NeonEvent) => void) | null;
-	onRefresh?: (() => void) | null;
-	refreshing?: Accessor<boolean> | null;
 	maintainVisibleContentPosition?: Accessor<MaintainVisibleContentPosition> | null;
-	refreshControl?: NeonNode | null;
-	children?: NeonNode | null;
 }
 
 // RN scrollEventThrottle: up to 16 ms means every event on iOS and Android
 // (RCTScrollViewComponentView.mm:375-387, ReactScrollViewHelper.kt:116-124).
 const EVERY_FRAME_MS = 16;
 
-// RN ScrollView.js styles.baseVertical, composed under the author's style.
-const SCROLL_BASE: Style = { display: "flex", flexGrow: 1, flexShrink: 1, flexDirection: "column", overflow: "scroll" };
-const SCROLL_HORIZONTAL: Style = { display: "flex", flexGrow: 1, flexShrink: 1, flexDirection: "row", overflow: "scroll" };
+// RN ScrollView.js styles.baseVertical and baseHorizontal, composed under the author's style.
+function frameBase(sideways: boolean): Style { return { display: "flex", flexGrow: 1, flexShrink: 1, flexDirection: sideways ? "row" : "column", overflow: "scroll" }; }
+function contentBase(sideways: boolean): Style { return { display: "flex", flexShrink: 0, flexDirection: sideways ? "row" : "column" }; }
 
-export function ScrollView(props: ScrollViewProps): NeonNode {
-	const evts: VEvent[] = [];
-	const attrs: VAttr[] = [];
-	stringAttr(attrs, "nativeID", props.nativeID);
-	const horizontal = props.horizontal;
-	if (horizontal !== null) { attrs.push(dynAttr("horizontal", (): string | null => `${(horizontal as () => boolean)()}`)); }
-	const enabled = props.scrollEnabled;
-	if (enabled !== null) { attrs.push(dynAttr("scrollEnabled", (): string | null => `${(enabled as () => boolean)()}`)); }
-	const horizontalIndicator = props.showsHorizontalScrollIndicator;
-	if (horizontalIndicator !== null) { attrs.push(dynAttr("showsHorizontalScrollIndicator", (): string | null => `${(horizontalIndicator as () => boolean)()}`)); }
-	const verticalIndicator = props.showsVerticalScrollIndicator;
-	if (verticalIndicator !== null) { attrs.push(dynAttr("showsVerticalScrollIndicator", (): string | null => `${(verticalIndicator as () => boolean)()}`)); }
-	const paging = props.pagingEnabled;
-	if (paging !== null) { attrs.push(dynAttr("pagingEnabled", (): string | null => `${(paging as () => boolean)()}`)); }
-	const dismiss = props.keyboardDismissMode;
-	if (dismiss !== null) { attrs.push(dynAttr("keyboardDismissMode", (): string | null => (dismiss as () => string)())); }
-	const taps = props.keyboardShouldPersistTaps;
-	if (taps !== null) { attrs.push(dynAttr("keyboardShouldPersistTaps", (): string | null => (taps as () => string)())); }
-	const refreshing = props.refreshing;
-	if (refreshing !== null) { attrs.push(dynAttr("refreshing", (): string | null => `${(refreshing as () => boolean)()}`)); }
-	const keep = props.maintainVisibleContentPosition;
-	if (keep !== null) {
-		attrs.push(dynAttr("maintainVisibleContentPosition", (): string | null => {
-			const position = (keep as Accessor<MaintainVisibleContentPosition>)();
-			const threshold = position.autoscrollToTopThreshold;
-			return visibleContentAttr(position.minIndexForVisible, threshold);
-		}));
-	}
-	if (props.onScrollBeginDrag !== null) { evts.push(evt("onScrollBeginDrag", props.onScrollBeginDrag as (e: NeonEvent) => void)); }
-	if (props.onScrollEndDrag !== null) { evts.push(evt("onScrollEndDrag", props.onScrollEndDrag as (e: NeonEvent) => void)); }
-	if (props.onMomentumScrollBegin !== null) { evts.push(evt("onMomentumScrollBegin", props.onMomentumScrollBegin as (e: NeonEvent) => void)); }
-	if (props.onMomentumScrollEnd !== null) { evts.push(evt("onMomentumScrollEnd", props.onMomentumScrollEnd as (e: NeonEvent) => void)); }
-	const refresh = props.onRefresh;
-	if (refresh !== null && refreshing === null) { throw "ScrollView: refreshing must be provided with onRefresh"; }
-	if (refresh !== null) {
-		attrs.push(dynAttr("refreshEnabled", (): string | null => "true"));
-		evts.push(evt("onRefresh", (e: NeonEvent): void => { (refresh as () => void)(); }));
-	}
-	const userScroll = props.onScroll;
-	const throttle = props.scrollEventThrottle;
-	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
-	const sizeChange = props.onContentSizeChange;
-	const userContentStyle = props.contentContainerStyle;
-	const contentStyle: Accessor<Style> = accessor((): Style => {
-		const base: Style = { display: "flex", flexShrink: 0, flexDirection: horizontal !== null && (horizontal as () => boolean)() ? "row" : "column" };
-		return userContentStyle === null ? base : layerStyles([base, (userContentStyle as () => Style)()]);
+function setAxisStyle(host: Host, node: HostNode, horizontal: Accessor<boolean> | null, base: (sideways: boolean) => Style, user: Accessor<Style> | null): void {
+	if (horizontal === null && user === null) { setStyle(host, node, base(false)); return; }
+	bindStyleAll(host, node, (): Style => {
+		const own = base(horizontal !== null && horizontal());
+		return user === null ? own : layerStyles([own, user()]);
 	});
-	const content = sizeChange === null
-		? element(<view style={contentStyle}>{props.children}</view>)
-		: element(<view style={contentStyle} onLayout={(e: NeonEvent): void => { (sizeChange as (width: number, height: number) => void)(e.width, e.height); }}>{props.children}</view>);
-	const userRef = props.ref;
-	const refreshControl = props.refreshControl;
-	const userStyle = props.style;
-	const className = props.class;
-	const style: Accessor<Style> = accessor((): Style => {
-		const base = horizontal !== null && (horizontal as () => boolean)() ? SCROLL_HORIZONTAL : SCROLL_BASE;
-		return userStyle === null ? base : layerStyles([base, (userStyle as () => Style)()]);
-	});
-	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		let observedScroll = false;
-		const handlers: ResponderHandlers = {
-			onStartShouldSetResponder: null,
-			onStartShouldSetResponderCapture: null,
-			onMoveShouldSetResponder: null,
-			onMoveShouldSetResponderCapture: null,
-			onResponderGrant: (e: NeonEvent): boolean => { observedScroll = false; return false; },
-			onResponderReject: null,
-			onResponderStart: null,
-			onResponderMove: null,
-			onResponderEnd: null,
-			onResponderRelease: null,
-			onResponderTerminate: null,
-			onResponderTerminationRequest: (e: NeonEvent): boolean => !observedScroll,
-		};
-		const entry = new ResponderEntry(handlers, parentResponder());
-		entry.host = host;
-		onCleanup((): void => { responderUnmounted(entry); });
-		const mountEvents = evts.slice(0, evts.length);
-		for (const touch of touchEvents(entry)) { mountEvents.push(touch); }
-		let last = -1.0;
-		mountEvents.push(evt("onScroll", (e: NeonEvent): void => {
-			if (!entry.mounted) { return; }
-			if (responderScroll(entry, e)) { observedScroll = true; }
-			if (!entry.mounted || userScroll === null) { return; }
-			const every = throttle === null ? 0 : (throttle as () => number)();
-			if (every > EVERY_FRAME_MS) {
-				const now = performance.now();
-				if (last >= 0 && now - last < every) { return; }
-				last = now;
-			}
-			(userScroll as (e: NeonEvent) => void)(e);
-		}));
-		const inner: NeonNode = (h: Host, node: HostNode, at: HostNode | null): void => {
-			entry.node = node;
-			content(h, node, at);
-			if (refreshControl !== null) { (refreshControl as NeonNode)(h, node, null); }
-			if (userRef !== null) {
-				let mounted = true;
-				onCleanup((): void => { mounted = false; });
-				(userRef as (h: ScrollViewHandle) => void)(new ScrollViewHandle(h, node, (): boolean => mounted));
-			}
-		};
-		const provided = ResponderParent.provider({ value: accessor((): ResponderEntry | null => entry), children: inner });
-		const mountAttrs = attrs.slice(0, attrs.length);
-		primitive(scrollViewTag(), { style, class: className }, mountAttrs, mountEvents, provided, null)(host, parent, before);
+}
+
+function throttled(every: Accessor<number> | null, heard: (e: NeonEvent) => void): (e: NeonEvent) => void {
+	if (every === null) { return heard; }
+	let last = -1.0;
+	return (e: NeonEvent): void => {
+		const wait = every();
+		if (wait > EVERY_FRAME_MS) {
+			const now = performance.now();
+			if (last >= 0 && now - last < wait) { return; }
+			last = now;
+		}
+		heard(e);
 	};
 }
+
+export function scrollingView(tag: string, props: ScrollViewHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const { horizontal, refreshing, onRefresh: refresh, onScroll: scrolled, onContentSizeChange: sized, refreshControl, ref: grab } = props;
+		if (refresh !== null && refreshing === null) { throw "ScrollView: refreshing must be provided with onRefresh"; }
+		let observedScroll = false;
+		const entry = responderEntry(host, {
+			onStartShouldSetResponder: null, onStartShouldSetResponderCapture: null,
+			onMoveShouldSetResponder: null, onMoveShouldSetResponderCapture: null,
+			onResponderGrant: (e: NeonEvent): boolean => { observedScroll = false; return false; },
+			onResponderReject: null, onResponderStart: null, onResponderMove: null, onResponderEnd: null,
+			onResponderRelease: null, onResponderTerminate: null,
+			onResponderTerminationRequest: (e: NeonEvent): boolean => !observedScroll,
+		});
+		const node = host.createElement(tag);
+		entry.node = node;
+		if (horizontal !== null) { bindAttr(host, node, "horizontal", (): string | null => horizontal() ? "true" : "false"); }
+		wire(host, node);
+		if (refreshing !== null) { bindAttr(host, node, "refreshing", (): string | null => refreshing() ? "true" : "false"); }
+		if (refresh !== null) {
+			setAttr(host, node, "refreshEnabled", "true");
+			addEvent(host, node, "onRefresh", (e: NeonEvent): void => { refresh(); });
+		}
+		setAxisStyle(host, node, horizontal, frameBase, props.style);
+		addEvents(host, node, touchEvents(entry));
+		const heard = scrolled === null ? null : throttled(props.scrollEventThrottle, scrolled as (e: NeonEvent) => void);
+		addEvent(host, node, "onScroll", (e: NeonEvent): void => {
+			if (!entry.mounted) { return; }
+			if (responderScroll(entry, e)) { observedScroll = true; }
+			if (entry.mounted && heard !== null) { heard(e); }
+		});
+		const content = host.createElement("view");
+		setAxisStyle(host, content, horizontal, contentBase, props.contentContainerStyle);
+		if (sized !== null) { addLayout(host, content, (e: NeonEvent): void => { sized(e.width, e.height); }); }
+		insideResponder(entry, (h: Host, within: HostNode, at: HostNode | null): void => {
+			if (kids !== null) { kids(h, content, null); }
+			h.append(within, content);
+			if (refreshControl !== null) { refreshControl(h, within, null); }
+			if (grab !== null) {
+				let mounted = true;
+				onCleanup((): void => { mounted = false; });
+				grab(new ScrollViewHandle(h, within, (): boolean => mounted));
+			}
+		})(host, node, null);
+		place(host, parent, node, before);
+	};
+}
+
+export const ScrollView: HeldTag<"scrollview", ScrollViewProps, ScrollViewHeldProps> = { tag: "scrollview", held: scrollingView };
 
 export type KeyboardType = "default" | "numeric" | "number-pad" | "decimal-pad" | "email-address" | "phone-pad" | "url";
 export type ReturnKeyType = "done" | "go" | "next" | "search" | "send";

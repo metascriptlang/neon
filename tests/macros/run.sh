@@ -45,6 +45,7 @@ expect_reject tests/macros/optChangeTextTemplateRejected.ms "a nullable onChange
 expect_reject tests/macros/optChangeTextFlatRejected.ms "a nullable onChangeText handler is not supported yet"
 expect_reject tests/macros/componentUnknownPropRejected.ms "<Badge> has no prop 'lable'"
 expect_reject tests/macros/hostTagUnknownPropRejected.ms "<View> has no prop 'accessibilityLable'"
+expect_reject tests/macros/hostTagChildrenRejected.ms "<Image> has no prop 'children'"
 expect_reject tests/macros/hostTagCalledRejected.ms "not callable: type 'HostTag<"
 expect_reject tests/macros/hostTagLiveFieldNameRejected.ms "'colour' does not exist in type 'Style'"
 expect_reject tests/macros/hostTagLiveFieldTypeRejected.ms "Type 'string' is not assignable to type '\"auto\""

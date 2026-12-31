@@ -221,7 +221,7 @@ test "Avatar shows initials or an image as one labelled round image" {
 	setSize(64);
 	flush();
 	assert styleOf(initials).width === 64 && styleOf(initials).borderRadius === 32, "size is reactive";
-	assert mockToString(picture) === "<view accessibilityRole=\"image\" accessibilityLabel=\"Me\"><image source=\"https://example.com/me.png\" resizeMode=\"cover\" accessibilityRole=\"image\" accessible=\"false\"></image></view>", "picture: " + mockToString(picture);
+	assert mockToString(picture) === "<view accessibilityRole=\"image\" accessibilityLabel=\"Me\"><image accessibilityRole=\"image\" source=\"https://example.com/me.png\" resizeMode=\"cover\" accessible=\"false\"></image></view>", "picture: " + mockToString(picture);
 }
 
 test "Badge holds a value or shrinks to a dot, and hides when not visible" {

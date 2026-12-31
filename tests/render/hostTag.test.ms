@@ -8,6 +8,9 @@ import { MockNode, fireEvent, mockHost, mockNode, mockToString, render } from ".
 import { HostNode, NeonNode } from "../../src/render/hostTypes";
 import { NeonEvent } from "../../src/render/event";
 import { Style } from "../../src/render/style";
+import { Image } from "../../src/components/image";
+import { ActivityIndicator } from "../../src/components/activityIndicator";
+import { ScrollView, ScrollViewHandle } from "../../src/components/primitives";
 
 let log = "";
 class Config { on: (e: NeonEvent) => void = (e: NeonEvent): void => { log += "first;"; }; }
@@ -43,6 +46,39 @@ test "an accessor held by a field is the one the tag was made with, and its valu
 	setB("b2");
 	flush();
 	assert mockToString(root) === `<root><view accessibilityLabel="a2"></view></root>`, mockToString(root);
+}
+
+interface CardProps { style?: Accessor<Style> | null; wide?: Accessor<boolean> | null; }
+function Card(props: CardProps): NeonNode { return element(<ScrollView style={props.style} horizontal={props.wide} />); }
+function Framed(props: CardProps): NeonNode { return element(<Card style={props.style} wide={props.wide} />); }
+
+test "a style and a flag that may be absent are handed through a component to a ScrollView" {
+	const [n, setN] = createSignal<number>(3);
+	const root = shown(element(<View><Framed style={{ width: n() }} wide={n() > 3} /><Framed /></View>));
+	const [given, bare] = root.children[0].children;
+	setN(4);
+	flush();
+	assert given.style!.width === 4 && given.style!.flexDirection === "row" && given.style!.overflow === "scroll", mockToString(given);
+	assert bare.style!.width === null && bare.style!.flexDirection === "column", mockToString(bare);
+}
+
+const Picture = Image;
+const Parts = { Spinner: ActivityIndicator, Pane: ScrollView };
+
+test "a part nobody writes is there under another name, and a written prop replaces it" {
+	const root = shown(element(<View><Picture /><Picture accessibilityRole="button" /><Parts.Spinner /><Parts.Spinner size="large" animating={false} /></View>));
+	assert mockToString(root.children[0]) === `<view><image accessibilityRole="image"></image><image accessibilityRole="button"></image><activityindicator animating="true" accessibilityRole="progressbar"></activityindicator><activityindicator animating="false" accessibilityRole="progressbar"></activityindicator></view>`, mockToString(root);
+	assert root.children[0].children[2].style!.width === 20 && root.children[0].children[3].style!.width === 36;
+}
+
+test "a ref list and a ref replaced after the tag was made reach a ScrollView as a View's do" {
+	log = "";
+	let take: ((h: ScrollViewHandle) => void) | null = (h: ScrollViewHandle): void => { log += "took;"; };
+	const kept = element(<Parts.Pane ref={take} />);
+	take = null;
+	shown(kept);
+	shown(element(<ScrollView ref={[(h: ScrollViewHandle): void => { log += "one;"; }, (h: ScrollViewHandle): void => { log += "two;"; }]} />));
+	assert log === "took;one;two;", log;
 }
 
 test "a call that gives an accessor runs once" {

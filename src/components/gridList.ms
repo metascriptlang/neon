@@ -3,7 +3,6 @@
 
 import { Accessor, accessor, createSignal, untrack } from "../core/signal";
 import { createMemo } from "../core/memo";
-import { Host, HostNode } from "../render/hostTypes";
 import { element } from "../macros/ui/element";
 import { For } from "../macros/ui/flow";
 import { NeonNode } from "../render/node";
@@ -233,15 +232,7 @@ export function MasonryList<T>(props: {
 	const userStyle = props.style;
 	const columnNodes = For<number>({ each: columnIndices, children: column });
 	const columnsRow: NeonNode = element(<View style={{ flexDirection: "row", alignItems: "flex-start" }}>{columnNodes}</View>);
-	return ScrollView({
-		style: accessor((): Style => mergeStyle({ flex: 1 }, userStyle === null ? {} : userStyle())),
-		contentContainerStyle: props.contentContainerStyle,
-		onScroll: props.onScroll,
-		onLayout: (e: NeonEvent): void => { if (e.width !== untrack<number>(width)) { setWidth(e.width); } },
-		children: (host: Host, parent: HostNode, before: HostNode | null): void => {
-			if (header !== null) { (header as NeonNode)(host, parent, before); }
-			columnsRow(host, parent, before);
-			if (footer !== null) { (footer as NeonNode)(host, parent, before); }
-		},
-	});
+	return element(<ScrollView style={accessor((): Style => mergeStyle({ flex: 1 }, userStyle === null ? {} : userStyle()))}
+		contentContainerStyle={props.contentContainerStyle} onScroll={props.onScroll}
+		onLayout={(e: NeonEvent): void => { if (e.width !== untrack<number>(width)) { setWidth(e.width); } }}>{header}{columnsRow}{footer}</ScrollView>);
 }

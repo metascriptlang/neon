@@ -1,28 +1,32 @@
 import { NeonEvent, neonEvent } from "../render/event";
 import { Style } from "../render/style";
 import { Accessor, accessor, createSignal, untrack } from "../core/signal";
-import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/node";
-import { AccessibilityProps, ViewHandle, accessibilityAttrs, viewGrab, viewMount, viewRef } from "./primitives";
+import { NeonNode } from "../render/node";
+import { Host, HostNode } from "../render/hostTypes";
+import { BasedTag, Wire } from "../render/hostTag";
+import { bindAttr } from "../render/bind";
+import { setAttr } from "../render/hostAttrs";
+import { addEvent } from "../render/hostEvents";
+import { place } from "../render/reconcile";
+import { AccessibilityProps, ViewHandle } from "./primitives";
+import { ImageResizeMode, ImageSource } from "./props";
 import { appServices } from "../api/appServices";
-import { imageTag } from "../render/hostImage";
+export { ImageResizeMode, ImageSource } from "./props";
 
-export interface ImageSource {
-	uri: string;
-}
-
-export type ImageResizeMode = "cover" | "contain" | "stretch" | "center" | "repeat";
-
-export interface ImageProps extends AccessibilityProps {
+export interface ImageHeldProps {
 	source?: Accessor<ImageSource> | null;
 	defaultSource?: Accessor<ImageSource> | null;
-	resizeMode?: Accessor<ImageResizeMode> | null;
-	blurRadius?: Accessor<number> | null;
-	style?: Accessor<Style> | null;
-	ref?: ((handle: ViewHandle) => void) | null;
 	onLoadStart?: (() => void) | null;
 	onLoad?: ((e: NeonEvent) => void) | null;
 	onError?: ((e: NeonEvent) => void) | null;
 	onLoadEnd?: (() => void) | null;
+}
+
+export interface ImageProps extends AccessibilityProps, ImageHeldProps {
+	resizeMode?: Accessor<ImageResizeMode> | null;
+	blurRadius?: Accessor<number> | null;
+	style?: Accessor<Style> | null;
+	ref?: ((handle: ViewHandle) => void) | null;
 	onLayout?: ((e: NeonEvent) => void) | null;
 }
 
@@ -70,63 +74,46 @@ function sourceWithDefault(read: Accessor<ImageSource>, fallback: Accessor<Image
 	});
 }
 
-export function Image(props: ImageProps): NeonNode {
-	const attrs: VAttr[] = [];
-	const source = props.source;
-	const start = props.onLoadStart;
-	const load = props.onLoad;
-	const fail = props.onError;
-	const end = props.onLoadEnd;
-	const fallback = props.defaultSource;
-	let shown = "";
-	let wanted = "";
-	if (source !== null) {
-		const read = source as Accessor<ImageSource>;
-		const pick: Accessor<string> = fallback === null
-			? accessor((): string => read().uri)
-			: sourceWithDefault(read, fallback as Accessor<ImageSource>, (error: string): void => {
-				const e = neonEvent("error");
-				e.value = error;
-				if (fail !== null) { (fail as (x: NeonEvent) => void)(e); }
-				if (end !== null) { (end as () => void)(); }
+export function imageRole(host: Host, node: HostNode): void { setAttr(host, node, "accessibilityRole", "image"); }
+
+export function loadingImage(tag: string, props: ImageHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const { source, defaultSource: fallback, onLoadStart: start, onLoad: load, onError: fail, onLoadEnd: end } = props;
+		const node = host.createElement(tag);
+		imageRole(host, node);
+		let shown = "";
+		let wanted = "";
+		const failed = (e: NeonEvent): void => {
+			if (fail !== null) { fail(e); }
+			if (end !== null) { end(); }
+		};
+		if (source !== null) {
+			const pick: Accessor<string> = fallback === null
+				? accessor((): string => source().uri)
+				: sourceWithDefault(source, fallback as Accessor<ImageSource>, (error: string): void => {
+					const e = neonEvent("error");
+					e.value = error;
+					failed(e);
+				});
+			bindAttr(host, node, "source", (): string | null => {
+				wanted = source().uri;
+				shown = pick();
+				if (start !== null && shown === wanted) { start(); }
+				return shown;
 			});
-		attrs.push(dynAttr("source", (): string | null => {
-			wanted = read().uri;
-			shown = pick();
-			if (start !== null && shown === wanted) { (start as () => void)(); }
-			return shown;
-		}));
-	}
-	const mode = props.resizeMode;
-	if (mode !== null) {
-		const read = mode as Accessor<ImageResizeMode>;
-		attrs.push(dynAttr("resizeMode", (): string | null => { const m: ImageResizeMode = read(); return m; }));
-	}
-	const blur = props.blurRadius;
-	if (blur !== null) {
-		const read = blur as Accessor<number>;
-		attrs.push(dynAttr("blurRadius", (): string | null => Math.max(0, read()).toString()));
-	}
-	if (props.accessibilityRole === null) { attrs.push(dynAttr("accessibilityRole", (): string | null => "image")); }
-	accessibilityAttrs(props, attrs);
-	const evts: VEvent[] = [];
-	if (load !== null || end !== null) {
-		evts.push(evt("onLoad", (e: NeonEvent): void => {
-			if (shown !== wanted) { return; }
-			if (load !== null) { (load as (x: NeonEvent) => void)(e); }
-			if (end !== null) { (end as () => void)(); }
-		}));
-	}
-	if (fail !== null || end !== null) {
-		evts.push(evt("onError", (e: NeonEvent): void => {
-			if (shown !== wanted) { return; }
-			if (fail !== null) { (fail as (x: NeonEvent) => void)(e); }
-			if (end !== null) { (end as () => void)(); }
-		}));
-	}
-	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
-	let style: (() => Style) | null = null;
-	if (props.style !== null) { style = props.style as () => Style; }
-	const handle = viewRef(props.ref);
-	return viewMount(handle, hostElement(imageTag(), attrs, evts, null, style, viewGrab(handle)));
+		}
+		wire(host, node);
+		if (load !== null || end !== null) {
+			addEvent(host, node, "onLoad", (e: NeonEvent): void => {
+				if (shown !== wanted) { return; }
+				if (load !== null) { load(e); }
+				if (end !== null) { end(); }
+			});
+		}
+		if (fail !== null || end !== null) { addEvent(host, node, "onError", (e: NeonEvent): void => { if (shown === wanted) { failed(e); } }); }
+		if (take !== null) { take(host, node); }
+		place(host, parent, node, before);
+	};
 }
+
+export const Image: BasedTag<"image", ImageProps, ImageHeldProps> = { tag: "image", held: loadingImage, base: imageRole };

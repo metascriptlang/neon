@@ -69,11 +69,11 @@ Switch.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
 Switch.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
 Switch.accessibilityActions.fixed made +accessibilityActions=a
 Switch.accessibilityActions.live made +accessibilityActions=a | s: -accessibilityActions=a +accessibilityActions=z
-Switch.onAccessibilityAction.arrow made
-Switch.onAccessibilityAction.bare made
-Switch.onAccessibilityAction.name made
-Switch.onAccessibilityAction.call made-c made
-Switch.onAccessibilityAction.member made
+Switch.onAccessibilityAction.arrow made +onAccessibilityAction | events: arrow
+Switch.onAccessibilityAction.bare made +onAccessibilityAction | events: bare
+Switch.onAccessibilityAction.name made +onAccessibilityAction | events: noop
+Switch.onAccessibilityAction.call made-c made +onAccessibilityAction | events: fired-c
+Switch.onAccessibilityAction.member made +onAccessibilityAction | events: noop
 Switch.onAccessibilityAction.none made
 Switch.tabIndex.three made +focusable=false
 Switch.tabIndex.half made +focusable=false
@@ -82,6 +82,7 @@ Switch.tabIndex.whole made +focusable=false
 Switch.tabIndex.sum made +focusable=false
 Switch.tabIndex.getter made +focusable=false
 Switch.tabIndex.member made +focusable=false
+Switch.onValueChange.arrow made +onValueChange | events: value false
 Switch.value.yes made +value=true
 Switch.value.no made +value=false
 Switch.value.read made +value=true | b: -value=true +value=false | back: -value=false +value=true
@@ -90,7 +91,6 @@ Switch.value.call made eval-v +value=true | b: eval-v -value=true +value=false |
 Switch.value.compare made +value=false | n: -value=false +value=true
 Switch.value.member made +value=true | b: -value=true +value=false | back: -value=false +value=true
 Switch.value.fixed made eval-w +value=false
-Switch.onValueChange.arrow made +onValueChange | events: value false
 Switch.disabled.yes made +disabled=true
 Switch.disabled.no made +disabled=false
 Switch.disabled.read made +disabled=true | b: -disabled=true +disabled=false | back: -disabled=false +disabled=true

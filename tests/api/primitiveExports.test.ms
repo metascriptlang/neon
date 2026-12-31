@@ -68,7 +68,7 @@ test "public primitive exports mount a typed Image and expose its service loader
 		source: accessor((): ImageSource => ({ uri: uri() })),
 		resizeMode: accessor((): ImageResizeMode => mode),
 	};
-	const image: NeonNode = Image(props);
+	const image: NeonNode = element(<Image source={props.source} resizeMode={props.resizeMode} />);
 	const root = mockNode("root");
 	const dispose = render(image, mockHost(), root as unknown as HostNode);
 	const mounted = root.children[0];

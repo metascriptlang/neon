@@ -152,14 +152,8 @@ export function TabBar(props: {
 	attrs.push(dynAttr("accessibilityRole", (): string | null => "tablist"));
 	const userStyle = props.style;
 	const barStyle = accessor((): Style => mergeStyle({ flexDirection: "row", backgroundColor: MATERIAL_SURFACE }, userStyle === null ? {} : userStyle()));
-	const scroll: NeonNode = ScrollView({
-		horizontal: accessor((): boolean => true),
-		showsHorizontalScrollIndicator: accessor((): boolean => false),
-		style: accessor((): Style => ({ flexGrow: 1 })),
-		ref: (h: ScrollViewHandle): void => { scroller = h; },
-		onLayout: (e: NeonEvent): void => { setViewport(e.width); },
-		children: row,
-	});
+	const scroll = element(<ScrollView horizontal={true} showsHorizontalScrollIndicator={false} style={{ flexGrow: 1 }}
+		ref={(h: ScrollViewHandle): void => { scroller = h; }} onLayout={(e: NeonEvent): void => { setViewport(e.width); }}>{row}</ScrollView>);
 	const body = element(<Show when={scrolls()} fallback={row}>{scroll}</Show>);
 	return hostElement("view", attrs, [], body, barStyle as () => Style, null);
 }

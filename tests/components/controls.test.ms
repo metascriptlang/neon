@@ -87,7 +87,7 @@ test "Image sends its source and resize mode, and onLoadEnd follows both load an
 		onLoad={(e: NeonEvent): void => { log += "load;"; }}
 		onError={(e: NeonEvent): void => { log += "error;"; }}
 		onLoadEnd={(): void => { log += "end;"; }} />), mockHost(), root as unknown as HostNode);
-	assert mockToString(root) === "<root><image source=\"https://example.com/a.png\" resizeMode=\"contain\" accessibilityRole=\"image\" accessibilityLabel=\"Avatar\"></image></root>", "shape: " + mockToString(root);
+	assert mockToString(root) === "<root><image accessibilityRole=\"image\" source=\"https://example.com/a.png\" resizeMode=\"contain\" accessibilityLabel=\"Avatar\"></image></root>", "shape: " + mockToString(root);
 	fireEvent(root.children[0], "onLoad");
 	setUri("https://example.com/b.png");
 	flush();
@@ -101,7 +101,7 @@ test "ActivityIndicator sizes small and large like RN and keeps animating reacti
 	render(element(<View><ActivityIndicator animating={busy()} size="large" color="#336699" /><ActivityIndicator /></View>), mockHost(), root as unknown as HostNode);
 	const large = root.children[0].children[0];
 	const small = root.children[0].children[1];
-	assert mockToString(large) === "<activityindicator animating=\"true\" color=\"#336699\" accessibilityRole=\"progressbar\"></activityindicator>", "shape: " + mockToString(large);
+	assert mockToString(large) === "<activityindicator animating=\"true\" accessibilityRole=\"progressbar\" color=\"#336699\"></activityindicator>", "shape: " + mockToString(large);
 	assert (large.style as Style).width === 36 && (small.style as Style).width === 20, "sizes";
 	setBusy(false);
 	flush();
@@ -115,7 +115,7 @@ test "ImageBackground stretches its image under the children and keeps the box s
 		imageStyle={{ borderRadius: 6 }} onLoad={(e: NeonEvent): void => { loads += 1; }}>
 		<Text>Over</Text>
 	</ImageBackground>), mockHost(), root as unknown as HostNode);
-	assert mockToString(root) === "<root><view><image source=\"https://example.com/bg.png\" resizeMode=\"cover\" accessibilityRole=\"image\"></image><text>Over</text></view></root>", "shape: " + mockToString(root);
+	assert mockToString(root) === "<root><view><image accessibilityRole=\"image\" source=\"https://example.com/bg.png\" resizeMode=\"cover\"></image><text>Over</text></view></root>", "shape: " + mockToString(root);
 	const box = root.children[0].style as Style;
 	const fill = root.children[0].children[0].style as Style;
 	assert box.height === 120 && box.padding === 8, "box style";

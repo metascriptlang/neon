@@ -20,6 +20,7 @@ import {
 	MaintainVisibleContentPosition,
 	ScrollView,
 	ScrollViewHandle,
+	ScrollViewProps,
 	View,
 } from "./primitives";
 import { CellMetrics, CellRange, WindowScroll, computeWindowedRenderLimits, shouldRenderWithPriority } from "./list/virtualizeUtils";
@@ -263,6 +264,22 @@ export function VirtualizedList<T, D>(props: {
 	ref?: ((handle: FlatListHandle<T>) => void) | null;
 }): NeonNode {
 	return listEngine<T, D>(props, "VirtualizedList", null, null);
+}
+
+// The engine is compiled once per item type, so the ScrollView written out with every prop a list passes on stands here once.
+function listScroller(props: ScrollViewProps): NeonNode {
+	const {
+		horizontal, style, contentContainerStyle, scrollEventThrottle, onScroll, onLayout, onContentSizeChange, ref, scrollEnabled,
+		showsHorizontalScrollIndicator, showsVerticalScrollIndicator, pagingEnabled, keyboardDismissMode, keyboardShouldPersistTaps, onScrollBeginDrag,
+		onScrollEndDrag, onMomentumScrollBegin, onMomentumScrollEnd, onRefresh, refreshing, refreshControl, maintainVisibleContentPosition, children,
+	} = props;
+	return element(<ScrollView horizontal={horizontal} style={style} contentContainerStyle={contentContainerStyle} scrollEventThrottle={scrollEventThrottle} onScroll={onScroll}
+		onLayout={onLayout} onContentSizeChange={onContentSizeChange} ref={ref} scrollEnabled={scrollEnabled}
+		showsHorizontalScrollIndicator={showsHorizontalScrollIndicator} showsVerticalScrollIndicator={showsVerticalScrollIndicator}
+		pagingEnabled={pagingEnabled} keyboardDismissMode={keyboardDismissMode} keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+		onScrollBeginDrag={onScrollBeginDrag} onScrollEndDrag={onScrollEndDrag} onMomentumScrollBegin={onMomentumScrollBegin}
+		onMomentumScrollEnd={onMomentumScrollEnd} onRefresh={onRefresh} refreshing={refreshing} refreshControl={refreshControl}
+		maintainVisibleContentPosition={maintainVisibleContentPosition}>{children}</ScrollView>);
 }
 
 export function listEngine<T, D>(props: {
@@ -1012,10 +1029,8 @@ export function listEngine<T, D>(props: {
 		if (userRef !== null) { userRef(handle as FlatListHandle<T>); }
 	};
 
-	// Parked: <ScrollView style={props.style}> wraps a nullable Accessor again (BUGS.md §3, isAccessorTyped) —
-	// ~/metascript/.inbox/compiler/2026-09-19-design-typed-slots-value-read-and-text-coercion.md
-	return ScrollView({
-		style: props.inverted === null ? props.style : slotStyle(props.style), contentContainerStyle: props.contentContainerStyle, class: null,
+	return listScroller({
+		style: props.inverted === null ? props.style : slotStyle(props.style), contentContainerStyle: props.contentContainerStyle,
 		scrollEventThrottle: props.scrollEventThrottle, onScroll, onLayout, onContentSizeChange, ref: scrollRef, children: rows,
 		horizontal: props.horizontal, scrollEnabled: props.scrollEnabled,
 		showsHorizontalScrollIndicator: props.showsHorizontalScrollIndicator, showsVerticalScrollIndicator: props.showsVerticalScrollIndicator,

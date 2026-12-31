@@ -1,20 +1,24 @@
 import { NeonEvent } from "../render/event";
 import { Style } from "../render/style";
 import { Accessor } from "../core/signal";
-import { NeonNode, RefFn, VAttr, VEvent, hostElement, evt } from "../render/node";
+import { NeonNode, addEvents } from "../render/node";
 import { Host, HostNode } from "../render/hostTypes";
-import { ResponderEntry, ResponderHandlers, parentResponder, responderUnmounted } from "../render/responder";
-import { onCleanup } from "../core/cleanup";
-import { AccessibilityProps, ViewHandle, accessibilityAttrs, flagAttr, stringAttr, touchEvents, viewGrab, viewMount, viewRef } from "./primitives";
-import { switchTag } from "../render/hostControls";
+import { BasedTag, Wire } from "../render/hostTag";
+import { addEvent } from "../render/hostEvents";
+import { place } from "../render/reconcile";
+import { ResponderHandlers } from "../render/responder";
+import { AccessibilityProps, ViewHandle, responderEntry, touchEvents } from "./primitives";
 
 when (c && !server && (ios || android || ((macos || windows) && !testBuild))) {
 	import "../platform/native/switch";
 }
 
-interface SwitchProps extends AccessibilityProps {
-	value?: Accessor<boolean> | null;
+export interface SwitchHeldProps {
 	onValueChange?: ((value: boolean) => void) | null;
+}
+
+export interface SwitchProps extends AccessibilityProps, SwitchHeldProps {
+	value?: Accessor<boolean> | null;
 	disabled?: Accessor<boolean> | null;
 	thumbColor?: Accessor<string> | null;
 	trackColorOn?: Accessor<string> | null;
@@ -32,32 +36,22 @@ const KEEPS_TOUCH: ResponderHandlers = {
 	onResponderRelease: null, onResponderTerminate: null, onResponderTerminationRequest: (e: NeonEvent): boolean => false,
 };
 
-export function Switch(props: SwitchProps): NeonNode {
-	const attrs: VAttr[] = [];
-	flagAttr(attrs, "value", props.value);
-	flagAttr(attrs, "disabled", props.disabled);
-	stringAttr(attrs, "thumbColor", props.thumbColor);
-	stringAttr(attrs, "trackColorOn", props.trackColorOn);
-	stringAttr(attrs, "trackColorOff", props.trackColorOff);
-	accessibilityAttrs(props, attrs);
-	const entry = new ResponderEntry(KEEPS_TOUCH, parentResponder());
-	const evts: VEvent[] = touchEvents(entry);
-	const change = props.onValueChange;
-	if (change !== null) {
-		evts.push(evt("onValueChange", (e: NeonEvent): void => { (change as (v: boolean) => void)(e.value === "true"); }));
-	}
-	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
-	let style: (() => Style) | null = null;
-	if (props.style !== null) { style = props.style as () => Style; }
-	const handle = viewRef(props.ref);
-	const grab = viewGrab(handle);
-	const node = viewMount(handle, hostElement(switchTag(), attrs, evts, null, style, (n: HostNode): void => {
-		entry.node = n;
-		if (grab !== null) { (grab as RefFn)(n); }
-	}));
+export function keepTouch(host: Host, node: HostNode): void {
+	const entry = responderEntry(host, KEEPS_TOUCH);
+	entry.node = node;
+	addEvents(host, node, touchEvents(entry));
+}
+
+export function changingSwitch(tag: string, props: SwitchHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		entry.host = host;
-		onCleanup((): void => { responderUnmounted(entry); });
-		node(host, parent, before);
+		const node = host.createElement(tag);
+		keepTouch(host, node);
+		wire(host, node);
+		const change = props.onValueChange;
+		if (change !== null) { addEvent(host, node, "onValueChange", (e: NeonEvent): void => { change(e.value === "true"); }); }
+		if (take !== null) { take(host, node); }
+		place(host, parent, node, before);
 	};
 }
+
+export const Switch: BasedTag<"switch", SwitchProps, SwitchHeldProps> = { tag: "switch", held: changingSwitch, base: keepTouch };

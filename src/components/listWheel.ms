@@ -123,29 +123,22 @@ export function ListWheelScrollView<T>(props: {
 		const pad = Math.max(0, (viewport() - extent()) / 2);
 		return { paddingTop: pad, paddingBottom: pad };
 	});
-	return ScrollView({
-		style: accessor((): Style => mergeStyle({ flexGrow: 0 }, userStyle === null ? {} : userStyle())),
-		contentContainerStyle: padding,
-		showsVerticalScrollIndicator: accessor((): boolean => false),
-		scrollEventThrottle: accessor((): number => 16),
-		onScroll,
-		onLayout: (e: NeonEvent): void => {
-			if (e.height !== untrack<number>(viewport)) { setViewport(e.height); }
-			if (!positioned && handle !== null && e.height > 0 && initial > 0) {
-				positioned = true;
-				(handle as ScrollViewHandle).scrollTo({ x: 0, y: initial * extent(), animated: false });
-			}
+	const onLayout = (e: NeonEvent): void => {
+		if (e.height !== untrack<number>(viewport)) { setViewport(e.height); }
+		if (!positioned && handle !== null && e.height > 0 && initial > 0) {
+			positioned = true;
+			(handle as ScrollViewHandle).scrollTo({ x: 0, y: initial * extent(), animated: false });
+		}
+	};
+	const rows = For<T>({
+		each: data,
+		children: (item: T, index: Accessor<number>): NeonNode => {
+			const row = userRender({ item, index, selected: accessor((): boolean => selected() === index()) });
+			return element(<View style={itemStyle(index)}>{row}</View>);
 		},
-		onScrollEndDrag: (e: NeonEvent): void => { scheduleSnap(); },
-		onMomentumScrollBegin: (e: NeonEvent): void => { cancelSettle(); },
-		onMomentumScrollEnd: (e: NeonEvent): void => { snap(); },
-		ref: (h: ScrollViewHandle): void => { handle = h; },
-		children: For<T>({
-			each: data,
-			children: (item: T, index: Accessor<number>): NeonNode => {
-				const row = userRender({ item, index, selected: accessor((): boolean => selected() === index()) });
-				return element(<View style={itemStyle(index)}>{row}</View>);
-			},
-		}),
 	});
+	return element(<ScrollView style={accessor((): Style => mergeStyle({ flexGrow: 0 }, userStyle === null ? {} : userStyle()))} contentContainerStyle={padding}
+		showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={onScroll} onLayout={onLayout}
+		onScrollEndDrag={(e: NeonEvent): void => { scheduleSnap(); }} onMomentumScrollBegin={(e: NeonEvent): void => { cancelSettle(); }}
+		onMomentumScrollEnd={(e: NeonEvent): void => { snap(); }} ref={(h: ScrollViewHandle): void => { handle = h; }}>{rows}</ScrollView>);
 }

@@ -199,7 +199,7 @@ test "drag and momentum handlers bypass scroll throttling and carry the final of
 
 test "refresh requests require a controlled refreshing prop" {
 	let error = "";
-	try { ScrollView({ onRefresh: (): void => {} }); }
+	try { render(element(<ScrollView onRefresh={(): void => {}} />), mockHost(), mockNode("root") as unknown as HostNode); }
 	catch (e) { error = e.toString(); }
 	assert error.includes("refreshing"), "a refresh handler cannot leave an uncontrolled native indicator";
 }
@@ -234,8 +234,7 @@ test "the host reads the attribute back as the index and the optional threshold"
 
 test "a direct ScrollView builder constructs outside root and mounts under render ownership" {
 	const handles: ScrollViewHandle[] = [];
-	const app = ScrollView({ children: element(<Text>direct</Text>),
-		ref: (h: ScrollViewHandle): void => { handles.push(h); } });
+	const app = element(<ScrollView ref={(h: ScrollViewHandle): void => { handles.push(h); }}><Text>direct</Text></ScrollView>);
 	assert handles.length === 0;
 	const root = mockNode("root");
 	const dispose = render(app, mockHost(), root as unknown as HostNode);
@@ -251,8 +250,7 @@ test "a shared ScrollView builder gets independent mount context throttle and di
 	let first = 0;
 	let second = 0;
 	let scrolls = 0;
-	const app = ScrollView({ children: element(<Pressable />), scrollEventThrottle: accessor((): number => 60000),
-		onScroll: (): void => { scrolls += 1; } });
+	const app = element(<ScrollView scrollEventThrottle={60000} onScroll={(): void => { scrolls += 1; }}><Pressable /></ScrollView>);
 	const a = mockNode("root");
 	const b = mockNode("root");
 	const disposeA = render(element(<View onStartShouldSetResponder={(): boolean => { first += 1; return true; }}>{app}</View>), mockHost(), a as unknown as HostNode);
@@ -283,7 +281,7 @@ test "a class-enabled reusable ScrollView keeps one binding per live mount and r
 		if (attr === "class") { writes += 1; }
 		write(node, attr, value);
 	};
-	const app = ScrollView({ class: accessor((): string => { reads += 1; return name(); }) });
+	const app = element(<ScrollView class={accessor((): string => { reads += 1; return name(); })} />);
 	const report = (): void => { counts += `${reads},${writes};`; };
 	report();
 	const disposeA = render(app, host, mockNode("root") as unknown as HostNode);

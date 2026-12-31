@@ -69,11 +69,11 @@ ActivityIndicator.nativeID.member made +nativeID=a | s: -nativeID=a +nativeID=z
 ActivityIndicator.nativeID.own made-counter made +nativeID=a0 | s: -nativeID=a0 +nativeID=z0 | end: counter-gone
 ActivityIndicator.accessibilityActions.fixed made +accessibilityActions=a
 ActivityIndicator.accessibilityActions.live made +accessibilityActions=a | s: -accessibilityActions=a +accessibilityActions=z
-ActivityIndicator.onAccessibilityAction.arrow made
-ActivityIndicator.onAccessibilityAction.bare made
-ActivityIndicator.onAccessibilityAction.name made
-ActivityIndicator.onAccessibilityAction.call made-c made
-ActivityIndicator.onAccessibilityAction.member made
+ActivityIndicator.onAccessibilityAction.arrow made +onAccessibilityAction | events: arrow
+ActivityIndicator.onAccessibilityAction.bare made +onAccessibilityAction | events: bare
+ActivityIndicator.onAccessibilityAction.name made +onAccessibilityAction | events: noop
+ActivityIndicator.onAccessibilityAction.call made-c made +onAccessibilityAction | events: fired-c
+ActivityIndicator.onAccessibilityAction.member made +onAccessibilityAction | events: noop
 ActivityIndicator.onAccessibilityAction.none made
 ActivityIndicator.tabIndex.three made +focusable=false
 ActivityIndicator.tabIndex.half made +focusable=false
@@ -82,6 +82,16 @@ ActivityIndicator.tabIndex.whole made +focusable=false
 ActivityIndicator.tabIndex.sum made +focusable=false
 ActivityIndicator.tabIndex.getter made +focusable=false
 ActivityIndicator.tabIndex.member made +focusable=false
+ActivityIndicator.size.large made -height:20px -width:20px +height:36px +width:36px
+ActivityIndicator.size.pick made | b: -height:20px -width:20px +height:36px +width:36px | back: -height:36px -width:36px +height:20px +width:20px
+ActivityIndicator.style.fixed made -width:20px +color:red +width:3px
+ActivityIndicator.style.live made -width:20px +opacity:0.5 +width:5px | n: -opacity:0.5 -width:5px +opacity:0.6 +width:6px
+ActivityIndicator.style.plainBeside made -height:20px +height:10px +left:0px +z-index:5 | n: -height:10px -left:0px -z-index:5 +height:20px +left:40px +z-index:6
+ActivityIndicator.style.half made +padding-top:5px +padding:4px | n: -padding-top:5px +padding-top:6px
+ActivityIndicator.style.spread made -height:20px -width:20px +color:red +height:1px +width:5px | n: -width:5px +width:6px
+ActivityIndicator.style.whole made -height:20px +color:red +height:1px
+ActivityIndicator.style.layers made -height:20px -width:20px +color:red +height:1px +width:5px | n: -width:5px +width:6px
+ActivityIndicator.style.read made -height:20px +color:red +height:1px | b: -color:red -height:1px -width:20px +height:20px +width:2px | back: -height:20px -width:2px +color:red +height:1px +width:20px
 ActivityIndicator.animating.yes made
 ActivityIndicator.animating.no made -animating=true +animating=false
 ActivityIndicator.animating.read made | b: -animating=true +animating=false | back: -animating=false +animating=true
@@ -99,8 +109,6 @@ ActivityIndicator.color.name made +color=plain
 ActivityIndicator.color.getter made +color=a! | s: -color=a! +color=z!
 ActivityIndicator.color.member made +color=a | s: -color=a +color=z
 ActivityIndicator.color.own made-counter made +color=a0 | s: -color=a0 +color=z0 | end: counter-gone
-ActivityIndicator.size.large made -height:20px -width:20px +height:36px +width:36px
-ActivityIndicator.size.pick made | b: -height:20px -width:20px +height:36px +width:36px | back: -height:36px -width:36px +height:20px +width:20px
 ActivityIndicator.hidesWhenStopped.yes made +hidesWhenStopped=true
 ActivityIndicator.hidesWhenStopped.no made +hidesWhenStopped=false
 ActivityIndicator.hidesWhenStopped.read made +hidesWhenStopped=true | b: -hidesWhenStopped=true +hidesWhenStopped=false | back: -hidesWhenStopped=false +hidesWhenStopped=true
@@ -109,14 +117,6 @@ ActivityIndicator.hidesWhenStopped.call made eval-v +hidesWhenStopped=true | b: 
 ActivityIndicator.hidesWhenStopped.compare made +hidesWhenStopped=false | n: -hidesWhenStopped=false +hidesWhenStopped=true
 ActivityIndicator.hidesWhenStopped.member made +hidesWhenStopped=true | b: -hidesWhenStopped=true +hidesWhenStopped=false | back: -hidesWhenStopped=false +hidesWhenStopped=true
 ActivityIndicator.hidesWhenStopped.fixed made eval-w +hidesWhenStopped=false
-ActivityIndicator.style.fixed made -width:20px +color:red +width:3px
-ActivityIndicator.style.live made -width:20px +opacity:0.5 +width:5px | n: -opacity:0.5 -width:5px +opacity:0.6 +width:6px
-ActivityIndicator.style.plainBeside made -height:20px +height:10px +left:0px +z-index:5 | n: -height:10px -left:0px -z-index:5 +height:20px +left:40px +z-index:6
-ActivityIndicator.style.half made +padding-top:5px +padding:4px | n: -padding-top:5px +padding-top:6px
-ActivityIndicator.style.spread made -height:20px -width:20px +color:red +height:1px +width:5px | n: -width:5px +width:6px
-ActivityIndicator.style.whole made -height:20px +color:red +height:1px
-ActivityIndicator.style.layers made -height:20px -width:20px +color:red +height:1px +width:5px | n: -width:5px +width:6px
-ActivityIndicator.style.read made -height:20px +color:red +height:1px | b: -color:red -height:1px -width:20px +height:20px +width:2px | back: -height:20px -width:2px +color:red +height:1px +width:20px
 ActivityIndicator.onLayout.arrow made +onLayout | events: arrow
 ActivityIndicator.onLayout.bare made +onLayout | events: bare
 ActivityIndicator.onLayout.name made +onLayout | events: noop
