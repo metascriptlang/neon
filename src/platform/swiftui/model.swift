@@ -64,7 +64,7 @@ final class ScrollOptions {
 	var settled: CheckedContinuation<Void, Never>?
 }
 
-enum ModelKind { case view, text, image, scroll, input, toggle, spinner, foreign }
+enum ModelKind { case view, text, image, scroll, input, toggle, spinner, foreign, accessory }
 
 final class Picture {
 	let pixels: CGImage, orientation: Image.Orientation
@@ -89,30 +89,6 @@ final class Picture {
 		default: CGSize(width: pixels.width, height: pixels.height)
 		}
 	}
-}
-
-// What only a TextInput has.
-final class Field {
-	let multiline: Bool
-	var placeholder = ""
-	var placeholderColor = Color.gray
-	var editable = true
-	var secure = false
-	var keyboard = ""
-	var returnKey = ""
-	var corrects: Bool?
-	var capitalize = ""
-	var blursOnSubmit: Bool
-	var maxLength: Int?
-	var insets = EdgeInsets()
-	var selection: TextSelection?
-	var toldSelection = ""
-	// A text the limit refused, shown for one update: SwiftUI writes a field again only when its value differs from the last.
-	var refused: String?
-	// The focus asked for before SwiftUI has made the view.
-	var wanted = false
-	var focus: ((Bool) -> Void)?
-	init(multiline: Bool) { (self.multiline, blursOnSubmit) = (multiline, !multiline) }
 }
 
 @Observable
@@ -153,12 +129,16 @@ final class Model {
 	@ObservationIgnored var source = ""
 	@ObservationIgnored var resizes = "cover"
 	@ObservationIgnored var blur: CGFloat = 0
+	#if os(watchOS)
 	@ObservationIgnored var field: Field?
+	#endif
 	@ObservationIgnored let scroll: ScrollOptions?
 	@ObservationIgnored let widget: Widget?
 	@ObservationIgnored var modal: Modal?
 	#if !os(watchOS)
 	@ObservationIgnored var foreign: PlatformView?
+	// What draws the children of an InputAccessoryView, above the keyboard.
+	@ObservationIgnored var inside: AnyObject?
 	#endif
 	@ObservationIgnored var contentSize = CGSize.zero
 	@ObservationIgnored var children: [Model] = []
@@ -201,17 +181,5 @@ final class Model {
 }
 
 extension Model {
-	func write(_ text: String) {
-		self.text = text
-		field?.selection = nil
-		redraw()
-	}
-
 	func tell(_ phase: Int32, _ value: String) { neonControl(tag, phase, value, 0, 0) }
-}
-
-// Offsets in UTF-16, as every Apple host counts them.
-func selected(_ m: Model, _ field: Field) -> String? {
-	guard case .selection(let range)? = field.selection?.indices, range.upperBound <= m.text.endIndex else { return nil }
-	return "\(range.lowerBound.utf16Offset(in: m.text)),\(range.upperBound.utf16Offset(in: m.text))"
 }

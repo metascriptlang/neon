@@ -25,8 +25,11 @@ let steps: CGFloat = 4
 func showing(_ plane: Model) -> [Model] {
 	let w = plane.frame.width, h = plane.frame.height
 	let seen = plane.kind == .scroll ? CGRect(x: (plane.page.x - 1) * w / steps, y: (plane.page.y - 1) * h / steps, width: w + 3 * w / steps, height: h + 3 * h / steps) : .infinite
-	var out: [Model] = [], kept: [Model] = [], above = typing
-	while let m = above { kept.append(m); above = m.parent }
+	var out: [Model] = [], kept: [Model] = []
+	for input in typing {
+		var above: Model? = input
+		while let m = above { kept.append(m); above = m.parent }
+	}
 	func walk(_ m: Model, _ x: CGFloat, _ y: CGFloat) {
 		let at = CGRect(x: x + m.frame.minX, y: y + m.frame.minY, width: m.frame.width, height: m.frame.height)
 		if m.shows, at.intersects(seen) || m.kind == .foreign || kept.contains(where: { $0 === m }) { out.append(m) }

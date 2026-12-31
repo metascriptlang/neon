@@ -13,6 +13,11 @@ when (neonSwiftUI && !testBuild) {
 	@passL(swift);
 	@compile("./glue.m", "-fobjc-arc");
 	@compile("./foreign.m", "-fobjc-arc");
+	@compile("./input.m", "-fobjc-arc");
+	when (ios) {
+		@compile("../ios/css.m", "-fobjc-arc");
+		@compile("../ios/layerTracks.m", "-fobjc-arc");
+	}
 	@compile("../apple/fontFace.m", "-fobjc-arc");
 	@passL("-framework Foundation");
 	@passL("-framework CoreText");

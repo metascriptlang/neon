@@ -5,7 +5,7 @@ import { stringAttr } from "./primitives";
 import { Host, HostNode } from "../render/hostTypes";
 import { portalNode } from "../render/portal";
 
-when (c && !server && ios && !neonSwiftUI) {
+when (c && !server && ios) {
 	import "../platform/native/inputAccessoryView";
 }
 

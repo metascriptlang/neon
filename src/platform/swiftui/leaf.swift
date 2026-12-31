@@ -24,14 +24,16 @@ struct LeafView: View {
 		if model.speaks || model.pressable {
 			spoken
 				.accessibilityHidden(model.hidden)
-				.accessibilityLabel(Text(verbatim: model.label ?? model.field?.placeholder ?? model.text))
+				.accessibilityLabel(Text(verbatim: model.label ?? model.text), isEnabled: model.kind != .input || model.label != nil)
 				.accessibilityHint(Text(verbatim: model.hint ?? ""))
-				.accessibilityValue(Text(verbatim: (model.state.filter { $0 != "selected" && $0 != "disabled" }.map(String.init) + (model.value.isEmpty ? [] : [model.value])).joined(separator: ", ")))
+				.accessibilityValue(Text(verbatim: spokenState), isEnabled: model.kind != .input || !spokenState.isEmpty)
 				.accessibilityAddTraits(traits)
 		} else {
 			painted
 		}
 	}
+
+	private var spokenState: String { (model.state.filter { $0 != "selected" && $0 != "disabled" }.map(String.init) + (model.value.isEmpty ? [] : [model.value])).joined(separator: ", ") }
 
 	@ViewBuilder private var spoken: some View {
 		#if os(watchOS)
@@ -97,8 +99,10 @@ struct LeafView: View {
 		case .scroll:
 			// A ScrollView draws and takes touches past its frame, up to the edge of the screen.
 			ScrollerView(model: model).frame(width: model.frame.width, height: model.frame.height).clipped().contentShape(Rectangle())
+		#if os(watchOS)
 		case .input:
 			FieldView(model: model, field: model.field!)
+		#endif
 		case .toggle:
 			SwitchView(model: model, widget: model.widget!)
 		case .spinner:
@@ -108,12 +112,11 @@ struct LeafView: View {
 			Button { touch(2) } label: { Plane(model: model).contentShape(Rectangle()) }
 				.buttonStyle(PressStyle { touch($0 ? 0 : 1) })
 		#endif
-		case .foreign:
-			#if os(watchOS)
-			Color.clear
-			#else
-			ForeignView(view: model.foreign!)
-			#endif
+		#if os(watchOS)
+		case .foreign, .accessory: Color.clear
+		#else
+		case .foreign, .accessory, .input: ForeignView(view: model.foreign!)
+		#endif
 		case .view where model.modal != nil:
 			ModalView(model: model, modal: model.modal!)
 		case .view:

@@ -1,3 +1,5 @@
+#include <TargetConditionals.h>
+#if TARGET_OS_IOS
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "component.h"
@@ -52,3 +54,4 @@ void neonRehandLayerTracks(UIView *v) {
 		if (![layer animationForKey:key]) [layer addAnimation:neonHeldLayerAnimation(track) forKey:key];
 	}
 }
+#endif

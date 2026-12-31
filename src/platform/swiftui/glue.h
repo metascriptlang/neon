@@ -7,11 +7,13 @@
 #ifdef __OBJC__
 #if TARGET_OS_OSX
 #import <AppKit/AppKit.h>
+#import "../macos/input.h"
 void neonForeignTag(NSView *view, int32_t tag);
 void neonForeignProp(NSView *view, const char *name, const char *value);
 void neonForeignRelease(NSView *view);
 #elif TARGET_OS_IOS
 #import <UIKit/UIKit.h>
+#import "../ios/input.h"
 void neonForeignTag(UIView *view, int32_t tag);
 void neonForeignProp(UIView *view, const char *name, const char *value);
 void neonForeignRelease(UIView *view);

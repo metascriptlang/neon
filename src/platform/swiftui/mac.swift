@@ -5,6 +5,8 @@ import SwiftUI
 // point only where a Neon node lies, so that a click elsewhere reaches Ion's view and a web view under it.
 final class RootView: NSHostingView<RootPlane> {
 	let model: Model
+	// What takes the keys once no input does: Ion's own view.
+	weak var resting: NSResponder?
 	init(_ model: Model, _ frame: CGRect) {
 		self.model = model
 		super.init(rootView: RootPlane(model: model))
@@ -85,10 +87,12 @@ private extension RootView {
 	let root = RootView(made, above.bounds)
 	neonScheme(NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1 : 0)
 	if roots.isEmpty { (desk.pixels, desk.screen) = (Double(scale), made.frame.size) }
+	root.resting = above.window?.firstResponder
 	above.addSubview(root)
 	roots.append(root)
 	return Unmanaged.passUnretained(made).toOpaque()
 }
+@_cdecl("neonRestingResponder") func neonRestingResponder(_ view: NSView) -> NSResponder? { roots.first { $0.window === view.window }?.resting }
 @_cdecl("neonSizeRoot") func neonSizeRoot(_ root: UnsafeMutableRawPointer, _ scale: Float, _ width: Float, _ height: Float) {
 	let m = model(root)
 	m.frame.size = CGSize(width: CGFloat(width), height: CGFloat(height))

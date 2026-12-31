@@ -3,19 +3,14 @@ import SwiftUI
 
 func model(_ view: UnsafeMutableRawPointer) -> Model { Unmanaged<Model>.fromOpaque(view).takeUnretainedValue() }
 func made(_ kind: ModelKind) -> UnsafeMutableRawPointer { Unmanaged.passRetained(Model(kind)).toOpaque() }
-func madeInput(_ field: Field) -> UnsafeMutableRawPointer {
-	let input = Model(.input)
-	input.field = field
-	return Unmanaged.passRetained(input).toOpaque()
-}
 func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Color(.sRGB, red: Double(r), green: Double(g), blue: Double(b), opacity: Double(a)) }
 
 @_cdecl("niViewCreate") func niViewCreate() -> UnsafeMutableRawPointer { made(.view) }
 @_cdecl("niTextCreate") func niTextCreate() -> UnsafeMutableRawPointer { made(.text) }
 @_cdecl("niImageCreate") func niImageCreate() -> UnsafeMutableRawPointer { made(.image) }
 @_cdecl("niScrollCreate") func niScrollCreate() -> UnsafeMutableRawPointer { made(.scroll) }
-@_cdecl("niInputCreate") func niInputCreate() -> UnsafeMutableRawPointer { madeInput(Field(multiline: false)) }
-@_cdecl("niTextAreaCreate") func niTextAreaCreate() -> UnsafeMutableRawPointer { madeInput(Field(multiline: true)) }
+@_cdecl("niInputCreate") func niInputCreate() -> UnsafeMutableRawPointer { madeInput(false) }
+@_cdecl("niTextAreaCreate") func niTextAreaCreate() -> UnsafeMutableRawPointer { madeInput(true) }
 @_cdecl("niSwitchCreate") func niSwitchCreate() -> UnsafeMutableRawPointer { made(.toggle) }
 @_cdecl("niIndicatorCreate") func niIndicatorCreate() -> UnsafeMutableRawPointer { made(.spinner) }
 @_cdecl("niModalCreate") func niModalCreate() -> UnsafeMutableRawPointer {
@@ -26,7 +21,9 @@ func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Color(.sRG
 @_cdecl("niViewRelease") func niViewRelease(_ view: UnsafeMutableRawPointer) {
 	#if !os(watchOS)
 	if let foreign = model(view).foreign { neonForeignRelease(foreign) }
+	model(view).inside = nil
 	#endif
+	release(model(view))
 	detach(model(view))
 	Unmanaged<Model>.fromOpaque(view).release()
 }
@@ -79,7 +76,10 @@ func detach(_ child: Model) {
 	m.place(\.shift, shift)
 }
 @_cdecl("niSetRotation") func niSetRotation(_ view: UnsafeMutableRawPointer, _ degrees: Float) { model(view).place(\.degrees, Double(degrees)) }
-@_cdecl("niSetBackgroundColor") func niSetBackgroundColor(_ view: UnsafeMutableRawPointer, _ r: Float, _ g: Float, _ b: Float, _ a: Float) { model(view).place(\.background, color(r, g, b, a)) }
+@_cdecl("niSetBackgroundColor") func niSetBackgroundColor(_ view: UnsafeMutableRawPointer, _ r: Float, _ g: Float, _ b: Float, _ a: Float) {
+	// An InputAccessoryView paints its own, above the keyboard.
+	if model(view).kind != .accessory { model(view).place(\.background, color(r, g, b, a)) }
+}
 @_cdecl("niSetCornerRadius") func niSetCornerRadius(_ view: UnsafeMutableRawPointer, _ radius: Float) { model(view).set(\.radius, CGFloat(radius)) }
 @_cdecl("niSetOpacity") func niSetOpacity(_ view: UnsafeMutableRawPointer, _ opacity: Float) { model(view).place(\.opacity, Double(opacity)) }
 
@@ -88,22 +88,22 @@ func detach(_ child: Model) {
 	if !m.runs.isEmpty { (m.runs, m.spans) = ([], "") ; m.redraw() }
 	m.set(\.text, text.map { String(cString: $0) } ?? "")
 }
-@_cdecl("niSetTextColor") func niSetTextColor(_ view: UnsafeMutableRawPointer, _ r: Float, _ g: Float, _ b: Float, _ a: Float) { model(view).set(\.color, color(r, g, b, a)) }
+@_cdecl("niSetTextColor") func niSetTextColor(_ view: UnsafeMutableRawPointer, _ r: Float, _ g: Float, _ b: Float, _ a: Float) {
+	model(view).set(\.color, color(r, g, b, a))
+	if model(view).kind == .input { letter(model(view)) }
+}
 @_cdecl("niSetFont") func niSetFont(_ view: UnsafeMutableRawPointer, _ size: Float, _ bold: Int32) {
 	let m = model(view)
 	m.set(\.size, CGFloat(size))
 	m.set(\.bold, bold != 0)
+	if m.kind == .input { letter(m) }
 }
 
 var measured = CGSize.zero
 @_cdecl("niMeasureText") func niMeasureText(_ view: UnsafeMutableRawPointer, _ maxWidth: Float) {
 	let m = model(view)
 	if m.kind == .toggle { return measured = MainActor.assumeIsolated { switchSize } }
-	guard let field = m.field else { return measured = fit(m.lettered, CGFloat(maxWidth), m.lines) }
-	let sides = field.insets.leading + field.insets.trailing, ends = field.insets.top + field.insets.bottom
-	// Core Text gives no line to an empty text or after a last line break, where the caret stands.
-	let text = !field.multiline ? " " : m.text.isEmpty || m.text.hasSuffix("\n") ? m.text + " " : m.text
-	measured = CGSize(width: CGFloat(maxWidth), height: fit(NSAttributedString(string: text, attributes: [.font: m.native]), max(0, CGFloat(maxWidth) - sides), nil).height + ends)
+	measured = m.kind == .input ? inputSize(m, CGFloat(maxWidth)) : fit(m.lettered, CGFloat(maxWidth), m.lines)
 }
 extension Model {
 	var lettered: NSAttributedString {
@@ -144,6 +144,9 @@ func fit(_ text: NSAttributedString, _ width: CGFloat, _ lines: Int?) -> CGSize 
 func placeInWindow(_ model: Model) -> CGRect? {
 	var place = model.toParent(CGRect(origin: .zero, size: model.frame.size)), m = model
 	while let parent = m.parent {
+		#if os(iOS)
+		if let above = (parent.inside as? UIViewController)?.view { return above.convert(place, to: nil) }
+		#endif
 		if parent.parent == nil { return parent.isRoot ? place : nil }
 		place = parent.toParent(place.offsetBy(dx: -parent.offset.x, dy: -parent.offset.y))
 		m = parent
@@ -241,7 +244,7 @@ func fetch(_ source: String, _ done: @escaping (Picture?, String) -> Void) {
 private let empty = strdup("")!
 @_cdecl("niSetProp") func niSetProp(_ view: UnsafeMutableRawPointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>?) {
 	let m = model(view), text = value.map { String(cString: $0) } ?? ""
-	if let field = m.field, setField(m, field, String(cString: name), text) { return }
+	if m.kind == .input, setField(m, String(cString: name), text) { return }
 	if let widget = m.widget, setWidget(m, widget, String(cString: name), text) { return }
 	switch String(cString: name) {
 	case "overflow": m.place(\.clips, text == "hidden")
@@ -288,44 +291,6 @@ func setWidget(_ m: Model, _ widget: Widget, _ name: String, _ text: String) -> 
 	return true
 }
 
-func setField(_ m: Model, _ field: Field, _ name: String, _ text: String) -> Bool {
-	switch name {
-	case "value": if m.text != text { m.write(text) }
-	case "defaultValue": if m.text.isEmpty { m.write(text) }
-	case "placeholder": field.placeholder = text
-	case "placeholderTextColor": field.placeholderColor = cssColor(text) ?? .gray
-	case "editable": field.editable = text != "false"
-	case "secureTextEntry": field.secure = text == "true"
-	case "keyboardType": field.keyboard = text
-	case "returnKeyType": field.returnKey = text
-	case "autoCorrect": field.corrects = text.isEmpty ? nil : text == "true"
-	case "autoCapitalize": field.capitalize = text
-	case "blurOnSubmit": field.blursOnSubmit = text.isEmpty ? !field.multiline : text == "true"
-	case "maxLength": field.maxLength = Int(text)
-	case "autoFocus": if text == "true" { focus(m, true) }
-	case "multiline": break
-	case "textInsets":
-		let side = text.split(separator: ",").compactMap { Double($0) }
-		guard side.count == 4 else { return false }
-		field.insets = EdgeInsets(top: side[1], leading: side[0], bottom: side[3], trailing: side[2])
-	case "selection":
-		#if os(watchOS)
-		return false
-		#else
-		let ends = text.split(separator: ",").compactMap { Int($0) }
-		guard ends.count == 2 else { return false }
-		let units = m.text.utf16
-		let from = units.index(units.startIndex, offsetBy: max(0, ends[0]), limitedBy: units.endIndex) ?? units.endIndex
-		let to = units.index(units.startIndex, offsetBy: max(0, ends[1]), limitedBy: units.endIndex) ?? units.endIndex
-		field.selection = from < to ? TextSelection(range: from..<to) : TextSelection(insertionPoint: from)
-		field.toldSelection = selected(m, field) ?? ""
-		#endif
-	default: return false
-	}
-	m.redraw()
-	return true
-}
-
 // Records split by 0x1e, fields by 0x1f: text, colour, size, bold, italic, underline, line-through, press tag.
 func setSpans(_ m: Model, _ spans: String) {
 	m.spans = spans
@@ -355,12 +320,3 @@ func cssColor(_ css: String) -> Color? {
 	func part(_ shift: UInt32) -> Double { Double((rgba >> shift) & 255) / 255 }
 	return Color(.sRGB, red: part(24), green: part(16), blue: part(8), opacity: part(0))
 }
-
-@_cdecl("niSetFocused") func niSetFocused(_ view: UnsafeMutableRawPointer, _ focused: Int32) { focus(model(view), focused != 0) }
-func focus(_ m: Model, _ focused: Bool) {
-	guard let field = m.field else { return }
-	if let act = field.focus { act(focused) } else { field.wanted = focused }
-}
-
-// The input being typed in. It stays in its plane when it scrolls away, or the keyboard would close under it.
-weak var typing: Model?

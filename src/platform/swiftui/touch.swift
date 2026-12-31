@@ -7,9 +7,10 @@ struct Touched { let model: Model, tag: Int32 }
 
 private var touched: Touched?
 
-func touchBegan(_ root: Model, _ at: CGPoint, _ time: Double) -> Touched? {
+// The root of an InputAccessoryView is not the whole of its window: `local` is the place in it.
+func touchBegan(_ root: Model, _ at: CGPoint, _ time: Double, local: CGPoint? = nil) -> Touched? {
 	if touched != nil { return nil }
-	guard let found = hit(root, at) else { return nil }
+	guard let found = hit(root, local ?? at) else { return nil }
 	var tag = found.model.tagAt(found.local), model = found.model
 	while tag == 0, let parent = model.parent { (model, tag) = (parent, parent.tag) }
 	touched = Touched(model: model, tag: tag)
@@ -36,7 +37,7 @@ func hit(_ root: Model, _ at: CGPoint) -> (model: Model, local: CGPoint)? {
 }
 
 private func hitIn(_ m: Model, _ point: CGPoint) -> (model: Model, local: CGPoint)? {
-	guard let local = m.fromParent(point) else { return nil }
+	guard m.kind != .accessory, let local = m.fromParent(point) else { return nil }
 	let bounds = CGRect(origin: .zero, size: m.frame.size)
 	if m.bounded ? bounds.contains(local) : true {
 		let inside = CGPoint(x: local.x + m.offset.x, y: local.y + m.offset.y)
@@ -129,7 +130,7 @@ final class Touches: UIGestureRecognizer, UIGestureRecognizerDelegate {
 		for touch in touches {
 			if finger != nil { ignore(touch, for: event); continue }
 			finger = touch
-			began = touchBegan(root, touch.location(in: nil), touch.timestamp * 1000)
+			began = touchBegan(root, touch.location(in: nil), touch.timestamp * 1000, local: touch.location(in: view))
 			holding = self
 		}
 		state = .began

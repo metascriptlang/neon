@@ -1,3 +1,5 @@
+#include <TargetConditionals.h>
+#if TARGET_OS_IOS
 #import <UIKit/UIKit.h>
 #import "component.h"
 #include <stdlib.h>
@@ -18,3 +20,4 @@ UIColor *neonCssColor(const char *css, UIColor *fallback) {
 	if (end != hex + 6) return fallback;
 	return [UIColor colorWithRed:((rgb >> 16) & 0xff) / 255.0 green:((rgb >> 8) & 0xff) / 255.0 blue:(rgb & 0xff) / 255.0 alpha:1];
 }
+#endif

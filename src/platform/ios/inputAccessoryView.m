@@ -1,3 +1,5 @@
+#include <TargetConditionals.h>
+#if TARGET_OS_IOS
 #import "component.h"
 #include "../native/components.h"
 #import <objc/runtime.h>
@@ -146,3 +148,4 @@ void *niInputAccessoryViewCreate(void) {
 	neonApplyInputAccessory = applyAccessory;
 	return CFBridgingRetain([[NeonInputAccessoryView alloc] initWithFrame:CGRectZero]);
 }
+#endif

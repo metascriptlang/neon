@@ -35,7 +35,7 @@ func answer(_ name: String, _ arg: String) -> String {
 	case "fontScale": return "\(desk.letters)"
 	case "screen": return "\(desk.screen.width)\(fieldMark)\(desk.screen.height)"
 	case "appState": return desk.phase
-	case "keyboard.dismiss": if let typing { focus(typing, false) }
+	case "keyboard.dismiss": for now in typing { focus(now, false) }
 	case "exitApp": break
 	case "linking.initial": return desk.launchedBy
 	case "linking.canOpen": return opens(arg) ? "1" : "0"
