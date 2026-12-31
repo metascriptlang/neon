@@ -10,7 +10,7 @@ extension Model {
 		redraw()
 		#else
 		// What is turned again after it was drawn, comes from elsewhere or cannot be seen yet is on its way.
-		if wasDrawn || shift != .zero || opacity == 0 || scale.width * scale.height == 0 { move() }
+		if !carries, wasDrawn || shift != .zero || opacity == 0 || scale.width * scale.height == 0 { move() }
 		if isMoved { mover?.turn() } else { redraw() }
 		#endif
 		if whole != was.0 {
@@ -22,6 +22,21 @@ extension Model {
 	}
 	// Within half of what a scroller holds past its edge, so that its list is not worked out at each step.
 	private var spot: [CGFloat] { [reach.minX, reach.minY, reach.maxX, reach.maxY].map { ($0 / 64).rounded() } }
+
+	// A node that starts to turn is drawn in another place, where an input would lose the caret. One that holds an input
+	// is therefore in a place of its own from the start, unless it is a long list, whose plane draws no more than shows.
+	func tellInput() {
+		guard kind == .input || holdsInput else { return }
+		var above = parent
+		while let m = above, !m.holdsInput { (m.holdsInput, m.decided, above) = (true, false, m.parent) }
+	}
+	func decide(_ plane: Model) {
+		if decided { return }
+		decided = true
+		if !holdsInput || frame.height > plane.frame.height { return }
+		carries = true
+		if wasDrawn { redraw() }
+	}
 
 	// Where it shows in its parent, at any time of its tracks.
 	var reach: CGRect {

@@ -20,7 +20,7 @@ struct LeafView: View {
 	}
 
 	@ViewBuilder private var turnedHere: some View {
-		if model.isTurned {
+		if model.isTurned || model.carries {
 			described
 				.scaleEffect(model.scale)
 				.rotationEffect(.degrees(model.degrees))

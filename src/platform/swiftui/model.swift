@@ -107,6 +107,10 @@ final class Model {
 	// Drawn by a SwiftUI of its own, in a layer that is turned instead of the node (motion.swift).
 	@ObservationIgnored var isMoved = false
 	@ObservationIgnored var wasDrawn = false
+	@ObservationIgnored var holdsInput = false
+	// Whole for good because of an input in it: showing decides it once.
+	@ObservationIgnored var carries = false
+	@ObservationIgnored var decided = false
 	@ObservationIgnored var clips = false
 	@ObservationIgnored var pressable = false
 	@ObservationIgnored var slop = EdgeInsets()
@@ -155,7 +159,7 @@ final class Model {
 	@ObservationIgnored var leaves: [Model]?
 
 	// Its children are drawn inside it, in a plane of its own.
-	var whole: Bool { kind != .view || modal != nil || isTurned || clips || pressable || isMoved }
+	var whole: Bool { kind != .view || modal != nil || isTurned || clips || pressable || isMoved || carries }
 	var shows: Bool { whole || background != nil || label != nil }
 
 	func redraw() { drawn &+= 1 }

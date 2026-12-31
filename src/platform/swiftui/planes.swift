@@ -37,6 +37,7 @@ func showing(_ plane: Model) -> [Model] {
 	}
 	func walk(_ m: Model, _ x: CGFloat, _ y: CGFloat) {
 		let at = CGRect(x: x + m.frame.minX, y: y + m.frame.minY, width: m.frame.width, height: m.frame.height)
+		m.decide(plane)
 		if m.shows, (m.isMoved || m.isTurned ? m.reach.offsetBy(dx: x, dy: y) : at).intersects(seen) || m.kind == .foreign || kept.contains(where: { $0 === m }) { out.append(m) }
 		if !m.whole { for child in m.children { walk(child, at.minX, at.minY) } }
 	}

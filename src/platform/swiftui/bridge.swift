@@ -43,6 +43,7 @@ func detach(_ child: Model) {
 	detach(c)
 	c.parent = model(parent)
 	model(parent).children.append(c)
+	c.tellInput()
 	relist(from: model(parent))
 }
 @_cdecl("niRemoveFromParent") func niRemoveFromParent(_ child: UnsafeMutableRawPointer) { detach(model(child)) }
