@@ -4,6 +4,15 @@
 import { NeonEvent, neonEvent } from "./event";
 import { Host, HostNode } from "./hostTypes";
 import { createContext, useContext, Context } from "./context";
+when (js && !server) {
+	import { domSetResponder } from "../platform/browser/domTouch";
+}
+
+export function setResponderOf(host: Host): ((node: HostNode | null, blockNativeResponder: boolean) => void) | null {
+	const own = host.features.setResponder;
+	when (js && !server) { if (own === null && host.features.page) { return domSetResponder; } }
+	return own;
+}
 
 export interface ResponderHandlers {
 	onStartShouldSetResponder: ((e: NeonEvent) => boolean) | null;
@@ -137,7 +146,7 @@ function tell(handler: ((e: NeonEvent) => void) | null, e: NeonEvent): void {
 function release(entry: ResponderEntry): void {
 	const host = entry.host;
 	if (host === null) { return; }
-	const write = (host as Host).setResponder;
+	const write = setResponderOf(host as Host);
 	if (write !== null) {
 		(write as (node: HostNode | null, block: boolean) => void)(null, false);
 	}
@@ -159,7 +168,7 @@ function grant(entry: ResponderEntry, e: NeonEvent, moving: boolean): void {
 	}
 	const host = entry.host;
 	if (host === null || entry.node === null) { return; }
-	const write = (host as Host).setResponder;
+	const write = setResponderOf(host as Host);
 	if (write !== null) {
 		(write as (node: HostNode | null, block: boolean) => void)(entry.node, block);
 	}

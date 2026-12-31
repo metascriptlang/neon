@@ -6,6 +6,7 @@ import { NeonEvent } from "./event";
 import { Host, HostNode, MeasureRect, MeasureError } from "./hostTypes";
 import { ResponderHandlers } from "./responder";
 import { Accessor } from "../core/signal";
+import { measureInWindowOf } from "./hostMeasure";
 
 export interface PressRect {
 	top: number;
@@ -306,7 +307,7 @@ export class Pressability {
 	private measure(): void {
 		const host = this.host;
 		if (host === null || this.node === null) { return; }
-		const read = (host as Host).measureInWindow;
+		const read = measureInWindowOf(host as Host);
 		if (read === null) { return; }
 		const result = (read as (node: HostNode) => Result<MeasureRect, MeasureError>)(this.node as HostNode);
 		if (result.ok) {

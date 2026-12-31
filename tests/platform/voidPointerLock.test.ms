@@ -13,6 +13,7 @@ import { Void, View, ViewHandle } from "../../src/components/primitives";
 import { requestPointerLock, exitPointerLock, hasPointerLock } from "../../src/components/pointerLock";
 import { FakeLock, openLockable } from "./lockWindow";
 import { WindowArea, deliverFocus, deliverKey, deliverPointer, drainInput } from "../../src/platform/void/windowHost";
+import { addEvent } from "../../src/render/hostEvents";
 
 const ESCAPE: int32 = 27;
 
@@ -69,8 +70,8 @@ function panes(lock: FakeLock | null, scale: float64 = 1.0): Panes {
 		<Void><View style={{ flexDirection: "row", width: 200, height: 100 }} onKeyDown={(e: NeonEvent): void => { log.push(`key:${e.code}`); }}>{pane("left")}{pane("right")}</View></Void>
 	), lock, scale);
 	for (const [name, handle] of [["left", handles[0]], ["right", handles[1]]] as [string, ViewHandle][]) {
-		area.vh.host.addEvent(handle.node, "onPointerEnter", (e: NeonEvent): void => { log.push(`${name}:enter`); });
-		area.vh.host.addEvent(handle.node, "onPointerLeave", (e: NeonEvent): void => { log.push(`${name}:leave`); });
+		addEvent(area.vh.host, handle.node, "onPointerEnter", (e: NeonEvent): void => { log.push(`${name}:enter`); });
+		addEvent(area.vh.host, handle.node, "onPointerLeave", (e: NeonEvent): void => { log.push(`${name}:leave`); });
 	}
 	return { area, left: handles[0], right: handles[1], log };
 }

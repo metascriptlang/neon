@@ -17,6 +17,8 @@ import {
 	nmTouchFull, nmLastPressableTag, nmLastViewTag, nmLastInputTag, nmLastControlTag, nmLastScrollTag, nmScroll,
 	nmTagWithProp, nmProp, nmTeardown, nmLoop, nmClockAhead,
 } from "./nativeBridgeMock.h";
+import { setAttr } from "../../src/render/hostAttrs";
+import { addEvent } from "../../src/render/hostEvents";
 
 function feedback(e: NeonEvent): void {}
 
@@ -61,13 +63,13 @@ test "native terminal groups precede raw observers and capture later listeners b
 							log += "raw;";
 							if (changed) { return; } changed = true;
 							if (remove) { hosts[0].removeChild(roots[0], wrappers[0].node); }
-							else { hosts[0].addEvent(wrappers[0].node, "onTouchEnd", (): void => { log += "new;"; }); }
+							else { addEvent(hosts[0], wrappers[0].node, "onTouchEnd", (): void => { log += "new;"; }); }
 						}}
 						onTouchCancel={(): void => {
 							log += "raw;";
 							if (changed) { return; } changed = true;
 							if (remove) { hosts[0].removeChild(roots[0], wrappers[0].node); }
-							else { hosts[0].addEvent(wrappers[0].node, "onTouchCancel", (): void => { log += "new;"; }); }
+							else { addEvent(hosts[0], wrappers[0].node, "onTouchCancel", (): void => { log += "new;"; }); }
 						}} />
 				</Pressable>
 			</View>);
@@ -87,7 +89,6 @@ test "native terminal groups precede raw observers and capture later listeners b
 	}
 	assert actual === expected, actual;
 }
-
 
 function historyActive(): int32 { return touchHistory().numberActiveTouches; }
 
@@ -154,21 +155,21 @@ test "native desktop chain retains nearest owner across cheap and gesture tiers"
 
 test "native passive Pressable is an activation boundary without adding listeners" {
 	const native = createNativeHost();
-	const add = native.host.addEvent;
+	const add = native.host.features.addEvent;
 	let listeners = 0;
-	native.host.addEvent = (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+	native.host.features.addEvent = (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
 		listeners += 1;
 		add(node, name, handler);
 	};
 	const parent = native.host.createElement("pressable");
 	let outer = 0;
-	native.host.addEvent(parent, "onPress", (): void => { outer += 1; });
+	addEvent(native.host, parent, "onPress", (): void => { outer += 1; });
 	const parentTag = nmLastViewTag();
 	const passive = native.host.createElement("pressable");
 	const tag = nmLastViewTag();
 	assert listeners === 1, "only the declared parent callback is registered";
 	assert tag !== 0 && tag !== parentTag, "callback-less owner needs its own reported tag";
-	native.host.setAttr(passive, "accessibilityLabel", "activation-passive");
+	setAttr(native.host, passive, "accessibilityLabel", "activation-passive");
 	native.host.append(parent, passive);
 	native.host.append(native.rootNode, parent);
 	assert tag === nmTagWithProp("accessibilityLabel", "activation-passive");
@@ -184,10 +185,10 @@ test "native callback-less Input Switch and interactive Media stop ancestor acti
 		const native = createNativeHost();
 		const parent = native.host.createElement("pressable");
 		let hits = 0;
-		native.host.addEvent(parent, "onPress", (): void => { hits += 1; });
+		addEvent(native.host, parent, "onPress", (): void => { hits += 1; });
 		const parentTag = nmLastViewTag();
 		const barrier = native.host.createElement(kind);
-		native.host.setAttr(barrier, "accessibilityLabel", "activation-barrier");
+		setAttr(native.host, barrier, "accessibilityLabel", "activation-barrier");
 		const tag = nmTagWithProp("accessibilityLabel", "activation-barrier");
 		assert tag !== 0 && tag !== parentTag, "native barrier has its own tag: " + kind;
 		const controlKind: int32 = match (kind) {

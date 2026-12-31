@@ -3,6 +3,7 @@ import { Style, layerStyles } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
 import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/node";
 import { AccessibilityProps, accessibilityAttrs, flagAttr, stringAttr } from "./primitives";
+import { activityIndicatorTag } from "../render/hostControls";
 
 when (c && !server && (ios || android || ((macos || windows) && !testBuild))) {
 	import "../platform/native/activityIndicator";
@@ -44,5 +45,5 @@ export function ActivityIndicator(props: ActivityIndicatorProps): NeonNode {
 		const base = large ? LARGE : SMALL;
 		return user === null ? base : layerStyles([base, (user as () => Style)()]);
 	});
-	return hostElement("activityindicator", attrs, evts, null, style as () => Style, null);
+	return hostElement(activityIndicatorTag(), attrs, evts, null, style as () => Style, null);
 }

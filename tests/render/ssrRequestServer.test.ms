@@ -11,11 +11,13 @@ import { View, ViewHandle } from "../../src/components/primitives";
 import { createSignal, Accessor } from "../../src/core/signal";
 import { createList } from "../../src/core/list";
 import { form } from "./requestForm";
+import { setStyleClassOf } from "../../src/render/hostStyle";
+import { overlayRootOf } from "../../src/render/portal";
 
 function classed(id: string, label: string): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const node = host.createElement("p");
-		const setClass = host.setStyleClass as (node: HostNode, id: string, css: string) => void;
+		const setClass = setStyleClassOf(host) as (node: HostNode, id: string, css: string) => void;
 		setClass(node, id, "." + id + "{color:red}");
 		host.append(node, host.createText(label));
 		host.insertBefore(parent, node, before);
@@ -77,7 +79,7 @@ test "a render that throws leaves nothing in the next request" {
 test "the top layer of one request is empty in the next" {
 	let found: int32 = 0;
 	const portal: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
-		const top = (host.overlayRoot as (node: HostNode) => HostNode)(parent);
+		const top = (overlayRootOf(host) as (node: HostNode) => HostNode)(parent);
 		if (host.firstChild(top) !== null) { found += 1; }
 		host.append(top, host.createElement("div"));
 	};

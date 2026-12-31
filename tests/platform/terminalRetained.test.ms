@@ -4,6 +4,7 @@ import { hitTest, paintTree } from "../../src/platform/terminal/paint";
 import { ScreenDiff } from "../../src/platform/terminal/screen";
 import { TerminalNode, createTerminalNode } from "../../src/platform/terminal/types";
 import { VirtualScreen } from "./terminalHarness";
+import { setAttr } from "../../src/render/hostAttrs";
 
 class Lcg {
 	seed: float64;
@@ -57,7 +58,7 @@ function randomEdits(): string {
 	const texts: HostNode[] = [];
 	for (let i = 0; i < 4; i += 1) {
 		const box = host.createElement(i % 2 === 0 ? "view" : "row");
-		host.setAttr(box, "border", i === 1 ? "true" : "false");
+		setAttr(host, box, "border", i === 1 ? "true" : "false");
 		host.append(rootNode, box);
 		containers.push(box);
 	}
@@ -80,12 +81,12 @@ function randomEdits(): string {
 		} else if (op === 4) {
 			const box = host.parentOf(texts[random.below(texts.length)]);
 			if (box !== null) {
-				if (random.below(2) === 0) { host.setAttr(box, "bold", random.below(2) === 0 ? "true" : "false"); }
-				else { host.setAttr(box, "color", random.below(2) === 0 ? "red" : "cyan"); }
+				if (random.below(2) === 0) { setAttr(host, box, "bold", random.below(2) === 0 ? "true" : "false"); }
+				else { setAttr(host, box, "color", random.below(2) === 0 ? "red" : "cyan"); }
 			}
 		} else if (op === 5) {
 			const box = host.parentOf(texts[random.below(texts.length)]);
-			if (box !== null) { host.setAttr(box, "italic", random.below(2) === 0 ? "true" : "false"); }
+			if (box !== null) { setAttr(host, box, "italic", random.below(2) === 0 ? "true" : "false"); }
 		} else if (op === 6) {
 			const n = containers[random.below(containers.length)] as unknown as TerminalNode;
 			if (n.children.length > 0) {

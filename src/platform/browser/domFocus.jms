@@ -1,0 +1,7 @@
+import { HostNode } from "../../render/hostTypes";
+import { Node } from "./dom";
+
+export function domFocus(node: HostNode, focused: boolean): void {
+	const el = node as unknown as Node;
+	if (focused) { el.focus(); } else { el.blur(); }
+}

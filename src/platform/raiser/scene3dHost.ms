@@ -980,13 +980,18 @@ function proxyHost(): Host {
 			proxyOf(node, "setText");
 			if (s !== "") { throw no3D("text \"" + s + "\""); }
 		},
-		setAttr: (node: HostNode, name: string, value: string): void => { throw no3D("attribute " + name); },
-		removeAttr: (node: HostNode, name: string): void => { throw no3D("attribute " + name); },
-		setStyle: (node: HostNode, style: Style): void => { throw no3D("style"); },
-		setStyleProp: null,
-		setStyleClass: null,
-		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
-			throw new Error(`<${proxyOf(node, "addEvent").tag}> ${name}: a guest's 3D event handlers do not cross the bridge yet`);
+		features: {
+			setAttr: (node: HostNode, name: string, value: string): void => { throw no3D("attribute " + name); },
+			removeAttr: (node: HostNode, name: string): void => { throw no3D("attribute " + name); },
+			setStyle: (node: HostNode, style: Style): void => { throw no3D("style"); },
+			setStyleProp: null,
+			setStyleClass: null,
+			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+				throw new Error(`<${proxyOf(node, "addEvent").tag}> ${name}: a guest's 3D event handlers do not cross the bridge yet`);
+			},
+			voidArea: null,
+			scrollTo: null,
+			measureText: null,
 		},
 		append: (parent: HostNode, child: HostNode): void => { put(parent, child, null); },
 		insertBefore: put,
@@ -1019,8 +1024,5 @@ function proxyHost(): Host {
 			return n.children.length === 0 ? null : n.children[0] as unknown as HostNode;
 		},
 		cloneNode: null,
-		voidArea: null,
-		scrollTo: null,
-		measureText: null,
 	};
 }

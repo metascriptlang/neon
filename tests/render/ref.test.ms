@@ -306,7 +306,7 @@ test "a View's ref measures text through its host, and refuses a host that canno
 	assert refused.indexOf("after the View unmounted") >= 0, "measure after unmount: " + refused;
 
 	const blind = mockHost();
-	blind.measureText = null;
+	blind.features.measureText = null;
 	render(element(<View ref={(h: ViewHandle): void => { frame = h; }} />), blind, mockNode("root") as unknown as HostNode);
 	refused = "";
 	try { (frame as ViewHandle).measureText("x", {}); } catch (e) { refused = e.toString(); }
@@ -318,7 +318,7 @@ test "direct Text and Image handle refs apply untracked under the mounting owner
 		const [read, write] = createSignal(0);
 		const root = mockNode("root");
 		const host = mockHost();
-		host.measureInWindow = (n: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 1, y: 2, width: 3, height: 4 });
+		host.features.measureInWindow = (n: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 1, y: 2, width: 3, height: 4 });
 		const handles: ElementHandle[] = [];
 		let mounts = 0;
 		let seen = -1;

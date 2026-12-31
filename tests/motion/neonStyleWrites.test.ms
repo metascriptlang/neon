@@ -7,6 +7,7 @@ import { MotionDocument, MotionKeyframe, ValueKind, colorValue, linearKeyframe }
 import { createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
 import { MotionSignals, useMotion } from "../../src/motion/neon";
+import { setStylePropOf } from "../../src/render/hostStyle";
 
 class Writes {
 	whole: HostNode[] = [];
@@ -15,14 +16,14 @@ class Writes {
 
 function counted(writes: Writes): Host {
 	const host = mockHost();
-	const setStyle = host.setStyle;
-	const setProp = host.setStyleProp;
+	const setStyle = host.features.setStyle!;
+	const setProp = setStylePropOf(host);
 	if (setProp === null) { throw new Error("the mock host has no per-key channel"); }
-	host.setStyle = (node: HostNode, style: Style): void => {
+	host.features.setStyle = (node: HostNode, style: Style): void => {
 		writes.whole.push(node);
 		setStyle(node, style);
 	};
-	host.setStyleProp = (node: HostNode, name: string, value: StyleValue): void => {
+	host.features.setStyleProp = (node: HostNode, name: string, value: StyleValue): void => {
 		writes.keys.push(name);
 		setProp(node, name, value);
 	};
@@ -204,7 +205,7 @@ test "a host without a per-key channel animates through the whole style" {
 	const frames = useManualFrames();
 	const writes = new Writes();
 	const host = counted(writes);
-	host.setStyleProp = null;
+	host.features.setStyleProp = null;
 	const signals = new MotionSignals();
 	signals.number("a", "opacity", 0);
 	signals.number("a", "translateX", 0);
@@ -227,7 +228,7 @@ test "a sheet entry layered under the slot style is merged inline and the animat
 	const writes = new Writes();
 	const host = counted(writes);
 	const classes: string[] = [];
-	host.setStyleClass = (node: HostNode, id: string, css: string): void => { classes.push(id); };
+	host.features.setStyleClass = (node: HostNode, id: string, css: string): void => { classes.push(id); };
 	const sheet: Style = { cssId: "n_sheet", css: ".n_sheet{width:100px}", width: 100 };
 	const signals = new MotionSignals();
 	signals.number("a", "opacity", 0);

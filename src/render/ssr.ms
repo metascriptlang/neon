@@ -648,47 +648,54 @@ when (server) {
 			setText: (node: HostNode, s: string): void => {
 				writable(node as unknown as SsrNode).text = s;
 			},
-			setAttr: (node: HostNode, name: string, value: string): void => {
-				const n = writable(node as unknown as SsrNode);
-				if (n.tag === "image" && writeImageAttr(w, n, name, value)) { return; }
-				if (n.tag === "svg" && name === "displayList") { writeSvgList(n, value); return; }
-				if (n.tag === "webview" && name === "source") { writeFrameSource(n, value); return; }
-				if (n.tag === "video" && name === "resizeMode") {
-					n.className = withoutClassPrefix(n.className, VIDEO_CLASS + "-");
-					if (value === "cover") { n.className = joinClass(n.className, VIDEO_COVER_CLASS); }
-					if (value === "stretch") { n.className = joinClass(n.className, VIDEO_STRETCH_CLASS); }
-					return;
-				}
-				if (name !== "numberOfLines") {
-					upsertAttr(n.names, n.values, name, value);
-					if (n.tag === "camera" && (name === "facing" || name === "mirror")) { placeMirror(n); }
-					return;
-				}
-				w.note(TEXT_RULES_ID, TEXT_CSS);
-				if (!clampedLines(value)) { return; }
-				const rule = linesRule(value);
-				w.note(rule.id, rule.css);
-				n.className = joinClass(joinClass(n.className, LINES_CLASS), escapeAttribute(linesClass(value)));
+			features: {
+				setAttr: (node: HostNode, name: string, value: string): void => {
+					const n = writable(node as unknown as SsrNode);
+					if (n.tag === "image" && writeImageAttr(w, n, name, value)) { return; }
+					if (n.tag === "svg" && name === "displayList") { writeSvgList(n, value); return; }
+					if (n.tag === "webview" && name === "source") { writeFrameSource(n, value); return; }
+					if (n.tag === "video" && name === "resizeMode") {
+						n.className = withoutClassPrefix(n.className, VIDEO_CLASS + "-");
+						if (value === "cover") { n.className = joinClass(n.className, VIDEO_COVER_CLASS); }
+						if (value === "stretch") { n.className = joinClass(n.className, VIDEO_STRETCH_CLASS); }
+						return;
+					}
+					if (name !== "numberOfLines") {
+						upsertAttr(n.names, n.values, name, value);
+						if (n.tag === "camera" && (name === "facing" || name === "mirror")) { placeMirror(n); }
+						return;
+					}
+					w.note(TEXT_RULES_ID, TEXT_CSS);
+					if (!clampedLines(value)) { return; }
+					const rule = linesRule(value);
+					w.note(rule.id, rule.css);
+					n.className = joinClass(joinClass(n.className, LINES_CLASS), escapeAttribute(linesClass(value)));
+				},
+				removeAttr: (node: HostNode, name: string): void => {
+					const n = writable(node as unknown as SsrNode);
+					removeAttr(n.names, n.values, name);
+				},
+				setStyle: (node: HostNode, style: Style): void => {
+					writable(node as unknown as SsrNode).style = style;
+				},
+				setStyleProp: (node: HostNode, name: string, value: StyleValue): void => {
+					const n = writable(node as unknown as SsrNode);
+					if (n.style === null) { n.style = emptyStyle(); }
+					setStyleField(n.style as Style, name, value);
+				},
+				setStyleClass: (node: HostNode, id: string, css: string): void => {
+					if (id === "") { return; }
+					w.note(id, css);
+					const n = writable(node as unknown as SsrNode);
+					n.className = joinClass(n.className, escapeAttribute(id));
+				},
+				addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {},
+				voidArea: null,
+				scrollTo: null,
+				measureText: null,
+				overlayRoot: (node: HostNode): HostNode => w.overlay as unknown as HostNode,
+				headRoot: (node: HostNode): HostNode => w.head as unknown as HostNode,
 			},
-			removeAttr: (node: HostNode, name: string): void => {
-				const n = writable(node as unknown as SsrNode);
-				removeAttr(n.names, n.values, name);
-			},
-			setStyle: (node: HostNode, style: Style): void => {
-				writable(node as unknown as SsrNode).style = style;
-			},
-			setStyleProp: (node: HostNode, name: string, value: StyleValue): void => {
-				const n = writable(node as unknown as SsrNode);
-				if (n.style === null) { n.style = emptyStyle(); }
-				setStyleField(n.style as Style, name, value);
-			},
-			setStyleClass: (node: HostNode, id: string, css: string): void => {
-				if (id === "") { return; }
-				w.note(id, css);
-				const n = writable(node as unknown as SsrNode);
-				n.className = joinClass(n.className, escapeAttribute(id));
-			},
-			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {},
 			append: (parent: HostNode, child: HostNode): void => {
 				writeInto(w, parent as unknown as SsrNode, child as unknown as SsrNode, null);
 			},
@@ -740,11 +747,6 @@ when (server) {
 				return w.headKids.length === 0 ? null : w.headKids[0] as unknown as HostNode;
 			},
 			cloneNode: null,
-			voidArea: null,
-			scrollTo: null,
-			measureText: null,
-			overlayRoot: (node: HostNode): HostNode => w.overlay as unknown as HostNode,
-			headRoot: (node: HostNode): HostNode => w.head as unknown as HostNode,
 		};
 	}
 

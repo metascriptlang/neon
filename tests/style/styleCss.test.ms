@@ -22,7 +22,7 @@ const sheet = createStyles({
 // stays native-like so every existing test keeps measuring the setStyle path.
 function cssHost(): Host {
 	const h = mockHost();
-	h.setStyleClass = (node: HostNode, id: string, css: string): void => {
+	h.features.setStyleClass = (node: HostNode, id: string, css: string): void => {
 		registerCss(id, css);
 		(node as unknown as MockNode).className = id;
 	};

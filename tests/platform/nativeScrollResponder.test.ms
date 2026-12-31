@@ -3,13 +3,14 @@ import { render, Host, HostNode } from "../../src/render/host";
 import { Pressable, ScrollView, ScrollViewHandle, View, ViewHandle } from "../../src/components/primitives";
 import { NeonNode } from "../../src/render/node";
 import { NeonEvent } from "../../src/render/event";
-import { currentResponder, ResponderEntry } from "../../src/render/responder";
+import { currentResponder, ResponderEntry, setResponderOf } from "../../src/render/responder";
 import { element } from "../../src/macros/ui/element";
 import { sleepAsync } from "std/core/promise";
 import {
 	nmTouchFull, nmLastPressableTag, nmLastScrollTag, nmScroll, nmTeardown,
 	nmTagWithProp, nmResponderBlocks, nmResponderTag,
 } from "./nativeBridgeMock.h";
+import { setAttr } from "../../src/render/hostAttrs";
 
 function observe(e: NeonEvent): void {}
 
@@ -296,11 +297,11 @@ test "native nested scroll keeps its accepted responder lock until raw end" {
 	const dispose = render(element(<ScrollView onScroll={observe}
 		ref={(h: ScrollViewHandle): void => {
 			handles.push(h);
-			native.host.setAttr(h.node, "accessibilityLabel", "outer-scroll-responder");
+			setAttr(native.host, h.node, "accessibilityLabel", "outer-scroll-responder");
 		}}>
 		<ScrollView onScroll={observe} ref={(h: ScrollViewHandle): void => {
 			handles.push(h);
-			native.host.setAttr(h.node, "accessibilityLabel", "inner-scroll-responder");
+			setAttr(native.host, h.node, "accessibilityLabel", "inner-scroll-responder");
 		}}>
 			<Pressable onPress={(): void => { hits += 1; }} />
 		</ScrollView>
@@ -351,10 +352,10 @@ test "native scroll termination request cannot grant across disposal or a new ph
 test "native scroll pressOut reentrancy cannot apply an old grant after disposal or same-entry reacquisition" {
 	for (const removing of [false, true]) {
 		const native = createNativeHost();
-		const original = native.host.setResponder;
+		const original = setResponderOf(native.host);
 		const handles: ScrollViewHandle[] = [];
 		let grants = 0;
-		native.host.setResponder = (node: HostNode | null, block: boolean): void => {
+		native.host.features.setResponder = (node: HostNode | null, block: boolean): void => {
 			if (node !== null && handles.length > 0 && node === handles[0].node) { grants += 1; }
 			if (original !== null) { (original as (node: HostNode | null, block: boolean) => void)(node, block); }
 		};

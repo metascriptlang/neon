@@ -1,0 +1,95 @@
+import { HostNode } from "../../render/hostTypes";
+import { NeonEvent } from "../../render/event";
+import { registerCss } from "../../render/sheet";
+import { BLUR_PREFIX, CONTROL_CSS, CONTROL_RULES_ID, IMAGE_CLASS, IMAGE_TAG, TILE_PREFIX, WebRule, blurRule, tileRule } from "../../render/web";
+import { DomEvent, Node, document, listen, registerOnce, swapClass } from "./dom";
+import { domEvent, stopAt } from "./domPress";
+import { registerTag } from "./domTags";
+
+let installed = false;
+const images = new Map<HostNode, boolean>();
+
+function takeImage(el: Node): HostNode {
+	registerOnce(CONTROL_RULES_ID, CONTROL_CSS);
+	el.classList.add(IMAGE_CLASS);
+	const node = el as unknown as HostNode;
+	images.set(node, true);
+	return node;
+}
+
+// RN resizeMode repeat: an <img> cannot tile, so the element shows its source as a repeated
+// background (one class per source, since setStyle rewrites inline style whole) and pushes its
+// own picture out of its box.
+const tileSources = new Map<string, string>();
+
+function tileImage(el: Node): void {
+	swapClass(el, TILE_PREFIX, "");
+	if (el.getAttribute("data-resize") !== "repeat") { return; }
+	const attr = el.getAttribute("src");
+	if (attr === null || attr === "") { return; }
+	const src = attr as string;
+	const rule = tileRule(src);
+	if (tileSources.has(rule.id)) {
+		if (tileSources.get(rule.id) !== src) { throw new Error(`Image resizeMode repeat: "${src}" and "${tileSources.get(rule.id)}" hash to the class ${rule.id}`); }
+	} else {
+		tileSources.set(rule.id, src);
+		registerCss(rule.id, rule.css);
+	}
+	el.classList.add(rule.id);
+}
+
+function writeImageAttr(node: HostNode, name: string, value: string): boolean {
+	if (!images.has(node)) { return false; }
+	const el = node as unknown as Node;
+	if (name === "source") {
+		el.setAttribute("src", value);
+		tileImage(el);
+		return true;
+	}
+	if (name === "resizeMode") {
+		el.setAttribute("data-resize", value);
+		tileImage(el);
+		return true;
+	}
+	if (name === "blurRadius") {
+		swapClass(el, BLUR_PREFIX, "");
+		const rule = blurRule(value);
+		if (rule !== null) {
+			const blur = rule as WebRule;
+			registerOnce(blur.id, blur.css);
+			el.classList.add(blur.id);
+		}
+		return true;
+	}
+	if (name === "accessibilityLabel") { el.setAttribute("alt", value); }
+	return false;
+}
+
+function addImageEvent(node: HostNode, type: string, handler: (e: NeonEvent) => void): boolean {
+	if (!images.has(node) || (type !== "load" && type !== "error")) { return false; }
+	const el = node as unknown as Node;
+	listen(el, type, (de: DomEvent): void => {
+		const ev = domEvent(type, de);
+		if (type === "load") {
+			ev.width = el.naturalWidth;
+			ev.height = el.naturalHeight;
+		} else {
+			ev.value = "cannot load the image";
+		}
+		handler(ev);
+		if (ev.propagationStopped) { stopAt(el, de); }
+	}, false);
+	return true;
+}
+
+export function installImage(): void {
+	if (installed) { return; }
+	installed = true;
+	registerTag("image", {
+		create: (tag: string): HostNode => takeImage(document.createElement(IMAGE_TAG)),
+		adopt: (node: HostNode, tag: string): void => { takeImage(node as unknown as Node); },
+		writeAttr: writeImageAttr,
+		addEvent: addImageEvent,
+		release: (node: HostNode): void => { images.delete(node); },
+	});
+}

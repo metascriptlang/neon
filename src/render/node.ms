@@ -13,6 +13,8 @@ import { Row, BUILT_IN_PLACE, makeRow, place, reconcileArrays, mountAt, removeRo
 import { regionAnchor, regionParent, sealRegion, serverRegionStart, serverRegionEnd, unclaimed, claimMark, claimRewind, ClaimMark } from "./claim";
 import { getOwner, isServer } from "../core/runtime";
 import { bindText, bindAttr, bindStyleAll, applyRef } from "./bind";
+import { setAttr } from "./hostAttrs";
+import { addEvent } from "./hostEvents";
 
 export { NeonNode, RefFn } from "./hostTypes";
 
@@ -77,19 +79,19 @@ export function hostElement(
 			if (a.isDyn) {
 				bindAttr(host, node, a.name, a.dyn);
 			} else if (a.value !== null) {
-				host.setAttr(node, a.name, a.value as string);
+				setAttr(host, node, a.name, a.value as string);
 			}
 		}
 		if (style !== null) { bindStyleAll(host, node, style as () => Style); }
 		for (const e of events) {
 			const lifecycle = e.lifecycle;
 			const listener = e.handler;
-			if (lifecycle === null) { host.addEvent(node, e.name, listener); }
+			if (lifecycle === null) { addEvent(host, node, e.name, listener); }
 			else {
-				const addPhases = host.addEventPhases;
+				const addPhases = host.features.addEventPhases;
 				if (addPhases !== null) { addPhases(node, e.name, lifecycle, listener); }
 				else {
-					host.addEvent(node, e.name, (event: NeonEvent): void => {
+					addEvent(host, node, e.name, (event: NeonEvent): void => {
 						lifecycle(event);
 						listener(event);
 					});

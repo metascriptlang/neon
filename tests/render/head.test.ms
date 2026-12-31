@@ -4,6 +4,7 @@ import { hydrate } from "../../src/render/hydrate";
 import { View } from "../../src/components/primitives";
 import { Layout, Page } from "./headPages";
 import { flush } from "../../src/core/runtime";
+import { headRootOf } from "../../src/render/head";
 
 test "on a client the title follows its signal and leaves with its Head" {
 	const [title, setTitle] = createSignal("One");
@@ -11,7 +12,7 @@ test "on a client the title follows its signal and leaves with its Head" {
 	const host = mockHost();
 	const root = mockNode("root");
 	render(<View><Show when={shown()}><Page title={title} /></Show></View>, host, root as unknown as HostNode);
-	const head = (host.headRoot as (n: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
+	const head = (headRootOf(host) as (n: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
 	assert mockToString(head).indexOf("<title>One</title>") >= 0, mockToString(head);
 	setTitle("Two");
 	flush();
@@ -26,14 +27,14 @@ test "the Head mounted last comes first, where a browser reads the title" {
 	const host = mockHost();
 	const root = mockNode("root");
 	render(<Layout><Page title={title} /></Layout>, host, root as unknown as HostNode);
-	const head = (host.headRoot as (n: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
+	const head = (headRootOf(host) as (n: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
 	assert mockToString(head).indexOf("<head><title>Page</title>") === 0, mockToString(head);
 }
 
 test "a host with no head renders the rest of the tree" {
 	const [title, _t] = createSignal("Docs");
 	const host = mockHost();
-	host.headRoot = null;
+	host.features.headRoot = null;
 	const root = mockNode("root");
 	render(<Page title={title} />, host, root as unknown as HostNode);
 	assert mockToString(root) === "<root><view><text>body</text></view></root>", mockToString(root);
@@ -51,6 +52,6 @@ test "hydrate reads the body from the page and mounts what Head holds fresh" {
 	const host = mockHost();
 	hydrate(<Page title={title} />, host, root as unknown as HostNode);
 	assert mockToString(root) === before, mockToString(root);
-	const head = (host.headRoot as (n: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
+	const head = (headRootOf(host) as (n: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
 	assert mockToString(head).indexOf("<head><title>Docs</title>") === 0, mockToString(head);
 }

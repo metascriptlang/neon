@@ -1,0 +1,167 @@
+import { NeonEvent, eventType, neonEvent } from "../../render/event";
+import { HostNode } from "../../render/hostTypes";
+import { DomEvent, Node, keep, listen, presses, window } from "./dom";
+import { domAddLayout } from "./domLayout";
+import { domAddPress, domEvent, pointerType, stopAt } from "./domPress";
+import { addTagEvent } from "./domTags";
+import { domAddTouch } from "./domTouch";
+
+extern function droppedUrls(e: DomEvent): string[] from
+	"((e) => e.__neonDropped || (e.__neonDropped = Array.from((e.dataTransfer && e.dataTransfer.files) || [], (f) => URL.createObjectURL(f))))(#)";
+
+extern function droppedText(e: DomEvent): string from
+	"((e) => e.dataTransfer && e.dataTransfer.files.length === 0 ? (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '') : '')(#)";
+
+extern function localX(e: DomEvent, el: Node): number from "((e, el) => e.clientX - el.getBoundingClientRect().left)(#, #)";
+
+extern function localY(e: DomEvent, el: Node): number from "((e, el) => e.clientY - el.getBoundingClientRect().top)(#, #)";
+
+// Neon numbers the buttons as Ion's window does, 1 left, 2 right, 3 middle, and a positive delta is away from the user.
+function heldButton(buttons: number): number {
+	if ((buttons & 1) !== 0) { return 1; }
+	if ((buttons & 2) !== 0) { return 2; }
+	return (buttons & 4) !== 0 ? 3 : 0;
+}
+
+function firstPointer(type: string, e: DomEvent): NeonEvent {
+	const ev = neonEvent(type);
+	ev.timeStamp = e.timeStamp;
+	ev.pointerOrigin = true;
+	ev.pointerType = pointerType(e);
+	ev.x = e.clientX;
+	ev.y = e.clientY;
+	ev.locationX = localX(e, e.target);
+	ev.locationY = localY(e, e.target);
+	ev.pressed = e.buttons !== 0;
+	ev.altKey = e.altKey;
+	ev.ctrlKey = e.ctrlKey;
+	ev.metaKey = e.metaKey;
+	ev.shiftKey = e.shiftKey;
+	if (type === "pointerdown" || type === "pointerup") {
+		ev.button = e.button === 0 ? 1 : e.button === 1 ? 3 : e.button;
+	} else if (type === "pointermove") {
+		ev.button = heldButton(e.buttons);
+		ev.movementX = e.movementX;
+		ev.movementY = e.movementY;
+	} else {
+		ev.deltaX = -e.deltaX;
+		ev.deltaY = -e.deltaY;
+		ev.deltaMode = e.deltaMode;
+	}
+	return ev;
+}
+
+// The page moves the focus on the mousedown that follows a press's pointerdown, for a finger only at its tap.
+let keepsFocus = false;
+
+let focusWatching = false;
+
+function watchFocus(): void {
+	if (focusWatching) { return; }
+	focusWatching = true;
+	window.addEventListener("pointerdown", (de: DomEvent): void => { keepsFocus = false; }, true);
+	window.addEventListener("mousedown", (de: DomEvent): void => { if (keepsFocus) { de.preventDefault(); } }, true);
+}
+
+export function domAddEvent(node: HostNode, name: string, handler: (e: NeonEvent) => void): void {
+	const type = eventType(name);
+	if (type === "press") { domAddPress(node, handler); return; }
+	if (type === "layout") { domAddLayout(node, handler); return; }
+	if (type === "touchstart" || type === "touchmove" || type === "touchend" || type === "touchcancel") { domAddTouch(node, name, handler); return; }
+	if (addTagEvent(node, type, handler)) { return; }
+	// RN surface names project onto DOM listeners; e.type keeps the neon
+	// spelling so handlers compare one vocabulary on every host.
+	let domType = type;
+	if (type === "changetext") { domType = "input"; }
+	else if (type === "submitediting") { domType = "keydown"; }
+	else if (type === "valuechange") { domType = "change"; }
+	const el = node as unknown as Node;
+	if (type === "click") { presses.set(el, true); }
+	if (type === "requestclose") {
+		const escape = (de: DomEvent): void => {
+			if (de.key !== "Escape" || de.defaultPrevented) { return; }
+			const ev = neonEvent(type);
+			ev.timeStamp = de.timeStamp;
+			handler(ev);
+		};
+		window.addEventListener("keydown", escape);
+		keep(el, (): void => { window.removeEventListener("keydown", escape); });
+		return;
+	}
+	if (type === "pointerdowncapture" || type === "pointermovecapture" || type === "pointerupcapture" || type === "wheelcapture") {
+		const heard = type.slice(0, type.length - "capture".length);
+		if (heard === "pointerdown") { watchFocus(); }
+		listen(el, heard, (de: DomEvent): void => {
+			const ev = firstPointer(heard, de);
+			ev.defaultPrevented = heard === "pointerdown" && keepsFocus;
+			handler(ev);
+			if (heard === "pointerdown") { keepsFocus = ev.defaultPrevented; }
+			if (!ev.propagationStopped) { return; }
+			de.stopPropagation();
+			if (heard === "wheel") { de.preventDefault(); }
+		}, true);
+		return;
+	}
+	if (type === "drop") {
+		listen(el, "dragover", (de: DomEvent): void => { de.preventDefault(); }, false);
+		listen(el, "drop", (de: DomEvent): void => {
+			de.preventDefault();
+			const ev = neonEvent(type);
+			ev.timeStamp = de.timeStamp;
+			ev.x = de.clientX;
+			ev.y = de.clientY;
+			ev.locationX = localX(de, de.target);
+			ev.locationY = localY(de, de.target);
+			ev.files = droppedUrls(de);
+			ev.text = droppedText(de);
+			handler(ev);
+			if (ev.propagationStopped) { de.stopPropagation(); }
+		}, false);
+		return;
+	}
+	if (type === "pointerdown") { watchFocus(); }
+	listen(el, domType, (de: DomEvent): void => {
+		if (type === "submitediting" && (de.key !== "Enter" || de.isComposing || de.defaultPrevented)) { return; }
+		const ev = domEvent(type, de);
+		if (type === "valuechange") {
+			ev.value = el.checked ? "true" : "false";
+			handler(ev);
+			if (ev.propagationStopped) { stopAt(el, de); }
+			return;
+		}
+		if (type === "changetext" || type === "input" || type === "change" || type === "submitediting") { ev.value = de.target.value; }
+		else if (type === "selectionchange") { ev.value = `${el.selectionStart},${el.selectionEnd}`; }
+		else if (type === "scroll") {
+			ev.x = el.scrollLeft;
+			ev.y = el.scrollTop;
+			ev.width = el.offsetWidth;
+			ev.height = el.offsetHeight;
+			ev.contentWidth = el.scrollWidth;
+			ev.contentHeight = el.scrollHeight;
+		}
+		else if (type === "keydown" || type === "keyup" || type === "keypress") {
+			ev.key = de.key;
+			ev.code = de.code;
+			ev.altKey = de.altKey;
+			ev.ctrlKey = de.ctrlKey;
+			ev.metaKey = de.metaKey;
+			ev.shiftKey = de.shiftKey;
+			ev.repeat = de.repeat;
+			ev.isComposing = de.isComposing;
+		}
+		else if (type === "click" || type === "dblclick" || type === "mousedown" || type === "mouseup" || type === "mousemove" || type.startsWith("pointer")) {
+			ev.x = de.clientX;
+			ev.y = de.clientY;
+			ev.pressed = de.buttons !== 0;
+			if (type === "pointermove") {
+				ev.movementX = de.movementX;
+				ev.movementY = de.movementY;
+			}
+		}
+		ev.defaultPrevented = type === "pointerdown" ? keepsFocus : type === "keydown" && de.defaultPrevented;
+		handler(ev);
+		if (type === "pointerdown") { keepsFocus = ev.defaultPrevented; }
+		if (type === "keydown" && ev.defaultPrevented) { de.preventDefault(); }
+		if (ev.propagationStopped) { stopAt(el, de); }
+	}, false);
+}

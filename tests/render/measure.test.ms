@@ -18,8 +18,8 @@ function nested(host: Host): HostNode[] {
 test "measure answers the layout origin in the parent beside the window frame, before the call returns" {
 	const host = mockHost();
 	const [outer, inner] = nested(host);
-	host.measureInWindow = (n: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 30, y: 60, width: 100, height: 80 });
-	host.measureLayout = (n: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> => {
+	host.features.measureInWindow = (n: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 30, y: 60, width: 100, height: 80 });
+	host.features.measureLayout = (n: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> => {
 		assert n === inner && ancestor === outer;
 		return Result.ok({ x: 10, y: 20, width: 50, height: 40 });
 	};
@@ -39,7 +39,7 @@ test "measure answers the layout origin in the parent beside the window frame, b
 
 test "a node with no parent measures its window origin as its layout origin" {
 	const host = mockHost();
-	host.measureInWindow = (n: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 3, y: 4, width: 5, height: 6 });
+	host.features.measureInWindow = (n: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 3, y: 4, width: 5, height: 6 });
 	const handle = new ElementHandle(host, host.createElement("view"), (): boolean => true);
 	let got = "";
 	handle.measure((x: number, y: number, width: number, height: number, pageX: number, pageY: number): void => {
@@ -51,7 +51,7 @@ test "a node with no parent measures its window origin as its layout origin" {
 test "measureLayout answers the host's layout frame, and calls onFail for a node that is not its ancestor or another host's" {
 	const host = mockHost();
 	const [outer, inner, beside] = nested(host);
-	host.measureLayout = (n: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> =>
+	host.features.measureLayout = (n: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> =>
 		ancestor === outer ? Result.ok({ x: 5, y: 10, width: 50, height: 40 }) : Result.err(MeasureError.NotAncestor);
 	const handle = new ElementHandle(host, inner, (): boolean => true);
 	let log = "";
@@ -70,9 +70,9 @@ test "an unmounted node, a node not laid out and a host that cannot measure answ
 		const host = mockHost();
 		const [outer, inner] = nested(host);
 		if (name !== "unsupported") {
-			host.measureInWindow = (n: HostNode): Result<MeasureRect, MeasureError> =>
+			host.features.measureInWindow = (n: HostNode): Result<MeasureRect, MeasureError> =>
 				name === "not laid out" ? Result.err(MeasureError.NotLaidOut) : Result.ok({ x: 1, y: 2, width: 3, height: 4 });
-			host.measureLayout = (n: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> =>
+			host.features.measureLayout = (n: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> =>
 				name === "not laid out" ? Result.err(MeasureError.NotLaidOut) : Result.ok({ x: 1, y: 2, width: 3, height: 4 });
 		}
 		const mounted = name !== "unmounted";

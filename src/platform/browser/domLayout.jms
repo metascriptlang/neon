@@ -1,0 +1,90 @@
+import { NeonEvent, neonEvent } from "../../render/event";
+import { HostNode } from "../../render/hostTypes";
+import { Node, installAfterWrite, keep } from "./dom";
+import { addTagEvent } from "./domTags";
+
+extern function requestAnimationFrame(callback: (time: number) => void): number;
+
+extern class ResizeObserver {
+	extern observe(target: Node): void;
+	extern unobserve(target: Node): void;
+	extern disconnect(): void;
+}
+
+class DomLayoutState {
+	node: Node;
+	handler: (e: NeonEvent) => void;
+	active: boolean = true;
+	known: boolean = false;
+	x: number = 0;
+	y: number = 0;
+	width: number = 0;
+	height: number = 0;
+
+	constructor(node: Node, handler: (e: NeonEvent) => void) {
+		this.node = node;
+		this.handler = handler;
+	}
+}
+
+const layouts: DomLayoutState[] = [];
+
+let layoutFrame: number = -1;
+
+let layoutObserver: ResizeObserver | null = null;
+
+function flushLayouts(): void {
+	const count = layouts.length;
+	for (let i = 0; i < count; i += 1) {
+		const state = layouts[i];
+		if (!state.active || state.node.parentNode === null) { continue; }
+		let x = 0.0;
+		let y = 0.0;
+		let ancestor: Node | null = state.node;
+		while (ancestor !== null) {
+			x += (ancestor as Node).offsetLeft;
+			y += (ancestor as Node).offsetTop;
+			ancestor = (ancestor as Node).offsetParent;
+		}
+		ancestor = state.node.parentNode;
+		while (ancestor !== null) {
+			x -= (ancestor as Node).offsetLeft;
+			y -= (ancestor as Node).offsetTop;
+			ancestor = (ancestor as Node).offsetParent;
+		}
+		const width = state.node.offsetWidth;
+		const height = state.node.offsetHeight;
+		if (state.known && x === state.x && y === state.y && width === state.width && height === state.height) { continue; }
+		state.known = true;
+		state.x = x; state.y = y; state.width = width; state.height = height;
+		const event = neonEvent("layout");
+		event.x = x; event.y = y; event.width = width; event.height = height;
+		state.handler(event);
+	}
+	let live = 0;
+	for (const state of layouts) {
+		if (state.active) { layouts[live] = state; live += 1; }
+	}
+	while (layouts.length > live) { layouts.pop(); }
+}
+
+function scheduleLayouts(): void {
+	if (layoutFrame >= 0 || layouts.length === 0) { return; }
+	layoutFrame = requestAnimationFrame((): void => {
+		layoutFrame = -1;
+		flushLayouts();
+	});
+}
+
+export function domAddLayout(node: HostNode, handler: (e: NeonEvent) => void): void {
+	if (addTagEvent(node, "layout", handler)) { return; }
+	const el = node as unknown as Node;
+	installAfterWrite(scheduleLayouts);
+	const state = new DomLayoutState(el, handler);
+	layouts.push(state);
+	if (layoutObserver === null) { layoutObserver = new ResizeObserver((): void => { flushLayouts(); }); }
+	const observer = layoutObserver as ResizeObserver;
+	observer.observe(el);
+	scheduleLayouts();
+	keep(el, (): void => { state.active = false; observer.unobserve(el); scheduleLayouts(); });
+}

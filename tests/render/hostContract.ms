@@ -1,6 +1,8 @@
 import { Host, HostNode } from "../../src/render/hostTypes";
 import { reconcileArrays, Row, rowOf } from "../../src/render/reconcile";
 import { Style } from "../../src/render/style";
+import { removeAttr, setAttr } from "../../src/render/hostAttrs";
+import { setStyle } from "../../src/render/hostStyle";
 
 export const HOST_MOVE_CONTRACT = "abc abc cab abc bac insert-throws remove-throws bac";
 export const RECONCILE_CONTRACT = "abc_ cba_ acd_ deac_ b_ _";
@@ -30,7 +32,7 @@ export function hostMoveContract(h: Host, styleOfB: Style | null = null): string
 	const a = h.createElement("holder");
 	const b = h.createElement("holder");
 	const c = h.createElement("holder");
-	if (styleOfB !== null) { h.setStyle(b, styleOfB as Style); }
+	if (styleOfB !== null) { setStyle(h, b, styleOfB as Style); }
 	const nodes: HostNode[] = [a, b, c];
 	const names: string[] = ["a", "b", "c"];
 	h.append(root, a);
@@ -105,16 +107,16 @@ export function reconcileContract(h: Host): string {
 
 export function hostAttrContract(h: Host, read: (n: HostNode) => string): string {
 	const n = h.createElement("view");
-	h.removeAttr(n, "title");
+	removeAttr(h, n, "title");
 	let log = read(n);
-	h.setAttr(n, "title", "a");
-	h.setAttr(n, "id", "x");
+	setAttr(h, n, "title", "a");
+	setAttr(h, n, "id", "x");
 	log = log + " " + read(n);
-	h.removeAttr(n, "title");
+	removeAttr(h, n, "title");
 	log = log + " " + read(n);
-	h.setAttr(n, "title", "b");
+	setAttr(h, n, "title", "b");
 	log = log + " " + read(n);
-	h.removeAttr(n, "missing");
+	removeAttr(h, n, "missing");
 	log = log + " " + read(n);
 	return log;
 }

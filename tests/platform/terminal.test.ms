@@ -4,6 +4,9 @@ import { paintNode, paintTree } from "../../src/platform/terminal/paint";
 import { HostNode } from "../../src/render/hostTypes";
 import { Style } from "../../src/render/style";
 import { HOST_MOVE_CONTRACT, RECONCILE_CONTRACT, HOST_ATTR_CONTRACT, hostMoveContract, reconcileContract, hostAttrContract, HOST_PARK_CONTRACT, hostParkContract } from "../render/hostContract";
+import { removeAttr, setAttr } from "../../src/render/hostAttrs";
+import { measureTextOf } from "../../src/render/hostMeasure";
+import { setStyle } from "../../src/render/hostStyle";
 
 function tn(hostNode: HostNode): TerminalNode {
 	return hostNode as unknown as TerminalNode;
@@ -90,8 +93,8 @@ test "terminalHost: append adds child" {
 test "terminalHost: setAttr applies style" {
 	const host = terminalHost();
 	const node = host.createElement("text");
-	host.setAttr(node, "color", "red");
-	host.setAttr(node, "bold", "true");
+	setAttr(host, node, "color", "red");
+	setAttr(host, node, "bold", "true");
 	const n = tn(node);
 	assert n.style.color === "red", "color set";
 	assert n.style.bold === true, "bold set";
@@ -100,7 +103,7 @@ test "terminalHost: setAttr applies style" {
 test "terminalHost: full tree build via Host ops" {
 	const host = terminalHost();
 	const root = host.createElement("box");
-	host.setAttr(root, "border", "true");
+	setAttr(host, root, "border", "true");
 	const child = host.createText("Hello Terminal");
 	host.append(root, child);
 	const lines = paintTree(tn(root), 40);
@@ -113,7 +116,7 @@ test "terminalHost: setStyle projects colors onto the ansi palette" {
 	const host = terminalHost();
 	const node = host.createElement("text");
 	const st: Style = { color: "#cc0000", backgroundColor: "#0000ee" };
-	host.setStyle(node, st);
+	setStyle(host, node, st);
 	const n = tn(node);
 	assert n.style.color === "red", "hex fg snaps to the nearest ansi name";
 	assert n.style.bg === "blue", "hex bg snaps to the nearest ansi name";
@@ -123,7 +126,7 @@ test "terminalHost: setStyle carries text weight, not layout" {
 	const host = terminalHost();
 	const node = host.createElement("text");
 	const st: Style = { fontWeight: "bold", width: 40, flexDirection: "row" };
-	host.setStyle(node, st);
+	setStyle(host, node, st);
 	const n = tn(node);
 	assert n.style.bold === true, "fontWeight bold → ansi bold";
 	assert n.style.color === "", "unset paint fields stay empty";
@@ -132,9 +135,9 @@ test "terminalHost: setStyle carries text weight, not layout" {
 test "terminalHost: a numeric weight is bold from 600 up" {
 	const host = terminalHost();
 	const node = host.createElement("text");
-	host.setStyle(node, { fontWeight: "600" } as Style);
+	setStyle(host, node, { fontWeight: "600" } as Style);
 	assert tn(node).style.bold === true, "600 → ansi bold";
-	host.setStyle(node, { fontWeight: "500" } as Style);
+	setStyle(host, node, { fontWeight: "500" } as Style);
 	assert tn(node).style.bold === false, "500 stays regular";
 }
 
@@ -142,14 +145,14 @@ test "terminalHost: a named color passes through untouched" {
 	const host = terminalHost();
 	const node = host.createElement("text");
 	const st: Style = { color: "cyan" };
-	host.setStyle(node, st);
+	setStyle(host, node, st);
 	assert tn(node).style.color === "cyan", "already an ansi name";
 }
 
 test "paint: a styled node emits its ansi prefix" {
 	const host = terminalHost();
 	const node = host.createElement("text");
-	host.setStyle(node, { color: "#cc0000", fontWeight: "bold" } as Style);
+	setStyle(host, node, { color: "#cc0000", fontWeight: "bold" } as Style);
 	const n = tn(node);
 	n.text = "hi";
 	n.isText = true;
@@ -161,7 +164,7 @@ test "paint: a styled node emits its ansi prefix" {
 test "setStyle: fontStyle italic and textDecorationLine underline reach the ansi style" {
 	const host = terminalHost();
 	const node = host.createElement("text");
-	host.setStyle(node, { fontStyle: "italic", textDecorationLine: "underline" } as Style);
+	setStyle(host, node, { fontStyle: "italic", textDecorationLine: "underline" } as Style);
 	const n = tn(node);
 	assert n.style.italic === true, "fontStyle italic → ansi italic";
 	assert n.style.underline === true, "textDecorationLine underline → ansi underline";
@@ -198,14 +201,14 @@ test "terminalHost: removeAttr restores the style field it drove" {
 	let repaints = 0;
 	const host = terminalHost((): void => { repaints += 1; });
 	const node = host.createElement("text");
-	host.setAttr(node, "color", "red");
-	host.setAttr(node, "bg", "blue");
-	host.setAttr(node, "bold", "true");
-	host.setAttr(node, "dim", "true");
-	host.setAttr(node, "italic", "true");
-	host.setAttr(node, "underline", "true");
+	setAttr(host, node, "color", "red");
+	setAttr(host, node, "bg", "blue");
+	setAttr(host, node, "bold", "true");
+	setAttr(host, node, "dim", "true");
+	setAttr(host, node, "italic", "true");
+	setAttr(host, node, "underline", "true");
 	const before = repaints;
-	for (const name of ["color", "bg", "bold", "dim", "italic", "underline"]) { host.removeAttr(node, name); }
+	for (const name of ["color", "bg", "bold", "dim", "italic", "underline"]) { removeAttr(host, node, name); }
 	const n = tn(node);
 	assert n.style.color === "" && n.style.bg === "", "colours back to unset";
 	assert !n.style.bold && !n.style.dim && !n.style.italic && !n.style.underline, "flags back to off";
@@ -235,7 +238,7 @@ test "paint: a wide character takes two cells" {
 test "paint: a styled line clipped inside a border keeps its escape sequences whole" {
 	const host = terminalHost();
 	const span = host.createElement("span");
-	host.setAttr(span, "color", "red");
+	setAttr(host, span, "color", "red");
 	tn(span).text = "héllo─wide";
 	const root = createTerminalNode("box");
 	root.attrs.set("border", "true");
@@ -246,7 +249,7 @@ test "paint: a styled line clipped inside a border keeps its escape sequences wh
 test "paint: a styled line clipped to a narrower width ends on its reset" {
 	const host = terminalHost();
 	const node = host.createElement("span");
-	host.setAttr(node, "color", "red");
+	setAttr(host, node, "color", "red");
 	tn(node).text = "héllo─wide";
 	assert paintNode(tn(node), 5)[0] === "\x1b[31mhéllo\x1b[0m", "clip happens before styling";
 }
@@ -255,18 +258,18 @@ test "paint: an unknown colour name fails loud, an empty one means no colour" {
 	const host = terminalHost();
 	const node = host.createElement("span");
 	tn(node).text = "x";
-	host.setAttr(node, "bg", "teal");
+	setAttr(host, node, "bg", "teal");
 	let message = "";
 	try { paintNode(tn(node), 5); } catch (e) { message = String(e); }
 	assert message.indexOf("teal") >= 0, "the unknown name is reported";
-	host.setAttr(node, "bg", "");
+	setAttr(host, node, "bg", "");
 	assert paintNode(tn(node), 5)[0] === "x", "empty means unstyled";
 }
 
 test "paint: a bright background uses the +10 code" {
 	const host = terminalHost();
 	const node = host.createElement("span");
-	host.setAttr(node, "bg", "bright-red");
+	setAttr(host, node, "bg", "bright-red");
 	tn(node).text = "x";
 	assert paintNode(tn(node), 5)[0] === "\x1b[101mx\x1b[0m", "bright-red background is 101";
 }
@@ -281,13 +284,13 @@ test "paint: a malformed numeric attribute fails loud" {
 
 test "measureText counts display cells" {
 	const host = terminalHost();
-	assert host.measureText!("日本é", {} as Style).width === 5, "two wide plus one narrow accent";
+	assert measureTextOf(host)!("日本é", {} as Style).width === 5, "two wide plus one narrow accent";
 }
 
 function paintedWith(css: string): string {
 	const host = terminalHost();
 	const node = host.createElement("span");
-	host.setStyle(node, { color: css } as Style);
+	setStyle(host, node, { color: css } as Style);
 	tn(node).text = "x";
 	return paintNode(tn(node), 5)[0];
 }
@@ -322,18 +325,18 @@ test "terminalHost: every mutation reports a change and a read or a create does 
 	assert changes === 2, "insertBefore";
 	host.setText(text, "b");
 	assert changes === 3, "setText";
-	host.setAttr(other, "color", "red");
+	setAttr(host, other, "color", "red");
 	assert changes === 4, "setAttr";
 	const st: Style = { color: "#cc0000" };
-	host.setStyle(other, st);
+	setStyle(host, other, st);
 	assert changes === 5, "setStyle";
-	host.removeAttr(other, "color");
+	removeAttr(host, other, "color");
 	assert changes === 6, "removeAttr";
 	host.removeChild(parent, other);
 	assert changes === 7, "removeChild";
 	host.parentOf(text);
 	host.nextSibling(text);
 	host.firstChild(parent);
-	host.removeAttr(text, "color");
+	removeAttr(host, text, "color");
 	assert changes === 7, "reads and a removal of what was never set report nothing";
 }

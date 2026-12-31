@@ -3,17 +3,18 @@ import { bindText } from "../../src/render/bind";
 import { createUniqueId } from "../../src/core/owner";
 import { createRenderEffect } from "../../src/core/effect";
 import { Cleanup } from "../../src/core/types";
+import { setAttr } from "../../src/render/hostAttrs";
 
 function labelled(label: string): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const id = createUniqueId();
 		const text = host.createElement("label");
-		host.setAttr(text, "for", id);
+		setAttr(host, text, "for", id);
 		const caption = host.createText("");
 		bindText(host, caption, (): string => label);
 		host.append(text, caption);
 		const input = host.createElement("input");
-		host.setAttr(input, "id", id);
+		setAttr(host, input, "id", id);
 		host.insertBefore(parent, text, before);
 		host.insertBefore(parent, input, before);
 	};

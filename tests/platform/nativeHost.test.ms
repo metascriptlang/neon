@@ -46,6 +46,8 @@ import { devDriver } from "../../src/devtools/driver";
 import { ControlSession, handleRequest } from "../../src/devtools/control";
 
 import { sleepAsync } from "std/core/promise";
+import { addEvent } from "../../src/render/hostEvents";
+import { setStyle, setStylePropOf } from "../../src/render/hostStyle";
 
 const PRESS: int32 = 2;
 
@@ -495,8 +497,8 @@ test "native equal-z reorders preserve logical siblings and press state, with a 
 		const native = createNativeHost();
 		const host = native.host;
 		const p = host.createElement("View");
-		host.setStyle(p, { width: 100, height: 100 });
-		host.addEvent(p, "onLayout", (e: NeonEvent): void => {});
+		setStyle(host, p, { width: 100, height: 100 });
+		addEvent(host, p, "onLayout", (e: NeonEvent): void => {});
 		host.append(native.rootNode, p);
 		const parentTag = nmPaintTag(0, 0);
 		let pressed = "";
@@ -504,14 +506,14 @@ test "native equal-z reorders preserve logical siblings and press state, with a 
 		const b = host.createElement("View");
 		const c = host.createElement("View");
 		const box: Style = { position: "absolute", top: 0, left: 0, width: 100, height: 40, zIndex: level };
-		host.setStyle(a, box);
-		host.setStyle(b, box);
-		host.setStyle(c, box);
-		host.addEvent(a, "onPress", (e: NeonEvent): void => { pressed += "a;"; });
+		setStyle(host, a, box);
+		setStyle(host, b, box);
+		setStyle(host, c, box);
+		addEvent(host, a, "onPress", (e: NeonEvent): void => { pressed += "a;"; });
 		const aTag = nmLastPressableTag();
-		host.addEvent(b, "onPress", (e: NeonEvent): void => { pressed += "b;"; });
+		addEvent(host, b, "onPress", (e: NeonEvent): void => { pressed += "b;"; });
 		const bTag = nmLastPressableTag();
-		host.addEvent(c, "onPress", (e: NeonEvent): void => { pressed += "c;"; });
+		addEvent(host, c, "onPress", (e: NeonEvent): void => { pressed += "c;"; });
 		const cTag = nmLastPressableTag();
 		const initialRestacks = nmRestackWrites();
 		host.append(p, a);
@@ -549,13 +551,13 @@ test "native equal-z reorders preserve logical siblings and press state, with a 
 		assert pressed === "c;a;c;b;c;", "a removed upper sibling and its event route cannot take a hit";
 		assert nmPaintTag(parentTag, 0) === aTag && nmPaintTag(parentTag, 1) === cTag, "removal preserves the remaining paint order";
 		const q = host.createElement("View");
-		host.setStyle(q, { position: "absolute", top: 0, left: 0, width: 100, height: 100 });
-		host.addEvent(q, "onLayout", (e: NeonEvent): void => {});
+		setStyle(host, q, { position: "absolute", top: 0, left: 0, width: 100, height: 100 });
+		addEvent(host, q, "onLayout", (e: NeonEvent): void => {});
 		host.append(native.rootNode, q);
 		const nextParentTag = nmPaintTag(0, 1);
 		const d = host.createElement("View");
-		host.setStyle(d, { position: "absolute", top: 0, left: 0, width: 100, height: 40 });
-		host.addEvent(d, "onPress", (e: NeonEvent): void => { pressed += "d;"; });
+		setStyle(host, d, { position: "absolute", top: 0, left: 0, width: 100, height: 40 });
+		addEvent(host, d, "onPress", (e: NeonEvent): void => { pressed += "d;"; });
 		const dTag = nmLastPressableTag();
 		host.append(q, d);
 		const beforeMove = nmDetachWrites();
@@ -565,7 +567,7 @@ test "native equal-z reorders preserve logical siblings and press state, with a 
 			"reparenting updates logical child lists";
 		assert nmPaintTag(parentTag, 0) === aTag && nmPaintTag(nextParentTag, 1) === cTag, "no stale paint entry remains in the old parent";
 		nmTapAt(50, 20);
-		host.setStyle(c, { position: "absolute", top: 0, left: 0, width: 100, height: 40, zIndex: -1 });
+		setStyle(host, c, { position: "absolute", top: 0, left: 0, width: 100, height: 40, zIndex: -1 });
 		assert nmPaintTag(nextParentTag, 0) === cTag && nmPaintTag(nextParentTag, 1) === dTag, "the new parent responds to the moved child's z change";
 		nmTapAt(50, 20);
 		assert pressed === "c;a;c;b;c;c;d;", "reparented routes remain live and respect their new siblings: " + pressed;
@@ -590,20 +592,20 @@ test "native materialized string labels participate in paint order and reuse the
 	const native = createNativeHost();
 	const host = native.host;
 	const p = host.createElement("View");
-	host.setStyle(p, { width: 100, height: 100 });
-	host.addEvent(p, "onLayout", (e: NeonEvent): void => {});
+	setStyle(host, p, { width: 100, height: 100 });
+	addEvent(host, p, "onLayout", (e: NeonEvent): void => {});
 	host.append(native.rootNode, p);
 	const parentTag = nmPaintTag(0, 0);
 	const label = host.createText("label");
 	const upper = host.createElement("View");
-	host.setStyle(upper, { height: 40, zIndex: 10 });
-	host.addEvent(upper, "onPress", (e: NeonEvent): void => {});
+	setStyle(host, upper, { height: 40, zIndex: 10 });
+	addEvent(host, upper, "onPress", (e: NeonEvent): void => {});
 	const upperTag = nmLastPressableTag();
 	host.append(p, upper);
 	host.append(p, label);
 	assert nmPaintTextIndex(parentTag, "label") === 0 && nmPaintTag(parentTag, 1) === upperTag,
 		"materialized labels are zero-z children, not excluded from restacking";
-	host.setStyle(upper, { height: 40 });
+	setStyle(host, upper, { height: 40 });
 	assert nmPaintTextIndex(parentTag, "label") === 1, "resetting the only nonzero z restores logical order";
 	const created = nmViewsCreated();
 	const detached = nmDetachWrites();
@@ -613,7 +615,7 @@ test "native materialized string labels participate in paint order and reuse the
 	host.append(p, label);
 	assert nmPaintTextIndex(parentTag, "label") === 1, "string appends also follow logical equal-z order";
 	const q = host.createElement("View");
-	host.addEvent(q, "onLayout", (e: NeonEvent): void => {});
+	addEvent(host, q, "onLayout", (e: NeonEvent): void => {});
 	host.append(native.rootNode, q);
 	const nextParentTag = nmPaintTag(0, 1);
 	host.insertBefore(q, label, null);
@@ -1379,11 +1381,11 @@ test "setStyleProp repaints a paint field without a layout pass and lays out a l
 	const native = createNativeHost();
 	const host = native.host;
 	const v = host.createElement("View");
-	host.setStyle(v, { width: 100, height: 40 });
-	host.addEvent(v, "onPress", (e: NeonEvent): void => {});
+	setStyle(host, v, { width: 100, height: 40 });
+	addEvent(host, v, "onPress", (e: NeonEvent): void => {});
 	const tag = nmLastPressableTag();
 	host.append(native.rootNode, v);
-	const setProp = host.setStyleProp as (node: HostNode, name: string, value: StyleValue) => void;
+	const setProp = setStylePropOf(host) as (node: HostNode, name: string, value: StyleValue) => void;
 	const passes = nativeLayoutPasses();
 	setProp(v, "opacity", 0.5);
 	setProp(v, "backgroundColor", "rgba(0, 255, 0, 0.5)");

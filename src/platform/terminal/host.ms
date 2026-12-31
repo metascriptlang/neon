@@ -111,43 +111,51 @@ export function terminalHost(
 			markDirty(n);
 			changed();
 		},
-		setAttr: (node: HostNode, name: string, value: string): void => {
-			const n = node as unknown as TerminalNode;
-			applyAttr(n, name, value);
-			if (name === "value") { n.propValue = value; }
-			markDirty(n);
-			changed();
-		},
-		removeAttr: (node: HostNode, name: string): void => {
-			const n = node as unknown as TerminalNode;
-			if (!n.attrs.has(name)) { return; }
-			n.attrs.delete(name);
-			if (name === "value") { n.propValue = null; }
-			const base = makeStyle();
-			match (name) {
-				"color" => { n.style.color = base.color; },
-				"bg" => { n.style.bg = base.bg; },
-				"bold" => { n.style.bold = base.bold; },
-				"dim" => { n.style.dim = base.dim; },
-				"italic" => { n.style.italic = base.italic; },
-				"underline" => { n.style.underline = base.underline; },
-				_ => {},
-			};
-			markDirty(n);
-			changed();
-		},
-		setStyle: (node: HostNode, style: Style): void => {
-			const n = node as unknown as TerminalNode;
-			n.style = asTerminalStyle(style);
-			markDirty(n);
-			changed();
-		},
-		setStyleProp: null,
-		setStyleClass: null,
-		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
-			const n = node as unknown as TerminalNode;
-			const ev: TerminalEvent = { name, handler };
-			n.events.push(ev);
+		features: {
+			setAttr: (node: HostNode, name: string, value: string): void => {
+				const n = node as unknown as TerminalNode;
+				applyAttr(n, name, value);
+				if (name === "value") { n.propValue = value; }
+				markDirty(n);
+				changed();
+			},
+			removeAttr: (node: HostNode, name: string): void => {
+				const n = node as unknown as TerminalNode;
+				if (!n.attrs.has(name)) { return; }
+				n.attrs.delete(name);
+				if (name === "value") { n.propValue = null; }
+				const base = makeStyle();
+				match (name) {
+					"color" => { n.style.color = base.color; },
+					"bg" => { n.style.bg = base.bg; },
+					"bold" => { n.style.bold = base.bold; },
+					"dim" => { n.style.dim = base.dim; },
+					"italic" => { n.style.italic = base.italic; },
+					"underline" => { n.style.underline = base.underline; },
+					_ => {},
+				};
+				markDirty(n);
+				changed();
+			},
+			setStyle: (node: HostNode, style: Style): void => {
+				const n = node as unknown as TerminalNode;
+				n.style = asTerminalStyle(style);
+				markDirty(n);
+				changed();
+			},
+			setStyleProp: null,
+			setStyleClass: null,
+			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+				const n = node as unknown as TerminalNode;
+				const ev: TerminalEvent = { name, handler };
+				n.events.push(ev);
+			},
+			voidArea: null,
+			scrollTo: null,
+			measureText: (text: string, style: Style): TextMeasure => ({ width: cells(text), height: 1, ascender: 1, descender: 0 }),
+			focus: onFocus === null ? null : (node: HostNode, focused: boolean): void => {
+				(onFocus as (n: TerminalNode, focused: boolean) => void)(node as unknown as TerminalNode, focused);
+			},
 		},
 		append: (parent: HostNode, child: HostNode): void => {
 			const p = parent as unknown as TerminalNode;
@@ -226,12 +234,6 @@ export function terminalHost(
 			return n.children[0] as unknown as HostNode;
 		},
 		cloneNode: null,
-		voidArea: null,
-		scrollTo: null,
-		measureText: (text: string, style: Style): TextMeasure => ({ width: cells(text), height: 1, ascender: 1, descender: 0 }),
-		focus: onFocus === null ? null : (node: HostNode, focused: boolean): void => {
-			(onFocus as (n: TerminalNode, focused: boolean) => void)(node as unknown as TerminalNode, focused);
-		},
 	};
 }
 

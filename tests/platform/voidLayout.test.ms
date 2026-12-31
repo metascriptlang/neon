@@ -15,6 +15,8 @@ import {
 import { create, close } from "../../../void/src/void2d/scene";
 import { addFont } from "../../../void/src/void2d/font";
 import { rgba } from "../../../void/src/void2d/types";
+import { addEvent } from "../../src/render/hostEvents";
+import { setStyle } from "../../src/render/hostStyle";
 
 function host(): VoidHost {
 	const font = addFont("../void/assets/font.ttf");
@@ -70,7 +72,7 @@ test "unstyled ScrollView lays out its viewport mask and descendants" {
 	try {
 		const scroll = vh.host.createElement("scrollview") as VoidNode;
 		const inner = vh.host.createElement("view") as VoidNode;
-		vh.host.setStyle(inner, { width: 90, height: 60 });
+		setStyle(vh.host, inner, { width: 90, height: 60 });
 		vh.host.append(vh.root, scroll);
 		vh.host.append(scroll, inner);
 		vh.layout(320.0, 200.0);
@@ -92,7 +94,7 @@ test "createElement defaults leave manual nodes outside Yoga and lay out the str
 		vh.host.append(vh.root, manual);
 		const ui = vh.host.createElement("holder") as VoidNode;
 		vh.host.append(vh.root, ui);
-		vh.host.setStyle(ui, { height: 25 });
+		setStyle(vh.host, ui, { height: 25 });
 		const first = vh.host.createText("first") as VoidNode;
 		const second = vh.host.createText("second") as VoidNode;
 		vh.host.append(ui, first);
@@ -116,7 +118,7 @@ test "an unstyled UI island under raw content lays out without moving raw nodes"
 		vh.host.append(vh.root, raw);
 		const ui = vh.host.createElement("view") as VoidNode;
 		const inner = vh.host.createElement("view") as VoidNode;
-		vh.host.setStyle(inner, { width: 80, height: 30 });
+		setStyle(vh.host, inner, { width: 80, height: 30 });
 		vh.host.append(raw, ui);
 		vh.host.append(ui, inner);
 		const rawLabel = new VoidNode(
@@ -142,11 +144,11 @@ test "every onLayout listener of one node hears each change of its box, and none
 	const node = vh.host.createElement("view");
 	const heard: string[] = [];
 	for (const name of ["first", "second"]) {
-		vh.host.addEvent(node, "onLayout", (e: NeonEvent): void => { heard.push(`${name} ${e.width}`); });
+		addEvent(vh.host, node, "onLayout", (e: NeonEvent): void => { heard.push(`${name} ${e.width}`); });
 	}
 	vh.host.append(vh.root, node);
 	for (const width of [120, 120, 80]) {
-		vh.host.setStyle(node, { ...emptyStyle(), width: width, height: 10 });
+		setStyle(vh.host, node, { ...emptyStyle(), width: width, height: 10 });
 		vh.layout(320.0, 200.0);
 	}
 	assert heard.join(", ") === "first 120, second 120, first 80, second 80", heard.join(", ");

@@ -58,6 +58,7 @@ import { WindowPointerLock } from "./pointerLock";
 import { PointerLockHost, exitLock } from "../../render/pointerLock";
 import { AreaFace, getAreaFaceContext } from "./areaFace";
 import { AreaImage } from "./areaImage";
+import { addEvent } from "../../render/hostEvents";
 
 export interface WindowArea {
 	vh: VoidHost;
@@ -196,7 +197,7 @@ function applyAreaStyle(vh: VoidHost, style: Style): void {
 }
 
 function areaLock(vh: VoidHost, node: HostNode): { host: PointerLockHost, node: unknown } | null {
-	const host = vh.host.pointerLock;
+	const host = vh.host.features.pointerLock;
 	return host === null ? null : { host: host as PointerLockHost, node };
 }
 
@@ -236,8 +237,8 @@ export function openWindowArea(w: AreaWindow): VoidArea {
 		capturing: false,
 		subs: [],
 	};
-	vh.host.voidArea = (node: HostNode): VoidArea => openSubArea(area, node);
-	vh.host.addEvent(vh.root, "onPointerLockChange", (e: NeonEvent): void => { hub.pointerLockChanged(); });
+	vh.host.features.voidArea = (node: HostNode): VoidArea => openSubArea(area, node);
+	addEvent(vh.host, vh.root, "onPointerLockChange", (e: NeonEvent): void => { hub.pointerLockChanged(); });
 	w.opened(area);
 	const leaveWaits = layOutLoadsWith((): void => {
 		const _awaited = settleLoads();
@@ -468,8 +469,8 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 			own.resize({ pixelWidth: width, pixelHeight: height, scale: a.scale });
 		}
 	};
-	a.vh.host.addEvent(node, "onLayout", (e: NeonEvent): void => { measure(); });
-	a.vh.host.addEvent(node, "onPointerLockChange", (e: NeonEvent): void => { own.pointerLockChanged(); });
+	addEvent(a.vh.host, node, "onLayout", (e: NeonEvent): void => { measure(); });
+	addEvent(a.vh.host, node, "onPointerLockChange", (e: NeonEvent): void => { own.pointerLockChanged(); });
 	a.subs.push(s);
 	return {
 		host: a.vh.host,
@@ -553,19 +554,24 @@ export function windowHost(w: AreaWindow): Host {
 		setText: (node: HostNode, s: string): void => {
 			if (s !== "") { refuse(`text "${s}" cannot be set on the window`); }
 		},
-		setAttr: (node: HostNode, name: string, value: string): void => {},
-		removeAttr: (node: HostNode, name: string): void => {},
-		setStyle: (node: HostNode, style: Style): void => {
-			pendingStyle = style;
-			if (current !== null) {
-				applyAreaStyle((current as WindowArea).vh, style);
-				w.requestFrame();
-			}
-		},
-		setStyleProp: null,
-		setStyleClass: null,
-		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
-			refuse(`${name} on the window element`);
+		features: {
+			setAttr: (node: HostNode, name: string, value: string): void => {},
+			removeAttr: (node: HostNode, name: string): void => {},
+			setStyle: (node: HostNode, style: Style): void => {
+				pendingStyle = style;
+				if (current !== null) {
+					applyAreaStyle((current as WindowArea).vh, style);
+					w.requestFrame();
+				}
+			},
+			setStyleProp: null,
+			setStyleClass: null,
+			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+				refuse(`${name} on the window element`);
+			},
+			voidArea: openArea,
+			scrollTo: null,
+			measureText: null,
 		},
 		append: (parent: HostNode, child: HostNode): void => { placeChild(parent, child, null); },
 		insertBefore: placeChild,
@@ -596,9 +602,6 @@ export function windowHost(w: AreaWindow): Host {
 			return n.children.length > 0 ? n.children[0] as unknown as HostNode : null;
 		},
 		cloneNode: null,
-		voidArea: openArea,
-		scrollTo: null,
-		measureText: null,
 	};
 }
 
@@ -644,7 +647,7 @@ function leavesLock(a: WindowArea, e: AreaKeyEvent, code: string): boolean {
 export function deliverKey(a: WindowArea, e: AreaKeyEvent, code: string): NeonEvent {
 	if (leavesLock(a, e, code)) {
 		drainInput(a);
-		flush((): void => { exitLock(a.vh.host.pointerLock, a.vh.pointerLock()); });
+		flush((): void => { exitLock(a.vh.host.features.pointerLock, a.vh.pointerLock()); });
 		return areaKeyEvent(e, code, a.composing);
 	}
 	const ev = areaKeyEvent(e, code, a.composing);

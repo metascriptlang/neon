@@ -1445,43 +1445,72 @@ function nativeHostOf(r: NativeRoot): NativeHost {
 				requestLayout(r);
 			}
 		},
-		setAttr: (node: HostNode, name: string, value: string): void => {
-			writeProp(r, node as unknown as NativeNode, name, value);
-		},
-		removeAttr: (node: HostNode, name: string): void => {
-			writeProp(r, node as unknown as NativeNode, name, "");
-		},
-		setStyle: (node: HostNode, style: Style): void => {
-			writeStyle(r, node as unknown as NativeNode, style);
-		},
-		setStyleProp: (node: HostNode, name: string, value: StyleValue): void => {
-			const n = node as unknown as NativeNode;
-			const style: Style = n.styleCache !== null ? n.styleCache as Style : {};
-			setStyleField(style, name, value);
-			n.styleCache = style;
-			if (!paintOnly(n, name, style)) { writeStyle(r, n, style); }
-		},
-		setStyleClass: null,
-		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
-			const n = node as unknown as NativeNode;
-			ensureTag(n);
-			eventRegistry.add(n.eventTag, name, handler);
-			if (name === "onPress" && n.view !== null) {
-				niViewSetPressable(n.view);
-				n.pressable = true;
-			}
-			if (name === "onLayout" && r.layoutNodes.indexOf(n) < 0) { r.layoutNodes.push(n); }
-		},
-		addEventPhases: (node: HostNode, name: string, lifecycle: (e: NeonEvent) => void,
-			listener: (e: NeonEvent) => void): void => {
-			const n = node as unknown as NativeNode;
-			ensureTag(n);
-			eventRegistry.addPhases(n.eventTag, name, lifecycle, listener);
-			if (name === "onPress" && n.view !== null) {
-				niViewSetPressable(n.view);
-				n.pressable = true;
-			}
-			if (name === "onLayout" && r.layoutNodes.indexOf(n) < 0) { r.layoutNodes.push(n); }
+		features: {
+			setAttr: (node: HostNode, name: string, value: string): void => {
+				writeProp(r, node as unknown as NativeNode, name, value);
+			},
+			removeAttr: (node: HostNode, name: string): void => {
+				writeProp(r, node as unknown as NativeNode, name, "");
+			},
+			setStyle: (node: HostNode, style: Style): void => {
+				writeStyle(r, node as unknown as NativeNode, style);
+			},
+			setStyleProp: (node: HostNode, name: string, value: StyleValue): void => {
+				const n = node as unknown as NativeNode;
+				const style: Style = n.styleCache !== null ? n.styleCache as Style : {};
+				setStyleField(style, name, value);
+				n.styleCache = style;
+				if (!paintOnly(n, name, style)) { writeStyle(r, n, style); }
+			},
+			setStyleClass: null,
+			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+				const n = node as unknown as NativeNode;
+				ensureTag(n);
+				eventRegistry.add(n.eventTag, name, handler);
+				if (name === "onPress" && n.view !== null) {
+					niViewSetPressable(n.view);
+					n.pressable = true;
+				}
+				if (name === "onLayout" && r.layoutNodes.indexOf(n) < 0) { r.layoutNodes.push(n); }
+			},
+			addEventPhases: (node: HostNode, name: string, lifecycle: (e: NeonEvent) => void,
+				listener: (e: NeonEvent) => void): void => {
+				const n = node as unknown as NativeNode;
+				ensureTag(n);
+				eventRegistry.addPhases(n.eventTag, name, lifecycle, listener);
+				if (name === "onPress" && n.view !== null) {
+					niViewSetPressable(n.view);
+					n.pressable = true;
+				}
+				if (name === "onLayout" && r.layoutNodes.indexOf(n) < 0) { r.layoutNodes.push(n); }
+			},
+			voidArea: voidAreas === null ? null : openVoidArea,
+			paragraph: (host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null): void => {
+				spanParagraph(spansTo, node, kids, spans);
+			},
+			measureInWindow: (node: HostNode): Result<MeasureRect, MeasureError> => measureNativeWindow(node as unknown as NativeNode, r, ownedNode),
+			measureLayout: (node: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> => measureNativeLayout(node as unknown as NativeNode, ancestor as unknown as NativeNode, r, ownedNode),
+			overlayRoot: (node: HostNode): HostNode => r.node as unknown as HostNode,
+			focus: (node: HostNode, focused: boolean): void => {
+				const n = node as unknown as NativeNode;
+				if (!n.isInput || n.view === null) { throw "native host: focus needs a mounted text input"; }
+				niSetFocused(n.view, focused ? 1 : 0);
+			},
+			accessibilityFocus: nativeAccessibilityFocus(),
+			scrollTo: (node: HostNode, x: number, y: number, animated: boolean): void => {
+				const n = node as unknown as NativeNode;
+				if (!n.isScroll || n.view === null) { throw "native host: scrollTo needs a mounted scroll view"; }
+				niScrollTo(n.view, x as float32, y as float32, animated ? 1 : 0);
+			},
+			measureText: null,
+			setResponder: (node: HostNode | null, blockNativeResponder: boolean): void => {
+				if (node === null) {
+					niClearResponder();
+					return;
+				}
+				const n = node as unknown as NativeNode;
+				if (n.view !== null) { niSetResponder(n.view, blockNativeResponder ? 1 : 0); }
+			},
 		},
 		append: (parent: HostNode, child: HostNode): void => {
 			const p = parent as unknown as NativeNode;
@@ -1582,33 +1611,6 @@ function nativeHostOf(r: NativeRoot): NativeHost {
 			return tree.childrenOf(n)[0] as unknown as HostNode;
 		},
 		cloneNode: null,
-		voidArea: voidAreas === null ? null : openVoidArea,
-		paragraph: (host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null): void => {
-			spanParagraph(spansTo, node, kids, spans);
-		},
-		measureInWindow: (node: HostNode): Result<MeasureRect, MeasureError> => measureNativeWindow(node as unknown as NativeNode, r, ownedNode),
-		measureLayout: (node: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> => measureNativeLayout(node as unknown as NativeNode, ancestor as unknown as NativeNode, r, ownedNode),
-		overlayRoot: (node: HostNode): HostNode => r.node as unknown as HostNode,
-		focus: (node: HostNode, focused: boolean): void => {
-			const n = node as unknown as NativeNode;
-			if (!n.isInput || n.view === null) { throw "native host: focus needs a mounted text input"; }
-			niSetFocused(n.view, focused ? 1 : 0);
-		},
-		accessibilityFocus: nativeAccessibilityFocus(),
-		scrollTo: (node: HostNode, x: number, y: number, animated: boolean): void => {
-			const n = node as unknown as NativeNode;
-			if (!n.isScroll || n.view === null) { throw "native host: scrollTo needs a mounted scroll view"; }
-			niScrollTo(n.view, x as float32, y as float32, animated ? 1 : 0);
-		},
-		measureText: null,
-		setResponder: (node: HostNode | null, blockNativeResponder: boolean): void => {
-			if (node === null) {
-				niClearResponder();
-				return;
-			}
-			const n = node as unknown as NativeNode;
-			if (n.view !== null) { niSetResponder(n.view, blockNativeResponder ? 1 : 0); }
-		},
 	};
 
 	return {

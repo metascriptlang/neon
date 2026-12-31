@@ -8,7 +8,7 @@ import { Switch } from "../../src/components/switch";
 
 test "primitive refs expose portable handles without changing node identity" {
 	const host = mockHost();
-	host.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 1, y: 2, width: 3, height: 4 });
+	host.features.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 1, y: 2, width: 3, height: 4 });
 	const handles: ElementHandle[] = [];
 	const grab = (h: ElementHandle): void => { handles.push(h); };
 	const root = mockNode("root");
@@ -34,7 +34,7 @@ test "AccessibilityInfo.setAccessibilityFocus hands the host the node, and ignor
 	const dispose = render(element(<View><View ref={grab} /><Text ref={grab}>t</Text></View>), host, root as unknown as HostNode);
 	AccessibilityInfo.setAccessibilityFocus(handles[0]);
 	const got: HostNode[] = [];
-	host.accessibilityFocus = (node: HostNode): void => { got.push(node); };
+	host.features.accessibilityFocus = (node: HostNode): void => { got.push(node); };
 	AccessibilityInfo.setAccessibilityFocus(handles[0]);
 	AccessibilityInfo.setAccessibilityFocus(handles[1]);
 	assert got.length === 2 && got[0] === handles[0].node && got[1] === handles[1].node, "each call carries its own node";
@@ -45,7 +45,7 @@ test "AccessibilityInfo.setAccessibilityFocus hands the host the node, and ignor
 
 test "Image and Switch refs share the portable measurement handle" {
 	const host = mockHost();
-	host.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 0, y: 0, width: 20, height: 30 });
+	host.features.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 0, y: 0, width: 20, height: 30 });
 	const handles: ElementHandle[] = [];
 	const root = mockNode("root");
 	const dispose = render(element(<View>
@@ -63,7 +63,7 @@ test "Image and Switch refs share the portable measurement handle" {
 
 test "specialized input and scroll handles also support measurement" {
 	const host = mockHost();
-	host.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 0, y: 0, width: 20, height: 30 });
+	host.features.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 0, y: 0, width: 20, height: 30 });
 	const inputs: TextInputHandle[] = [];
 	const scrolls: ScrollViewHandle[] = [];
 	const root = mockNode("root");
@@ -86,11 +86,11 @@ test "one ViewHandle keeps focus and both measurements under the same lifetime" 
 	const handles: ViewHandle[] = [];
 	let log = "";
 	let measured = 0;
-	host.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => {
+	host.features.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => {
 		assert node === handles[0].node;
 		return Result.ok({ x: 10, y: 20, width: 30, height: 40 });
 	};
-	host.measureLayout = (node: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> => {
+	host.features.measureLayout = (node: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> => {
 		assert node === handles[0].node && ancestor === handles[1].node;
 		return Result.ok({ x: 4, y: 5, width: 30, height: 40 });
 	};
@@ -125,7 +125,7 @@ test "one ViewHandle keeps focus and both measurements under the same lifetime" 
 
 test "Text, Pressable, Image and Switch hand their ref a View's handle that knows when it unmounts" {
 	const host = mockHost();
-	host.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 1, y: 2, width: 3, height: 4 });
+	host.features.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 1, y: 2, width: 3, height: 4 });
 	const handles: ViewHandle[] = [];
 	const keep = (h: ViewHandle): void => { handles.push(h); };
 	const root = mockNode("root");

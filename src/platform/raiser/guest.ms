@@ -237,13 +237,34 @@ function bridgeHost(r: GuestRoot): Host {
 		},
 		createText: (s: string): HostNode => remote(r, uiCreateText(key, s)) as HostNode,
 		setText: (node: HostNode, s: string): void => { uiSetText(key, handleOf(node), s); },
-		setAttr: (node: HostNode, name: string, value: string): void => { uiSetAttr(key, handleOf(node), name, value); },
-		removeAttr: (node: HostNode, name: string): void => { uiRemoveAttr(key, handleOf(node), name); },
-		setStyle: (node: HostNode, style: Style): void => { uiSetStyle(key, handleOf(node), style); },
-		setStyleProp: null,
-		setStyleClass: null,
-		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
-			addHandler(r, node, name, handler);
+		features: {
+			setAttr: (node: HostNode, name: string, value: string): void => { uiSetAttr(key, handleOf(node), name, value); },
+			removeAttr: (node: HostNode, name: string): void => { uiRemoveAttr(key, handleOf(node), name); },
+			setStyle: (node: HostNode, style: Style): void => { uiSetStyle(key, handleOf(node), style); },
+			setStyleProp: null,
+			setStyleClass: null,
+			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+				addHandler(r, node, name, handler);
+			},
+			voidArea: can(capabilities, CAN_VOID_AREA) ? (node: HostNode): VoidArea => openArea(r, node) : null,
+			scrollTo: can(capabilities, CAN_SCROLL_TO) ? (node: HostNode, x: number, y: number, animated: boolean): void => {
+				uiScrollTo(key, handleOf(node), x, y, animated);
+			} : null,
+			measureText: can(capabilities, CAN_MEASURE_TEXT) ? (text: string, style: Style): TextMeasure => {
+				const m = uiMeasureText(key, text, style);
+				return { width: m[0], height: m[1], ascender: m[2], descender: m[3] };
+			} : null,
+			focus: can(capabilities, CAN_FOCUS) ? (node: HostNode, focused: boolean): void => {
+				uiFocus(key, handleOf(node), focused);
+			} : null,
+			pointerLock: can(capabilities, CAN_POINTER_LOCK) ? bridgeLock(r) : null,
+			measureInWindow: can(capabilities, CAN_MEASURE_IN_WINDOW) ? (node: HostNode): Result<MeasureRect, MeasureError> =>
+				measured(uiMeasure(key, handleOf(node), NO_NODE)) : null,
+			measureLayout: can(capabilities, CAN_MEASURE_LAYOUT) ? (node: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> =>
+				measured(uiMeasure(key, handleOf(node), handleOf(ancestor))) : null,
+			paragraph: can(capabilities, CAN_PARAGRAPH) ? (host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null): void => {
+				spanParagraph((target: HostNode, delivered: TextSpan[]): void => { deliver(r, target, delivered); }, node, kids, spans);
+			} : null,
 		},
 		append: (parent: HostNode, child: HostNode): void => { uiAppend(key, handleOf(parent), handleOf(child)); },
 		insertBefore: (parent: HostNode, node: HostNode, before: HostNode | null): void => {
@@ -257,27 +278,8 @@ function bridgeHost(r: GuestRoot): Host {
 		nextSibling: (node: HostNode): HostNode | null => remote(r, uiNextSibling(key, handleOf(node))),
 		firstChild: (node: HostNode): HostNode | null => remote(r, uiFirstChild(key, handleOf(node))),
 		cloneNode: null,
-		voidArea: can(capabilities, CAN_VOID_AREA) ? (node: HostNode): VoidArea => openArea(r, node) : null,
-		scrollTo: can(capabilities, CAN_SCROLL_TO) ? (node: HostNode, x: number, y: number, animated: boolean): void => {
-			uiScrollTo(key, handleOf(node), x, y, animated);
-		} : null,
-		measureText: can(capabilities, CAN_MEASURE_TEXT) ? (text: string, style: Style): TextMeasure => {
-			const m = uiMeasureText(key, text, style);
-			return { width: m[0], height: m[1], ascender: m[2], descender: m[3] };
-		} : null,
-		focus: can(capabilities, CAN_FOCUS) ? (node: HostNode, focused: boolean): void => {
-			uiFocus(key, handleOf(node), focused);
-		} : null,
-		pointerLock: can(capabilities, CAN_POINTER_LOCK) ? bridgeLock(r) : null,
-		measureInWindow: can(capabilities, CAN_MEASURE_IN_WINDOW) ? (node: HostNode): Result<MeasureRect, MeasureError> =>
-			measured(uiMeasure(key, handleOf(node), NO_NODE)) : null,
-		measureLayout: can(capabilities, CAN_MEASURE_LAYOUT) ? (node: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> =>
-			measured(uiMeasure(key, handleOf(node), handleOf(ancestor))) : null,
-		paragraph: can(capabilities, CAN_PARAGRAPH) ? (host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null): void => {
-			spanParagraph((target: HostNode, delivered: TextSpan[]): void => { deliver(r, target, delivered); }, node, kids, spans);
-		} : null,
 	};
-	host.overlayRoot = overlayLayer(host, remote(r, REGION) as HostNode);
+	host.features.overlayRoot = overlayLayer(host, remote(r, REGION) as HostNode);
 	return host;
 }
 

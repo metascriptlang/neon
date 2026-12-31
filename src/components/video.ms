@@ -6,6 +6,7 @@ import { onCleanup } from "../core/cleanup";
 import { Host, HostNode } from "../render/hostTypes";
 import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/node";
 import { AccessibilityProps, accessibilityAttrs } from "./primitives";
+import { setAttr } from "../render/hostAttrs";
 
 when (js && !server) {
 	import "../platform/browser/media";
@@ -82,7 +83,7 @@ class VideoSlot {
 		if (!this.mounted || this.host === null || this.node === null) {
 			throw new Error(`Video.${name} was called while the Video is not mounted`);
 		}
-		(this.host as Host).setAttr(this.node as HostNode, "command", name + "\x1f" + argument);
+		setAttr(this.host as Host, this.node as HostNode, "command", name + "\x1f" + argument);
 	}
 }
 

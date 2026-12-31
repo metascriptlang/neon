@@ -5,9 +5,10 @@ import { Style } from "../../src/render/style";
 import { Host, HostNode, MockNode, mockNode, mockHost, render, mockToString } from "../../src/render/host";
 import { Text, TextInput, View } from "../../src/components/primitives";
 import { InputAccessoryView, inputAccessoryViewNode } from "../../src/components/inputAccessoryView";
+import { overlayRootOf } from "../../src/render/portal";
 
 function overlayOf(host: Host): MockNode {
-	return (host.overlayRoot as (n: HostNode) => HostNode)(mockNode("any") as unknown as HostNode) as unknown as MockNode;
+	return (overlayRootOf(host) as (n: HostNode) => HostNode)(mockNode("any") as unknown as HostNode) as unknown as MockNode;
 }
 
 test "InputAccessoryView renders nothing off iOS, as RN does on Android" {

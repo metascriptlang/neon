@@ -19,12 +19,7 @@ function countingHost(): Host {
 		createElement: h.createElement,
 		createText: h.createText,
 		setText: h.setText,
-		setAttr: h.setAttr,
-		removeAttr: h.removeAttr,
-		setStyle: h.setStyle,
-		setStyleProp: h.setStyleProp,
-		setStyleClass: h.setStyleClass,
-		addEvent: h.addEvent,
+		features: h.features,
 		append: h.append,
 		insertBefore: (p: HostNode, n: HostNode, ref: HostNode | null): void => { inserts = inserts + 1; h.insertBefore(p, n, ref); },
 		removeChild: (p: HostNode, n: HostNode): void => { removes = removes + 1; h.removeChild(p, n); },
@@ -33,9 +28,6 @@ function countingHost(): Host {
 		release: h.release,
 		firstChild: h.firstChild,
 		cloneNode: null,
-		voidArea: null,
-		scrollTo: null,
-		measureText: null,
 	};
 }
 

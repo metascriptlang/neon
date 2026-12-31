@@ -1,0 +1,4 @@
+import { HostNode } from "../../render/hostTypes";
+import { documentBody } from "./dom";
+
+export function domOverlayRoot(node: HostNode): HostNode { return documentBody(); }

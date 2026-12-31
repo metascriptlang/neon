@@ -10,10 +10,11 @@ import { bindAttr, bindStyleAll } from "../../render/bind";
 import { place } from "../../render/reconcile";
 import { AccessibilityProps, ViewHandle, accessibilityAttrs, stringAttr, viewGrab, viewMount, viewRef } from "../primitives";
 import { SvgScene, encodeScene, sceneChanged, sceneHost } from "./scene";
+import { setAttr } from "../../render/hostAttrs";
+import { addEvent } from "../../render/hostEvents";
+import { svgTag } from "../../render/hostSvg";
 
-when (js && !server) {
-	import "../../platform/browser/svg";
-} else when (c && !server && (ios || android || (macos && !testBuild))) {
+when (c && !server && (ios || android || (macos && !testBuild))) {
 	import "../../platform/native/svg";
 }
 
@@ -419,10 +420,10 @@ export function Svg(props: SvgProps): NeonNode {
 	const handle = viewRef(props.ref);
 	const ref = viewGrab(handle);
 	return viewMount(handle, (host: Host, parent: HostNode, before: HostNode | null): void => {
-		const node = host.createElement("svg");
+		const node = host.createElement(svgTag());
 		for (const a of hostAttrs) { bindAttr(host, node, a.name, a.dyn); }
 		bindStyleAll(host, node, (): Style => svgStyle(width, height, style));
-		for (const e of events) { host.addEvent(node, e.name, e.handler); }
+		for (const e of events) { addEvent(host, node, e.name, e.handler); }
 		const scene = new SvgScene();
 		const inner = sceneHost(scene);
 		const root = scene.root as unknown as HostNode;
@@ -438,7 +439,7 @@ export function Svg(props: SvgProps): NeonNode {
 			if (written && list === last) { return; }
 			written = true;
 			last = list;
-			host.setAttr(node, "displayList", list);
+			setAttr(host, node, "displayList", list);
 		};
 		sceneChanged(scene);
 		if (ref !== null) { (ref as RefFn)(node); }

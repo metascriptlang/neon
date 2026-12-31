@@ -5,6 +5,7 @@ import { render, mockHost, mockNode, mockToString, fireEvent, Host, HostNode, Mo
 import { onCleanup } from "../../src/core/cleanup";
 import { Show } from "../../src/macros/ui/flow";
 import { flush } from "../../src/core/runtime";
+import { setAttr } from "../../src/render/hostAttrs";
 
 // D2 attr classification: string literal → static attr, on* → event, any other
 // expr → dynAttr thunk (same rule as dynText for expression children).
@@ -17,13 +18,15 @@ function writeCountingHost(attrWrites: number[], textWrites: number[]): Host {
 			textWrites[0] = textWrites[0] + 1;
 			h.setText(node, value);
 		},
-		setAttr: (node: HostNode, name: string, value: string): void => {
-			attrWrites[0] = attrWrites[0] + 1;
-			h.setAttr(node, name, value);
+		features: {
+			...h.features,
+			setAttr: (node: HostNode, name: string, value: string): void => {
+				attrWrites[0] = attrWrites[0] + 1;
+				setAttr(h, node, name, value);
+			},
 		},
-		removeAttr: h.removeAttr, setStyle: h.setStyle, setStyleProp: h.setStyleProp, setStyleClass: h.setStyleClass, addEvent: h.addEvent,
 		append: h.append, insertBefore: h.insertBefore, removeChild: h.removeChild, parentOf: h.parentOf, release: h.release,
-		nextSibling: h.nextSibling, firstChild: h.firstChild, cloneNode: h.cloneNode, voidArea: h.voidArea, scrollTo: h.scrollTo, measureText: h.measureText,
+		nextSibling: h.nextSibling, firstChild: h.firstChild, cloneNode: h.cloneNode,
 	};
 }
 

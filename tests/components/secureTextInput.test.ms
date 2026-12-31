@@ -12,10 +12,10 @@ function secureMultilineDiagnostic(message: string): boolean {
 test "secure multiline value is rejected before any host value write or ref" {
 	const root = mockNode("root");
 	const host = mockHost();
-	const setAttr = host.setAttr;
+	const setAttr = host.features.setAttr!;
 	let secretWrites = 0;
 	let refs = 0;
-	host.setAttr = (node: HostNode, name: string, value: string): void => {
+	host.features.setAttr = (node: HostNode, name: string, value: string): void => {
 		if (value.indexOf("private-token") >= 0) { secretWrites += 1; }
 		setAttr(node, name, value);
 	};
@@ -104,9 +104,9 @@ test "a secure single-line host rejects requested multiline changes alone and wi
 		const [value, setValue] = createSignal("original");
 		const root = mockNode("root");
 		const host = mockHost();
-		const setAttr = host.setAttr;
+		const setAttr = host.features.setAttr!;
 		let secretWrites = 0;
-		host.setAttr = (node: HostNode, name: string, text: string): void => {
+		host.features.setAttr = (node: HostNode, name: string, text: string): void => {
 			if (text.indexOf("private-token") >= 0) { secretWrites += 1; }
 			setAttr(node, name, text);
 		};

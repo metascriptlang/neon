@@ -123,7 +123,7 @@ test "scrollTo after the ScrollView unmounted fails loud" {
 
 test "scrollTo on a host without the capability fails loud" {
 	const host = mockHost();
-	host.scrollTo = null;
+	host.features.scrollTo = null;
 	const root: MockNode = mockNode("root");
 	const handles: ScrollViewHandle[] = [];
 	render(element(<ScrollView ref={(x: ScrollViewHandle): void => { handles.push(x); }}><Text>a</Text></ScrollView>), host, root as unknown as HostNode);
@@ -278,8 +278,8 @@ test "a class-enabled reusable ScrollView keeps one binding per live mount and r
 	let writes = 0;
 	let counts = "";
 	const host = mockHost();
-	const write = host.setAttr;
-	host.setAttr = (node: HostNode, attr: string, value: string): void => {
+	const write = host.features.setAttr!;
+	host.features.setAttr = (node: HostNode, attr: string, value: string): void => {
 		if (attr === "class") { writes += 1; }
 		write(node, attr, value);
 	};

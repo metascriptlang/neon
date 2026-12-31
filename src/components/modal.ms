@@ -7,6 +7,7 @@ import { Show } from "../macros/ui/flow";
 import { NeonNode, VAttr, VEvent, dynAttr, evt } from "../render/node";
 import { Host, HostNode } from "../render/hostTypes";
 import { portalNode } from "../render/portal";
+import { modalTag } from "../render/hostModal";
 
 when (c && !server && (ios || android || (macos && !testBuild) || (windows && !testBuild))) {
 	import "../platform/native/modal";
@@ -51,7 +52,7 @@ export function Modal(props: ModalProps): NeonNode {
 	if (onRequestClose !== null) {
 		events.push(evt("onRequestClose", (e: NeonEvent): void => { (onRequestClose as () => void)(); }));
 	}
-	const sheet = portalNode(null, "modal", attrs, events, style as () => Style, props.children);
+	const sheet = portalNode(null, modalTag(), attrs, events, style as () => Style, props.children);
 	const presented: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => {
 		sheet(host, parent, before);
 		if (onShow !== null) {

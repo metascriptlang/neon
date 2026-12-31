@@ -1,0 +1,93 @@
+import { NeonEvent, eventType } from "../../render/event";
+import { HostNode } from "../../render/hostTypes";
+import { DomEvent, Node, installTouchHeard, keep, liftedAt, window } from "./dom";
+import { domEvent } from "./domPress";
+import { addTagEvent } from "./domTags";
+
+interface DomTouchRoute {
+	type: string;
+	handler: (e: NeonEvent) => void;
+}
+
+const touchRoutes = new Map<Node, DomTouchRoute[]>();
+
+let touchElements: Node[] = [];
+
+let touchPointer: number = -1;
+
+let touchWatching = false;
+
+function fireTouchRoutes(el: Node, type: string, de: DomEvent): boolean {
+	if (!touchRoutes.has(el)) { return false; }
+	let stopped = false;
+	for (const route of (touchRoutes.get(el) as DomTouchRoute[]).slice(0)) {
+		if (route.type !== type) { continue; }
+		const ev = domEvent(type, de);
+		ev.x = de.clientX;
+		ev.y = de.clientY;
+		route.handler(ev);
+		stopped = stopped || ev.propagationStopped;
+	}
+	return stopped;
+}
+
+function tellTouch(touched: Node[], type: string, de: DomEvent): void {
+	for (const el of touched) {
+		if (fireTouchRoutes(el, type, de)) { return; }
+	}
+}
+
+function endTouches(type: string, de: DomEvent): void {
+	const touched = touchElements;
+	touchElements = [];
+	touchPointer = -1;
+	tellTouch(touched, type, de);
+}
+
+function hearTouches(de: DomEvent): void {
+	if (!touchWatching) { return; }
+	if (de.type === "pointerdown") {
+		const touched = de.composedPath().filter((el: Node): boolean => touchRoutes.has(el));
+		if (touched.length === 0) { return; }
+		touchElements = touched;
+		touchPointer = de.pointerId;
+		tellTouch(touched, "touchstart", de);
+	} else if (de.type === "pointermove") {
+		tellTouch(touchElements, "touchmove", de);
+	} else if (de.type === "pointerup") {
+		liftedAt(de.timeStamp);
+		endTouches("touchend", de);
+	} else if (de.type === "pointercancel") {
+		endTouches("touchcancel", de);
+	}
+}
+
+// RN-web's responder listens on the document: a touch keeps reaching the views it
+// started on after the pointer leaves them.
+function watchTouches(): void {
+	if (touchWatching) { return; }
+	touchWatching = true;
+	installTouchHeard(hearTouches);
+	for (const heard of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) { window.addEventListener(heard, hearTouches); }
+}
+
+export function domAddTouch(node: HostNode, name: string, handler: (e: NeonEvent) => void): void {
+	const type = eventType(name);
+	if (addTagEvent(node, type, handler)) { return; }
+	const el = node as unknown as Node;
+	watchTouches();
+	if (!touchRoutes.has(el)) {
+		touchRoutes.set(el, []);
+		keep(el, (): void => { touchRoutes.delete(el); });
+	}
+	(touchRoutes.get(el) as DomTouchRoute[]).push({ type, handler });
+}
+
+export function domSetResponder(node: HostNode | null, blockNativeResponder: boolean): void {
+	if (node === null || touchPointer < 0) { return; }
+	try {
+		(node as unknown as Node).setPointerCapture(touchPointer);
+	} catch (e) {
+		touchPointer = -1;
+	}
+}

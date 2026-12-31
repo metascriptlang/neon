@@ -1,6 +1,6 @@
 // A reactive variant selection (docs/STYLE.md §2, §6): the style expression is
 // a CALL, so the call-based rule routes the whole expression through one
-// effect (withDynStyleAll → host.setStyle). A static selection pays the same
+// effect (withDynStyleAll → host.features.setStyle). A static selection pays the same
 // single effect that never re-fires — a false positive by design, never a
 // frozen snapshot.
 

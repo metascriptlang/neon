@@ -14,6 +14,7 @@ import { accessor, createSignal } from "../../src/core/signal";
 import { flush } from "../../src/core/runtime";
 import { AssetUrl, assetUrlScope } from "../../src/render/assetScope";
 import { sleepAsync } from "std/core/promise";
+import { setAttr } from "../../src/render/hostAttrs";
 
 const MISSING = "tests/platform/fixtures/missing.png";
 const GREEN = "tests/device/assets/green.png";
@@ -149,12 +150,12 @@ test "a remote Image source in a Void area is refused by name" {
 test "a resizeMode outside React Native's set, a blur and a source on a View are refused by name" {
 	const vh = createVoidHost();
 	const image = vh.host.createElement("image");
-	assert refusal((): void => { vh.host.setAttr(image, "resizeMode", "fill"); }) ===
+	assert refusal((): void => { setAttr(vh.host, image, "resizeMode", "fill"); }) ===
 		`void host: Image resizeMode "fill" is not cover, contain, stretch, center or repeat`;
-	assert refusal((): void => { vh.host.setAttr(image, "blurRadius", "4"); }) ===
+	assert refusal((): void => { setAttr(vh.host, image, "blurRadius", "4"); }) ===
 		"void host: Image blurRadius 4 is not drawn in a Void area";
 	const view = vh.host.createElement("view");
-	assert refusal((): void => { vh.host.setAttr(view, "source", "a.png"); }) ===
+	assert refusal((): void => { setAttr(vh.host, view, "source", "a.png"); }) ===
 		"void host: source belongs on an Image, not a <view>";
 }
 

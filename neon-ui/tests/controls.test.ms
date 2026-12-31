@@ -8,9 +8,10 @@ import { View, ViewHandle } from "../../src/components/primitives";
 import { Slider, snapSliderValue } from "../src/slider";
 import { Picker, PickerItem } from "../src/picker";
 import { DateTimePicker, daysInMonth, isoDate, isoTime, weekdayOf } from "../src/dateTimePicker";
+import { overlayRootOf } from "../../src/render/portal";
 
 function overlayOf(host: Host): MockNode {
-	return (host.overlayRoot as (n: HostNode) => HostNode)(mockNode("any") as unknown as HostNode) as unknown as MockNode;
+	return (overlayRootOf(host) as (n: HostNode) => HostNode)(mockNode("any") as unknown as HostNode) as unknown as MockNode;
 }
 
 function attr(n: MockNode, name: string): string {

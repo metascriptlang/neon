@@ -1,0 +1,393 @@
+import { NeonEvent, neonEvent } from "../../render/event";
+import { HostNode } from "../../render/hostTypes";
+import { VisibleContentPosition, parseVisibleContent } from "../../render/visibleContent";
+import { SCROLL_CLASS, SCROLL_CSS, VIEW_CLASS, scrollLook } from "../../render/web";
+import { CSSStyleDeclaration, DomEvent, ELEMENT_NODE, Node, document, installScrollHooks, keep, listen, presses, registerOnce } from "./dom";
+import { registerTag } from "./domTags";
+
+extern function requestAnimationFrame(callback: (time: number) => void): number;
+
+extern function cancelAnimationFrame(id: number): void;
+
+extern function queueMicrotask(callback: () => void): void;
+
+function layoutStart(node: Node, horizontal: boolean): number {
+	let start = 0.0;
+	let at: Node | null = node;
+	while (at !== null) {
+		start += horizontal ? (at as Node).offsetLeft : (at as Node).offsetTop;
+		at = (at as Node).offsetParent;
+	}
+	return start;
+}
+
+interface DomScrollRoute {
+	type: string;
+	handler: (e: NeonEvent) => void;
+}
+
+class DomScrollState {
+	el: Node;
+	horizontal: boolean = false;
+	enabled: boolean = true;
+	horizontalIndicator: boolean = true;
+	verticalIndicator: boolean = true;
+	paging: boolean = false;
+	dismiss: string = "none";
+	taps: string = "never";
+	refreshEnabled: boolean = false;
+	refreshTint: string = "black";
+	refreshBackground: string = "white";
+	refreshing: boolean = false;
+	refreshPending: boolean = false;
+	touching: boolean = false;
+	dragging: boolean = false;
+	momentum: boolean = false;
+	startX: number = 0;
+	startY: number = 0;
+	pull: number = 0;
+	frame: number = -1;
+	stableFrames: int32 = 0;
+	lastX: number = -1;
+	lastY: number = -1;
+	indicator: Node | null = null;
+	routes: DomScrollRoute[] = [];
+	visibleContent: VisibleContentPosition | null = null;
+	anchor: Node | null = null;
+	anchorStart: number = 0;
+	shifted: boolean = false;
+
+	constructor(el: Node) { this.el = el; }
+
+	content(): Node | null {
+		let child = this.el.firstChild as Node | null;
+		while (child !== null && (child as Node).nodeType !== ELEMENT_NODE) {
+			child = (child as Node).nextSibling as Node | null;
+		}
+		return child;
+	}
+
+	// RN RCTScrollViewComponentView _prepareForMaintainVisibleScrollPosition, before a batch of
+	// host writes instead of a mount transaction.
+	prepareVisibleContent(): void {
+		this.anchor = null;
+		const position = this.visibleContent;
+		const content = this.content();
+		if (position === null || content === null || !this.el.isConnected) { return; }
+		const offset = this.horizontal ? this.el.scrollLeft : this.el.scrollTop;
+		const origin = layoutStart(content as Node, this.horizontal);
+		let index: int32 = 0;
+		let child = (content as Node).firstChild as Node | null;
+		while (child !== null) {
+			const node = child as Node;
+			child = node.nextSibling as Node | null;
+			if (node.nodeType !== ELEMENT_NODE) { continue; }
+			index += 1;
+			if (index <= (position as VisibleContentPosition).minIndexForVisible) { continue; }
+			const start = layoutStart(node, this.horizontal) - origin;
+			this.anchor = node;
+			this.anchorStart = start;
+			const length = this.horizontal ? node.offsetWidth : node.offsetHeight;
+			if (start + length > offset) { break; }
+		}
+	}
+
+	adjustVisibleContent(): void {
+		const anchor = this.anchor;
+		const position = this.visibleContent;
+		const content = this.content();
+		this.anchor = null;
+		if (anchor === null || position === null || content === null) { return; }
+		if ((anchor as Node).parentNode !== content) { return; }
+		const origin = layoutStart(content as Node, this.horizontal);
+		const delta = layoutStart(anchor as Node, this.horizontal) - origin - this.anchorStart;
+		if (Math.abs(delta) <= 0.5) { return; }
+		const before = this.horizontal ? this.el.scrollLeft : this.el.scrollTop;
+		if (this.horizontal) {
+			this.el.scrollLeft = before + delta;
+		} else {
+			this.el.scrollTop = before + delta;
+		}
+		this.shifted = (this.horizontal ? this.el.scrollLeft : this.el.scrollTop) !== before;
+		const threshold = (position as VisibleContentPosition).autoscrollToTopThreshold;
+		if (threshold !== null && before <= (threshold as number)) {
+			this.el.scroll({
+				left: this.horizontal ? 0 : this.el.scrollLeft,
+				top: this.horizontal ? this.el.scrollTop : 0,
+				behavior: "smooth",
+			});
+		}
+	}
+
+	fire(type: string): void {
+		const e = neonEvent(type);
+		e.timeStamp = performance.now();
+		e.x = this.el.scrollLeft; e.y = this.el.scrollTop;
+		e.width = this.el.offsetWidth; e.height = this.el.offsetHeight;
+		e.contentWidth = this.el.scrollWidth; e.contentHeight = this.el.scrollHeight;
+		for (const route of this.routes) { if (route.type === type) { route.handler(e); } }
+	}
+
+	beginDrag(): void {
+		if (this.dragging || !this.enabled) { return; }
+		if (this.momentum) { this.momentum = false; this.fire("momentumscrollend"); }
+		this.dragging = true;
+		if (this.dismiss === "on-drag") { blurInput(); }
+		this.fire("scrollbegindrag");
+	}
+
+	beginMomentum(): void {
+		if (this.momentum) { return; }
+		this.momentum = true;
+		this.stableFrames = 0;
+		this.lastX = this.el.scrollLeft; this.lastY = this.el.scrollTop;
+		this.fire("momentumscrollbegin");
+		this.scheduleSettle();
+	}
+
+	scheduleSettle(): void {
+		if (this.frame >= 0) { return; }
+		this.frame = requestAnimationFrame((time: number): void => {
+			this.frame = -1;
+			if (!this.momentum) { return; }
+			const x = this.el.scrollLeft;
+			const y = this.el.scrollTop;
+			if (x !== this.lastX || y !== this.lastY || this.touching) { this.stableFrames = 0; }
+			else { this.stableFrames += 1; }
+			this.lastX = x; this.lastY = y;
+			if (this.stableFrames >= 3) { this.scrollEnd(); }
+			if (this.momentum) { this.scheduleSettle(); }
+		});
+	}
+
+	dispose(): void {
+		if (this.frame >= 0) { cancelAnimationFrame(this.frame); }
+		this.frame = -1;
+		this.momentum = false;
+		this.routes = [];
+	}
+
+	apply(): void {
+		const css = this.el.style as unknown as CSSStyleDeclaration;
+		const look = scrollLook(
+			this.horizontal,
+			this.enabled,
+			this.horizontalIndicator,
+			this.verticalIndicator,
+			this.refreshEnabled,
+			this.visibleContent !== null,
+		);
+		css.overflowX = look.overflowX;
+		css.overflowY = look.overflowY;
+		css.touchAction = look.touchAction;
+		css.scrollbarWidth = look.scrollbarWidth;
+		if (look.hideHorizontal) { this.el.classList.add("neon-hide-horizontal"); }
+		else { this.el.classList.remove("neon-hide-horizontal"); }
+		if (look.hideVertical) { this.el.classList.add("neon-hide-vertical"); }
+		else { this.el.classList.remove("neon-hide-vertical"); }
+		css.overscrollBehaviorY = look.overscrollBehaviorY;
+		css.overflowAnchor = look.overflowAnchor;
+		if (this.indicator !== null && (css.position === "" || css.position === "static")) { css.position = "relative"; }
+	}
+
+	showRefresh(): void {
+		if (this.indicator === null) { return; }
+		const indicator = this.indicator as Node;
+		indicator.setAttribute("style", `position:absolute;top:8px;left:calc(50% - 14px);width:28px;height:28px;border-radius:50%;background:${this.refreshBackground};color:${this.refreshTint};text-align:center;line-height:28px;pointer-events:none;display:${this.refreshing || this.refreshPending || this.pull > 0 ? "block" : "none"}`);
+		indicator.setAttribute("aria-busy", this.refreshing || this.refreshPending ? "true" : "false");
+	}
+
+	mountRefresh(): void {
+		if (!this.refreshEnabled || this.indicator !== null) { return; }
+		const indicator = document.createElement("div");
+		indicator.textContent = "↻";
+		indicator.classList.add("neon-refresh-indicator");
+		indicator.setAttribute("role", "progressbar");
+		indicator.setAttribute("aria-label", "Refreshing");
+		this.indicator = indicator;
+		(this.el.style as unknown as CSSStyleDeclaration).position = "relative";
+		this.el.appendChild(indicator);
+		this.showRefresh();
+	}
+
+	setOption(name: string, value: string): void {
+		const yes = value === "true";
+		const defaultYes = value === "" || yes;
+		match (name) {
+			"horizontal" => { this.horizontal = yes; },
+			"scrollEnabled" => { this.enabled = defaultYes; },
+			"showsHorizontalScrollIndicator" => { this.horizontalIndicator = defaultYes; },
+			"showsVerticalScrollIndicator" => { this.verticalIndicator = defaultYes; },
+			"pagingEnabled" => { this.paging = yes; },
+			"keyboardDismissMode" => {
+				if (value === "interactive") { throw "ScrollView: keyboardDismissMode interactive needs iOS's interactive keyboard; the browser supports none and on-drag"; }
+				this.dismiss = value;
+			},
+			"keyboardShouldPersistTaps" => { this.taps = value === "" ? "never" : value; },
+			"refreshTintColor" => { this.refreshTint = value === "" ? "black" : value; this.showRefresh(); },
+			"refreshBackgroundColor" => { this.refreshBackground = value === "" ? "white" : value; this.showRefresh(); },
+			"refreshEnabled" => {
+				this.refreshEnabled = yes;
+				if (this.el.firstChild !== null) { this.mountRefresh(); }
+			},
+			"refreshing" => { this.refreshing = yes; this.refreshPending = false; this.showRefresh(); },
+			"maintainVisibleContentPosition" => {
+				this.visibleContent = parseVisibleContent(value);
+			},
+			_ => {},
+		}
+		this.apply();
+	}
+
+	scrollEnd(): void {
+		if (this.touching) { return; }
+		if (this.paging) {
+			const interval = this.horizontal ? this.el.offsetWidth : this.el.offsetHeight;
+			const offset = this.horizontal ? this.el.scrollLeft : this.el.scrollTop;
+			const length = this.horizontal ? this.el.scrollWidth : this.el.scrollHeight;
+			if (interval > 0) {
+				const target = Math.min(Math.max(0, length - interval), Math.round(offset / interval) * interval);
+				if (Math.abs(target - offset) > 0.5) {
+					this.beginMomentum();
+					this.el.scroll({ left: this.horizontal ? target : 0, top: this.horizontal ? 0 : target, behavior: "smooth" });
+					return;
+				}
+			}
+		}
+		if (this.momentum) { this.momentum = false; this.fire("momentumscrollend"); }
+	}
+}
+
+function inputNode(node: Node): boolean { return node.tagName === "INPUT" || node.tagName === "TEXTAREA"; }
+
+function blurInput(): void {
+	const focused = document.activeElement;
+	if (inputNode(focused)) { focused.blur(); }
+}
+
+const scrolls = new Map<Node, DomScrollState>();
+
+function installScroll(el: Node): void {
+	const state = new DomScrollState(el);
+	scrolls.set(el, state);
+	keep(el, (): void => { state.dispose(); scrolls.delete(el); trackKeeper(state); });
+	state.apply();
+	listen(el, "scroll", (e: DomEvent): void => {
+		if (state.shifted && !state.touching) { state.shifted = false; }
+		else if (state.touching) { state.beginDrag(); }
+		else { state.beginMomentum(); }
+		state.fire("scroll");
+	}, false);
+	listen(el, "scrollend", (e: DomEvent): void => { state.scrollEnd(); }, false);
+	listen(el, "touchstart", (e: DomEvent): void => {
+		if (!state.enabled || e.touches.length !== 1) { return; }
+		state.touching = true;
+		state.startX = e.touches.item(0).clientX;
+		state.startY = e.touches.item(0).clientY;
+		state.pull = 0;
+	}, false);
+	listen(el, "touchmove", (e: DomEvent): void => {
+		if (!state.touching || !state.enabled || e.touches.length !== 1) { return; }
+		const dx = e.touches.item(0).clientX - state.startX;
+		const dy = e.touches.item(0).clientY - state.startY;
+		if (Math.abs(state.horizontal ? dx : dy) > 5) { state.beginDrag(); }
+		if (state.refreshEnabled && el.scrollTop <= 0 && dy > 0 && Math.abs(dy) > Math.abs(dx)) {
+			state.pull = dy;
+			state.showRefresh();
+			e.preventDefault();
+		}
+	}, false);
+	const endTouch = (e: DomEvent, cancelled: boolean): void => {
+		if (!state.touching) { return; }
+		state.touching = false;
+		if (state.dragging) {
+			state.dragging = false;
+			state.fire("scrollenddrag");
+			if (!cancelled) { state.beginMomentum(); }
+		}
+		if (!cancelled && state.enabled && state.refreshEnabled && state.pull >= 64 && !state.refreshing && !state.refreshPending) {
+			state.refreshPending = true;
+			state.fire("refresh");
+			if (!state.refreshing) { state.refreshPending = false; }
+		}
+		state.pull = 0;
+		state.showRefresh();
+	};
+	listen(el, "touchend", (e: DomEvent): void => { endTouch(e, false); }, false);
+	listen(el, "touchcancel", (e: DomEvent): void => { endTouch(e, true); }, false);
+	listen(el, "click", (e: DomEvent): void => {
+		const focused = document.activeElement;
+		if (state.taps === "always" || !inputNode(focused) || inputNode(e.target)) { return; }
+		let target: Node | null = e.target;
+		let handled = false;
+		while (target !== null && target !== el) {
+			if (presses.has(target as Node)) { handled = true; }
+			target = (target as Node).parentNode;
+		}
+		if (state.taps === "handled" && (handled || e.defaultPrevented)) { return; }
+		focused.blur();
+		if (state.taps === "never") { e.preventDefault(); e.stopPropagation(); }
+	}, true);
+}
+
+function takeScroll(el: Node): HostNode {
+	registerOnce(SCROLL_CLASS, SCROLL_CSS);
+	el.classList.add(VIEW_CLASS);
+	el.classList.add(SCROLL_CLASS);
+	installScroll(el);
+	return el as unknown as HostNode;
+}
+
+const keepers: DomScrollState[] = [];
+
+let adjustQueued = false;
+
+function adjustVisibleContent(): void {
+	adjustQueued = false;
+	for (const state of keepers.slice(0, keepers.length)) { state.adjustVisibleContent(); }
+}
+
+function prepareKeepers(): void {
+	if (keepers.length === 0 || adjustQueued) { return; }
+	adjustQueued = true;
+	for (const state of keepers) { state.prepareVisibleContent(); }
+	queueMicrotask(adjustVisibleContent);
+}
+
+function trackKeeper(state: DomScrollState): void {
+	const at = keepers.indexOf(state);
+	if (at >= 0) { keepers.splice(at, 1); }
+	if (state.visibleContent !== null && scrolls.has(state.el)) { keepers.push(state); }
+}
+
+const SCROLL_EVENTS = ["scroll", "scrollbegindrag", "scrollenddrag", "momentumscrollbegin", "momentumscrollend", "refresh"];
+
+let installed = false;
+
+export function installScrollView(): void {
+	if (installed) { return; }
+	installed = true;
+	installScrollHooks({
+		styled: (el: Node): void => { if (scrolls.has(el)) { (scrolls.get(el) as DomScrollState).apply(); } },
+		mounted: (el: Node): void => { if (scrolls.has(el)) { (scrolls.get(el) as DomScrollState).mountRefresh(); } },
+		option: (el: Node, name: string, value: string): void => {
+			if (!scrolls.has(el)) { return; }
+			if (name === "class") { el.classList.add(SCROLL_CLASS); }
+			const state = scrolls.get(el) as DomScrollState;
+			state.setOption(name, value);
+			if (name === "maintainVisibleContentPosition") { trackKeeper(state); }
+		},
+	}, prepareKeepers);
+	registerTag("scrollview", {
+		create: (tag: string): HostNode => takeScroll(document.createElement("div")),
+		adopt: (node: HostNode, tag: string): void => { takeScroll(node as unknown as Node); },
+		writeAttr: (node: HostNode, name: string, value: string): boolean => false,
+		addEvent: (node: HostNode, type: string, handler: (e: NeonEvent) => void): boolean => {
+			const el = node as unknown as Node;
+			if (!scrolls.has(el) || !SCROLL_EVENTS.includes(type)) { return false; }
+			(scrolls.get(el) as DomScrollState).routes.push({ type, handler });
+			return true;
+		},
+		release: (node: HostNode): void => {},
+	});
+}

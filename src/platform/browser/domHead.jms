@@ -1,0 +1,37 @@
+import { HostNode } from "../../render/hostTypes";
+import { SERVED_HEAD } from "../../render/web";
+import { Node, document, installHead } from "./dom";
+
+extern function enterHead(node: Node): void from
+	"(n => { if (n.nodeType !== 1 || n.neonKey !== undefined) return; const t = n.localName; if (t !== 'title' && t !== 'meta') return; const a = k => n.getAttribute(k); const named = a('name') ?? a('property'); if (t === 'meta' && named === null && a('http-equiv') === null && a('charset') === null) return; const key = t === 'title' ? t : JSON.stringify([named, a('http-equiv'), a('content'), a('charset'), a('media')]); const all = document.head.neonCascade ??= new Map(); const list = all.get(key) ?? []; all.set(key, list); const prev = list[list.length - 1]; list.push(n); n.neonKey = key; if (prev !== undefined) { const held = document.createComment(''); prev.replaceWith(held); prev.neonHeld = held; held.neonFor = prev; } })(#)";
+
+extern function leaveHead(node: Node): Node from
+	"(n => { const key = n.neonKey; if (key === undefined) return n; const list = document.head.neonCascade.get(key); const i = list.indexOf(n); list.splice(i, 1); n.neonKey = undefined; const held = n.neonHeld; if (held !== undefined) { n.neonHeld = undefined; return held; } const prev = i === list.length ? list[i - 1] : undefined; if (prev !== undefined) { prev.neonHeld.replaceWith(prev); prev.neonHeld = undefined; } return n; })(#)";
+
+extern function shownInHead(node: Node | null): Node | null from "(n => n !== null && n.neonHeld !== undefined ? n.neonHeld : n)(#)";
+
+extern function heldByHead(node: Node | null): Node | null from "(n => n !== null && n.neonFor !== undefined ? n.neonFor : n)(#)";
+
+let servedHeadDropped = false;
+
+function dropServedHead(): void {
+	if (servedHeadDropped) { return; }
+	servedHeadDropped = true;
+	let node = document.head.firstChild as Node | null;
+	while (node !== null) {
+		const cur = node as Node;
+		node = cur.nextSibling as Node | null;
+		if (cur.nodeType === 1 && cur.getAttribute(SERVED_HEAD) !== null) { document.head.removeChild(cur); }
+	}
+}
+
+export function domHeadRoot(node: HostNode): HostNode {
+	installHead({
+		shown: (n: Node | null): Node | null => shownInHead(n),
+		held: (n: Node | null): Node | null => heldByHead(n),
+		enter: (n: Node): void => { enterHead(n); },
+		leave: (n: Node): Node => leaveHead(n),
+	});
+	dropServedHead();
+	return document.head as unknown as HostNode;
+}

@@ -1,0 +1,6 @@
+import { HostNode } from "../../render/hostTypes";
+import { Node } from "./dom";
+
+export function domScrollTo(node: HostNode, x: number, y: number, animated: boolean): void {
+	(node as unknown as Node).scroll({ left: x, top: y, behavior: animated ? "smooth" : "auto" });
+}

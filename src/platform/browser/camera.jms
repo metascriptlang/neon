@@ -2,7 +2,7 @@ import { HostNode } from "../../render/hostTypes";
 import { NeonEvent, neonEvent } from "../../render/event";
 import { registerCss } from "../../render/sheet";
 import { CAMERA_CLASS, CAMERA_CSS, CAMERA_MIRROR_CLASS, CAMERA_RULES_ID } from "../../render/web";
-import { registerMediaElement } from "./domCapabilities";
+import { registerTag } from "./domTags";
 import { HTMLVideoElement } from "../../render/htmlElements";
 
 
@@ -167,7 +167,7 @@ function releaseCamera(node: HostNode): void {
 	cameras.delete(node);
 }
 
-registerMediaElement("camera", {
+registerTag("camera", {
 	create: (tag: string): HostNode => createCameraNode(),
 	adopt: (node: HostNode, tag: string): void => { adoptCameraNode(node); },
 	writeAttr: writeCameraAttr,

@@ -17,6 +17,11 @@ import { FlexStyle } from "../../../yoga/src/index";
 import {
 	DrawKind, NodeRef, kind, text, paint, order, textStyle, local, content, scroll, numChildren, getChildAt, parent, setScale, setPosition,
 } from "../../../void/src/void2d/node";
+import { removeAttr, setAttr } from "../../src/render/hostAttrs";
+import { addEvent } from "../../src/render/hostEvents";
+import { measureInWindowOf, measureLayoutOf } from "../../src/render/hostMeasure";
+import { scrollToOf } from "../../src/render/hostScroll";
+import { setStyle } from "../../src/render/hostStyle";
 
 function flexOf(n: VoidNode): FlexStyle { return n.flex as FlexStyle; }
 
@@ -108,7 +113,7 @@ test "setStyle: a background turns a group into a drawable rect" {
 	const node = vh.host.createElement("div");
 	const n = node as VoidNode;
 	assert n.ref.kind() === DrawKind.Group, "elements start as groups";
-	vh.host.setStyle(node, { backgroundColor: "#3344ff", width: 100 } as Style);
+	setStyle(vh.host, node, { backgroundColor: "#3344ff", width: 100 } as Style);
 	assert n.ref.kind() === DrawKind.Rect, "a group with a background must draw";
 	assert n.ref.paint().color.b > 0.9, "blue channel came through";
 	assert n.ref.paint().color.r < 0.3, "red channel stayed low";
@@ -118,7 +123,7 @@ test "setStyle: layout and paint are both applied, not one or the other" {
 	const vh = createVoidHost();
 	const node = vh.host.createElement("div");
 	const n = node as VoidNode;
-	vh.host.setStyle(node, { width: 64, opacity: 0.5, backgroundColor: "#ffffff" } as Style);
+	setStyle(vh.host, node, { width: 64, opacity: 0.5, backgroundColor: "#ffffff" } as Style);
 	assert n.flex !== null, "layout half reached yoga";
 	assert n.ref.paint().alpha < 0.6, "paint half reached the node";
 }
@@ -127,9 +132,9 @@ test "setStyle: a style without opacity or zIndex draws opaque at zIndex 0, as C
 	const vh = createVoidHost();
 	const node = vh.host.createElement("div");
 	const n = node as VoidNode;
-	vh.host.setStyle(node, { width: 64, opacity: 0.25, zIndex: 3 } as Style);
+	setStyle(vh.host, node, { width: 64, opacity: 0.25, zIndex: 3 } as Style);
 	assert n.ref.paint().alpha === 0.25, "the opacity applied";
-	vh.host.setStyle(node, { width: 64 } as Style);
+	setStyle(vh.host, node, { width: 64 } as Style);
 	assert n.ref.paint().alpha === 1.0, "a style that drops opacity is opaque again, got " + n.ref.paint().alpha.toString();
 	assert n.ref.order().zIndex === 0, "and back at zIndex 0";
 }
@@ -138,7 +143,7 @@ test "setStyle: text colour applies to labels" {
 	const vh = createVoidHost();
 	const node = vh.host.createText("hi");
 	const n = node as VoidNode;
-	vh.host.setStyle(node, { color: "#ff0000", fontSize: 24 } as Style);
+	setStyle(vh.host, node, { color: "#ff0000", fontSize: 24 } as Style);
 	assert n.ref.paint().color.r > 0.9, "red text";
 	assert n.ref.paint().color.g < 0.1, "no green";
 	assert n.ref.textStyle().size > 23.0, "font size applied";
@@ -149,7 +154,7 @@ test "setStyle: a string that is no CSS colour leaves the node untouched" {
 	const node = vh.host.createText("hi");
 	const n = node as VoidNode;
 	const before = n.ref.paint().color.r;
-	vh.host.setStyle(node, { color: "notacolour" } as Style);
+	setStyle(vh.host, node, { color: "notacolour" } as Style);
 	assert n.ref.paint().color.r === before, "unparseable colour is ignored, not zeroed";
 }
 
@@ -157,7 +162,7 @@ test "setStyle: per-edge margin and padding reach yoga" {
 	const vh = createVoidHost();
 	const node = vh.host.createElement("div");
 	const n = node as VoidNode;
-	vh.host.setStyle(node, { marginTop: 8, marginLeft: 3, paddingLeft: 4, paddingBottom: 2 } as Style);
+	setStyle(vh.host, node, { marginTop: 8, marginLeft: 3, paddingLeft: 4, paddingBottom: 2 } as Style);
 	assert flexOf(n).marginTop === 8, "marginTop reached yoga";
 	assert flexOf(n).marginLeft === 3, "marginLeft reached yoga";
 	assert flexOf(n).paddingLeft === 4, "paddingLeft reached yoga";
@@ -168,7 +173,7 @@ test "setStyle: min and max constraints reach yoga" {
 	const vh = createVoidHost();
 	const node = vh.host.createElement("div");
 	const n = node as VoidNode;
-	vh.host.setStyle(node, { minWidth: 10, maxHeight: 50, aspectRatio: 2 } as Style);
+	setStyle(vh.host, node, { minWidth: 10, maxHeight: 50, aspectRatio: 2 } as Style);
 	assert flexOf(n).minWidth === 10, "minWidth reached yoga";
 	assert flexOf(n).maxHeight === 50, "maxHeight reached yoga";
 	assert flexOf(n).aspectRatio === 2, "aspectRatio reached yoga";
@@ -178,7 +183,7 @@ test "setStyle: percent and auto dimensions reach yoga" {
 	const vh = createVoidHost();
 	const node = vh.host.createElement("div");
 	const n = node as VoidNode;
-	vh.host.setStyle(node, { width: "100%", maxHeight: "50%", marginLeft: "auto" } as Style);
+	setStyle(vh.host, node, { width: "100%", maxHeight: "50%", marginLeft: "auto" } as Style);
 	assert flexOf(n).width === "100%" && flexOf(n).maxHeight === "50%", "percent reached yoga";
 	assert flexOf(n).marginLeft === "auto", "auto reached yoga";
 }
@@ -187,7 +192,7 @@ test "setStyle: flex shorthand, basis, wrap and self-alignment reach yoga" {
 	const vh = createVoidHost();
 	const node = vh.host.createElement("div");
 	const n = node as VoidNode;
-	vh.host.setStyle(node, { flex: 1, flexBasis: 20, flexWrap: "wrap", alignSelf: "center", display: "none" } as Style);
+	setStyle(vh.host, node, { flex: 1, flexBasis: 20, flexWrap: "wrap", alignSelf: "center", display: "none" } as Style);
 	assert flexOf(n).flex === 1, "flex reached yoga";
 	assert flexOf(n).flexBasis === 20, "flexBasis reached yoga";
 	assert flexOf(n).flexWrap === "wrap", "flexWrap reached yoga";
@@ -198,19 +203,19 @@ test "setStyle: flex shorthand, basis, wrap and self-alignment reach yoga" {
 test "setStyle: web-only position and overflow values stay unset in yoga, clip is hidden, absolute applies" {
 	const vh = createVoidHost();
 	const fixedNode = vh.host.createElement("div");
-	vh.host.setStyle(fixedNode, { position: "fixed" } as Style);
+	setStyle(vh.host, fixedNode, { position: "fixed" } as Style);
 	assert flexOf(fixedNode as VoidNode).position === null, "fixed is a position yoga cannot carry, so it stays unset";
 	const stickyNode = vh.host.createElement("div");
-	vh.host.setStyle(stickyNode, { position: "sticky" } as Style);
+	setStyle(vh.host, stickyNode, { position: "sticky" } as Style);
 	assert flexOf(stickyNode as VoidNode).position === null, "sticky is a position yoga cannot carry, so it stays unset";
 	const clipNode = vh.host.createElement("div");
-	vh.host.setStyle(clipNode, { overflow: "clip" } as Style);
+	setStyle(vh.host, clipNode, { overflow: "clip" } as Style);
 	assert flexOf(clipNode as VoidNode).overflow === "hidden", "clip clips as hidden does in yoga";
 	const autoNode = vh.host.createElement("div");
-	vh.host.setStyle(autoNode, { overflow: "auto" } as Style);
+	setStyle(vh.host, autoNode, { overflow: "auto" } as Style);
 	assert flexOf(autoNode as VoidNode).overflow === null, "auto is web-only, so it stays unset";
 	const absoluteNode = vh.host.createElement("div");
-	vh.host.setStyle(absoluteNode, { position: "absolute" } as Style);
+	setStyle(vh.host, absoluteNode, { position: "absolute" } as Style);
 	assert flexOf(absoluteNode as VoidNode).position === "absolute", "absolute reached yoga";
 }
 
@@ -218,7 +223,7 @@ test "setStyle: gap axes and border width reach yoga" {
 	const vh = createVoidHost();
 	const node = vh.host.createElement("div");
 	const n = node as VoidNode;
-	vh.host.setStyle(node, { rowGap: 6, columnGap: 9, borderWidth: 1 } as Style);
+	setStyle(vh.host, node, { rowGap: 6, columnGap: 9, borderWidth: 1 } as Style);
 	assert flexOf(n).rowGap === 6, "rowGap reached yoga";
 	assert flexOf(n).columnGap === 9, "columnGap reached yoga";
 	assert flexOf(n).borderWidth === 1, "borderWidth reached yoga";
@@ -228,7 +233,7 @@ test "setStyle: overflow reaches yoga and zIndex reaches the node" {
 	const vh = createVoidHost();
 	const node = vh.host.createElement("div");
 	const n = node as VoidNode;
-	vh.host.setStyle(node, { overflow: "hidden", zIndex: 5 } as Style);
+	setStyle(vh.host, node, { overflow: "hidden", zIndex: 5 } as Style);
 	assert flexOf(n).overflow === "hidden", "overflow reached yoga";
 	assert n.ref.order().zIndex === 5, "zIndex reached the node";
 }
@@ -246,17 +251,17 @@ test "reconcileArrays keeps its contract on the void host" {
 test "void removeAttr on style drops the parsed layout" {
 	const h = createVoidHost().host;
 	const node = h.createElement("view");
-	h.setAttr(node, "style", "width:320;flexGrow:1");
-	h.removeAttr(node, "style");
+	setAttr(h, node, "style", "width:320;flexGrow:1");
+	removeAttr(h, node, "style");
 	const st = flexOf(node as VoidNode);
 	assert st.width === null, "width gone";
 	assert st.flexGrow === null, "flexGrow gone";
-	h.removeAttr(node, "title");
+	removeAttr(h, node, "title");
 }
 
 test "the void host opens no nested area, so a Void inside it fails and names the capability" {
 	const vh = createVoidHost();
-	assert vh.host.voidArea === null, "voidArea is null";
+	assert vh.host.features.voidArea === null, "voidArea is null";
 	let caught = "";
 	try {
 		render(element(<Void><View /></Void>), vh.host, vh.root);
@@ -305,13 +310,13 @@ test "a background added after mount keeps children, order and handlers" {
 	vh.host.append(vh.root, node);
 	vh.host.append(node, first);
 	vh.host.append(node, second);
-	vh.host.addEvent(node, "onPress", (e: NeonEvent): void => { pressed = pressed + 1; });
-	vh.host.setStyle(node, { width: 100, height: 40 } as Style);
+	addEvent(vh.host, node, "onPress", (e: NeonEvent): void => { pressed = pressed + 1; });
+	setStyle(vh.host, node, { width: 100, height: 40 } as Style);
 	vh.layout(100.0, 40.0);
 	const n = node as VoidNode;
 	const row = n.ref.id.index;
 	assert n.ref.kind() === DrawKind.Group, "starts as a group";
-	vh.host.setStyle(node, { width: 100, height: 40, backgroundColor: "#3344ff" } as Style);
+	setStyle(vh.host, node, { width: 100, height: 40, backgroundColor: "#3344ff" } as Style);
 	assert n.ref.kind() === DrawKind.Rect, "the background promoted the group";
 	assert n.ref.id.index === row, "same row";
 	assert n.ref.numChildren() === 2, "children kept";
@@ -320,7 +325,7 @@ test "a background added after mount keeps children, order and handlers" {
 	vh.clickAt(10.0, 10.0);
 	flush();
 	assert pressed === 1, "the handler survived";
-	vh.host.setStyle(node, { width: 100, height: 40 } as Style);
+	setStyle(vh.host, node, { width: 100, height: 40 } as Style);
 	assert n.ref.kind() === DrawKind.Group, "dropping the background demoted it";
 	assert n.ref.numChildren() === 2, "children kept through the demotion";
 }
@@ -354,11 +359,11 @@ test "a scroll view paints its background behind the content it scrolls" {
 	assert mask.kind() === DrawKind.Mask, "the content sits in a mask inside it";
 	assert mask.content().w === 100.0 && mask.content().h === 50.0, "the mask fills the scroll view";
 	assert (vh.tree.childrenOf(area)[0].ref.parent() as NodeRef).id === mask.id, "the child hangs under the mask";
-	const scrollTo = vh.host.scrollTo as (node: HostNode, x: number, y: number, animated: boolean) => void;
+	const scrollTo = scrollToOf(vh.host) as (node: HostNode, x: number, y: number, animated: boolean) => void;
 	scrollTo(area, 0, 40, false);
 	assert mask.scroll().y === 40.0, "the mask scrolled";
 	assert area.ref.local().y === 0.0 && area.ref.kind() === DrawKind.Rect, "the background stayed put";
-	vh.host.setStyle(area, { width: 100, height: 50 } as Style);
+	setStyle(vh.host, area, { width: 100, height: 50 } as Style);
 	assert area.ref.kind() === DrawKind.Group, "dropping the background demotes the box, not the mask";
 }
 
@@ -386,7 +391,7 @@ test "scrollTo moves a scroll view and refuses a plain view by name" {
 	), vh.host, vh.root);
 	vh.layout(100.0, 50.0);
 	const area = vh.host.firstChild(vh.root) as HostNode;
-	const scrollTo = vh.host.scrollTo as (node: HostNode, x: number, y: number, animated: boolean) => void;
+	const scrollTo = scrollToOf(vh.host) as (node: HostNode, x: number, y: number, animated: boolean) => void;
 	scrollTo(area, 0, 40, false);
 	const mask = (area as VoidNode).scroller as NodeRef;
 	assert mask.scroll().y === 40.0, "the mask scrolled";
@@ -418,7 +423,7 @@ test "B1: content that shrinks under a ScrollView's offset resettles it at the n
 	), vh.host, vh.root);
 	vh.layout(100.0, 100.0);
 	const area = vh.host.firstChild(vh.root) as HostNode;
-	const scrollTo = vh.host.scrollTo as (node: HostNode, x: number, y: number, animated: boolean) => void;
+	const scrollTo = scrollToOf(vh.host) as (node: HostNode, x: number, y: number, animated: boolean) => void;
 	scrollTo(area, 0, 300, false);
 	const mask = (area as VoidNode).scroller as NodeRef;
 	assert mask.scroll().y === 300.0 && heard === 300, `${mask.scroll().y} ${heard}`;
@@ -445,11 +450,11 @@ test "the Void host measures a node in the window, laying out a changed tree fir
 	const outer = vh.host.firstChild(vh.root) as HostNode;
 	const area = vh.host.firstChild(outer) as HostNode;
 	const inner = vh.tree.childrenOf(vh.tree.childrenOf(area as VoidNode)[0])[0] as HostNode;
-	const measure = vh.host.measureInWindow as (node: HostNode) => Result<MeasureRect, MeasureError>;
+	const measure = measureInWindowOf(vh.host) as (node: HostNode) => Result<MeasureRect, MeasureError>;
 	assert rectOf(measure(inner)) === "10,20,30,400", "laid out: " + rectOf(measure(inner));
-	vh.host.setStyle(inner, { width: 50, height: 400, marginLeft: 5 } as Style);
+	setStyle(vh.host, inner, { width: 50, height: 400, marginLeft: 5 } as Style);
 	assert rectOf(measure(inner)) === "15,20,50,400", "a style change is laid out before the answer: " + rectOf(measure(inner));
-	const scrollTo = vh.host.scrollTo as (node: HostNode, x: number, y: number, animated: boolean) => void;
+	const scrollTo = scrollToOf(vh.host) as (node: HostNode, x: number, y: number, animated: boolean) => void;
 	scrollTo(area, 0, 40, false);
 	assert rectOf(measure(inner)) === "15,-20,50,400", "the scroll offset moves the content: " + rectOf(measure(inner));
 }
@@ -458,8 +463,8 @@ test "a measure before the Void host's first layout is refused as not laid out, 
 	const vh = createVoidHost();
 	render(element(<View style={{ width: 200, height: 100 }} />), vh.host, vh.root);
 	const node = vh.host.firstChild(vh.root) as HostNode;
-	const measureIn = vh.host.measureInWindow as (node: HostNode) => Result<MeasureRect, MeasureError>;
-	const measureAt = vh.host.measureLayout as (node: HostNode, ancestor: HostNode) => Result<MeasureRect, MeasureError>;
+	const measureIn = measureInWindowOf(vh.host) as (node: HostNode) => Result<MeasureRect, MeasureError>;
+	const measureAt = measureLayoutOf(vh.host) as (node: HostNode, ancestor: HostNode) => Result<MeasureRect, MeasureError>;
 	assert rectOf(measureIn(node)) === MeasureError.NotLaidOut.toString(), "before the first layout: " + rectOf(measureIn(node));
 	assert rectOf(measureAt(node, vh.root)) === MeasureError.NotLaidOut.toString(), "measureLayout too: " + rectOf(measureAt(node, vh.root));
 	vh.layout(400.0, 300.0);
@@ -531,11 +536,11 @@ test "a frame whose tree has no layout change since the last layout runs no layo
 	const vh = createVoidHost();
 	const h = vh.host;
 	const column = h.createElement("view");
-	h.setStyle(column, { flexDirection: "column", width: 100 });
+	setStyle(h, column, { flexDirection: "column", width: 100 });
 	const a = h.createElement("view") as VoidNode;
-	h.setStyle(a, { height: 10 });
+	setStyle(h, a, { height: 10 });
 	const b = h.createElement("view") as VoidNode;
-	h.setStyle(b, { height: 10 });
+	setStyle(h, b, { height: 10 });
 	h.append(column, a);
 	h.append(column, b);
 	h.append(vh.root, column);
@@ -544,7 +549,7 @@ test "a frame whose tree has no layout change since the last layout runs no layo
 	a.flex = { height: 40 };
 	vh.layout(100.0, 100.0);
 	assert b.ref.local().y === 10.0, `a clean frame runs no pass: ${b.ref.local().y}`;
-	h.setStyle(b, { height: 10, backgroundColor: "#ff0000" });
+	setStyle(h, b, { height: 10, backgroundColor: "#ff0000" });
 	vh.layout(100.0, 100.0);
 	assert b.ref.local().y === 10.0, `a paint-only write runs no pass: ${b.ref.local().y}`;
 	vh.layout(100.0, 101.0);
@@ -552,11 +557,11 @@ test "a frame whose tree has no layout change since the last layout runs no layo
 	a.flex = { height: 5 };
 	vh.layout(100.0, 101.0, 2.0);
 	assert b.ref.local().y === 5.0, `a new scale relays out: ${b.ref.local().y}`;
-	h.setStyle(a, { height: 20 });
+	setStyle(h, a, { height: 20 });
 	vh.layout(100.0, 101.0, 2.0);
 	assert b.ref.local().y === 20.0, `a flex write relays out: ${b.ref.local().y}`;
 	a.flex = { height: 30 };
-	h.removeAttr(a, "focusable");
+	removeAttr(h, a, "focusable");
 	vh.layout(100.0, 101.0, 2.0);
 	assert b.ref.local().y === 30.0, `a removed attribute relays out: ${b.ref.local().y}`;
 }
@@ -572,8 +577,8 @@ test "measuring a dirty tree relays it out at the scale it was last laid out at"
 	const column = vh.tree.childrenOf(vh.root as VoidNode)[0];
 	const second = vh.tree.childrenOf(column)[1];
 	vh.layout(100.0, 100.0, 2.0);
-	vh.host.setStyle(column, { width: 90 });
-	const measure = vh.host.measureInWindow as (node: HostNode) => Result<MeasureRect, MeasureError>;
+	setStyle(vh.host, column, { width: 90 });
+	const measure = measureInWindowOf(vh.host) as (node: HostNode) => Result<MeasureRect, MeasureError>;
 	const got = measure(second);
 	assert got.ok && got.value.y === 17.5, `2x half point kept: ${got.ok ? got.value.y : -1}`;
 }

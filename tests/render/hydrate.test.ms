@@ -4,7 +4,7 @@ import { createUniqueId } from "../../src/core/owner";
 import { render, mockHost, mockNode, mockToString, fireEvent, MockNode, Host, HostNode } from "../../src/render/host";
 import { hydrate } from "../../src/render/hydrate";
 import { View, Text, Pressable } from "../../src/components/primitives";
-import { Portal } from "../../src/render/portal";
+import { Portal, overlayRootOf } from "../../src/render/portal";
 import { NeonEvent } from "../../src/render/event";
 import { Errored } from "../../src/macros/ui/flow";
 import { flush } from "../../src/core/runtime";
@@ -233,14 +233,14 @@ test "a Portal mounts fresh beside the page's nodes" {
 	const h = mockHost();
 	hydrate(tree(), h, root as unknown as HostNode);
 	assert mockToString(root) === before, mockToString(root);
-	const layer = (h.overlayRoot as (n: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
+	const layer = (overlayRootOf(h) as (n: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
 	assert mockToString(layer).indexOf("over") >= 0, mockToString(layer);
 }
 
 test "a host that cannot take over nodes refuses to hydrate" {
 	const root = served(<View></View>);
 	const h = mockHost();
-	h.claim = null;
+	h.features.claim = null;
 	let said = "";
 	try {
 		hydrate(<View></View>, h, root as unknown as HostNode);

@@ -156,33 +156,90 @@ export function mockHost(): Host {
 		setText: (node: HostNode, s: string): void => {
 			(node as unknown as MockNode).text = s;
 		},
-		setAttr: (node: HostNode, name: string, value: string): void => {
-			const n = node as unknown as MockNode;
-			for (let i = 0; i < n.attrs.length; i += 1) {
-				if (n.attrs[i].name === name) { n.attrs[i].value = value; return; }
-			}
-			n.attrs.push(attr(name, value));
-		},
-		removeAttr: (node: HostNode, name: string): void => {
-			const n = node as unknown as MockNode;
-			for (let i = 0; i < n.attrs.length; i += 1) {
-				if (n.attrs[i].name === name) { n.attrs.splice(i, 1); return; }
-			}
-		},
-		setStyle: (node: HostNode, style: Style): void => {
-			(node as unknown as MockNode).style = style;
-		},
-		setStyleProp: (node: HostNode, name: string, value: StyleValue): void => {
-			const n = node as unknown as MockNode;
-			if (n.style === null) { n.style = emptyStyle(); }
-			setStyleField(n.style as Style, name, value);
-		},
-		// The default mock stands in for a native host: no stylesheet, so a
-		// sheet entry lands through setStyle exactly as it does on void or
-		// terminal. A test that wants the browser's routing supplies its own.
-		setStyleClass: null,
-		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
-			(node as unknown as MockNode).events.push({ name, handler });
+		features: {
+			setAttr: (node: HostNode, name: string, value: string): void => {
+				const n = node as unknown as MockNode;
+				for (let i = 0; i < n.attrs.length; i += 1) {
+					if (n.attrs[i].name === name) { n.attrs[i].value = value; return; }
+				}
+				n.attrs.push(attr(name, value));
+			},
+			removeAttr: (node: HostNode, name: string): void => {
+				const n = node as unknown as MockNode;
+				for (let i = 0; i < n.attrs.length; i += 1) {
+					if (n.attrs[i].name === name) { n.attrs.splice(i, 1); return; }
+				}
+			},
+			setStyle: (node: HostNode, style: Style): void => {
+				(node as unknown as MockNode).style = style;
+			},
+			setStyleProp: (node: HostNode, name: string, value: StyleValue): void => {
+				const n = node as unknown as MockNode;
+				if (n.style === null) { n.style = emptyStyle(); }
+				setStyleField(n.style as Style, name, value);
+			},
+			// The default mock stands in for a native host: no stylesheet, so a
+			// sheet entry lands through setStyle exactly as it does on void or
+			// terminal. A test that wants the browser's routing supplies its own.
+			setStyleClass: null,
+			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+				(node as unknown as MockNode).events.push({ name, handler });
+			},
+			voidArea: (node: HostNode): VoidArea => {
+				const outer = node as unknown as MockNode;
+				const root = mockNode("voidroot");
+				root.parent = outer;
+				outer.children.push(root);
+				const hub = createAreaHub({
+					initialPixelWidth: 0,
+					initialPixelHeight: 0,
+					requestFrame: (): void => { outer.attrs.push(attr("frameRequested", "true")); },
+					setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32): void => {
+						outer.attrs.push(attr("imeRect", pixelX.toString() + "," + pixelY.toString() + "," + pixelW.toString() + "," + pixelH.toString()));
+					},
+				});
+				mockHubs.push({ outer, hub });
+				return {
+					host: mockHost(),
+					root: root as unknown as HostNode,
+					hub: hub,
+					release: (): void => { outer.attrs.push(attr("released", "true")); },
+				};
+			},
+			scrollTo: (node: HostNode, x: number, y: number, animated: boolean): void => {
+				const n = node as unknown as MockNode;
+				n.scrollX = x;
+				n.scrollY = y;
+				n.scrollAnimated = animated;
+			},
+			measureText: (text: string, style: Style): TextMeasure => {
+				const size = style.fontSize !== null ? style.fontSize as number : MOCK_FONT_SIZE;
+				return { width: text.length * size / 2, height: size * 5 / 4, ascender: size, descender: size / 4 };
+			},
+			focus: (node: HostNode, focused: boolean): void => {
+				const n = node as unknown as MockNode;
+				fireEvent(n, focused ? "onFocus" : "onBlur");
+			},
+			overlayRoot: (node: HostNode): HostNode => overlay as unknown as HostNode,
+			headRoot: (node: HostNode): HostNode => head as unknown as HostNode,
+			claim: (parent: HostNode, after: HostNode | null, tag: string): HostNode | null => {
+				const p = parent as unknown as MockNode;
+				const i = after === null ? 0 : childIndex(p, after as unknown as MockNode) + 1;
+				if (i >= p.children.length || p.children[i].tag !== tag) { return null; }
+				return p.children[i] as unknown as HostNode;
+			},
+			setResponder: (node: HostNode | null, blockNativeResponder: boolean): void => {
+				const holder = mockResponder;
+				if (holder !== null) {
+					(holder as MockNode).holdsResponder = false;
+					(holder as MockNode).blocksNative = false;
+				}
+				mockResponder = node === null ? null : node as unknown as MockNode;
+				if (node === null) { return; }
+				const n = node as unknown as MockNode;
+				n.holdsResponder = true;
+				n.blocksNative = blockNativeResponder;
+			},
 		},
 		append: (parent: HostNode, child: HostNode): void => {
 			const p = parent as unknown as MockNode;
@@ -244,61 +301,6 @@ export function mockHost(): Host {
 		},
 		cloneNode: (node: HostNode): HostNode => {
 			return cloneMock(node as unknown as MockNode) as unknown as HostNode;
-		},
-		voidArea: (node: HostNode): VoidArea => {
-			const outer = node as unknown as MockNode;
-			const root = mockNode("voidroot");
-			root.parent = outer;
-			outer.children.push(root);
-			const hub = createAreaHub({
-				initialPixelWidth: 0,
-				initialPixelHeight: 0,
-				requestFrame: (): void => { outer.attrs.push(attr("frameRequested", "true")); },
-				setImeRect: (pixelX: int32, pixelY: int32, pixelW: int32, pixelH: int32): void => {
-					outer.attrs.push(attr("imeRect", pixelX.toString() + "," + pixelY.toString() + "," + pixelW.toString() + "," + pixelH.toString()));
-				},
-			});
-			mockHubs.push({ outer, hub });
-			return {
-				host: mockHost(),
-				root: root as unknown as HostNode,
-				hub: hub,
-				release: (): void => { outer.attrs.push(attr("released", "true")); },
-			};
-		},
-		scrollTo: (node: HostNode, x: number, y: number, animated: boolean): void => {
-			const n = node as unknown as MockNode;
-			n.scrollX = x;
-			n.scrollY = y;
-			n.scrollAnimated = animated;
-		},
-		measureText: (text: string, style: Style): TextMeasure => {
-			const size = style.fontSize !== null ? style.fontSize as number : MOCK_FONT_SIZE;
-			return { width: text.length * size / 2, height: size * 5 / 4, ascender: size, descender: size / 4 };
-		},
-		focus: (node: HostNode, focused: boolean): void => {
-			const n = node as unknown as MockNode;
-			fireEvent(n, focused ? "onFocus" : "onBlur");
-		},
-		overlayRoot: (node: HostNode): HostNode => overlay as unknown as HostNode,
-		headRoot: (node: HostNode): HostNode => head as unknown as HostNode,
-		claim: (parent: HostNode, after: HostNode | null, tag: string): HostNode | null => {
-			const p = parent as unknown as MockNode;
-			const i = after === null ? 0 : childIndex(p, after as unknown as MockNode) + 1;
-			if (i >= p.children.length || p.children[i].tag !== tag) { return null; }
-			return p.children[i] as unknown as HostNode;
-		},
-		setResponder: (node: HostNode | null, blockNativeResponder: boolean): void => {
-			const holder = mockResponder;
-			if (holder !== null) {
-				(holder as MockNode).holdsResponder = false;
-				(holder as MockNode).blocksNative = false;
-			}
-			mockResponder = node === null ? null : node as unknown as MockNode;
-			if (node === null) { return; }
-			const n = node as unknown as MockNode;
-			n.holdsResponder = true;
-			n.blocksNative = blockNativeResponder;
 		},
 	};
 }

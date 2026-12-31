@@ -9,6 +9,7 @@ import { flush } from "../../src/core/runtime";
 import { sleepAsync } from "std/core/promise";
 import { Pressable, Text, View, ScrollView } from "../../src/components/primitives";
 import { TouchableOpacity } from "../../src/components/touchable";
+import { addEvent } from "../../src/render/hostEvents";
 
 extern class HTMLElement {
 	tagName: string;
@@ -190,7 +191,7 @@ test "DOM intrinsic passive press owner is cleaned on removal without a listener
 	let hits = 0;
 	host.append(documentBody(), parent);
 	host.append(parent, child);
-	host.addEvent(parent, "onPress", (): void => { hits += 1; });
+	addEvent(host, parent, "onPress", (): void => { hits += 1; });
 	semantic(probe(child), "programmatic");
 	assert hits === 0, "intrinsic child owns activation without a callback";
 	host.removeChild(parent, child);
@@ -241,8 +242,8 @@ test "DOM nearest press registration cleanup restores outer ownership" {
 	let log = "";
 	host.append(documentBody(), parent);
 	host.append(parent, child);
-	host.addEvent(parent, "onPress", (): void => { log += "parent;"; });
-	host.addEvent(child, "onPress", (): void => { log += "child;"; });
+	addEvent(host, parent, "onPress", (): void => { log += "parent;"; });
+	addEvent(host, child, "onPress", (): void => { log += "child;"; });
 	semantic(probe(child), "programmatic");
 	assert log === "child;", "nearest registered host owner";
 	host.removeChild(parent, child);

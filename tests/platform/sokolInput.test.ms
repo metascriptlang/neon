@@ -28,6 +28,7 @@ import { useContext } from "../../src/render/context";
 import { onCleanup } from "../../src/core/cleanup";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { AppEvent, AppEventType, AppTouch } from "../../../void/src/host/window";
+import { addEvent } from "../../src/render/hostEvents";
 
 const FONT_PATH = "../void/assets/font.ttf";
 
@@ -335,8 +336,8 @@ test "a tap hovers nothing: its pointer enters and leaves a view, and only a mou
 			</View>
 		</Void>
 	));
-	s.area.vh.host.addEvent(views[0].node, "onPointerEnter", (e: NeonEvent): void => { log.push(`enter ${e.pointerType}`); });
-	s.area.vh.host.addEvent(views[0].node, "onPointerLeave", (e: NeonEvent): void => { log.push(`leave ${e.pointerType}`); });
+	addEvent(s.area.vh.host, views[0].node, "onPointerEnter", (e: NeonEvent): void => { log.push(`enter ${e.pointerType}`); });
+	addEvent(s.area.vh.host, views[0].node, "onPointerLeave", (e: NeonEvent): void => { log.push(`leave ${e.pointerType}`); });
 	const tapAt = (id: int32, x: float32): void => {
 		log.length = 0;
 		touch(s, AppEventType.TouchesBegan, id, x, 60.0);
@@ -370,7 +371,7 @@ test "a touch whose lift an app keeps from its views leaves them all the same" {
 			</View>
 		</Void>
 	));
-	s.area.vh.host.addEvent(views[0].node, "onPointerLeave", (e: NeonEvent): void => { log.push(`leave ${e.pointerType}`); });
+	addEvent(s.area.vh.host, views[0].node, "onPointerLeave", (e: NeonEvent): void => { log.push(`leave ${e.pointerType}`); });
 	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 60.0);
 	clock.step(8 as int32);
 	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 60.0);

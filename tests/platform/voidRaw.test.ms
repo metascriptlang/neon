@@ -14,6 +14,8 @@ import { addFont } from "../../../void/src/void2d/font";
 import { create, paint as paintScene, isDirty, close } from "../../../void/src/void2d/scene";
 import { frameEnd } from "../../../void/src/void2d/draw";
 import { rgba, ScaleMode } from "../../../void/src/void2d/types";
+import { addEvent } from "../../src/render/hostEvents";
+import { setStyle } from "../../src/render/hostStyle";
 
 function host(scoped: boolean = false): VoidHost {
 	const font = addFont("../void/assets/font.ttf");
@@ -64,7 +66,7 @@ test "full layout preserves raw Label pose and size while UI text is laid out" {
 		const raw = new VoidNode(vh.scene.label("raw", 16.0, rgba(1.0, 1.0, 1.0, 1.0)), true);
 		raw.ref.setPosition(42.0, 17.0).setSize(30.0, 20.0);
 		vh.host.append(vh.root, raw);
-		vh.host.setStyle(raw, { width: 90, height: 80 } as Style);
+		setStyle(vh.host, raw, { width: 90, height: 80 } as Style);
 		const first = vh.host.createText("first") as VoidNode;
 		const second = vh.host.createText("second") as VoidNode;
 		vh.host.append(vh.root, first);
@@ -83,7 +85,7 @@ test "UI parent text paint never overwrites raw Label props on insertion restyle
 	try {
 		const parent = vh.host.createElement("view") as VoidNode;
 		vh.host.append(vh.root, parent);
-		vh.host.setStyle(parent, { color: "#ff0000", fontSize: 32 } as Style);
+		setStyle(vh.host, parent, { color: "#ff0000", fontSize: 32 } as Style);
 		const first = new VoidNode(vh.scene.label("raw first", 16.0, rgba(0.0, 1.0, 0.0, 1.0)), true);
 		const second = new VoidNode(vh.scene.label("raw second", 16.0, rgba(0.0, 1.0, 0.0, 1.0)), true);
 		const ui = vh.host.createText("UI") as VoidNode;
@@ -95,7 +97,7 @@ test "UI parent text paint never overwrites raw Label props on insertion restyle
 		assert first.ref.textStyle().size === 16.0 && first.ref.paint().color.g === 1.0;
 		assert second.ref.textStyle().size === 16.0 && second.ref.paint().color.g === 1.0;
 		assert ui.ref.textStyle().size === 32.0 && ui.ref.paint().color.r === 1.0;
-		vh.host.setStyle(parent, { color: "#0000ff", fontSize: 40 } as Style);
+		setStyle(vh.host, parent, { color: "#0000ff", fontSize: 40 } as Style);
 		assert first.ref.textStyle().size === 16.0 && first.ref.paint().color.g === 1.0;
 		assert ui.ref.textStyle().size === 40.0 && ui.ref.paint().color.b === 1.0;
 		vh.host.insertBefore(parent, second, first);
@@ -156,7 +158,7 @@ test "UI islands use authored raw boxes, resize and cross nested raw boundaries"
 		raw.ref.setPosition(11.0, 13.0).setSize(120.0, 80.0);
 		vh.host.append(vh.root, raw);
 		const ui = vh.host.createElement("view") as VoidNode;
-		vh.host.setStyle(ui, { width: 40, height: 20 } as Style);
+		setStyle(vh.host, ui, { width: 40, height: 20 } as Style);
 		vh.host.append(raw, ui);
 		const percent = vh.host.createElement("view") as VoidNode;
 		percent.flex = { width: "50%", height: "50%" };
@@ -238,11 +240,11 @@ test "scene changes from onLayout are consumed before the next clean-frame wake"
 	vh.onDirty((): void => { wakes += 1; });
 	try {
 		const view = vh.host.createElement("view") as VoidNode;
-		vh.host.setStyle(view, { width: 40, height: 20 } as Style);
+		setStyle(vh.host, view, { width: 40, height: 20 } as Style);
 		vh.host.append(vh.root, view);
 		const raw = new VoidNode(vh.scene.group(), true);
 		vh.host.append(vh.root, raw);
-		vh.host.addEvent(view, "onLayout", (): void => {
+		addEvent(vh.host, view, "onLayout", (): void => {
 			layouts += 1;
 			vh.mutate((): void => { vh.scene.clear = rgba(0.3, 0.0, 0.0, 1.0); });
 		});
@@ -288,7 +290,7 @@ test "raw nodes keep ScrollView box background and inner Mask child-holder order
 	const vh = host();
 	try {
 		const scroll = vh.host.createElement("scrollview") as VoidNode;
-		vh.host.setStyle(scroll, { width: 100, height: 60, backgroundColor: "#ff0000" } as Style);
+		setStyle(vh.host, scroll, { width: 100, height: 60, backgroundColor: "#ff0000" } as Style);
 		vh.host.append(vh.root, scroll);
 		const first = new VoidNode(vh.scene.group(), true);
 		const second = new VoidNode(vh.scene.group(), true);

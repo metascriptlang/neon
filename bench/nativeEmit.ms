@@ -8,19 +8,15 @@ function nativeHost(): Host {
 		createElement: h.createElement,
 		createText: h.createText,
 		setText: h.setText,
-		setAttr: h.setAttr,
-		removeAttr: h.removeAttr,
-		setStyle: h.setStyle,
-		setStyleProp: h.setStyleProp,
-		setStyleClass: h.setStyleClass,
-		addEvent: h.addEvent,
+		features: h.features,
 		append: h.append,
 		insertBefore: h.insertBefore,
 		removeChild: h.removeChild,
+		parentOf: h.parentOf,
+		release: h.release,
 		nextSibling: h.nextSibling,
 		firstChild: h.firstChild,
 		cloneNode: null,
-		voidArea: null,
 	};
 }
 

@@ -6,6 +6,7 @@ import { Host, HostNode } from "../render/hostTypes";
 import { ResponderEntry, ResponderHandlers, parentResponder, responderUnmounted } from "../render/responder";
 import { onCleanup } from "../core/cleanup";
 import { AccessibilityProps, ViewHandle, accessibilityAttrs, flagAttr, stringAttr, touchEvents, viewGrab, viewMount, viewRef } from "./primitives";
+import { switchTag } from "../render/hostControls";
 
 when (c && !server && (ios || android || ((macos || windows) && !testBuild))) {
 	import "../platform/native/switch";
@@ -50,7 +51,7 @@ export function Switch(props: SwitchProps): NeonNode {
 	if (props.style !== null) { style = props.style as () => Style; }
 	const handle = viewRef(props.ref);
 	const grab = viewGrab(handle);
-	const node = viewMount(handle, hostElement("switch", attrs, evts, null, style, (n: HostNode): void => {
+	const node = viewMount(handle, hostElement(switchTag(), attrs, evts, null, style, (n: HostNode): void => {
 		entry.node = n;
 		if (grab !== null) { (grab as RefFn)(n); }
 	}));

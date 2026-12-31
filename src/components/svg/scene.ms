@@ -103,23 +103,28 @@ export function sceneHost(scene: SvgScene): Host {
 			asNode(node).text = s;
 			sceneChanged(scene);
 		},
-		setAttr: (node: HostNode, name: string, value: string): void => {
-			const n = asNode(node);
-			n.attrs.set(name, value);
-			n.geometry = null;
-			sceneChanged(scene);
-		},
-		removeAttr: (node: HostNode, name: string): void => {
-			const n = asNode(node);
-			n.attrs.delete(name);
-			n.geometry = null;
-			sceneChanged(scene);
-		},
-		setStyle: (node: HostNode, style: Style): void => {},
-		setStyleProp: null,
-		setStyleClass: null,
-		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
-			throw new Error(`<Svg>: shapes take no events yet (${name} on <${asNode(node).tag}>)`);
+		features: {
+			setAttr: (node: HostNode, name: string, value: string): void => {
+				const n = asNode(node);
+				n.attrs.set(name, value);
+				n.geometry = null;
+				sceneChanged(scene);
+			},
+			removeAttr: (node: HostNode, name: string): void => {
+				const n = asNode(node);
+				n.attrs.delete(name);
+				n.geometry = null;
+				sceneChanged(scene);
+			},
+			setStyle: (node: HostNode, style: Style): void => {},
+			setStyleProp: null,
+			setStyleClass: null,
+			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+				throw new Error(`<Svg>: shapes take no events yet (${name} on <${asNode(node).tag}>)`);
+			},
+			voidArea: null,
+			scrollTo: null,
+			measureText: null,
 		},
 		append: (parent: HostNode, child: HostNode): void => {
 			const c = asNode(child);
@@ -175,9 +180,6 @@ export function sceneHost(scene: SvgScene): Host {
 			return n.children.length === 0 ? null : n.children[0] as unknown as HostNode;
 		},
 		cloneNode: null,
-		voidArea: null,
-		scrollTo: null,
-		measureText: null,
 	};
 }
 

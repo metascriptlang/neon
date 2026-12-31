@@ -1,4 +1,5 @@
 import { Host, HostNode, MeasureRect, MeasureError } from "./hostTypes";
+import { measureInWindowOf, measureLayoutOf } from "./hostMeasure";
 
 export { MeasureRect, MeasureError } from "./hostTypes";
 
@@ -35,7 +36,7 @@ export class ElementHandle {
 			warnInDebug("Element.accessibilityFocus was called after unmount, so it does nothing");
 			return;
 		}
-		const focus = this.elementHost.accessibilityFocus;
+		const focus = this.elementHost.features.accessibilityFocus;
 		if (focus === null) {
 			warnInDebug("Element.accessibilityFocus needs a host with the accessibilityFocus capability, and this host has none, so it does nothing");
 			return;
@@ -95,7 +96,7 @@ export class ElementHandle {
 			warnInDebug(`${call} was called after unmount, so it answers zeros`);
 			return null;
 		}
-		const measure = this.elementHost.measureInWindow;
+		const measure = measureInWindowOf(this.elementHost);
 		if (measure === null) {
 			warnInDebug(`${call} needs a host that measures, and this host has none, so it answers zeros`);
 			return null;
@@ -109,7 +110,7 @@ export class ElementHandle {
 	}
 
 	private layoutIn(ancestor: HostNode): Result<MeasureRect, MeasureError> {
-		const measure = this.elementHost.measureLayout;
+		const measure = measureLayoutOf(this.elementHost);
 		if (measure === null) { return Result.err(MeasureError.Unsupported); }
 		return (measure as (node: HostNode, ancestor: HostNode) => Result<MeasureRect, MeasureError>)(this.node, ancestor);
 	}

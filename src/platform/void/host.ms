@@ -2534,228 +2534,274 @@ export function createVoidHostWith(
 			showString(n, s);
 			woke();
 		},
-		setAttr: (node: HostNode, name: string, value: string): void => {
-			const n = live(node, "setAttr");
-			if (setToggle(n, name, value) || setFieldProp(n, name, value)) {
+		features: {
+			setAttr: (node: HostNode, name: string, value: string): void => {
+				const n = live(node, "setAttr");
+				if (setToggle(n, name, value) || setFieldProp(n, name, value)) {
+					woke();
+					return;
+				}
+				if (name === "style") {
+					n.flex = parseFlexStyle(value);
+				} else if (name === "focusable") {
+					n.focusAttr = value === "true";
+				} else if (name === "accessibilityLabel") {
+					n.accessibilityLabel = value;
+				} else if (name === "statusBarStyle") {
+					statusBar = { hidden: statusBar !== null && (statusBar as StatusBarLook).hidden, barStyle: value };
+				} else if (name === "statusBarHidden") {
+					statusBar = { hidden: value === "true", barStyle: statusBar === null ? "default" : (statusBar as StatusBarLook).barStyle };
+				} else if (name === "cellWidth") {
+					if (!n.isText) { throw new Error("void host: cellWidth belongs on a Text"); }
+					const cell = parseFloat(value) as float32;
+					if (!(cell >= 0.0)) { throw new Error(`void host: cellWidth "${value}" is not zero or more points`); }
+					n.cell = cell;
+					if (n.para !== null) {
+						(n.para as NodeRef).setForceWidth(cell);
+						if (cell > 0.0) { (n.para as NodeRef).setMaxWidth(0.0); }
+					}
+					remeasure(n);
+				} else if (name === "cellWidths") {
+					if (!n.isText) { throw new Error("void host: cellWidths belongs on a Text"); }
+					const widths: uint8[] = [];
+					for (let i = 0; i < value.length; i++) {
+						const w = value.charCodeAt(i) - 48;
+						if (w < 0 || w > 2) { throw new Error(`void host: cellWidths "${value}" holds a width that is not 0, 1 or 2`); }
+						widths.push(w as uint8);
+					}
+					n.cellWidths = widths;
+					if (n.para !== null) { (n.para as NodeRef).setCellWidths(widths); }
+					remeasure(n);
+				} else if (name === "shapingBreaks") {
+					if (!n.isText) { throw new Error("void host: shapingBreaks belongs on a Text"); }
+					n.shapingBreaks = value === "" ? [] : value.split(",").map((at: string): int32 => {
+						const unit = int32From(at);
+						if (unit === null) { throw new Error(`void host: shapingBreaks "${value}" holds "${at}", which is no position`); }
+						if (unit < 0) { throw new Error(`void host: shapingBreaks "${value}" holds a position before the text`); }
+						return unit;
+					});
+					if (n.para !== null) { (n.para as NodeRef).setShapingBreaks(breaksWithin(n, n.para as NodeRef)); }
+					remeasure(n);
+				} else if (name === "numberOfLines") {
+					if (!n.isText) { throw new Error("void host: numberOfLines belongs on a Text"); }
+					n.maxLines = int32From(value) ?? 0;
+					applyLines(n);
+				} else if (name === "ellipsizeMode") {
+					if (!n.isText) { throw new Error("void host: ellipsizeMode belongs on a Text"); }
+					n.ellipsize = truncateMode(value);
+					applyLines(n);
+				} else if (name === "source") {
+					if (n.tag !== "image") { throw new Error(`void host: source belongs on an Image, not a <${n.tag}>`); }
+					setImageSource(n, value);
+				} else if (name === "resizeMode") {
+					if (n.tag !== "image") { throw new Error(`void host: resizeMode belongs on an Image, not a <${n.tag}>`); }
+					n.ref.setImageStyle(imageStyle(SQUARE, false, fitOf(value)));
+					n.imageMode = value;
+					n.ref.setTileWrap(value === "repeat");
+				} else if (name === "blurRadius") {
+					if (parseFloat(value) > 0) { throw new Error(`void host: Image blurRadius ${value} is not drawn in a Void area`); }
+				} else if (name === "displayList") {
+					if (n.tag !== "svg") { throw new Error(`void host: displayList belongs on an <svg>, not a <${n.tag}>`); }
+					n.svgList = value;
+					drawSvg(n);
+				} else if (name === "scrollEnabled") {
+					n.scrollEnabled = value !== "false";
+					if (n.position !== null) { repickPhysics(n); }
+				} else if (name === "horizontal") {
+					const context = n.scroll;
+					if (context === null) { throw new Error(`void host: horizontal belongs on a ScrollView, not a <${n.tag}>`); }
+					(context as VoidScrollContext).horizontal = value === "true";
+					(n.position as ScrollPosition).didChangeViewportDimensionOrReceiveCorrection = true;
+				} else if (name === "imeRect") {
+					n.imeBox = parseCaretRect(value);
+					if (focusedNode === n && dirtyListener !== null) { (dirtyListener as () => void)(); }
+				} else if (name === "value") {
+					const f = fieldOf(n);
+					if (f !== null) {
+						(f as Field).controlled = true;
+						fill(f as Field, value);
+					}
+				} else if (name === "placeholder") {
+					const f = placeholderField(n, name);
+					f.placeholder = value;
+					showField(f, (clientOf(n) as ClientEntry).value);
+				} else if (name === "animating" || name === "hidesWhenStopped") {
+					const spinner = spinnerOf(n, name);
+					if (name === "animating") { spinner.animating = value !== "false"; } else { spinner.hides = value !== "false"; }
+					drawSpinner(n, spinner);
+					turnSpinner(n, spinner);
+				} else if (name === "color" && n.spinner !== null) {
+					const c = parseColor(value);
+					if (c === null) { throw new Error(`void host: ActivityIndicator color ${value} is not a colour`); }
+					const spinner = n.spinner as Spinner;
+					spinner.color = c as Color;
+					drawSpinner(n, spinner);
+				} else if (name === "placeholderTextColor") {
+					const f = placeholderField(n, name);
+					const c = parseColor(value);
+					if (c === null) { throw new Error(`void host: placeholderTextColor ${value} is not a colour`); }
+					f.placeholderColor = c as Color;
+					showField(f, (clientOf(n) as ClientEntry).value);
+				}
 				woke();
-				return;
-			}
-			if (name === "style") {
-				n.flex = parseFlexStyle(value);
-			} else if (name === "focusable") {
-				n.focusAttr = value === "true";
-			} else if (name === "accessibilityLabel") {
-				n.accessibilityLabel = value;
-			} else if (name === "statusBarStyle") {
-				statusBar = { hidden: statusBar !== null && (statusBar as StatusBarLook).hidden, barStyle: value };
-			} else if (name === "statusBarHidden") {
-				statusBar = { hidden: value === "true", barStyle: statusBar === null ? "default" : (statusBar as StatusBarLook).barStyle };
-			} else if (name === "cellWidth") {
-				if (!n.isText) { throw new Error("void host: cellWidth belongs on a Text"); }
-				const cell = parseFloat(value) as float32;
-				if (!(cell >= 0.0)) { throw new Error(`void host: cellWidth "${value}" is not zero or more points`); }
-				n.cell = cell;
-				if (n.para !== null) {
-					(n.para as NodeRef).setForceWidth(cell);
-					if (cell > 0.0) { (n.para as NodeRef).setMaxWidth(0.0); }
+			},
+			removeAttr: (node: HostNode, name: string): void => {
+				const n = live(node, "removeAttr");
+				if (setToggle(n, name, null) || setFieldProp(n, name, null)) {
+					woke();
+					return;
 				}
-				remeasure(n);
-			} else if (name === "cellWidths") {
-				if (!n.isText) { throw new Error("void host: cellWidths belongs on a Text"); }
-				const widths: uint8[] = [];
-				for (let i = 0; i < value.length; i++) {
-					const w = value.charCodeAt(i) - 48;
-					if (w < 0 || w > 2) { throw new Error(`void host: cellWidths "${value}" holds a width that is not 0, 1 or 2`); }
-					widths.push(w as uint8);
+				if (name === "style") { n.flex = parseFlexStyle(""); }
+				else if (name === "focusable") { n.focusAttr = false; }
+				else if (name === "accessibilityLabel") { n.accessibilityLabel = null; }
+				else if (name === "imeRect") { n.imeBox = null; }
+				else if (name === "placeholder" || name === "placeholderTextColor") {
+					const f = placeholderField(n, name);
+					if (name === "placeholder") { f.placeholder = ""; } else { f.placeholderColor = PLACEHOLDER_COLOR; }
+					showField(f, (clientOf(n) as ClientEntry).value);
 				}
-				n.cellWidths = widths;
-				if (n.para !== null) { (n.para as NodeRef).setCellWidths(widths); }
-				remeasure(n);
-			} else if (name === "shapingBreaks") {
-				if (!n.isText) { throw new Error("void host: shapingBreaks belongs on a Text"); }
-				n.shapingBreaks = value === "" ? [] : value.split(",").map((at: string): int32 => {
-					const unit = int32From(at);
-					if (unit === null) { throw new Error(`void host: shapingBreaks "${value}" holds "${at}", which is no position`); }
-					if (unit < 0) { throw new Error(`void host: shapingBreaks "${value}" holds a position before the text`); }
-					return unit;
-				});
-				if (n.para !== null) { (n.para as NodeRef).setShapingBreaks(breaksWithin(n, n.para as NodeRef)); }
-				remeasure(n);
-			} else if (name === "numberOfLines") {
-				if (!n.isText) { throw new Error("void host: numberOfLines belongs on a Text"); }
-				n.maxLines = int32From(value) ?? 0;
-				applyLines(n);
-			} else if (name === "ellipsizeMode") {
-				if (!n.isText) { throw new Error("void host: ellipsizeMode belongs on a Text"); }
-				n.ellipsize = truncateMode(value);
-				applyLines(n);
-			} else if (name === "source") {
-				if (n.tag !== "image") { throw new Error(`void host: source belongs on an Image, not a <${n.tag}>`); }
-				setImageSource(n, value);
-			} else if (name === "resizeMode") {
-				if (n.tag !== "image") { throw new Error(`void host: resizeMode belongs on an Image, not a <${n.tag}>`); }
-				n.ref.setImageStyle(imageStyle(SQUARE, false, fitOf(value)));
-				n.imageMode = value;
-				n.ref.setTileWrap(value === "repeat");
-			} else if (name === "blurRadius") {
-				if (parseFloat(value) > 0) { throw new Error(`void host: Image blurRadius ${value} is not drawn in a Void area`); }
-			} else if (name === "displayList") {
-				if (n.tag !== "svg") { throw new Error(`void host: displayList belongs on an <svg>, not a <${n.tag}>`); }
-				n.svgList = value;
-				drawSvg(n);
-			} else if (name === "scrollEnabled") {
-				n.scrollEnabled = value !== "false";
-				if (n.position !== null) { repickPhysics(n); }
-			} else if (name === "horizontal") {
-				const context = n.scroll;
-				if (context === null) { throw new Error(`void host: horizontal belongs on a ScrollView, not a <${n.tag}>`); }
-				(context as VoidScrollContext).horizontal = value === "true";
-				(n.position as ScrollPosition).didChangeViewportDimensionOrReceiveCorrection = true;
-			} else if (name === "imeRect") {
-				n.imeBox = parseCaretRect(value);
-				if (focusedNode === n && dirtyListener !== null) { (dirtyListener as () => void)(); }
-			} else if (name === "value") {
+				else if (name === "animating" || name === "hidesWhenStopped") {
+					const spinner = spinnerOf(n, name);
+					if (name === "animating") { spinner.animating = true; } else { spinner.hides = true; }
+					drawSpinner(n, spinner);
+					turnSpinner(n, spinner);
+				}
+				else if (name === "color" && n.spinner !== null) {
+					const spinner = n.spinner as Spinner;
+					spinner.color = SPINNER_COLOR;
+					drawSpinner(n, spinner);
+				}
+				else if (name === "scrollEnabled") {
+					n.scrollEnabled = true;
+					if (n.position !== null) { repickPhysics(n); }
+				}
+				else if (name === "numberOfLines") {
+					n.maxLines = 0;
+					applyLines(n);
+				}
+				else if (name === "ellipsizeMode") {
+					n.ellipsize = Truncate.End;
+					applyLines(n);
+				}
+				else if (name === "cellWidth") {
+					n.cell = 0.0;
+					if (n.para !== null) { (n.para as NodeRef).setForceWidth(0.0); }
+					remeasure(n);
+				}
+				else if (name === "shapingBreaks") {
+					n.shapingBreaks = [];
+					if (n.para !== null) { (n.para as NodeRef).setShapingBreaks(breaksWithin(n, n.para as NodeRef)); }
+					remeasure(n);
+				}
+				else if (name === "cellWidths") {
+					n.cellWidths = [];
+					if (n.para !== null) { (n.para as NodeRef).setCellWidths(n.cellWidths); }
+					remeasure(n);
+				}
+				woke();
+			},
+			setStyle: (node: HostNode, style: Style): void => {
+				const n = live(node, "setStyle");
+				const laidBefore = n.flex;
+				const prev = n.style;
+				const paintOnly = prev !== null && prev !== style && laidBefore !== null && !n.isText
+					&& fieldOf(n) === null && sameLayout(prev as Style, style)
+					&& ((prev as Style).fontSize === style.fontSize || !holdsString(n));
+				if (!paintOnly) {
+					const flex = asFlexStyle(style);
+					if (n.toggle !== null) { sizeToggle(flex); }
+					n.flex = flex;
+				}
+				n.style = style;
+				applyPaint(n, style);
+				const zIndex = zIndexOf(style);
+				if (zIndex !== n.zIndex) {
+					tree.setZIndex(n, zIndex);
+					const p = tree.parentOf(n);
+					if (p !== null) { drawBefore(p as VoidNode, n, drawnAfter(p as VoidNode, n)); }
+				}
+				applyClip(n, style);
+				if (n.isText) { refreshParagraph(n); }
+				else {
+					for (const c of tree.childrenOf(n)) {
+						inheritTextPaint(c, n);
+						if (!paintOnly && c.bareText !== null) { remeasure(c); }
+					}
+				}
 				const f = fieldOf(n);
 				if (f !== null) {
-					(f as Field).controlled = true;
-					fill(f as Field, value);
-				}
-			} else if (name === "placeholder") {
-				const f = placeholderField(n, name);
-				f.placeholder = value;
-				showField(f, (clientOf(n) as ClientEntry).value);
-			} else if (name === "animating" || name === "hidesWhenStopped") {
-				const spinner = spinnerOf(n, name);
-				if (name === "animating") { spinner.animating = value !== "false"; } else { spinner.hides = value !== "false"; }
-				drawSpinner(n, spinner);
-				turnSpinner(n, spinner);
-			} else if (name === "color" && n.spinner !== null) {
-				const c = parseColor(value);
-				if (c === null) { throw new Error(`void host: ActivityIndicator color ${value} is not a colour`); }
-				const spinner = n.spinner as Spinner;
-				spinner.color = c as Color;
-				drawSpinner(n, spinner);
-			} else if (name === "placeholderTextColor") {
-				const f = placeholderField(n, name);
-				const c = parseColor(value);
-				if (c === null) { throw new Error(`void host: placeholderTextColor ${value} is not a colour`); }
-				f.placeholderColor = c as Color;
-				showField(f, (clientOf(n) as ClientEntry).value);
-			}
-			woke();
-		},
-		removeAttr: (node: HostNode, name: string): void => {
-			const n = live(node, "removeAttr");
-			if (setToggle(n, name, null) || setFieldProp(n, name, null)) {
-				woke();
-				return;
-			}
-			if (name === "style") { n.flex = parseFlexStyle(""); }
-			else if (name === "focusable") { n.focusAttr = false; }
-			else if (name === "accessibilityLabel") { n.accessibilityLabel = null; }
-			else if (name === "imeRect") { n.imeBox = null; }
-			else if (name === "placeholder" || name === "placeholderTextColor") {
-				const f = placeholderField(n, name);
-				if (name === "placeholder") { f.placeholder = ""; } else { f.placeholderColor = PLACEHOLDER_COLOR; }
-				showField(f, (clientOf(n) as ClientEntry).value);
-			}
-			else if (name === "animating" || name === "hidesWhenStopped") {
-				const spinner = spinnerOf(n, name);
-				if (name === "animating") { spinner.animating = true; } else { spinner.hides = true; }
-				drawSpinner(n, spinner);
-				turnSpinner(n, spinner);
-			}
-			else if (name === "color" && n.spinner !== null) {
-				const spinner = n.spinner as Spinner;
-				spinner.color = SPINNER_COLOR;
-				drawSpinner(n, spinner);
-			}
-			else if (name === "scrollEnabled") {
-				n.scrollEnabled = true;
-				if (n.position !== null) { repickPhysics(n); }
-			}
-			else if (name === "numberOfLines") {
-				n.maxLines = 0;
-				applyLines(n);
-			}
-			else if (name === "ellipsizeMode") {
-				n.ellipsize = Truncate.End;
-				applyLines(n);
-			}
-			else if (name === "cellWidth") {
-				n.cell = 0.0;
-				if (n.para !== null) { (n.para as NodeRef).setForceWidth(0.0); }
-				remeasure(n);
-			}
-			else if (name === "shapingBreaks") {
-				n.shapingBreaks = [];
-				if (n.para !== null) { (n.para as NodeRef).setShapingBreaks(breaksWithin(n, n.para as NodeRef)); }
-				remeasure(n);
-			}
-			else if (name === "cellWidths") {
-				n.cellWidths = [];
-				if (n.para !== null) { (n.para as NodeRef).setCellWidths(n.cellWidths); }
-				remeasure(n);
-			}
-			woke();
-		},
-		setStyle: (node: HostNode, style: Style): void => {
-			const n = live(node, "setStyle");
-			const laidBefore = n.flex;
-			const prev = n.style;
-			const paintOnly = prev !== null && prev !== style && laidBefore !== null && !n.isText
-				&& fieldOf(n) === null && sameLayout(prev as Style, style)
-				&& ((prev as Style).fontSize === style.fontSize || !holdsString(n));
-			if (!paintOnly) {
-				const flex = asFlexStyle(style);
-				if (n.toggle !== null) { sizeToggle(flex); }
-				n.flex = flex;
-			}
-			n.style = style;
-			applyPaint(n, style);
-			const zIndex = zIndexOf(style);
-			if (zIndex !== n.zIndex) {
-				tree.setZIndex(n, zIndex);
-				const p = tree.parentOf(n);
-				if (p !== null) { drawBefore(p as VoidNode, n, drawnAfter(p as VoidNode, n)); }
-			}
-			applyClip(n, style);
-			if (n.isText) { refreshParagraph(n); }
-			else {
-				for (const c of tree.childrenOf(n)) {
-					inheritTextPaint(c, n);
-					if (!paintOnly && c.bareText !== null) { remeasure(c); }
-				}
-			}
-			const f = fieldOf(n);
-			if (f !== null) {
-				const label = (f as Field).label;
-				applyTextPaint(label, style);
+					const label = (f as Field).label;
+					applyTextPaint(label, style);
 				applyTextShadow(n, label, style);
-				showFieldFont(n);
-				(f as Field).color = colorOr(style.color, WHITE);
-				showField(f as Field, (clientOf(n) as ClientEntry).value);
-			}
-			if (paintOnly) { wokePaint(); } else { woke(); }
-			if (!paintOnly && (laidBefore !== null || n.flex !== null) && attached(n)) { askLayout(); }
-		},
-		setStyleProp: null,
-		setStyleClass: null,
-		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
-			let active = true;
-			const entry: EventEntry = {
-				node: live(node, "addEvent"), name,
-				handler: (e: NeonEvent): void => { if (active) { handler(e); } },
-			};
-			events.push(entry);
-			if (name.endsWith("Capture")) { captureHeard = true; }
-			if (getOwner() !== null) {
-				onCleanup((): void => {
-					active = false;
-					const at = events.indexOf(entry);
-					if (at >= 0) { events.splice(at, 1); }
+					showFieldFont(n);
+					(f as Field).color = colorOr(style.color, WHITE);
+					showField(f as Field, (clientOf(n) as ClientEntry).value);
+				}
+				if (paintOnly) { wokePaint(); } else { woke(); }
+				if (!paintOnly && (laidBefore !== null || n.flex !== null) && attached(n)) { askLayout(); }
+			},
+			setStyleProp: null,
+			setStyleClass: null,
+			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+				let active = true;
+				const entry: EventEntry = {
+					node: live(node, "addEvent"), name,
+					handler: (e: NeonEvent): void => { if (active) { handler(e); } },
+				};
+				events.push(entry);
+				if (name.endsWith("Capture")) { captureHeard = true; }
+				if (getOwner() !== null) {
+					onCleanup((): void => {
+						active = false;
+						const at = events.indexOf(entry);
+						if (at >= 0) { events.splice(at, 1); }
+					});
+				}
+			},
+			voidArea: null,
+			paragraph: (host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null): void => {
+				spanParagraph(deliverSpans, node, kids, spans);
+			},
+			focus: (node: HostNode, focused: boolean): void => {
+				const n = live(node, "focus");
+				if (focused) { askFocus(n); }
+				else if (focusWaiting === n) { focusWaiting = null; }
+				else if (focusedNode === n) { focus(null); }
+			},
+			setResponder: (node: HostNode | null, blockNativeResponder: boolean): void => {
+				blocker = node !== null && blockNativeResponder ? node as unknown as VoidNode : null;
+			},
+			// RN's scrollTo: a jump, or Flutter's animateTo with the status-bar scroll's duration and curve of the platform's look,
+			// Cupertino's where the physics bounces (cupertino/page_scaffold.dart:131 @f101991, Curves.linearToEaseOut) and
+			// Material's where it clamps (material/scaffold.dart:2766, Curves.easeOutCirc).
+			scrollTo: (node: HostNode, x: number, y: number, animated: boolean): void => {
+				const n = live(node, "scrollTo");
+				const p = n.position;
+				if (p === null) { throw new Error("void host: scrollTo needs a scroll view, and this node is not one"); }
+				const target = (n.scroll as VoidScrollContext).horizontal ? x : y;
+				if (!animated) {
+					(p as ScrollPosition).jumpTo(target);
+					return;
+				}
+				if (bounces((p as ScrollPosition).physics)) {
+					(p as ScrollPosition).animateTo(target, 500.0, bezier(0.35, 0.91, 0.33, 0.97));
+				} else {
+					(p as ScrollPosition).animateTo(target, 1000.0, bezier(0.075, 0.82, 0.165, 1.0));
+				}
+			},
+			measureText: (text: string, style: Style): TextMeasure => {
+				const size: float32 = style.fontSize !== null ? style.fontSize as float32 : TEXT_SIZE;
+				const laid = TextLayout.layout(text, {
+					font: fontOf(style, {}, getOwner() !== null ? useContext(fontFaceScope) : null, faceHere()), size, letterSpacing: 0.0, lineSpacing: 0.0, maxWidth: 0.0, align: TextAlign.Left,
 				});
-			}
+				if (!laid.ok) { throw new Error(`void host: measureText could not lay out "${text}": ${laid.error.toString()}`); }
+				return {
+					width: laid.value.width as number,
+					height: laid.value.lineHeight as number,
+					ascender: laid.value.ascent as number,
+					descender: laid.value.descent as number,
+				};
+			},
 		},
 		append: (parent: HostNode, child: HostNode): void => {
 			const p = live(parent, "append");
@@ -2841,53 +2887,9 @@ export function createVoidHostWith(
 			return kids[0];
 		},
 		cloneNode: null,
-		voidArea: null,
-		paragraph: (host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null): void => {
-			spanParagraph(deliverSpans, node, kids, spans);
-		},
-		focus: (node: HostNode, focused: boolean): void => {
-			const n = live(node, "focus");
-			if (focused) { askFocus(n); }
-			else if (focusWaiting === n) { focusWaiting = null; }
-			else if (focusedNode === n) { focus(null); }
-		},
-		setResponder: (node: HostNode | null, blockNativeResponder: boolean): void => {
-			blocker = node !== null && blockNativeResponder ? node as unknown as VoidNode : null;
-		},
-		// RN's scrollTo: a jump, or Flutter's animateTo with the status-bar scroll's duration and curve of the platform's look,
-		// Cupertino's where the physics bounces (cupertino/page_scaffold.dart:131 @f101991, Curves.linearToEaseOut) and
-		// Material's where it clamps (material/scaffold.dart:2766, Curves.easeOutCirc).
-		scrollTo: (node: HostNode, x: number, y: number, animated: boolean): void => {
-			const n = live(node, "scrollTo");
-			const p = n.position;
-			if (p === null) { throw new Error("void host: scrollTo needs a scroll view, and this node is not one"); }
-			const target = (n.scroll as VoidScrollContext).horizontal ? x : y;
-			if (!animated) {
-				(p as ScrollPosition).jumpTo(target);
-				return;
-			}
-			if (bounces((p as ScrollPosition).physics)) {
-				(p as ScrollPosition).animateTo(target, 500.0, bezier(0.35, 0.91, 0.33, 0.97));
-			} else {
-				(p as ScrollPosition).animateTo(target, 1000.0, bezier(0.075, 0.82, 0.165, 1.0));
-			}
-		},
-		measureText: (text: string, style: Style): TextMeasure => {
-			const size: float32 = style.fontSize !== null ? style.fontSize as float32 : TEXT_SIZE;
-			const laid = TextLayout.layout(text, {
-				font: fontOf(style, {}, getOwner() !== null ? useContext(fontFaceScope) : null, faceHere()), size, letterSpacing: 0.0, lineSpacing: 0.0, maxWidth: 0.0, align: TextAlign.Left,
-			});
-			if (!laid.ok) { throw new Error(`void host: measureText could not lay out "${text}": ${laid.error.toString()}`); }
-			return {
-				width: laid.value.width as number,
-				height: laid.value.lineHeight as number,
-				ascender: laid.value.ascent as number,
-				descender: laid.value.descent as number,
-			};
-		},
 	};
 
-	host.overlayRoot = overlayLayer(host, root as unknown as HostNode);
+	host.features.overlayRoot = overlayLayer(host, root as unknown as HostNode);
 
 	// The span of a Text under a point: the grapheme the point falls in, none past a line's end.
 	const spanAt = (n: VoidNode, x: float32, y: float32): TextSpan | null => {
@@ -3841,7 +3843,7 @@ export function createVoidHostWith(
 		return n.disposed || !attached(n) ? null : n;
 	};
 
-	host.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => {
+	host.features.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => {
 		if (laidWidth < 0.0) { return Result.err(MeasureError.NotLaidOut); }
 		const at = settled(node);
 		if (at === null) { return Result.err(MeasureError.NotMounted); }
@@ -3858,7 +3860,7 @@ export function createVoidHostWith(
 		return Result.ok({ x: left as number, y: top as number, width: (right - left) as number, height: (bottom - top) as number });
 	};
 
-	host.measureLayout = (node: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> => {
+	host.features.measureLayout = (node: HostNode, ancestor: HostNode): Result<MeasureRect, MeasureError> => {
 		if (laidWidth < 0.0) { return Result.err(MeasureError.NotLaidOut); }
 		const at = settled(node);
 		if (at === null || settled(ancestor) === null) { return Result.err(MeasureError.NotMounted); }
@@ -4005,7 +4007,7 @@ export function createVoidHostWith(
 		statusBar: (): StatusBarLook | null => statusBar,
 		lockPointerThrough: (window: WindowPointerLock): void => {
 			pointerLock = new AreaPointerLock(window, lockMoved);
-			host.pointerLock = (pointerLock as AreaPointerLock).host();
+			host.features.pointerLock = (pointerLock as AreaPointerLock).host();
 		},
 		pointerLock: (): VoidNode | null => {
 			if (pointerLock !== null) { (pointerLock as AreaPointerLock).follow(); }

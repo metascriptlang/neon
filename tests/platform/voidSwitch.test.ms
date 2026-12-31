@@ -9,6 +9,7 @@ import { Scene2D, NodeRef, local, content, getChildAt } from "../../../void/src/
 import { create } from "../../../void/src/void2d/scene";
 import { Color, rgba } from "../../../void/src/void2d/types";
 import { addFont } from "../../../void/src/void2d/font";
+import { setAttr } from "../../src/render/hostAttrs";
 
 function host(): VoidHost {
 	const font = addFont("../void/assets/font.ttf");
@@ -92,6 +93,6 @@ test "a Switch takes its colours and its size from its props" {
 	vh.layout(200.0, 100.0);
 	assert drawn(sw) === "100x14 at 0,3 in 0,255,0,255; 20x20 at 80,0 in 255,0,0,255", drawn(sw);
 	let thrown = "";
-	try { vh.host.setAttr(sw as unknown as HostNode, "thumbColor", "no such colour"); } catch (e) { thrown = String(e); }
+	try { setAttr(vh.host, sw as unknown as HostNode, "thumbColor", "no such colour"); } catch (e) { thrown = String(e); }
 	assert thrown.indexOf("Switch thumbColor") >= 0, thrown;
 }

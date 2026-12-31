@@ -4,7 +4,7 @@ import { el, text, dynText, NeonNode } from "../../src/render/node";
 import { Host, HostNode, MockNode, mockHost, render, mockToString } from "../../src/render/host";
 import { Accessor, createSignal } from "../../src/core/signal";
 import { createAsyncMemo } from "../../src/core/memo";
-import { Head } from "../../src/render/head";
+import { Head, headRootOf } from "../../src/render/head";
 import { Loading, Show } from "../../src/macros/ui/flow";
 import { Gate, gated, release } from "../core/asyncClock";
 import { flush } from "../../src/core/runtime";
@@ -30,7 +30,7 @@ test "a Head whose content reads a pending value shows the fallback, then the ti
 	const host = mockHost();
 	const root = host.createElement("root");
 	const shown = (): string => mockToString(root as unknown as MockNode);
-	const head = (): string => mockToString((host.headRoot as (n: HostNode) => HostNode)(root) as unknown as MockNode);
+	const head = (): string => mockToString((headRootOf(host) as (n: HostNode) => HostNode)(root) as unknown as MockNode);
 	const app: NeonNode = (h: Host, parent: HostNode, before: HostNode | null): void => {
 		const note = pendingNote(gate, tag);
 		const page = (ch: Host, cp: HostNode, cb: HostNode | null): void => {

@@ -62,6 +62,12 @@ import { realpath, exists, isAbsolute } from "std/fs";
 export {
 	Diagnostic, RaiserHostValue, hostValue, hostString, hostObject, hostArray, boxInt, boxFloat, boxBool, unboxInt,
 } from "msc/embed/index";
+import { removeAttr, setAttr } from "../../render/hostAttrs";
+import { addEvent } from "../../render/hostEvents";
+import { focusOf } from "../../render/hostFocus";
+import { measureInWindowOf, measureLayoutOf, measureTextOf } from "../../render/hostMeasure";
+import { scrollToOf } from "../../render/hostScroll";
+import { setStyle } from "../../render/hostStyle";
 
 const STYLE_KINDS: Map<string, string> = new Map<string, string>(styleTable().map((row: string[]): [string, string] => [row[0], row[2]]));
 
@@ -679,7 +685,7 @@ function setSpans(call: HostCall, r: BridgeRoot, args: RaiserValue[]): void {
 		return;
 	}
 	const host = r.host;
-	const paragraph = host.paragraph;
+	const paragraph = host.features.paragraph;
 	if (paragraph === null) { throw new Error("the guest delivered spans to a host that draws no paragraph"); }
 	createRoot((dispose: Dispose): void => {
 		const [read, write] = createSignal<TextSpan[]>(spans);
@@ -690,26 +696,26 @@ function setSpans(call: HostCall, r: BridgeRoot, args: RaiserValue[]): void {
 
 function capabilitiesOf(host: Host): int32 {
 	let capabilities: int32 = 0;
-	const paragraph = host.paragraph;
-	const focus = host.focus;
-	const inWindow = host.measureInWindow;
-	const inLayout = host.measureLayout;
+	const paragraph = host.features.paragraph;
+	const focus = focusOf(host);
+	const inWindow = measureInWindowOf(host);
+	const inLayout = measureLayoutOf(host);
 	if (paragraph !== null) { capabilities |= CAN_PARAGRAPH; }
 	if (focus !== null) { capabilities |= CAN_FOCUS; }
-	if (host.scrollTo !== null) { capabilities |= CAN_SCROLL_TO; }
-	if (host.measureText !== null) { capabilities |= CAN_MEASURE_TEXT; }
+	if (scrollToOf(host) !== null) { capabilities |= CAN_SCROLL_TO; }
+	if (measureTextOf(host) !== null) { capabilities |= CAN_MEASURE_TEXT; }
 	if (inWindow !== null) { capabilities |= CAN_MEASURE_IN_WINDOW; }
 	if (inLayout !== null) { capabilities |= CAN_MEASURE_LAYOUT; }
-	if (host.voidArea !== null) { capabilities |= CAN_VOID_AREA; }
-	if (host.pointerLock !== null) { capabilities |= CAN_POINTER_LOCK; }
+	if (host.features.voidArea !== null) { capabilities |= CAN_VOID_AREA; }
+	if (host.features.pointerLock !== null) { capabilities |= CAN_POINTER_LOCK; }
 	return capabilities;
 }
 
 function measureOf(call: HostCall, r: BridgeRoot, args: RaiserValue[]): RaiserValue {
 	const node = nodeArg(r, args, 1);
 	const ancestor = unboxInt(args[2]) as int32;
-	const inWindow = r.host.measureInWindow;
-	const inLayout = r.host.measureLayout;
+	const inWindow = measureInWindowOf(r.host);
+	const inLayout = measureLayoutOf(r.host);
 	let read: Result<MeasureRect, MeasureError> = Result.err(MEASURE_ERRORS[3]);
 	if (ancestor === NO_NODE && inWindow !== null) { read = inWindow(node); }
 	if (ancestor !== NO_NODE && inLayout !== null) { read = inLayout(node, nodeAt(r, ancestor)); }
@@ -727,8 +733,8 @@ function measureOf(call: HostCall, r: BridgeRoot, args: RaiserValue[]): RaiserVa
 	return boxValue(call, hostArray(out));
 }
 
-function measureTextOf(call: HostCall, r: BridgeRoot, args: RaiserValue[]): RaiserValue {
-	const measure = r.host.measureText;
+function measureGuestText(call: HostCall, r: BridgeRoot, args: RaiserValue[]): RaiserValue {
+	const measure = measureTextOf(r.host);
 	if (measure === null) { throw new Error("the guest measured text on a host that measures none"); }
 	const text = unboxString(call, args[1]);
 	const style = styleOf(unboxValue(call, args[2]));
@@ -924,7 +930,7 @@ function listenWindow(r: BridgeRoot, handler: int32): void {
 
 // A guest root's window is the box of the node its slot is mounted in, as mountNativeRoot's is the size it was given.
 function boxOf(host: Host, node: HostNode): WindowDimensions | null {
-	const measure = host.measureLayout ?? null;
+	const measure = measureLayoutOf(host) ?? null;
 	if (measure === null) { return null; }
 	const now = measure(node, node);
 	return now.ok ? { width: now.value.width, height: now.value.height } : null;
@@ -932,10 +938,10 @@ function boxOf(host: Host, node: HostNode): WindowDimensions | null {
 
 function followBox(slot: SlotHandle): void {
 	const parent = slot.host.parentOf(slot.end);
-	if (slot.closed || parent === null || (slot.host.measureLayout ?? null) === null) { return; }
+	if (slot.closed || parent === null || (measureLayoutOf(slot.host) ?? null) === null) { return; }
 	const now = boxOf(slot.host, parent);
 	if (now !== null) { slot.setBox(now); }
-	slot.host.addEvent(parent, "onLayout", (e: NeonEvent): void => {
+	addEvent(slot.host, parent, "onLayout", (e: NeonEvent): void => {
 		if (!slot.closed) { slot.setBox({ width: e.width, height: e.height }); }
 	});
 }
@@ -1132,7 +1138,7 @@ function withGuestAssets(r: BridgeRoot, make: () => HostNode): HostNode {
 function routeErrors(r: BridgeRoot, node: HostNode): void {
 	if (r.errorsRouted.has(node)) { return; }
 	r.errorsRouted.add(node);
-	r.host.addEvent(node, "onError", (e: NeonEvent): void => {
+	addEvent(r.host, node, "onError", (e: NeonEvent): void => {
 		if (!r.guestHearsError.has(node)) { r.program.onError(`guest root ${r.key}: ${e.value}`); }
 	});
 }
@@ -1305,19 +1311,19 @@ function implementUi(): void {
 	});
 	implementUiRoutine("ui.setAttr", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		r.host.setAttr(nodeArg(r, a, 1), unboxString(call, a[2]), unboxString(call, a[3]));
+		setAttr(r.host, nodeArg(r, a, 1), unboxString(call, a[2]), unboxString(call, a[3]));
 		return done();
 	});
 	implementUiRoutine("ui.removeAttr", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		r.host.removeAttr(nodeArg(r, a, 1), unboxString(call, a[2]));
+		removeAttr(r.host, nodeArg(r, a, 1), unboxString(call, a[2]));
 		return done();
 	});
 	implementUiRoutine("ui.setStyle", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
 		const style = styleOf(unboxValue(call, a[2]));
 		if (style.cursor !== null) { style.cursor = cursorOfGuest(r.program, style.cursor as Cursor); }
-		r.host.setStyle(nodeArg(r, a, 1), style);
+		setStyle(r.host, nodeArg(r, a, 1), style);
 		return done();
 	});
 	implementUiRoutine("ui.addEvent", (call: HostCall, a: RaiserValue[]): RaiserValue => {
@@ -1331,7 +1337,7 @@ function implementUi(): void {
 		const node = nodeArg(r, a, 1);
 		if (name === "onError") { r.guestHearsError.add(node); }
 		if (name === "onLayout") { routeErrors(r, node); }
-		r.host.addEvent(node, name, eventTo(r, handler, name));
+		addEvent(r.host, node, name, eventTo(r, handler, name));
 		return done();
 	});
 	implementUiRoutine("ui.append", (call: HostCall, a: RaiserValue[]): RaiserValue => {
@@ -1384,7 +1390,7 @@ function implementUi(): void {
 	});
 	implementUiRoutine("ui.focus", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		const focus = r.host.focus;
+		const focus = focusOf(r.host);
 		if (focus === null) { throw new Error("the guest focused a node on a host that focuses none"); }
 		focus(nodeArg(r, a, 1), unboxBool(a[2]));
 		return done();
@@ -1396,26 +1402,26 @@ function implementUi(): void {
 	});
 	implementUiRoutine("ui.requestPointerLock", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		const _answered = answerLock(r, unboxInt(a[3]) as int32, requestLock(r.host.pointerLock, nodeArg(r, a, 1), { unadjustedMovement: unboxBool(a[2]) }));
+		const _answered = answerLock(r, unboxInt(a[3]) as int32, requestLock(r.host.features.pointerLock, nodeArg(r, a, 1), { unadjustedMovement: unboxBool(a[2]) }));
 		return done();
 	});
 	implementUiRoutine("ui.exitPointerLock", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		exitLock(r.host.pointerLock, nodeArg(r, a, 1));
+		exitLock(r.host.features.pointerLock, nodeArg(r, a, 1));
 		return done();
 	});
 	implementUiRoutine("ui.holdsPointerLock", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		return boxBool(holdsLock(r.host.pointerLock, nodeArg(r, a, 1)));
+		return boxBool(holdsLock(r.host.features.pointerLock, nodeArg(r, a, 1)));
 	});
 	implementUiRoutine("ui.scrollTo", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		const scroll = r.host.scrollTo;
+		const scroll = scrollToOf(r.host);
 		if (scroll === null) { throw new Error("the guest scrolled a node on a host that scrolls none"); }
 		scroll(nodeArg(r, a, 1), unboxFloat(a[2]), unboxFloat(a[3]), unboxBool(a[4]));
 		return done();
 	});
-	implementUiRoutine("ui.measureText", (call: HostCall, a: RaiserValue[]): RaiserValue => measureTextOf(call, rootOf(a), a));
+	implementUiRoutine("ui.measureText", (call: HostCall, a: RaiserValue[]): RaiserValue => measureGuestText(call, rootOf(a), a));
 	implementUiRoutine("ui.measure", (call: HostCall, a: RaiserValue[]): RaiserValue => measureOf(call, rootOf(a), a));
 	implementUiRoutine("ui.place", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		declarePlace(rootOf(a), unboxInt(a[1]) as int32, unboxString(call, a[2]));
@@ -1435,7 +1441,7 @@ function implementUi(): void {
 	});
 	implementUiRoutine("ui.voidArea", (call: HostCall, a: RaiserValue[]): RaiserValue => {
 		const r = rootOf(a);
-		const open = r.host.voidArea;
+		const open = r.host.features.voidArea;
 		if (open === null) { throw new Error("the guest opened a Void on a host that has no Void area"); }
 		const area = open(nodeArg(r, a, 1));
 		const sub = openSub(r, area.host, area.root);

@@ -42,6 +42,12 @@ import {
 	responderUnmounted,
 } from "../render/responder";
 import { Pressability, PressRect } from "../render/pressability";
+import { setAttr } from "../render/hostAttrs";
+import { focusOf } from "../render/hostFocus";
+import { measureTextOf } from "../render/hostMeasure";
+import { scrollToOf } from "../render/hostScroll";
+import { multilineTag } from "../render/hostMultiline";
+import { scrollViewTag } from "../render/hostScrollView";
 
 export type AccessibilityRole = "none" | "button" | "link" | "search" | "image" | "text" | "header" | "switch" | "checkbox" | "adjustable" | "progressbar" | "summary" | "alert" | "radio" | "radiogroup" | "tab" | "tablist" | "togglebutton" | "combobox" | "menu" | "menuitem";
 
@@ -497,7 +503,7 @@ export class ViewHandle extends ElementHandle {
 
 	measureText(text: string, style: Style): TextMeasure {
 		if (!this.mounted()) { throw "View.measureText was called after the View unmounted"; }
-		const measure = this.host.measureText;
+		const measure = measureTextOf(this.host);
 		if (measure === null) { throw "View.measureText needs a host that measures text, and this host has none"; }
 		return (measure as (t: string, s: Style) => TextMeasure)(text, style);
 	}
@@ -507,7 +513,7 @@ export class ViewHandle extends ElementHandle {
 			when (debug) { console.warn(`View.${focused ? "focus" : "blur"} was called after the View unmounted, so it does nothing`); }
 			return;
 		}
-		const hostFocus = this.host.focus;
+		const hostFocus = focusOf(this.host);
 		if (hostFocus === null) { throw "View.focus needs a host with the focus capability, and this host has none"; }
 		(hostFocus as (n: HostNode, f: boolean) => void)(this.node, focused);
 	}
@@ -775,7 +781,7 @@ export class ScrollViewHandle extends ElementHandle {
 
 	scrollTo(options: ScrollToOptions): void {
 		if (!this.mounted()) { throw "ScrollView.scrollTo was called after the ScrollView unmounted"; }
-		const hostScrollTo = this.host.scrollTo;
+		const hostScrollTo = scrollToOf(this.host);
 		if (hostScrollTo === null) { throw "ScrollView.scrollTo needs a host with the scrollTo capability, and this host has none"; }
 		const { x = 0, y = 0, animated = true } = options;
 		(hostScrollTo as (n: HostNode, x: number, y: number, animated: boolean) => void)(this.node, x, y, animated);
@@ -930,7 +936,7 @@ export function ScrollView(props: ScrollViewProps): NeonNode {
 		};
 		const provided = ResponderParent.provider({ value: accessor((): ResponderEntry | null => entry), children: inner });
 		const mountAttrs = attrs.slice(0, attrs.length);
-		primitive("scrollview", { style, class: className }, mountAttrs, mountEvents, provided, null)(host, parent, before);
+		primitive(scrollViewTag(), { style, class: className }, mountAttrs, mountEvents, provided, null)(host, parent, before);
 	};
 }
 
@@ -956,12 +962,12 @@ export class TextInputHandle extends ElementHandle {
 
 	clear(): void {
 		if (!this.mounted()) { throw "TextInput.clear was called after the TextInput unmounted"; }
-		this.host.setAttr(this.node, "value", "");
+		setAttr(this.host, this.node, "value", "");
 	}
 
 	private setFocused(focused: boolean): void {
 		if (!this.mounted()) { throw "TextInput focus was changed after the TextInput unmounted"; }
-		const hostFocus = this.host.focus;
+		const hostFocus = focusOf(this.host);
 		if (hostFocus === null) { throw "TextInput.focus needs a host with the focus capability, and this host has none"; }
 		(hostFocus as (n: HostNode, f: boolean) => void)(this.node, focused);
 	}
@@ -1015,7 +1021,7 @@ export function TextInput(props: TextInputProps): NeonNode {
 	// RN renders a different native view for a multiline input, chosen once.
 	const multiline = props.multiline;
 	const multilineHost = multiline !== null && untrack((): boolean => (multiline as Accessor<boolean>)());
-	const tag = multilineHost ? "multilinetextinput" : "textinput";
+	const tag = multilineHost ? multilineTag() : "textinput";
 	const secureTextEntry = props.secureTextEntry;
 	const validateSecureEntry = (): void => {
 		if (secureTextEntry !== null && (secureTextEntry as Accessor<boolean>)()
@@ -1130,7 +1136,7 @@ export function Void(props: VoidProps): NeonNode {
 	const kids = props.children;
 	const userRef = props.ref;
 	const area: NeonNode = (host: Host, node: HostNode, before: HostNode | null): void => {
-		const open = host.voidArea;
+		const open = host.features.voidArea;
 		if (open === null) {
 			const fallback = props.fallback;
 			if (fallback === null) { throw new Error("Void: this host has no Void area (its voidArea is null); give <Void> a fallback to mount where none exists"); }

@@ -212,7 +212,7 @@ test "a subscriber removed by an earlier one during an emit is not called" {
 test "a Void on a host without a Void area mounts its fallback instead" {
 	const root: MockNode = mockNode("root");
 	const host = mockHost();
-	host.voidArea = null;
+	host.features.voidArea = null;
 	render(element(<Void fallback={element(<Text>no gpu</Text>)}><View /></Void>), host, root as unknown as HostNode);
 	assert mockToString(root) === "<root><void><text>no gpu</text></void></root>", mockToString(root);
 }
@@ -220,7 +220,7 @@ test "a Void on a host without a Void area mounts its fallback instead" {
 test "a Void without a fallback on a host without a Void area throws an Error naming the reason" {
 	const root: MockNode = mockNode("root");
 	const host = mockHost();
-	host.voidArea = null;
+	host.features.voidArea = null;
 	let message = "";
 	try {
 		render(element(<Void><View /></Void>), host, root as unknown as HostNode);

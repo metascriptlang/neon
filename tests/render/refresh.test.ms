@@ -17,6 +17,7 @@ import {
 	refreshDependency,
 	refreshReset,
 } from "../../src/render/refresh";
+import { addEvent } from "../../src/render/hostEvents";
 
 interface CounterRegionProps {
 	count: () => number;
@@ -43,7 +44,7 @@ function counterTemplate(label: string): (props: CounterRegionProps) => NeonNode
 			appendDyn(host, parent, before, (): string => props.count().toString());
 			const button = host.createElement("button");
 			place(host, parent, button, before);
-			host.addEvent(button, "onPress", (): void => { props.onInc(); });
+			addEvent(host, button, "onPress", (): void => { props.onInc(); });
 		};
 	};
 }
@@ -116,7 +117,7 @@ test "refresh: component remount resets only that boundary's local state" {
 				appendDyn(host, parent, before, (): string => c().toString());
 				const button = host.createElement("button");
 				place(host, parent, button, before);
-				host.addEvent(button, "onPress", (): void => { setC(c() + 1); });
+				addEvent(host, button, "onPress", (): void => { setC(c() + 1); });
 			};
 		};
 	};

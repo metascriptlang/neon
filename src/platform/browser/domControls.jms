@@ -1,0 +1,72 @@
+import { HostNode } from "../../render/hostTypes";
+import { NeonEvent } from "../../render/event";
+import { CONTROL_CSS, CONTROL_RULES_ID, ControlAttr, controlAttr, webControlClass, webFixedAttrs, webHtmlTag } from "../../render/web";
+import { DomEvent, Node, document, listen, registerOnce } from "./dom";
+import { domEvent, stopAt } from "./domPress";
+import { TagElement, registerTag } from "./domTags";
+
+let installed = false;
+const kinds = new Map<HostNode, string>();
+const switchValues = new Map<HostNode, boolean>();
+
+function takeControl(el: Node, tag: string): HostNode {
+	registerOnce(CONTROL_RULES_ID, CONTROL_CSS);
+	const control = webControlClass(tag);
+	if (control !== "") { el.classList.add(control); }
+	for (const fixed of webFixedAttrs(tag)) { el.setAttribute(fixed.name, fixed.value as string); }
+	if (tag === "switch") {
+		const on = el.checked;
+		el.removeAttribute("checked");
+		el.checked = on;
+	}
+	const node = el as unknown as HostNode;
+	kinds.set(node, tag);
+	return node;
+}
+
+function writeControlAttr(node: HostNode, name: string, value: string): boolean {
+	if (!kinds.has(node)) { return false; }
+	const kind = kinds.get(node) as string;
+	const written = controlAttr(kind, name, value);
+	if (written === null) { return false; }
+	const control = written as ControlAttr;
+	const el = node as unknown as Node;
+	if (kind === "switch" && name === "value") {
+		el.checked = value === "true";
+		switchValues.set(node, value === "true");
+		return true;
+	}
+	if (control.name !== "") {
+		if (control.value === null) { el.removeAttribute(control.name); }
+		else { el.setAttribute(control.name, control.value as string); }
+	}
+	if (control.color !== "") { el.style.color = control.color; }
+	return true;
+}
+
+function addControlEvent(node: HostNode, type: string, handler: (e: NeonEvent) => void): boolean {
+	if (type !== "valuechange" || !kinds.has(node)) { return false; }
+	const el = node as unknown as Node;
+	listen(el, "change", (de: DomEvent): void => {
+		const ev = domEvent(type, de);
+		ev.value = el.checked ? "true" : "false";
+		handler(ev);
+		if (ev.propagationStopped) { stopAt(el, de); }
+		if (switchValues.has(node)) { el.checked = switchValues.get(node) as boolean; }
+	}, false);
+	return true;
+}
+
+export function installControls(): void {
+	if (installed) { return; }
+	installed = true;
+	const control: TagElement = {
+		create: (tag: string): HostNode => takeControl(document.createElement(webHtmlTag(tag)), tag),
+		adopt: (node: HostNode, tag: string): void => { takeControl(node as unknown as Node, tag); },
+		writeAttr: writeControlAttr,
+		addEvent: addControlEvent,
+		release: (node: HostNode): void => { kinds.delete(node); switchValues.delete(node); },
+	};
+	registerTag("switch", control);
+	registerTag("activityindicator", control);
+}

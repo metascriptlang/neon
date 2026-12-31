@@ -194,7 +194,7 @@ test "Show and For inside an Svg add and remove shapes" {
 
 test "Svg hands its ref a View's handle that knows when it unmounts" {
 	const host = mockHost();
-	host.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 1, y: 2, width: 3, height: 4 });
+	host.features.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok({ x: 1, y: 2, width: 3, height: 4 });
 	const handles: ViewHandle[] = [];
 	const root = mockNode("root");
 	const dispose = render(element(<Svg ref={(h: ViewHandle): void => { handles.push(h); }} width={10} height={10} />), host, root as unknown as HostNode);

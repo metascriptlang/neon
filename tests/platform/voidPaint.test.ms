@@ -3,6 +3,7 @@ import { createVoidHost, VoidHost, VoidNode, parseColor } from "../../src/platfo
 import { DrawKind, kind, paint, order } from "../../../void/src/void2d/node";
 import { Color } from "../../../void/src/void2d/types";
 import { BoxStyle, boxStyles } from "../../../void/src/void2d/boxStyle";
+import { setStyle } from "../../src/render/hostStyle";
 
 function boxOf(vh: VoidHost, n: VoidNode): BoxStyle {
 	return boxStyles[vh.scene.payloads[n.ref.id.index]];
@@ -15,7 +16,7 @@ function near(a: float32, b: number): boolean {
 test "a View's border, corner radius and box shadow paint on the Void host" {
 	const vh = createVoidHost();
 	const n = vh.host.createElement("div") as VoidNode;
-	vh.host.setStyle(n, {
+	setStyle(vh.host, n, {
 		backgroundColor: "#ffffff", borderRadius: 8, borderWidth: 2, borderColor: "#ff0000",
 		boxShadow: "0 4px 6px rgba(0, 0, 0, 0.3), inset 1px 1px 0 #00ff0080",
 	} as Style);
@@ -37,7 +38,7 @@ test "each corner takes its own radius, then its logical side's, then borderRadi
 	const vh = createVoidHost();
 	const n = vh.host.createElement("div") as VoidNode;
 	const corners = (s: Style): string => {
-		vh.host.setStyle(n, s);
+		setStyle(vh.host, n, s);
 		const r = boxOf(vh, n).radii;
 		return `${r.topLeft} ${r.topRight} ${r.bottomRight} ${r.bottomLeft}`;
 	};
@@ -50,11 +51,11 @@ test "each corner takes its own radius, then its logical side's, then borderRadi
 test "a border on a view with no background draws over a clear fill, and dropping it unboxes the view" {
 	const vh = createVoidHost();
 	const n = vh.host.createElement("div") as VoidNode;
-	vh.host.setStyle(n, { borderWidth: 1 } as Style);
+	setStyle(vh.host, n, { borderWidth: 1 } as Style);
 	assert n.ref.kind() === DrawKind.Rect && n.ref.paint().color.a === 0.0, "clear fill under the border";
 	const box = boxOf(vh, n);
 	assert near(box.borders.top, 1) && near(box.borderColor.a, 1) && near(box.borderColor.r, 0), "RN's default border colour is black";
-	vh.host.setStyle(n, { backgroundColor: "#000000" } as Style);
+	setStyle(vh.host, n, { backgroundColor: "#000000" } as Style);
 	const after = boxOf(vh, n);
 	assert near(after.borders.top, 0) && near(after.radii.topLeft, 0) && after.shadows.length === 0, "no border left";
 }
@@ -62,29 +63,29 @@ test "a border on a view with no background draws over a clear fill, and droppin
 test "display none hides a view and everything under it from drawing, and flex shows it again" {
 	const vh = createVoidHost();
 	const n = vh.host.createElement("div") as VoidNode;
-	vh.host.setStyle(n, { display: "none", backgroundColor: "#ff00ff" } as Style);
+	setStyle(vh.host, n, { display: "none", backgroundColor: "#ff00ff" } as Style);
 	assert !n.ref.order().visible, "a display none view is not drawn, so its Text children are not either";
-	vh.host.setStyle(n, { display: "flex" } as Style);
+	setStyle(vh.host, n, { display: "flex" } as Style);
 	assert n.ref.order().visible, "display flex draws it again";
-	vh.host.setStyle(n, { display: "none" } as Style);
-	vh.host.setStyle(n, {} as Style);
+	setStyle(vh.host, n, { display: "none" } as Style);
+	setStyle(vh.host, n, {} as Style);
 	assert n.ref.order().visible, "dropping display draws it again";
 }
 
 test "a colour or shadow the Void host cannot read is refused by name" {
 	const vh = createVoidHost();
 	let message = "";
-	try { vh.host.setStyle(vh.host.createElement("div"), { borderWidth: 1, borderColor: "tomatoes" } as Style); } catch (e) { message = e.message; }
+	try { setStyle(vh.host, vh.host.createElement("div"), { borderWidth: 1, borderColor: "tomatoes" } as Style); } catch (e) { message = e.message; }
 	assert message.indexOf(`borderColor "tomatoes" is not a CSS colour`) >= 0, "borderColor: " + message;
 	message = "";
-	try { vh.host.setStyle(vh.host.createElement("div"), { boxShadow: "2px #000" } as Style); } catch (e) { message = e.message; }
+	try { setStyle(vh.host, vh.host.createElement("div"), { boxShadow: "2px #000" } as Style); } catch (e) { message = e.message; }
 	assert message.indexOf("needs two to four lengths") >= 0, "boxShadow: " + message;
 }
 
 test "boxShadow none is no shadow" {
 	const vh = createVoidHost();
 	const n = vh.host.createElement("div") as VoidNode;
-	vh.host.setStyle(n, { borderRadius: 4, boxShadow: "none" } as Style);
+	setStyle(vh.host, n, { borderRadius: 4, boxShadow: "none" } as Style);
 	assert boxOf(vh, n).shadows.length === 0;
 }
 
@@ -104,13 +105,13 @@ test "a paint-only style write keeps the node's flex style, so yoga stays clean,
 	const vh = createVoidHost();
 	const n = vh.host.createElement("div") as VoidNode;
 	vh.host.append(vh.root, n);
-	vh.host.setStyle(n, { width: 100, height: 40, opacity: 1, backgroundColor: "#ff0000" } as Style);
+	setStyle(vh.host, n, { width: 100, height: 40, opacity: 1, backgroundColor: "#ff0000" } as Style);
 	vh.layout(300.0, 100.0);
 	const laid = n.flex;
-	vh.host.setStyle(n, { width: 100, height: 40, opacity: 0.25, backgroundColor: "#00ff00" } as Style);
+	setStyle(vh.host, n, { width: 100, height: 40, opacity: 0.25, backgroundColor: "#00ff00" } as Style);
 	assert n.flex === laid, "paint fields keep the flex style";
 	assert near(n.ref.paint().color.g, 1), "the background repaints";
-	vh.host.setStyle(n, { width: 60, height: 40, opacity: 0.25, backgroundColor: "#00ff00" } as Style);
+	setStyle(vh.host, n, { width: 60, height: 40, opacity: 0.25, backgroundColor: "#00ff00" } as Style);
 	assert n.flex !== laid, "a layout field replaces the flex style";
 	vh.layout(300.0, 100.0);
 	assert n.ref.content().w === 60.0, "and lays out: " + n.ref.content().w.toString();

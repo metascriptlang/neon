@@ -16,6 +16,8 @@ import {
 	DevScope, DevRef, DevRefusal, DevScopeError, DevActRefusal, ScopeNode, ScopeTree, HeldContact,
 	openDevScope, closeScope, scopeTree, scopeVersion, scopePress, scopeType, scopeDown, scopeMove, scopeUp, scopeCancel,
 } from "../../src/devtools/scope";
+import { addEvent } from "../../src/render/hostEvents";
+import { setStyle } from "../../src/render/hostStyle";
 
 function loadedFont(): FontId {
 	const r = addFont("../void/assets/font.ttf");
@@ -140,7 +142,7 @@ function appPane(): NeonNode {
 
 function listenOutside(name: string, run: () => void): void {
 	createRoot((dispose: () => void): void => {
-		(lateHost as Host).addEvent(outsideNode as HostNode, name, (e: NeonEvent): void => { run(); });
+		addEvent(lateHost as Host, outsideNode as HostNode, name, (e: NeonEvent): void => { run(); });
 		lateOff.push(dispose);
 	});
 }
@@ -772,7 +774,7 @@ test "a layer in another pane that takes pointer input leaves presses beside it 
 	const row = f.area.vh.tree.childrenOf(f.area.vh.tree.childrenOf(f.area.vh.root as VoidNode)[0])[0];
 	const pane = f.area.vh.tree.childrenOf(row)[0];
 	const paneStyle = pane.style;
-	f.area.vh.host.setStyle(pane as unknown as HostNode, { display: "none" });
+	setStyle(f.area.vh.host, pane as unknown as HostNode, { display: "none" });
 	laid(f);
 	const off = f.area.hub.addLayer({
 		anchor: { node: pane as unknown, inText: false },
@@ -782,7 +784,7 @@ test "a layer in another pane that takes pointer input leaves presses beside it 
 		hit: (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent): boolean => { counts.layerHits += 1; return true; },
 	});
 	assert scopePress(f.app, inputIn(f.app)).ok, "a hidden layer does not refuse a press in the app";
-	f.area.vh.host.setStyle(pane as unknown as HostNode, paneStyle === null ? {} : paneStyle as Style);
+	setStyle(f.area.vh.host, pane as unknown as HostNode, paneStyle === null ? {} : paneStyle as Style);
 	laid(f);
 	const beside = scopePress(f.app, pressableIn(f.app));
 	assert beside.ok, "the same layer shown covers its own pane alone: " + why<void>(beside);

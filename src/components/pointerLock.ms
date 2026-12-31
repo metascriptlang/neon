@@ -7,9 +7,9 @@ when (js) {
 export { PointerLockOptions } from "../render/pointerLock";
 
 when (js) {
-	function lockOf(view: ViewHandle): PointerLockHost | null { return view.host.pointerLock ?? domPointerLock(); }
+	function lockOf(view: ViewHandle): PointerLockHost | null { return view.host.features.pointerLock ?? domPointerLock(); }
 } else {
-	function lockOf(view: ViewHandle): PointerLockHost | null { return view.host.pointerLock ?? null; }
+	function lockOf(view: ViewHandle): PointerLockHost | null { return view.host.features.pointerLock ?? null; }
 }
 
 // Until the lock ends, the cursor is hidden, x and y hold, and this View alone hears the pointer, with movementX and

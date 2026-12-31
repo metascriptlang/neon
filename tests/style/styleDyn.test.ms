@@ -1,6 +1,6 @@
 // Reactive style fields (docs/STYLE.md §6, S4a): a style field whose expression
 // is reactive becomes ONE effect updating exactly that property through
-// host.setStyleProp; the remaining fields are written once at mount. No
+// HostFeatures.setStyleProp; the remaining fields are written once at mount. No
 // whole-style re-apply, no re-render — the Solid model, per-property.
 
 import { flush } from "../../src/core/runtime";
@@ -8,6 +8,7 @@ import { element } from "../../src/macros/ui/element";
 import { Style, StyleValue } from "../../src/render/style";
 import { render, mockHost, mockNode, HostNode, NeonNode } from "../../src/render/host";
 import { createSignal } from "../../src/core/signal";
+import { setStylePropOf } from "../../src/render/hostStyle";
 
 test "a dynamic style field tracks its signal" {
 	const [w, setW] = createSignal(20);
@@ -44,9 +45,9 @@ test "an all-static style object still lands as one constant" {
 	const host = mockHost();
 	const styleWrites: number[] = [0];
 	const propWrites: number[] = [0];
-	const setStyle = host.setStyle;
-	host.setStyle = (node: HostNode, style: Style): void => { styleWrites[0] = styleWrites[0] + 1; setStyle(node, style); };
-	host.setStyleProp = (node: HostNode, name: string, value: StyleValue): void => { propWrites[0] = propWrites[0] + 1; };
+	const setStyle = host.features.setStyle!;
+	host.features.setStyle = (node: HostNode, style: Style): void => { styleWrites[0] = styleWrites[0] + 1; setStyle(node, style); };
+	host.features.setStyleProp = (node: HostNode, name: string, value: StyleValue): void => { propWrites[0] = propWrites[0] + 1; };
 	const root = mockNode("root");
 	render(vnode, host, root as unknown as HostNode);
 	assert styleWrites[0] === 1, "one whole-style write, got " + styleWrites[0].toString();
@@ -120,10 +121,10 @@ test "constants and signal reads keep one binding per field, so a change writes 
 	const host = mockHost();
 	const whole: number[] = [0];
 	const single: string[] = [];
-	const setStyle = host.setStyle;
-	host.setStyle = (node: HostNode, style: Style): void => { whole[0] = whole[0] + 1; setStyle(node, style); };
-	const setProp = host.setStyleProp!;
-	host.setStyleProp = (node: HostNode, name: string, value: StyleValue): void => { single.push(name); setProp(node, name, value); };
+	const setStyle = host.features.setStyle!;
+	host.features.setStyle = (node: HostNode, style: Style): void => { whole[0] = whole[0] + 1; setStyle(node, style); };
+	const setProp = setStylePropOf(host)!;
+	host.features.setStyleProp = (node: HostNode, name: string, value: StyleValue): void => { single.push(name); setProp(node, name, value); };
 	const root = mockNode("root");
 	render(<view style={{ width: w(), height: h() * 2 + pad, padding: pad, left: -4, flexDirection: "row" }} />, host, root as unknown as HostNode);
 	single.length = 0;

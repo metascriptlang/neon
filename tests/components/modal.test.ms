@@ -8,7 +8,7 @@ import { Style } from "../../src/render/style";
 import { Host, HostNode, MockNode, mockNode, mockHost, render, fireEvent, mockToString } from "../../src/render/host";
 import { Text, View } from "../../src/components/primitives";
 import { Modal } from "../../src/components/modal";
-import { Portal } from "../../src/render/portal";
+import { Portal, overlayRootOf } from "../../src/render/portal";
 import { Dialog } from "../../src/components/dialog";
 
 function firstTag(parent: MockNode, tag: string): MockNode {
@@ -19,7 +19,7 @@ function firstTag(parent: MockNode, tag: string): MockNode {
 }
 
 function overlayOf(host: Host): MockNode {
-	return (host.overlayRoot as (n: HostNode) => HostNode)(mockNode("any") as unknown as HostNode) as unknown as MockNode;
+	return (overlayRootOf(host) as (n: HostNode) => HostNode)(mockNode("any") as unknown as HostNode) as unknown as MockNode;
 }
 
 test "a visible Modal mounts its children into the overlay root above the app, and unmounts them when hidden" {
@@ -109,7 +109,7 @@ test "Modal hides exactly once when its physical overlay root is also the logica
 	const [open, setOpen] = createSignal(true);
 	const host = mockHost();
 	const root = mockNode("root");
-	host.overlayRoot = (node: HostNode): HostNode => root as unknown as HostNode;
+	host.features.overlayRoot = (node: HostNode): HostNode => root as unknown as HostNode;
 	const dispose = render(element(<Modal visible={open()}><Text>same root</Text></Modal>), host, root as unknown as HostNode);
 	assert mockToString(root).indexOf("same root") >= 0;
 	setOpen(false);

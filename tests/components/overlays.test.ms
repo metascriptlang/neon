@@ -16,10 +16,11 @@ import { Dialog, DialogAction } from "../../src/components/dialog";
 import { BottomSheet } from "../../src/components/bottomSheet";
 import { StepItem, Stepper } from "../../src/components/stepper";
 import { NeonNode } from "../../src/render/node";
+import { overlayRootOf } from "../../src/render/portal";
 
 function screenHost(root: MockNode): Host {
 	const host = mockHost();
-	host.overlayRoot = (node: HostNode): HostNode => root as unknown as HostNode;
+	host.features.overlayRoot = (node: HostNode): HostNode => root as unknown as HostNode;
 	return host;
 }
 
@@ -278,7 +279,7 @@ test "screen overlays escape a clipped ancestor and disappear with visibility an
 		<Snackbar visible={open()} message="Floating snackbar" />
 		<ToastHost />
 	</View>), host, root as unknown as HostNode);
-	const overlay = (host.overlayRoot as (node: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
+	const overlay = (overlayRootOf(host) as (node: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
 	Toast.show({ text1: "Floating toast", autoHide: false });
 	flush();
 	assert mockToString(root) === "<root><view></view></root>", "app: " + mockToString(root);

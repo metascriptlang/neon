@@ -14,6 +14,8 @@ import { Cleanup, Computation } from "../../src/core/types";
 import { Pressable, Text, View } from "../../src/components/primitives";
 import { NeonEvent, neonEvent } from "../../src/render/event";
 import { sleepAsync } from "std/core/promise";
+import { addEvent } from "../../src/render/hostEvents";
+import { setStyle } from "../../src/render/hostStyle";
 
 function tapAt(vh: VoidHost, x: float32, y: float32): void {
 	vh.clickAt(x, y);
@@ -125,8 +127,8 @@ test "Void cheap and raw ordinary presses retire with owner but unowned listener
 			} else {
 				const node = vh.host.createElement("view");
 				raw = node;
-				vh.host.setStyle(node, { width: 100, height: 50 });
-				vh.host.addEvent(node, "onPress", (): void => { hits += 1; });
+				setStyle(vh.host, node, { width: 100, height: 50 });
+				addEvent(vh.host, node, "onPress", (): void => { hits += 1; });
 				vh.host.append(vh.root, node);
 			}
 			return end;
@@ -138,7 +140,7 @@ test "Void cheap and raw ordinary presses retire with owner but unowned listener
 		tapAt(vh, 10.0, 10.0);
 		assert hits === 1, "ordinary owner cleanup must retire retained-node callbacks";
 		if (raw !== null) {
-			vh.host.addEvent(raw as HostNode, "onPress", (): void => { hits += 1; });
+			addEvent(vh.host, raw as HostNode, "onPress", (): void => { hits += 1; });
 			tapAt(vh, 10.0, 10.0);
 			assert hits === 2, "raw unowned registration has no ownerless cleanup throw";
 			vh.host.removeChild(vh.root, raw as HostNode);
@@ -151,16 +153,16 @@ test "Void cheap and raw ordinary presses retire with owner but unowned listener
 test "Void snapshot dispatch skips a later ordinary entry disposed by an earlier handler" {
 	const vh = createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), DEFAULT_FONT);
 	const node = vh.host.createElement("view");
-	vh.host.setStyle(node, { width: 100, height: 50 });
+	setStyle(vh.host, node, { width: 100, height: 50 });
 	vh.host.append(vh.root, node);
 	let second: (() => void) | null = null;
 	let hits = 0;
 	const first = createRoot((end: () => void): () => void => {
-		vh.host.addEvent(node, "onPress", (): void => { (second as () => void)(); });
+		addEvent(vh.host, node, "onPress", (): void => { (second as () => void)(); });
 		return end;
 	});
 	second = createRoot((end: () => void): () => void => {
-		vh.host.addEvent(node, "onPress", (): void => { hits += 1; });
+		addEvent(vh.host, node, "onPress", (): void => { hits += 1; });
 		return end;
 	});
 	vh.layout(200.0, 100.0);
@@ -178,7 +180,7 @@ test "Void Text interaction follows creation owner across updates without mutati
 	const press = (e: NeonEvent): void => { assert e.pointerOrigin; hits += 1; };
 	const shared: TextSpan[] = [{ text: "link", onPress: press }];
 	const next: TextSpan[] = [{ text: "next", onPress: press }];
-	const mountSpans = vh.host.paragraph as (host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null) => void;
+	const mountSpans = vh.host.features.paragraph as (host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null) => void;
 	const [firstSpans, setFirstSpans] = createSignal<TextSpan[]>(shared, { equals: false });
 	let firstNode: HostNode | null = null;
 	let secondNode: HostNode | null = null;
@@ -187,7 +189,7 @@ test "Void Text interaction follows creation owner across updates without mutati
 		firstOwner = getOwner();
 		const node = vh.host.createElement("text");
 		firstNode = node;
-		vh.host.setStyle(node, { width: 100, height: 30 });
+		setStyle(vh.host, node, { width: 100, height: 30 });
 		vh.host.append(vh.root, node);
 		mountSpans(vh.host, node, null, null, firstSpans);
 		return end;
@@ -196,7 +198,7 @@ test "Void Text interaction follows creation owner across updates without mutati
 	const second = createRoot((end: () => void): () => void => {
 		const node = vh.host.createElement("text");
 		secondNode = node;
-		vh.host.setStyle(node, { width: 100, height: 30 });
+		setStyle(vh.host, node, { width: 100, height: 30 });
 		vh.host.append(vh.root, node);
 		mountSpans(vh.host, node, null, null, accessor((): TextSpan[] => shared));
 		return end;
@@ -220,7 +222,7 @@ test "Void Text interaction follows creation owner across updates without mutati
 	vh.clickAt(there.x, there.y);
 	assert hits === 2, "shared span data does not share node lifetime";
 	const raw = vh.host.createElement("text");
-	vh.host.setStyle(raw, { width: 100, height: 30 });
+	setStyle(vh.host, raw, { width: 100, height: 30 });
 	vh.host.append(vh.root, raw);
 	const rawSetter = createRoot((end: () => void): () => void => { mountSpans(vh.host, raw, null, null, accessor((): TextSpan[] => shared)); return end; });
 	rawSetter();

@@ -7,6 +7,8 @@ import { NotReadyError } from "../core/types";
 import { Hole, ServerContext, ServerMarks, serverContext, withServerContext } from "../core/serverContext";
 import { ClaimMark, Style, StyleValue, setStyleField, emptyStyle, settleClaims, collectFollows, followedMarks } from "./style";
 import { Host, HostNode } from "./hostTypes";
+import { removeAttr, setAttr } from "./hostAttrs";
+import { setStyle, setStyleClassOf, setStylePropOf } from "./hostStyle";
 
 // A dynamic spot re-runs whenever a source signal changes, but a derived expression
 // often maps several source values onto the SAME output ("big"/"small", a formatted
@@ -73,9 +75,9 @@ function followText(host: Host, node: HostNode, get: () => string): void {
 
 export function writeAttr(host: Host, node: HostNode, name: string, value: string | null): void {
 	if (value === null) {
-		host.removeAttr(node, name);
+		removeAttr(host, node, name);
 	} else {
-		host.setAttr(node, name, value);
+		setAttr(host, node, name, value);
 	}
 }
 
@@ -97,10 +99,10 @@ function followAttr(host: Host, node: HostNode, name: string, get: () => string 
 }
 
 function writeStyleProp(host: Host, node: HostNode, own: Style, name: string, v: StyleValue): void {
-	const setProp = host.setStyleProp;
+	const setProp = setStylePropOf(host);
 	if (setProp !== null) { setProp(node, name, v); return; }
 	setStyleField(own, name, v);
-	host.setStyle(node, own);
+	setStyle(host, node, own);
 }
 
 export function bindStyleProp(host: Host, node: HostNode, own: Style, name: string, get: () => StyleValue): void {
@@ -130,7 +132,7 @@ function noBreakpointTable(s: Style): Style {
 
 let mediaResolve: (s: Style) => Style = noBreakpointTable;
 let mediaFollow: (host: Host, node: HostNode, s: Style) => void = (host: Host, node: HostNode, s: Style): void => {
-	host.setStyle(node, mediaResolve(s));
+	setStyle(host, node, mediaResolve(s));
 };
 
 export function installMediaBinding(follow: (host: Host, node: HostNode, s: Style) => void, resolve: (s: Style) => Style): void {
@@ -139,14 +141,14 @@ export function installMediaBinding(follow: (host: Host, node: HostNode, s: Styl
 }
 
 export function applyStaticStyle(host: Host, node: HostNode, s: Style): void {
-	const setCls = host.setStyleClass;
+	const setCls = setStyleClassOf(host);
 	const id = s.cssId;
 	if (id !== null && setCls !== null) {
 		setCls(node, id as string, s.css === null ? "" : s.css as string);
 	} else if (s.media === null) {
-		host.setStyle(node, s);
+		setStyle(host, node, s);
 	} else if (isServer()) {
-		host.setStyle(node, mediaResolve(s));
+		setStyle(host, node, mediaResolve(s));
 	} else { mediaFollow(host, node, s); }
 }
 
@@ -184,8 +186,8 @@ function followClaim(setProp: (node: HostNode, name: string, value: StyleValue) 
 }
 
 function followStyleAll(host: Host, node: HostNode, get: () => Style): void {
-	const setCls = host.setStyleClass;
-	const setProp = host.setStyleProp;
+	const setCls = setStyleClassOf(host);
+	const setProp = setStylePropOf(host);
 	let classed = false;
 	let inlined = false;
 	createRenderEffect<Style>(
@@ -205,14 +207,14 @@ function followStyleAll(host: Host, node: HostNode, get: () => Style): void {
 		(s: Style, before: Style | null): Cleanup | null => {
 			const id = s.cssId;
 			if (id !== null && setCls !== null) {
-				if (inlined) { host.setStyle(node, emptyStyle()); inlined = false; }
+				if (inlined) { setStyle(host, node, emptyStyle()); inlined = false; }
 				setCls(node, id as string, s.css === null ? "" : s.css as string);
 				classed = true;
 				return null;
 			}
 			if (classed && setCls !== null) { setCls(node, "", ""); classed = false; }
 			settleClaims(s);
-			host.setStyle(node, s);
+			setStyle(host, node, s);
 			inlined = true;
 			return null;
 		},

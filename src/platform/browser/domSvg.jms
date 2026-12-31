@@ -1,0 +1,55 @@
+import { HostNode } from "../../render/hostTypes";
+import { NeonEvent } from "../../render/event";
+import { int32From } from "../../render/int32From";
+import { VIEW_CLASS, svgPrefix } from "../../render/web";
+import { Node, document } from "./dom";
+import { registerTag } from "./domTags";
+import { writeSvgList } from "./svg";
+
+let installed = false;
+let count = 0;
+const vectors = new Map<HostNode, boolean>();
+
+function createSvg(tag: string): HostNode {
+	const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	el.classList.add(VIEW_CLASS);
+	count += 1;
+	el.setAttribute("data-neon-svg", svgPrefix(count));
+	const node = el as unknown as HostNode;
+	vectors.set(node, true);
+	return node;
+}
+
+function adoptSvg(node: HostNode, tag: string): void {
+	const el = node as unknown as Node;
+	el.classList.add(VIEW_CLASS);
+	const served = el.getAttribute("data-neon-svg");
+	const rest = served !== null && (served as string).startsWith("neon-svg") ? (served as string).slice(8) : "";
+	const at = int32From(rest) ?? 0;
+	if (at <= 0 || at.toString() !== rest) {
+		count += 1;
+		el.setAttribute("data-neon-svg", svgPrefix(count));
+	} else if (at > count) {
+		count = at;
+	}
+	vectors.set(node, true);
+}
+
+// The display list becomes the <svg> element's own markup.
+function writeSvgAttr(node: HostNode, name: string, value: string): boolean {
+	if (name !== "displayList" || !vectors.has(node)) { return false; }
+	writeSvgList(node, value);
+	return true;
+}
+
+export function installSvg(): void {
+	if (installed) { return; }
+	installed = true;
+	registerTag("svg", {
+		create: createSvg,
+		adopt: adoptSvg,
+		writeAttr: writeSvgAttr,
+		addEvent: (node: HostNode, type: string, handler: (e: NeonEvent) => void): boolean => false,
+		release: (node: HostNode): void => { vectors.delete(node); },
+	});
+}

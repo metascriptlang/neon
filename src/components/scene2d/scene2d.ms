@@ -78,6 +78,7 @@ import { BoxStyle } from "../../../../void/src/void2d/boxStyle";
 import { ImageStyle } from "../../../../void/src/void2d/imageStyle";
 import { graphics } from "../../../../void/src/void2d/node";
 import { GraphicsOp, replayGraphics } from "../../render/graphics";
+import { addEvent } from "../../render/hostEvents";
 
 interface Scene2DProps {
 	clear?: Accessor<Color> | null;
@@ -345,7 +346,7 @@ function bindNode(tag: string, node: NodeRef, props: NodeProps): void {
 }
 
 function listen(vh: VoidHost, node: VoidNode, name: string, handler: ((e: NeonEvent) => void) | null): void {
-	if (handler !== null) { vh.host.addEvent(node, name, handler as (e: NeonEvent) => void); }
+	if (handler !== null) { addEvent(vh.host, node, name, handler as (e: NeonEvent) => void); }
 }
 
 function bindPress(vh: VoidHost, node: VoidNode, props: NodeProps): void {

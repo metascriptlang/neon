@@ -1,0 +1,43 @@
+import { NeonEvent, neonEvent } from "../../render/event";
+import { HostNode } from "../../render/hostTypes";
+import { DomEvent, Node, lastPointerUp, listen, presses, touchHeard } from "./dom";
+import { addTagEvent } from "./domTags";
+
+export extern function pointerType(e: DomEvent): string from "((e) => typeof e.pointerType === 'string' ? e.pointerType : '')(#)";
+
+extern function isInsideALink(el: Node): boolean from "(el => el.parentElement !== null && el.parentElement.closest('a[href]') !== null)(#)";
+
+// Window hears nothing of an event stopped on its way, so its touches are told here, and a link around the view, which the
+// browser would follow without Router, is not followed, as on the other hosts.
+export function stopAt(el: Node, de: DomEvent): void {
+	if (de.cancelBubble) { return; }
+	if (touchHeard !== null) { (touchHeard as (de: DomEvent) => void)(de); }
+	if (de.type === "click" && isInsideALink(el)) { de.preventDefault(); }
+	de.stopPropagation();
+}
+
+export function domEvent(type: string, de: DomEvent): NeonEvent {
+	const ev = neonEvent(type);
+	ev.pointerType = pointerType(de);
+	ev.pointerOrigin = ev.pointerType !== "";
+	ev.timeStamp = de.timeStamp;
+	return ev;
+}
+
+export function domAddPress(node: HostNode, handler: (e: NeonEvent) => void): void {
+	if (addTagEvent(node, "press", handler)) { return; }
+	const el = node as unknown as Node;
+	presses.set(el, true);
+	listen(el, "click", (de: DomEvent): void => {
+		let owner: Node | null = de.target;
+		while (owner !== null && !presses.has(owner as Node)) { owner = (owner as Node).parentNode; }
+		if (owner !== el) { return; }
+		const ev = domEvent("press", de);
+		if (ev.pointerOrigin && lastPointerUp >= 0) { ev.timeStamp = lastPointerUp; }
+		ev.x = de.clientX;
+		ev.y = de.clientY;
+		ev.pressed = de.buttons !== 0;
+		handler(ev);
+		if (ev.propagationStopped) { stopAt(el, de); }
+	}, false);
+}

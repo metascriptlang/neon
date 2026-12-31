@@ -13,6 +13,7 @@ import { Listeners, Unsubscribe, listeners } from "./voidAreaHandle";
 import { hasJsonForm } from "std/typetraits";
 import { JsonValue, jsonValueOf } from "std/serialize/json";
 import { stringify } from "std/serialize/json/stringify";
+import { setStyle } from "./hostStyle";
 
 export type SigFn = () => string;
 
@@ -257,9 +258,9 @@ function stashed(key: string): SavedState[] {
 function failure(message: string): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const box = host.createElement("holder");
-		host.setStyle(box, { backgroundColor: "#900000", padding: 8 });
+		setStyle(host, box, { backgroundColor: "#900000", padding: 8 });
 		const label = host.createElement("text");
-		host.setStyle(label, { color: "#ffff00" });
+		setStyle(host, label, { color: "#ffff00" });
 		setTextContent(host, label, message);
 		host.append(box, label);
 		place(host, parent, box, before);

@@ -7,6 +7,7 @@ import { Host, HostNode } from "../render/hostTypes";
 import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/node";
 import { hasAppServices } from "../api/appServices";
 import { Linking } from "../api/linking";
+import { setAttr } from "../render/hostAttrs";
 
 when (js && !server) {
 	import "../platform/browser/media";
@@ -96,12 +97,12 @@ class WebViewSlot {
 		if (!this.mounted || this.host === null || this.node === null) {
 			throw new Error(`WebView.${name} was called while the WebView is not mounted`);
 		}
-		(this.host as Host).setAttr(this.node as HostNode, "command", name + "\x1f" + argument);
+		setAttr(this.host as Host, this.node as HostNode, "command", name + "\x1f" + argument);
 	}
 
 	answer(allow: boolean): void {
 		if (this.host === null || this.node === null) { return; }
-		(this.host as Host).setAttr(this.node as HostNode, "loadDecision", allow ? "allow" : "block");
+		setAttr(this.host as Host, this.node as HostNode, "loadDecision", allow ? "allow" : "block");
 	}
 }
 

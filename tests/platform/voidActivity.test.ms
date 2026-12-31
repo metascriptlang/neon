@@ -11,6 +11,7 @@ import { create } from "../../../void/src/void2d/scene";
 import { Color, rgba } from "../../../void/src/void2d/types";
 import { fillRing } from "../../../void/src/void2d/graphics";
 import { addFont } from "../../../void/src/void2d/font";
+import { setAttr } from "../../src/render/hostAttrs";
 
 function host(): VoidHost {
 	const font = addFont("../void/assets/font.ttf");
@@ -70,7 +71,7 @@ test "a stopped ActivityIndicator hides unless hidesWhenStopped is false, and co
 	flush();
 	assert ring.order().visible, "hidesWhenStopped false keeps it drawn";
 	let thrown = "";
-	try { vh.host.setAttr(vh.root, "animating", "true"); } catch (e) { thrown = String(e); }
+	try { setAttr(vh.host, vh.root, "animating", "true"); } catch (e) { thrown = String(e); }
 	assert thrown.indexOf("animating belongs on an ActivityIndicator") >= 0, thrown;
 	setFrameDriver(null);
 }

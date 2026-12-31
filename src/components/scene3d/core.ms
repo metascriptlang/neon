@@ -365,12 +365,17 @@ export function sceneHost(state: SceneState): Host {
 			const n = hostNode(node, "setText");
 			if (s !== "") { throw no3D("text \"" + s + "\""); }
 		},
-		setAttr: (node: HostNode, name: string, value: string): void => { throw no3D("attribute " + name); },
-		removeAttr: (node: HostNode, name: string): void => { throw no3D("attribute " + name); },
-		setStyle: (node: HostNode, style: Style): void => { throw no3D("style"); },
-		setStyleProp: null,
-		setStyleClass: null,
-		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => { throw no3D("event " + name); },
+		features: {
+			setAttr: (node: HostNode, name: string, value: string): void => { throw no3D("attribute " + name); },
+			removeAttr: (node: HostNode, name: string): void => { throw no3D("attribute " + name); },
+			setStyle: (node: HostNode, style: Style): void => { throw no3D("style"); },
+			setStyleProp: null,
+			setStyleClass: null,
+			addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => { throw no3D("event " + name); },
+			voidArea: null,
+			scrollTo: null,
+			measureText: null,
+		},
 		append: (parent: HostNode, child: HostNode): void => { put(parent, child, null); },
 		insertBefore: put,
 		removeChild: (parent: HostNode, node: HostNode): void => {
@@ -406,9 +411,6 @@ export function sceneHost(state: SceneState): Host {
 			return n.children.length === 0 ? null : n.children[0];
 		},
 		cloneNode: null,
-		voidArea: null,
-		scrollTo: null,
-		measureText: null,
 	};
 	return host;
 }

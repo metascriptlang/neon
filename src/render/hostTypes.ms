@@ -50,13 +50,16 @@ export interface VoidArea {
 	release: () => void;
 }
 
-export interface Host {
-	createElement: (tag: string) => HostNode;
-	createText: (s: string) => HostNode;
-	setText: (node: HostNode, s: string) => void;
-	setAttr: (node: HostNode, name: string, value: string) => void;
-	removeAttr: (node: HostNode, name: string) => void;
-	setStyle: (node: HostNode, style: Style) => void;
+// What a host does beside its structure. A program reaches each through a function of its own (setStyle, setAttr,
+// addEvent, scrollToOf and the others in the host*.ms files), so a page carries only the ones it names. On the page's
+// host they are all null and `page` is true: there the function calls the browser's own (src/platform/browser/dom*.jms).
+when (js && !server) { export type Needed<F> = F | null; } else { export type Needed<F> = F; }
+
+export interface HostFeatures {
+	page?: boolean;
+	setAttr: Needed<(node: HostNode, name: string, value: string) => void>;
+	removeAttr: Needed<(node: HostNode, name: string) => void>;
+	setStyle: Needed<(node: HostNode, style: Style) => void>;
 	// Optional capability, like `cloneNode`: a host that can write ONE style
 	// property without touching the rest advertises it here (docs/STYLE.md §6).
 	// `null` means "no partial write" and src/render/host.ms folds the field into
@@ -68,21 +71,9 @@ export interface Host {
 	// applies the fields through setStyle — same pixels, more writes. A node
 	// holds one sheet class: a new id replaces the last, and "" removes it.
 	setStyleClass: ((node: HostNode, id: string, css: string) => void) | null;
-	addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void) => void;
+	addEvent: Needed<(node: HostNode, name: string, handler: (e: NeonEvent) => void) => void>;
 	addEventPhases?: ((node: HostNode, name: string, lifecycle: (e: NeonEvent) => void,
 		listener: (e: NeonEvent) => void) => void) | null;
-	append: (parent: HostNode, child: HostNode) => void;
-	insertBefore: (parent: HostNode, node: HostNode, ref: HostNode | null) => void;
-	removeChild: (parent: HostNode, node: HostNode) => void;
-	parentOf: (node: HostNode) => HostNode | null;
-	release: (node: HostNode) => void;
-	nextSibling: (node: HostNode) => HostNode | null;
-	firstChild: (node: HostNode) => HostNode | null;
-	// Optional capability: a host that can duplicate a built subtree cheaply
-	// (DOM cloneNode) advertises it here. `null` means "no cheap clone" and
-	// src/render/template.ms transparently rebuilds instead — same result,
-	// slower, so a host is never forced to implement it.
-	cloneNode: ((node: HostNode) => HostNode) | null;
 	voidArea: ((node: HostNode) => VoidArea) | null;
 	scrollTo: ((node: HostNode, x: number, y: number, animated: boolean) => void) | null;
 	measureText: ((text: string, style: Style) => TextMeasure) | null;
@@ -103,4 +94,23 @@ export interface Host {
 	// which hands its `deliver` the flattened spans. `null` means the host lays nested Texts out
 	// itself, and `spans` become nested Texts — the same text, a node per span.
 	paragraph?: ((host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null) => void) | null;
+}
+
+export interface Host {
+	createElement: (tag: string) => HostNode;
+	createText: (s: string) => HostNode;
+	setText: (node: HostNode, s: string) => void;
+	append: (parent: HostNode, child: HostNode) => void;
+	insertBefore: (parent: HostNode, node: HostNode, ref: HostNode | null) => void;
+	removeChild: (parent: HostNode, node: HostNode) => void;
+	parentOf: (node: HostNode) => HostNode | null;
+	release: (node: HostNode) => void;
+	nextSibling: (node: HostNode) => HostNode | null;
+	firstChild: (node: HostNode) => HostNode | null;
+	// Optional capability: a host that can duplicate a built subtree cheaply
+	// (DOM cloneNode) advertises it here. `null` means "no cheap clone" and
+	// src/render/template.ms transparently rebuilds instead — same result,
+	// slower, so a host is never forced to implement it.
+	cloneNode: ((node: HostNode) => HostNode) | null;
+	features: HostFeatures;
 }

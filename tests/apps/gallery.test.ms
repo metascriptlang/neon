@@ -3,6 +3,7 @@ import { element } from "../../src/macros/ui/element";
 import { Host, HostNode, MockNode, mockNode, mockHost, render, mockToString, fireEvent } from "../../src/render/host";
 import { sleepAsync } from "std/core/promise";
 import { GalleryApp } from "../../examples/components/gallery";
+import { overlayRootOf } from "../../src/render/portal";
 
 function byAttr(n: MockNode, name: string, value: string): MockNode | null {
 	for (const a of n.attrs) {
@@ -30,7 +31,7 @@ test "the gallery presses its button, opens and closes its modal, toggles the st
 	const host: Host = mockHost();
 	const root = mockNode("root");
 	render(element(<GalleryApp />), host, root as unknown as HostNode);
-	const overlay = (host.overlayRoot as (n: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
+	const overlay = (overlayRootOf(host) as (n: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
 	assert shows(root, "status: ready"), "mounted: " + mockToString(root).substring(0, 300);
 	fireEvent(labelled(root, "Press me"), "onPress");
 	flush();

@@ -1,5 +1,6 @@
 import { Host, HostNode } from "./hostTypes";
 import { Style } from "./style";
+import { setStyle } from "./hostStyle";
 
 export const TOP_LAYER: int32 = 2147483647;
 
@@ -10,7 +11,7 @@ export function overlayLayer(host: Host, root: HostNode): (node: HostNode) => Ho
 	return (node: HostNode): HostNode => {
 		if (layer === null) {
 			const made = host.createElement("view");
-			host.setStyle(made, COVER);
+			setStyle(host, made, COVER);
 			host.append(root, made);
 			layer = made;
 		}

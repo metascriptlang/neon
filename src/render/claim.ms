@@ -2,6 +2,15 @@ import { Host, HostNode } from "./hostTypes";
 import { place, needsStartMarker } from "./reconcile";
 import { Computation } from "../core/types";
 import { getOwner, carriesId, getNextChildId } from "../core/runtime";
+when (js && !server) {
+	import { domClaim } from "../platform/browser/domClaim";
+}
+
+export function claimOf(host: Host): ((parent: HostNode, after: HostNode | null, tag: string) => HostNode | null) | null {
+	const own = host.features.claim;
+	when (js && !server) { if (own === null && host.features.page) { return domClaim; } }
+	return own;
+}
 
 interface Open {
 	node: HostNode;
@@ -121,7 +130,7 @@ function settled(c: Claim, parent: HostNode, node: HostNode): boolean {
 
 export function beginClaim(host: Host, container: HostNode): void {
 	if (active !== null) { throw new Error("hydrate: another hydrate is still running"); }
-	const take = host.claim;
+	const take = claimOf(host);
 	if (take === null) { throw new Error("hydrate: this host has no claim capability, so it cannot take over a page's nodes"); }
 	const c: Claim = {
 		host,

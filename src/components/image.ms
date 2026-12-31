@@ -4,6 +4,7 @@ import { Accessor, accessor, createSignal, untrack } from "../core/signal";
 import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/node";
 import { AccessibilityProps, ViewHandle, accessibilityAttrs, viewGrab, viewMount, viewRef } from "./primitives";
 import { appServices } from "../api/appServices";
+import { imageTag } from "../render/hostImage";
 
 export interface ImageSource {
 	uri: string;
@@ -127,5 +128,5 @@ export function Image(props: ImageProps): NeonNode {
 	let style: (() => Style) | null = null;
 	if (props.style !== null) { style = props.style as () => Style; }
 	const handle = viewRef(props.ref);
-	return viewMount(handle, hostElement("image", attrs, evts, null, style, viewGrab(handle)));
+	return viewMount(handle, hostElement(imageTag(), attrs, evts, null, style, viewGrab(handle)));
 }

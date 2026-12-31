@@ -40,7 +40,7 @@ function pointerClick(node: MockNode): void {
 
 function measuredHost(rect: MeasureRect): Host {
 	const host = mockHost();
-	host.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok(rect);
+	host.features.measureInWindow = (node: HostNode): Result<MeasureRect, MeasureError> => Result.ok(rect);
 	return host;
 }
 

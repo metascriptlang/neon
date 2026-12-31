@@ -4,6 +4,7 @@ import { Host, HostNode, MockNode, mockNode, mockHost, render, mockToString, fir
 import { neonEvent } from "../../src/render/event";
 import { sleepAsync } from "std/core/promise";
 import { BookingForm } from "../../examples/components/controls";
+import { overlayRootOf } from "../../src/render/portal";
 
 function byAttr(n: MockNode, name: string, value: string): MockNode | null {
 	for (const a of n.attrs) {
@@ -24,7 +25,7 @@ function labelled(root: MockNode, label: string): MockNode {
 }
 
 function overlayOf(host: Host): MockNode {
-	return (host.overlayRoot as (n: HostNode) => HostNode)(mockNode("any") as unknown as HostNode) as unknown as MockNode;
+	return (overlayRootOf(host) as (n: HostNode) => HostNode)(mockNode("any") as unknown as HostNode) as unknown as MockNode;
 }
 
 function scrollWheel(wheel: MockNode, item: number): void {

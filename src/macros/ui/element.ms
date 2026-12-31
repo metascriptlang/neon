@@ -22,6 +22,18 @@ import { childOf, createTemplate, mountTemplate, siblingOf } from "../../render/
 import { createComponent } from "../../render/component";
 import { Style as _Style, emptyStyle, layerStyles } from "../../render/style";
 import { caseWhen, showWhen } from "./flow";
+import { setAttr, removeAttr } from "../../render/hostAttrs";
+import { activityIndicatorTag, switchTag } from "../../render/hostControls";
+import { addEvent } from "../../render/hostEvents";
+import { imageTag } from "../../render/hostImage";
+import { addLayout } from "../../render/hostLayout";
+import { modalTag } from "../../render/hostModal";
+import { multilineTag } from "../../render/hostMultiline";
+import { addPress } from "../../render/hostPress";
+import { scrollViewTag } from "../../render/hostScrollView";
+import { setStyle } from "../../render/hostStyle";
+import { svgTag } from "../../render/hostSvg";
+import { addTouch } from "../../render/hostTouch";
 import { flowTags, htmlTables } from "./ownTags";
 import { stylesOverlap } from "../style/fields";
 
@@ -105,6 +117,21 @@ export macro element(node: Node): Node {
 	const boundSetupRef = bindSym("setupRef") as Node;
 	const boundSiblingOf = bindSym("siblingOf") as Node;
 	const boundWriteAttr = bindSym("writeAttr") as Node;
+	const boundSetAttr = bindSym("setAttr") as Node;
+	const boundRemoveAttr = bindSym("removeAttr") as Node;
+	const boundSetStyle = bindSym("setStyle") as Node;
+	const boundAddEvent = bindSym("addEvent") as Node;
+	const boundAddLayout = bindSym("addLayout") as Node;
+	const boundAddPress = bindSym("addPress") as Node;
+	const boundAddTouch = bindSym("addTouch") as Node;
+	const boundTagNames = new Map<string, Node>();
+	boundTagNames.set("activityindicator", bindSym("activityIndicatorTag") as Node);
+	boundTagNames.set("image", bindSym("imageTag") as Node);
+	boundTagNames.set("modal", bindSym("modalTag") as Node);
+	boundTagNames.set("multilinetextinput", bindSym("multilineTag") as Node);
+	boundTagNames.set("scrollview", bindSym("scrollViewTag") as Node);
+	boundTagNames.set("svg", bindSym("svgTag") as Node);
+	boundTagNames.set("switch", bindSym("switchTag") as Node);
 	const boundShowWhen = bindSym("showWhen") as Node;
 	const boundCaseWhen = bindSym("caseWhen") as Node;
 	const ownTags = flowTags();
@@ -553,6 +580,24 @@ export macro element(node: Node): Node {
 		};
 	}
 
+	function boundCall(callee: Node, args: Node[], ln: int32, col: int32): Node {
+		return { kind: NodeKind.CallExpr, line: ln, column: col, callee: callee, arguments: args };
+	}
+	function tagName(tag: string, ln: int32, col: int32): Node {
+		const named = boundTagNames.get(tag);
+		return named === null ? strLit(tag, ln, col) : boundCall(named as Node, [], ln, col);
+	}
+	function eventCallee(name: string): Node {
+		if (name === "onPress") { return boundAddPress; }
+		if (name === "onLayout") { return boundAddLayout; }
+		return name.startsWith("onTouch") ? boundAddTouch : boundAddEvent;
+	}
+	function eventLead(elVar: string, name: string, ln: int32, col: int32): Node[] {
+		const lead = [ident("_host", ln, col), ident(elVar, ln, col)];
+		if (name !== "onPress" && name !== "onLayout") { lead.push(strLit(name, ln, col)); }
+		return lead;
+	}
+
 	function ident(n: string, ln: int32, col: int32): Node {
 		return { kind: NodeKind.Identifier, line: ln, column: col, name: n };
 	}
@@ -722,14 +767,7 @@ export macro element(node: Node): Node {
 		});
 		into.push({
 			kind: NodeKind.ExprStmt, line: ln, column: col,
-			expr: {
-				kind: NodeKind.CallExpr, line: ln, column: col,
-				callee: { kind: NodeKind.MemberExpr, line: ln, column: col, object: ident("_host", ln, col), property: "setStyle", isOptional: false },
-				arguments: [
-					{ kind: NodeKind.Identifier, line: ln, column: col, name: nodeVar },
-					{ kind: NodeKind.Identifier, line: ln, column: col, name: tempName },
-				],
-			},
+			expr: boundCall(boundSetStyle, [ident("_host", ln, col), ident(nodeVar, ln, col), ident(tempName, ln, col)], ln, col),
 		});
 	}
 	function pushStyleLayers(into: Node[], sv: Node, nodeVar: string, tempName: string, ln: int32, col: int32): void {
@@ -1232,7 +1270,6 @@ export macro element(node: Node): Node {
 	}
 	node = flattenFragments(lowerFlowTree(node));
 
-
 	const keyedMsg = "<For keyed> takes true, false or a key function, written in place: the row's parameters differ in each case, so a computed value cannot choose between them";
 	function forByKeyed(c: Node): Node {
 		if (!isFlow(c, "For")) { return c; }
@@ -1672,7 +1709,7 @@ export macro element(node: Node): Node {
 			bStmts.push({
 				kind: NodeKind.VariableDecl, line: el.line, column: el.column,
 				declName: rName, declType: "", declKind: DeclKind.Const,
-				initializer: hostCall("h", "createElement", [strLit(el.jsxTag, el.line, el.column)], el.line, el.column),
+				initializer: hostCall("h", "createElement", [tagName(el.jsxTag, el.line, el.column)], el.line, el.column),
 			});
 			for (const a of el.jsxAttrs) {
 				if (a.kind === NodeKind.JSXAttribute) {
@@ -1682,7 +1719,7 @@ export macro element(node: Node): Node {
 					const v = a.jsxAttrValue.kind === NodeKind.StringLiteral ? a.jsxAttrValue : strLit("", a.line, a.column);
 					bStmts.push({
 						kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-						expr: hostCall("h", "setAttr", [ident(rName, a.line, a.column), strLit(a.jsxAttrName, a.line, a.column), v], a.line, a.column),
+						expr: boundCall(boundSetAttr, [ident("h", a.line, a.column), ident(rName, a.line, a.column), strLit(a.jsxAttrName, a.line, a.column), v], a.line, a.column),
 					});
 				}
 			}
@@ -1770,7 +1807,7 @@ export macro element(node: Node): Node {
 							errNodes.push(a.jsxAttrValue);
 							errMsgs.push(optChangeTextMsg);
 						} else {
-							pushWhenPresent(wStmts, { kind: NodeKind.MemberExpr, line: a.line, column: a.column, object: ident("_host", a.line, a.column), property: "addEvent", isOptional: false }, [ident(elVar, a.line, a.column), strLit(a.jsxAttrName, a.line, a.column)], a.jsxAttrValue, [], a.line, a.column);
+							pushWhenPresent(wStmts, eventCallee(a.jsxAttrName), eventLead(elVar, a.jsxAttrName, a.line, a.column), a.jsxAttrValue, [], a.line, a.column);
 						}
 					} else if (isEventName(a.jsxAttrName)) {
 						// onChangeText text-unwrap — mirrors element.ms, see the comment there.
@@ -1780,12 +1817,12 @@ export macro element(node: Node): Node {
 						}
 						wStmts.push({
 							kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-							expr: hostCall("_host", "addEvent", [ident(elVar, a.line, a.column), strLit(a.jsxAttrName, a.line, a.column), hVal], a.line, a.column),
+							expr: boundCall(eventCallee(a.jsxAttrName), [...eventLead(elVar, a.jsxAttrName, a.line, a.column), hVal], a.line, a.column),
 						});
 					} else if (presentKind(a.jsxAttrValue) === "accessor") {
 						pushAttrWhenPresent(wStmts, elVar, a.jsxAttrName, a.jsxAttrValue, [{
 							kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-							expr: hostCall("_host", "removeAttr", [ident(elVar, a.line, a.column), strLit(a.jsxAttrName, a.line, a.column)], a.line, a.column),
+							expr: boundCall(boundRemoveAttr, [ident("_host", a.line, a.column), ident(elVar, a.line, a.column), strLit(a.jsxAttrName, a.line, a.column)], a.line, a.column),
 						}], a.line, a.column);
 					} else if (a.jsxAttrValue.kind !== NodeKind.StringLiteral) {
 						wStmts.push({
@@ -2025,7 +2062,7 @@ export macro element(node: Node): Node {
 				stmts.push({
 					kind: NodeKind.VariableDecl, line: el.line, column: el.column,
 					declName: rName, declType: "", declKind: DeclKind.Const,
-					initializer: hostCall("_host", "createElement", [strLit(el.jsxTag, el.line, el.column)], el.line, el.column),
+					initializer: hostCall("_host", "createElement", [tagName(el.jsxTag, el.line, el.column)], el.line, el.column),
 				});
 
 				for (const a of el.jsxAttrs) {
@@ -2098,7 +2135,7 @@ export macro element(node: Node): Node {
 								errNodes.push(a.jsxAttrValue);
 								errMsgs.push(optChangeTextMsg);
 							} else {
-								pushWhenPresent(stmts, { kind: NodeKind.MemberExpr, line: a.line, column: a.column, object: ident("_host", a.line, a.column), property: "addEvent", isOptional: false }, [{ kind: NodeKind.Identifier, line: a.line, column: a.column, name: rName }, nameLit], a.jsxAttrValue, [], a.line, a.column);
+								pushWhenPresent(stmts, eventCallee(a.jsxAttrName), eventLead(rName, a.jsxAttrName, a.line, a.column), a.jsxAttrValue, [], a.line, a.column);
 							}
 						} else if (isEventName(a.jsxAttrName)) {
 							// onChangeText text-unwrap — mirrors element.ms, see the comment there.
@@ -2108,28 +2145,12 @@ export macro element(node: Node): Node {
 							}
 							stmts.push({
 								kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-								expr: {
-									kind: NodeKind.CallExpr, line: a.line, column: a.column,
-									callee: { kind: NodeKind.MemberExpr, line: a.line, column: a.column, object: ident("_host", a.line, a.column), property: "addEvent", isOptional: false },
-									arguments: [
-										{ kind: NodeKind.Identifier, line: a.line, column: a.column, name: rName },
-										nameLit,
-										hVal,
-									],
-								},
+								expr: boundCall(eventCallee(a.jsxAttrName), [...eventLead(rName, a.jsxAttrName, a.line, a.column), hVal], a.line, a.column),
 							});
 						} else if (a.jsxAttrValue.kind === NodeKind.StringLiteral) {
 							stmts.push({
 								kind: NodeKind.ExprStmt, line: a.line, column: a.column,
-								expr: {
-									kind: NodeKind.CallExpr, line: a.line, column: a.column,
-									callee: { kind: NodeKind.MemberExpr, line: a.line, column: a.column, object: ident("_host", a.line, a.column), property: "setAttr", isOptional: false },
-									arguments: [
-										{ kind: NodeKind.Identifier, line: a.line, column: a.column, name: rName },
-										nameLit,
-										a.jsxAttrValue,
-									],
-								},
+								expr: boundCall(boundSetAttr, [ident("_host", a.line, a.column), ident(rName, a.line, a.column), nameLit, a.jsxAttrValue], a.line, a.column),
 							});
 						} else if (presentKind(a.jsxAttrValue) === "accessor") {
 							pushAttrWhenPresent(stmts, rName, a.jsxAttrName, a.jsxAttrValue, [], a.line, a.column);

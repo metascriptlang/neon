@@ -3,6 +3,7 @@ import { NeonEvent } from "../render/event";
 import { NeonNode } from "../render/node";
 import { Host, HostNode } from "../render/hostTypes";
 import { bindAttr } from "../render/bind";
+import { addEvent } from "../render/hostEvents";
 
 interface RefreshControlProps {
 	refreshing: Accessor<boolean>;
@@ -31,7 +32,7 @@ export function RefreshControl(props: RefreshControlProps): NeonNode {
 			bindAttr(host, scroll, "refreshBackgroundColor", (): string | null => progressBackgroundColor());
 		}
 		if (onRefresh !== null) {
-			host.addEvent(scroll, "onRefresh", (e: NeonEvent): void => { onRefresh(); });
+			addEvent(host, scroll, "onRefresh", (e: NeonEvent): void => { onRefresh(); });
 		}
 	};
 }

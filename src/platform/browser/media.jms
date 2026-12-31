@@ -12,7 +12,7 @@ import {
 	bridgeScript,
 	frameDocument,
 } from "../../render/web";
-import { MediaElement, registerMediaElement } from "./domCapabilities";
+import { TagElement, registerTag } from "./domTags";
 
 extern class MediaClassList {
 	extern add(name: string): void;
@@ -446,6 +446,6 @@ function releaseMedia(node: HostNode): void {
 	states.delete(el);
 }
 
-const mediaElement: MediaElement = { create: createMediaNode, adopt: adoptMediaNode, writeAttr: writeMediaAttr, addEvent: addMediaEvent, release: releaseMedia };
-registerMediaElement("webview", mediaElement);
-registerMediaElement("video", mediaElement);
+const mediaElement: TagElement = { create: createMediaNode, adopt: adoptMediaNode, writeAttr: writeMediaAttr, addEvent: addMediaEvent, release: releaseMedia };
+registerTag("webview", mediaElement);
+registerTag("video", mediaElement);

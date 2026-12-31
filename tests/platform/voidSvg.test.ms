@@ -11,6 +11,7 @@ import { Picture, PaintKind, StrokeCap, StrokeJoin, StrokeStyle } from "../../..
 import { NodeRef } from "../../../void/src/void2d/node";
 import { View } from "../../src/components/primitives";
 import { MeasureRect, MeasureError } from "../../src/render/hostTypes";
+import { measureInWindowOf } from "../../src/render/hostMeasure";
 
 function near(a: float32, b: float32): boolean { return Math.abs(a - b) < 1e-4; }
 
@@ -99,7 +100,7 @@ test "an <Svg> sized 100% fills its parent on the Void host, as react-native-svg
 	vh.layout(400.0, 300.0);
 	const outer = vh.host.firstChild(vh.root) as HostNode;
 	const svg = vh.host.firstChild(outer) as HostNode;
-	const measure = vh.host.measureInWindow as (node: HostNode) => Result<MeasureRect, MeasureError>;
+	const measure = measureInWindowOf(vh.host) as (node: HostNode) => Result<MeasureRect, MeasureError>;
 	const r = measure(svg);
 	assert r.ok && r.value.width === 200 && r.value.height === 100, r.ok ? `laid out ${r.value.width}x${r.value.height}` : r.error.toString();
 }

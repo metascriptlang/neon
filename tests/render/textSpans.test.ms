@@ -71,9 +71,10 @@ test "a label built by hand reaches a paragraph host as one span, and no node go
 	const deliver = (node: HostNode, spans: TextSpan[]): void => {
 		for (const s of spans) { got += "[" + s.text + "]"; }
 	};
-	const host: Host = { ...mockHost(), paragraph: (h: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null): void => {
+	const host = mockHost();
+	host.features.paragraph = (h: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null): void => {
 		spanParagraph(deliver, node, kids, spans);
-	} };
+	};
 	const label: MockNode = mockNode("text");
 	setTextContent(host, label as unknown as HostNode, "did not mount");
 	assert got === "[did not mount]", got;
@@ -81,13 +82,15 @@ test "a label built by hand reaches a paragraph host as one span, and no node go
 }
 
 function paragraphHost(log: string[]): Host {
-	return { ...mockHost(), paragraph: (h: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null): void => {
+	const host = mockHost();
+	host.features.paragraph = (h: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null): void => {
 		spanParagraph((n: HostNode, got: TextSpan[]): void => {
 			let line = "";
 			for (const s of got) { line += "[" + s.text + "]"; }
 			log.push(line);
 		}, node, kids, spans);
-	} };
+	};
+	return host;
 }
 
 test "an Errored inside a Text parks its content off the paragraph behind the fallback, and a reset brings the same content back" {

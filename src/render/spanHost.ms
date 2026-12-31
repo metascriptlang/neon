@@ -126,32 +126,38 @@ export const SPAN_HOST: Host = {
 		n.text = s;
 		touched(n);
 	},
-	setAttr: (node: HostNode, name: string, value: string): void => {
-		if (spanOf(node).inline !== null) { return; }
-		if (SPAN_ATTRS.indexOf(name) < 0) { throw new Error(`${name} belongs on the outermost Text, not on a Text inside one`); }
-	},
-	removeAttr: (node: HostNode, name: string): void => {},
-	setStyle: (node: HostNode, style: Style): void => {
-		const n = spanOf(node);
-		n.style = style;
-		touched(n);
-	},
-	setStyleProp: null,
-	setStyleClass: null,
-	addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
-		const n = spanOf(node);
-		if (n.inline !== null) { return; }
-		if (SPAN_TOUCHES.indexOf(name) >= 0) {
-			n.touches.push({ name, handler });
-			n.touch = (touch: string, e: NeonEvent): void => {
-				for (const route of n.touches) {
-					if (route.name === touch) { route.handler(e); }
-				}
-			};
-			return;
-		}
-		if (name !== "onPress") { throw new Error(`${name} on a Text inside a Text: a span takes onPress and touches only`); }
-		n.press = handler;
+	features: {
+		setAttr: (node: HostNode, name: string, value: string): void => {
+			if (spanOf(node).inline !== null) { return; }
+			if (SPAN_ATTRS.indexOf(name) < 0) { throw new Error(`${name} belongs on the outermost Text, not on a Text inside one`); }
+		},
+		removeAttr: (node: HostNode, name: string): void => {},
+		setStyle: (node: HostNode, style: Style): void => {
+			const n = spanOf(node);
+			n.style = style;
+			touched(n);
+		},
+		setStyleProp: null,
+		setStyleClass: null,
+		addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+			const n = spanOf(node);
+			if (n.inline !== null) { return; }
+			if (SPAN_TOUCHES.indexOf(name) >= 0) {
+				n.touches.push({ name, handler });
+				n.touch = (touch: string, e: NeonEvent): void => {
+					for (const route of n.touches) {
+						if (route.name === touch) { route.handler(e); }
+					}
+				};
+				return;
+			}
+			if (name !== "onPress") { throw new Error(`${name} on a Text inside a Text: a span takes onPress and touches only`); }
+			n.press = handler;
+		},
+		voidArea: null,
+		scrollTo: null,
+		measureText: null,
+		paragraph: nestedParagraph,
 	},
 	append: (parent: HostNode, child: HostNode): void => {
 		const p = spanOf(parent);
@@ -199,10 +205,6 @@ export const SPAN_HOST: Host = {
 		return n.children.length > 0 ? n.children[0] : null;
 	},
 	cloneNode: null,
-	voidArea: null,
-	scrollTo: null,
-	measureText: null,
-	paragraph: nestedParagraph,
 };
 
 // The spans in order, each with the styles of the Texts around it merged; a run with no own style keeps null.

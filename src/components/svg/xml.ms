@@ -14,6 +14,7 @@ import { NeonNode } from "../../render/node";
 import { AccessibilityRole } from "../primitives";
 import { SvgNode } from "./scene";
 import { Svg, NumberProp } from "./elements";
+import { removeAttr, setAttr } from "../../render/hostAttrs";
 
 struct XmlCursor {
 	text: string;
@@ -224,12 +225,12 @@ function documentContent(xml: Accessor<string>, owned: string[]): NeonNode {
 			(prev: SvgNode | null): SvgNode => parseSvgXml(xml()),
 			(doc: SvgNode, prev: SvgNode | null): Cleanup | null => {
 				for (const n of placed) { host.removeChild(parent, n as unknown as HostNode); }
-				for (const name of written) { host.removeAttr(parent, name); }
+				for (const name of written) { removeAttr(host, parent, name); }
 				placed = [];
 				written = [];
 				doc.attrs.forEach((value: string, name: string): void => {
 					if (owned.indexOf(name) >= 0) { return; }
-					host.setAttr(parent, name, value);
+					setAttr(host, parent, name, value);
 					written.push(name);
 				});
 				const children: SvgNode[] = [];

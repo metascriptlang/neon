@@ -20,6 +20,7 @@ import { createRoot } from "../../src/core/owner";
 import { Computation } from "../../src/core/types";
 import { createStore } from "../../src/core/store";
 import { place } from "../../src/render/reconcile";
+import { addEvent } from "../../src/render/hostEvents";
 
 type PhaseEventProbe = VEvent;
 type PhaseHostProbe = Host;
@@ -30,7 +31,6 @@ test "hostElement projects lifecycle through one normal registration before chil
 			let log = "";
 			let count = 0;
 			const base = mockHost();
-			const ordinary = base.addEvent;
 			const life = (e: NeonEvent): void => {
 				log += "life;";
 				if (throwing) { throw "phase stop"; }
@@ -38,15 +38,18 @@ test "hostElement projects lifecycle through one normal registration before chil
 			const listener = (e: NeonEvent): void => { log += "user;"; };
 			const host: PhaseHostProbe = {
 				...base,
-				addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
-					count += 1; log += `add:${name};`; ordinary(node, name, handler);
+				features: {
+					...base.features,
+					addEvent: (node: HostNode, name: string, handler: (e: NeonEvent) => void): void => {
+						count += 1; log += `add:${name};`; addEvent(base, node, name, handler);
+					},
+					addEventPhases: capable ? (node: HostNode, name: string,
+						lifecycle: (e: NeonEvent) => void, user: (e: NeonEvent) => void): void => {
+						count += 1; log += `phases:${name};`;
+						if (lifecycle !== life || user !== listener) { throw "wrong phase callback"; }
+						addEvent(base, node, name, (e: NeonEvent): void => { lifecycle(e); user(e); });
+					} : null,
 				},
-				addEventPhases: capable ? (node: HostNode, name: string,
-					lifecycle: (e: NeonEvent) => void, user: (e: NeonEvent) => void): void => {
-					count += 1; log += `phases:${name};`;
-					if (lifecycle !== life || user !== listener) { throw "wrong phase callback"; }
-					ordinary(node, name, (e: NeonEvent): void => { lifecycle(e); user(e); });
-				} : null,
 			};
 			const phased: PhaseEventProbe = { name: "onTouchEnd", handler: listener, lifecycle: life };
 			const root = mockNode("root");
@@ -357,10 +360,10 @@ function countingHost(counter: number[]): Host {
 			counter[0] = counter[0] + 1;
 			return h.createElement(tag);
 		},
-		createText: h.createText, setText: h.setText, setAttr: h.setAttr, removeAttr: h.removeAttr,
-		setStyle: h.setStyle, setStyleProp: h.setStyleProp, setStyleClass: h.setStyleClass, addEvent: h.addEvent, append: h.append,
+		createText: h.createText, setText: h.setText,
+		features: h.features, append: h.append,
 		insertBefore: h.insertBefore, removeChild: h.removeChild, parentOf: h.parentOf, release: h.release,
-		nextSibling: h.nextSibling, firstChild: h.firstChild, cloneNode: h.cloneNode, voidArea: h.voidArea, scrollTo: h.scrollTo, measureText: h.measureText,
+		nextSibling: h.nextSibling, firstChild: h.firstChild, cloneNode: h.cloneNode,
 	};
 }
 
@@ -412,9 +415,9 @@ function textCountingHost(counter: number[]): Host {
 			counter[0] = counter[0] + 1;
 			h.setText(node, value);
 		},
-		setAttr: h.setAttr, removeAttr: h.removeAttr, setStyle: h.setStyle, setStyleProp: h.setStyleProp, setStyleClass: h.setStyleClass, addEvent: h.addEvent,
+		features: h.features,
 		append: h.append, insertBefore: h.insertBefore, removeChild: h.removeChild, parentOf: h.parentOf, release: h.release,
-		nextSibling: h.nextSibling, firstChild: h.firstChild, cloneNode: h.cloneNode, voidArea: h.voidArea, scrollTo: h.scrollTo, measureText: h.measureText,
+		nextSibling: h.nextSibling, firstChild: h.firstChild, cloneNode: h.cloneNode,
 	};
 }
 
@@ -454,13 +457,10 @@ test "template mode on a cloneNode:null host falls back and renders the same" {
 	const base = mockHost();
 	const host: Host = {
 		createElement: base.createElement, createText: base.createText, setText: base.setText,
-		setAttr: base.setAttr, removeAttr: base.removeAttr, setStyle: base.setStyle, setStyleProp: base.setStyleProp, setStyleClass: base.setStyleClass, addEvent: base.addEvent,
+		features: base.features,
 		append: base.append, insertBefore: base.insertBefore, removeChild: base.removeChild, parentOf: base.parentOf, release: base.release,
 		nextSibling: base.nextSibling, firstChild: base.firstChild,
 		cloneNode: null,
-		voidArea: null,
-		scrollTo: null,
-		measureText: null,
 	};
 
 	const directRoot = mockNode("root");
@@ -819,7 +819,7 @@ test "two sheet layers go through layerStyles — flat tier" {
 
 function cssHost(): Host {
 	const h = mockHost();
-	h.setStyleClass = (node: HostNode, id: string, css: string): void => {
+	h.features.setStyleClass = (node: HostNode, id: string, css: string): void => {
 		registerCss(id, css);
 		(node as unknown as MockNode).className = id;
 	};

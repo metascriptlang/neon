@@ -8,6 +8,15 @@ import { Host, HostNode } from "./hostTypes";
 import { createContext, setContext, useContext } from "./context";
 import { unclaimed } from "./claim";
 import { makeRow, mountApart } from "./reconcile";
+when (js && !server) {
+	import { domOverlayRoot } from "../platform/browser/domOverlay";
+}
+
+export function overlayRootOf(host: Host): ((node: HostNode) => HostNode) | null {
+	const own = host.features.overlayRoot;
+	when (js && !server) { if (own === null && host.features.page) { return domOverlayRoot; } }
+	return own;
+}
 
 interface PortalProps {
 	mount?: HostNode | null;
@@ -53,7 +62,7 @@ export function portalNode(
 			if (modal !== null) {
 				target = modal as HostNode;
 			} else {
-				const layer = host.overlayRoot;
+				const layer = overlayRootOf(host);
 				if (layer === null) { throw "<Portal> without a mount node needs a host with the overlayRoot capability, and this host has none"; }
 				target = (layer as (n: HostNode) => HostNode)(parent);
 			}

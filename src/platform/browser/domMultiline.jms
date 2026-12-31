@@ -1,0 +1,33 @@
+import { HostNode } from "../../render/hostTypes";
+import { NeonEvent } from "../../render/event";
+import { TEXTAREA_CLASS, TEXTAREA_CSS } from "../../render/web";
+import { Node, document, registerOnce } from "./dom";
+import { registerTag } from "./domTags";
+
+let installed = false;
+
+function takeArea(el: Node): HostNode {
+	registerOnce(TEXTAREA_CLASS, TEXTAREA_CSS);
+	el.classList.add(TEXTAREA_CLASS);
+	return el as unknown as HostNode;
+}
+
+function adoptArea(node: HostNode, tag: string): void {
+	const el = node as unknown as Node;
+	const typed: string = el.value;
+	el.textContent = "";
+	el.value = typed;
+	takeArea(el);
+}
+
+export function installMultiline(): void {
+	if (installed) { return; }
+	installed = true;
+	registerTag("multilinetextinput", {
+		create: (tag: string): HostNode => takeArea(document.createElement("textarea")),
+		adopt: adoptArea,
+		writeAttr: (node: HostNode, name: string, value: string): boolean => false,
+		addEvent: (node: HostNode, type: string, handler: (e: NeonEvent) => void): boolean => false,
+		release: (node: HostNode): void => {},
+	});
+}

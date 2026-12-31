@@ -5,6 +5,7 @@ import { Cleanup } from "../core/types";
 import { onCleanup } from "../core/cleanup";
 import { NeonNode, hostElement } from "../render/node";
 import { Host, HostNode } from "../render/hostTypes";
+import { setAttr } from "../render/hostAttrs";
 
 export type StatusBarStyle = "default" | "light-content" | "dark-content";
 
@@ -73,10 +74,10 @@ function merged(): string[] {
 }
 
 function writeMerged(top: StatusBarEntry, values: string[]): void {
-	top.host.setAttr(top.node, "statusBarStyle", values[0]);
-	top.host.setAttr(top.node, "statusBarBackgroundColor", values[1]);
-	top.host.setAttr(top.node, "statusBarHidden", values[2]);
-	top.host.setAttr(top.node, "statusBarTranslucent", values[3]);
+	setAttr(top.host, top.node, "statusBarStyle", values[0]);
+	setAttr(top.host, top.node, "statusBarBackgroundColor", values[1]);
+	setAttr(top.host, top.node, "statusBarHidden", values[2]);
+	setAttr(top.host, top.node, "statusBarTranslucent", values[3]);
 }
 
 const HIDDEN: Style = { display: "none" };

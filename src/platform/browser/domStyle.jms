@@ -1,0 +1,56 @@
+import { HostNode } from "../../render/hostTypes";
+import { registerCss } from "../../render/sheet";
+import { Style, StyleValue, claimed, claimedFields } from "../../render/style";
+import { Node, ScrollHooks, afterWrite, beforeWrite, scrollHooks } from "./dom";
+import { CssStyle, applyCss, applyCssProp } from "./domCss";
+
+extern function readInline(css: CssStyle, property: string): string from "((s, p) => s[p])(#, #)";
+
+extern function writeInline(css: CssStyle, property: string, value: string): void from
+	"((s, p, v) => { s[p] = v; })(#, #, #)";
+
+struct InlineEntry {
+	property: string;
+	value: string;
+}
+
+const INDIVIDUAL_TRANSFORMS: string[] = ["translate", "scale", "rotate"];
+
+function motionInline(css: CssStyle, style: Style): InlineEntry[] {
+	const out: InlineEntry[] = [];
+	for (const field of claimedFields(style)) {
+		const properties = field === "transform" ? INDIVIDUAL_TRANSFORMS : [field];
+		for (const property of properties) { out.push({ property, value: readInline(css, property) }); }
+	}
+	return out;
+}
+
+extern function swapSheetClass(node: Node, id: string): void from
+	"((n, id) => { const was = n.neonSheet; if (was !== undefined && was !== id) n.classList.remove(was); if (id !== '') n.classList.add(id); n.neonSheet = id === '' ? undefined : id; })(#, #)";
+
+export function domSetStyle(node: HostNode, style: Style): void {
+	beforeWrite();
+	const css = (node as unknown as Node).style;
+	const kept = motionInline(css, style);
+	applyCss(css, style);
+	if (claimed(style, "transform")) { writeInline(css, "transform", ""); }
+	for (const entry of kept) { writeInline(css, entry.property, entry.value); }
+	const el = node as unknown as Node;
+	if (scrollHooks !== null) { (scrollHooks as ScrollHooks).styled(el); }
+	afterWrite();
+}
+
+export function domSetStyleProp(node: HostNode, name: string, value: StyleValue): void {
+	beforeWrite();
+	applyCssProp((node as unknown as Node).style, name, value);
+	const el = node as unknown as Node;
+	if (scrollHooks !== null) { (scrollHooks as ScrollHooks).styled(el); }
+	afterWrite();
+}
+
+export function domSetStyleClass(node: HostNode, id: string, css: string): void {
+	beforeWrite();
+	if (id !== "") { registerCss(id, css); }
+	swapSheetClass(node as unknown as Node, id);
+	afterWrite();
+}

@@ -1,0 +1,127 @@
+import { HostNode } from "../../render/hostTypes";
+import { LINES_CLASS, TEXT_CLASS, TEXT_CSS, TEXT_RULES_ID, VIEW_CLASS, ariaGroupNames, ariaGroupValues, ariaStateRole, clampedLines, domAttrName, domAttrValue, linesClass, linesRule } from "../../render/web";
+import { Node, ScrollHooks, beforeWrite, registerOnce, scrollHooks, swapClass, whenReleased } from "./dom";
+import { writeTagAttr } from "./domTags";
+
+// RN Text's numberOfLines clamps with an ellipsis. Inline style belongs to
+// setStyle, which rewrites it whole, so these props travel as classes.
+function writeTextAttr(el: Node, name: string, value: string): boolean {
+	if (name !== "numberOfLines" && name !== "ellipsizeMode" && name !== "selectable") { return false; }
+	registerOnce(TEXT_RULES_ID, TEXT_CSS);
+	if (name === "numberOfLines") {
+		const clamped = clampedLines(value);
+		swapClass(el, LINES_CLASS, "");
+		if (clamped) {
+			const rule = linesRule(value);
+			registerOnce(rule.id, rule.css);
+			el.classList.add(LINES_CLASS);
+			el.classList.add(linesClass(value));
+		}
+		return true;
+	}
+	if (name === "ellipsizeMode") {
+		swapClass(el, "neon-clip", value === "clip" ? "neon-clip" : "");
+		return true;
+	}
+	swapClass(el, "neon-select-", value === "false" ? "neon-select-none" : value === "true" ? "neon-select-text" : "");
+	return true;
+}
+
+const ariaRoles = new Map<Node, string>();
+
+const ariaStates = new Map<Node, string>();
+let ariaForgets = false;
+
+function forgetAria(): void {
+	if (ariaForgets) { return; }
+	ariaForgets = true;
+	whenReleased((el: Node): void => { ariaRoles.delete(el); ariaStates.delete(el); });
+}
+
+function writeAriaRole(el: Node, role: string): void {
+	forgetAria();
+	ariaRoles.set(el, role);
+	if (ariaStates.has(el)) { writeAriaGroup(el, "accessibilityState", ariaStates.get(el) as string); }
+}
+
+function writeAriaGroup(el: Node, name: string, value: string): void {
+	if (name === "accessibilityState") {
+		forgetAria();
+		ariaStates.set(el, value);
+	}
+	const role = ariaStateRole(ariaRoles.has(el) ? ariaRoles.get(el) as string : "", el.tagName.toLowerCase());
+	const names = ariaGroupNames(name);
+	const values = ariaGroupValues(name, value, role);
+	for (let i = 0; i < names.length; i += 1) {
+		const v = values[i];
+		if (v === null) { el.removeAttribute(names[i]); }
+		else { el.setAttribute(names[i], v as string); }
+	}
+}
+
+function writeDomAttr(el: Node, name: string, value: string): void {
+	if (ariaGroupNames(name).length > 0) { writeAriaGroup(el, name, value); return; }
+	if (writeTextAttr(el, name, value)) { return; }
+	if (name.startsWith("statusBar") || name === "androidRipple") { return; }
+	if (name === "hitSlop") {
+		swapClass(el, "neon-slop-", "");
+		const parts: string[] = value.split(",");
+		if (parts.length !== 4) { return; }
+		const id = `neon-slop-${parts.join("-").split(".").join("_")}`;
+		registerOnce(id, `.${id}::before{content:"";position:absolute;top:-${parts[0]}px;left:-${parts[1]}px;bottom:-${parts[2]}px;right:-${parts[3]}px}`);
+		el.classList.add(id);
+		return;
+	}
+	if (name === "value") { el.value = value; return; }
+	if (name === "selection") {
+		const parts: string[] = value.split(",");
+		if (parts.length === 2) { el.setSelectionRange(parseFloat(parts[0]), parseFloat(parts[1])); }
+		return;
+	}
+	if (name === "defaultValue") {
+		const current: string = el.value;
+		if (current === "") { el.value = value; }
+		return;
+	}
+	if (name === "role" || name === "accessibilityRole") { writeAriaRole(el, value); }
+	const mapped = domAttrValue(name, value);
+	if (mapped === null) { el.removeAttribute(domAttrName(name)); return; }
+	el.setAttribute(domAttrName(name), mapped as string);
+}
+
+function baseClassOf(el: Node): string {
+	if (el.classList.contains(VIEW_CLASS)) { return VIEW_CLASS; }
+	if (el.classList.contains(TEXT_CLASS)) { return TEXT_CLASS; }
+	return "";
+}
+
+extern function keepSheetClass(node: Node): void from "((n) => { if (n.neonSheet !== undefined) n.classList.add(n.neonSheet); })(#)";
+
+export function domSetAttr(node: HostNode, name: string, value: string): void {
+	if (name === "cellWidth" || name === "cellWidths" || name === "shapingBreaks") { throw new Error(`${name}: the browser host has no cell grid; it is a Void-host Text prop`); }
+	beforeWrite();
+	if (writeTagAttr(node, name, value)) { return; }
+	const el = node as unknown as Node;
+	const base = name === "class" ? baseClassOf(el) : "";
+	if (name === "class" && value === "neon-screen-overlay") {
+		registerOnce("neon-screen-overlay", ".neon-screen-overlay{position:fixed!important}");
+	}
+	writeDomAttr(el, name, value);
+	if (base !== "") { el.classList.add(base); }
+	if (name === "class") { keepSheetClass(el); }
+	if (name === "value" || name === "defaultValue") { return; }
+	if (scrollHooks !== null) { (scrollHooks as ScrollHooks).option(el, name, value); }
+}
+
+export function domRemoveAttr(node: HostNode, name: string): void {
+	beforeWrite();
+	const el = node as unknown as Node;
+	if (name === "value") { el.value = ""; }
+	const base = name === "class" ? baseClassOf(el) : "";
+	if (ariaGroupNames(name).length > 0) { writeAriaGroup(el, name, ""); }
+	else { el.removeAttribute(domAttrName(name)); }
+	if (name === "role" || name === "accessibilityRole") { writeAriaRole(el, ""); }
+	if (base !== "") { el.classList.add(base); }
+	if (name === "class") { keepSheetClass(el); }
+	if (scrollHooks !== null) { (scrollHooks as ScrollHooks).option(el, name, ""); }
+}

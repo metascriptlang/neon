@@ -1,0 +1,31 @@
+import { HostNode } from "../../render/hostTypes";
+import { NeonEvent } from "../../render/event";
+import { document, registerOnce } from "./dom";
+import { registerTag } from "./domTags";
+
+let installed = false;
+
+// A Modal's layer covers the viewport even when the page scrolls, and its
+// animationType plays once as it appears.
+const MODAL_CSS = ".neon-modal{position:fixed !important}.neon-modal[animationtype=fade]{animation:neon-modal-fade .3s ease-out}.neon-modal[animationtype=slide]{animation:neon-modal-slide .3s ease-out}@keyframes neon-modal-fade{from{opacity:0}to{opacity:1}}@keyframes neon-modal-slide{from{transform:translateY(100vh)}to{transform:none}}";
+
+function createModal(tag: string): HostNode {
+	registerOnce("neon-modal", MODAL_CSS);
+	const layer = document.createElement("div");
+	layer.classList.add("neon-modal");
+	layer.setAttribute("role", "dialog");
+	layer.setAttribute("aria-modal", "true");
+	return layer as unknown as HostNode;
+}
+
+export function installModal(): void {
+	if (installed) { return; }
+	installed = true;
+	registerTag("modal", {
+		create: createModal,
+		adopt: (node: HostNode, tag: string): void => {},
+		writeAttr: (node: HostNode, name: string, value: string): boolean => false,
+		addEvent: (node: HostNode, type: string, handler: (e: NeonEvent) => void): boolean => false,
+		release: (node: HostNode): void => {},
+	});
+}

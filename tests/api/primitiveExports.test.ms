@@ -48,6 +48,7 @@ import {
 import { neonEvent } from "../../src/render/event";
 import { publishKeyboard, publishSafeArea } from "../../src/render/environment";
 import { FakeServices } from "./fakeServices";
+import { overlayRootOf } from "../../src/render/portal";
 
 function attrOf(node: MockNode, name: string): string {
 	for (const attr of node.attrs) {
@@ -57,7 +58,7 @@ function attrOf(node: MockNode, name: string): string {
 }
 
 function overlayOf(host: Host, root: MockNode): MockNode {
-	return (host.overlayRoot as (node: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
+	return (overlayRootOf(host) as (node: HostNode) => HostNode)(root as unknown as HostNode) as unknown as MockNode;
 }
 
 test "public primitive exports mount a typed Image and expose its service loader" {

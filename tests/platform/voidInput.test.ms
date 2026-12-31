@@ -20,6 +20,7 @@ import { Style } from "../../src/render/style";
 import { rgba, vec2, Vec2 } from "../../../void/src/void2d/types";
 import { labelTexts } from "../../../void/src/void2d/labelText";
 import { FontId, DEFAULT_FONT, addFont } from "../../../void/src/void2d/font";
+import { setAttr } from "../../src/render/hostAttrs";
 
 const FONT_PATH = "../void/assets/font.ttf";
 
@@ -384,7 +385,7 @@ test "a placeholder with no placeholderTextColor draws grey, and placeholder on 
 	const grey = labelOf(top(vh)).paint().color;
 	assert Math.abs(grey.r - 0x88 / 255.0) < 0.001 && grey.r === grey.g && grey.g === grey.b, "the default is #888888, got r=" + grey.r.toString();
 	let thrown = "";
-	try { vh.host.setAttr(vh.root, "placeholder", "x"); } catch (e) { thrown = String(e); }
+	try { setAttr(vh.host, vh.root, "placeholder", "x"); } catch (e) { thrown = String(e); }
 	assert thrown.indexOf("placeholder belongs on a TextInput") >= 0, thrown;
 }
 

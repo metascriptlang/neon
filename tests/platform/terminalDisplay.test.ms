@@ -13,6 +13,7 @@ import { ManualFrames, useManualFrames } from "../../src/animation/frame";
 import {
 	ScreenProps, NavigationContainer, createStackNavigator, createBottomTabNavigator,
 } from "../../src/navigation/index";
+import { setStyle } from "../../src/render/hostStyle";
 
 const clock: ManualFrames = useManualFrames();
 interface P { Home: null; Detail: null; }
@@ -104,7 +105,7 @@ test "terminal row gives a hidden child no column" {
 	host.append(a as unknown as HostNode, host.createText("A"));
 	host.append(b as unknown as HostNode, host.createText("B"));
 	host.append(c as unknown as HostNode, host.createText("C"));
-	host.setStyle(b as unknown as HostNode, { display: "none" } as Style);
+	setStyle(host, b as unknown as HostNode, { display: "none" } as Style);
 	const lines = paintTree(row, 10);
 	assert lines.length === 1 && lines[0] === "A    C    ", "two visible children share the width: " + lines.join("/");
 }

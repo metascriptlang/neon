@@ -5,6 +5,8 @@ import { createOwner } from "../../src/core/runtime";
 import { NotReadyError } from "../../src/core/types";
 import { Hole, ServerContext, ServerMarks, serverContext } from "../../src/core/serverContext";
 import { renderToString, renderToStream } from "../../src/render/ssr";
+import { headRootOf } from "../../src/render/head";
+import { overlayRootOf } from "../../src/render/portal";
 
 // A part is "t:" static text, "h:" a text spot whose value arrived late, or "e" an element.
 function mountParts(host: Host, parent: HostNode, marks: ServerMarks | null, parts: string[], holes: Hole[]): HostNode | null {
@@ -112,8 +114,8 @@ test "a late text spot is refused where the writer cannot fill it: raw text, the
 	};
 	assert await refused((host: Host, marks: ServerMarks): HostNode => host.createElement("script")), "script";
 	assert await refused((host: Host, marks: ServerMarks): HostNode => host.createElement("style")), "style";
-	assert await refused((host: Host, marks: ServerMarks): HostNode => (host.headRoot as (n: HostNode) => HostNode)(host.createElement("view"))), "head";
-	assert await refused((host: Host, marks: ServerMarks): HostNode => (host.overlayRoot as (n: HostNode) => HostNode)(host.createElement("view"))), "overlay";
+	assert await refused((host: Host, marks: ServerMarks): HostNode => (headRootOf(host) as (n: HostNode) => HostNode)(host.createElement("view"))), "head";
+	assert await refused((host: Host, marks: ServerMarks): HostNode => (overlayRootOf(host) as (n: HostNode) => HostNode)(host.createElement("view"))), "overlay";
 }
 
 test "a holder beside a late text spot is refused, because its first text would guess the separator" {
