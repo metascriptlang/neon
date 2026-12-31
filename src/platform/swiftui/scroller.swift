@@ -330,7 +330,14 @@ final class ScrollBox: NSScrollView {
 		return true
 	}
 
-	override func scrollWheel(with event: NSEvent) { if enabled { super.scrollWheel(with: event) } else { nextResponder?.scrollWheel(with: event) } }
+	// Whether the gesture under way goes on to the scroller around: this one is disabled, or has no room that way.
+	private var handsOn: Bool?
+	override func scrollWheel(with event: NSEvent) {
+		if event.phase == .began || event.phase == .mayBegin || event.phase.isEmpty && event.momentumPhase.isEmpty { handsOn = nil }
+		let x = abs(event.scrollingDeltaX), y = abs(event.scrollingDeltaY)
+		if handsOn == nil, x + y > 0 { handsOn = !enabled || (x > y ? room.width : room.height) <= 0 }
+		if handsOn ?? !enabled { nextResponder?.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
+	}
 	@objc private func moved() {
 		model.offset = contentView.bounds.origin
 		follow(model)

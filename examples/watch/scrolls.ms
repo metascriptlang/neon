@@ -47,7 +47,7 @@ function App(): NeonNode {
 	let list: ScrollViewHandle | null = null;
 	const refresh = (): void => {
 		setRefreshing(true);
-		setTimeout((): void => { say("refreshed"); setRefreshing(false); }, 1500);
+		setTimeout((): void => { say("refreshed"); setRefreshing(false); }, 5000);
 	};
 	const above = (): void => { setRows([rows()[0] - 3, rows()[0] - 2, rows()[0] - 1, ...rows()]); };
 	return element(
