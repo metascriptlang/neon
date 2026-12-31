@@ -62,13 +62,14 @@ static vs dynamic; it is *does the SHAPE of this subtree change while it runs?*
 | that, plus a component tag, a region or a NeonNode-valued `{child}` anywhere inside | one flat inline mount block; the component / region / child parts are NeonNode calls at their position | **flat** |
 | a root fragment `<>…</>` | the flat block with every root placed in front of `before` | **flat** |
 
-`<View>`, `<Text>`, `<Image>`, `<Switch>`, `<ActivityIndicator>`, `<ScrollView>`, `<Video>`, `<WebView>`, `<CameraView>` and `<Svg>` are no components: each is a `HostTag` (`src/render/hostTag.ms`), a const that names its
+`<View>`, `<Text>`, `<Pressable>`, `<TextInput>`, `<Image>`, `<Switch>`, `<ActivityIndicator>`, `<ScrollView>`, `<Video>`, `<WebView>`, `<CameraView>` and `<Svg>` are no components: each is a `HostTag` (`src/render/hostTag.ms`), a const that names its
 wire tag, and the macro writes the element out where the tag stands, one call per prop written, each to that prop's
 function in `src/components/props.ms`. So a program carries only what its tags use. The props that need each other (a
 View's touch responder, a Text's press, spans and cell widths) are the ones the const's second type names; a tag given
 one of them hands those to the const's `held` function. A `BasedTag` also gives every element parts nobody writes (an
 Image's role, a Switch's touch); a `HeldTag` always goes through `held`, because each element holds something of its own
-(a ScrollView's content container, a Video's handle). A `HostTag` is not callable: write the tag. What a tag is given that
+(a ScrollView's content container, a Pressable's touch). A handler that takes something else than the event has its
+function in `props.ms` too (`onChangeText`). A `HostTag` is not callable: write the tag. What a tag is given that
 is no live expression (a handler, a ref, an accessor) is read when the tag is made, as a call's arguments are, even
 when the node is mounted later. A plain style field beside a live one is read again with it
 (`tests/render/hostTag.test.ms`, `tests/render/styleFields.test.ms`).
