@@ -6,7 +6,7 @@
 import { flush } from "../../src/core/runtime";
 import { element } from "../../src/macros/ui/element";
 import { Style, StyleValue } from "../../src/render/style";
-import { render, mockHost, mockNode, HostNode } from "../../src/render/host";
+import { render, mockHost, mockNode, HostNode, NeonNode } from "../../src/render/host";
 import { createSignal } from "../../src/core/signal";
 
 test "a dynamic style field tracks its signal" {
@@ -68,4 +68,68 @@ test "an identical signal value is not re-written to the host" {
 	flush();
 	assert div.style === before, "same value writes nothing";
 	assert (div.style as Style).width === 20, "value intact";
+}
+
+class Pane {
+	left: number = 0;
+	open: boolean = false;
+}
+
+function shownStyle(vnode: NeonNode): () => Style {
+	const root = mockNode("root");
+	render(vnode, mockHost(), root as unknown as HostNode);
+	return (): Style => root.children[0].style as Style;
+}
+
+test "a plain field beside a live one is read again when the live one changes" {
+	const pane = new Pane();
+	let zoom = 1;
+	const [tick, setTick] = createSignal<int32>(0);
+	const style = shownStyle(<view style={{ zIndex: tick(), left: pane.left, height: 10 * zoom, opacity: pane.open ? 1 : 0 }} />);
+	assert style().left === 0 && style().height === 10 && style().opacity === 0, "mounted";
+	pane.left = 40;
+	pane.open = true;
+	zoom = 2;
+	setTick(1);
+	flush();
+	assert style().zIndex === 1, "the live field follows";
+	assert style().left === 40 && style().height === 20 && style().opacity === 1, "the plain fields are read with it";
+}
+
+test "a plain value read inside a call, or beside another live field's own read, is read again too" {
+	const pane = new Pane();
+	const [tick, setTick] = createSignal<int32>(0);
+	const [on, setOn] = createSignal(true);
+	const place = (): number => pane.left;
+	const called = shownStyle(<view style={{ zIndex: tick(), left: place() }} />);
+	const mixed = shownStyle(<view style={{ zIndex: tick(), left: on() ? pane.left : 1 }} />);
+	pane.left = 40;
+	setTick(1);
+	flush();
+	assert called().left === 40, "through a call";
+	assert mixed().left === 40, "beside a read of its own";
+	setOn(false);
+	flush();
+	assert mixed().left === 1 && mixed().zIndex === 1, "its own signal still moves it";
+}
+
+test "constants and signal reads keep one binding per field, so a change writes its own field alone" {
+	const pad = 8;
+	const [w, setW] = createSignal(20);
+	const [h, setH] = createSignal(5);
+	const host = mockHost();
+	const whole: number[] = [0];
+	const single: string[] = [];
+	const setStyle = host.setStyle;
+	host.setStyle = (node: HostNode, style: Style): void => { whole[0] = whole[0] + 1; setStyle(node, style); };
+	const setProp = host.setStyleProp!;
+	host.setStyleProp = (node: HostNode, name: string, value: StyleValue): void => { single.push(name); setProp(node, name, value); };
+	const root = mockNode("root");
+	render(<view style={{ width: w(), height: h() * 2 + pad, padding: pad, left: -4, flexDirection: "row" }} />, host, root as unknown as HostNode);
+	single.length = 0;
+	setH(6);
+	flush();
+	assert single.join(",") === "height", "wrote " + single.join(",");
+	assert whole[0] === 1, "whole-style writes " + whole[0].toString();
+	assert (root.children[0].style as Style).height === 20;
 }

@@ -799,6 +799,39 @@ export macro element(node: Node): Node {
 	function isLiveValue(v: Node): boolean {
 		return isAccessorTyped(v) || isReactiveExpr(v.kind === NodeKind.SpreadExpr ? childAt(v, 0) : v);
 	}
+	function isConstName(n: Node): boolean {
+		const sym = n.resolvedSym;
+		if (sym === null || sym.symbolKind !== SymbolKind.Variable) { return false; }
+		const decl = getImpl(n);
+		return decl !== null && (decl as Node).kind === NodeKind.VariableDecl && (decl as Node).declKind === DeclKind.Const;
+	}
+	function isPlainTyped(n: Node): boolean {
+		const t = n.nodeType;
+		if (t === null) { return false; }
+		const kinds: string[] = [];
+		attributeKinds(t as Node, kinds, 0);
+		return !kinds.includes("other");
+	}
+	function isFixedButForSignals(v: Node): boolean {
+		const n = peelHidden(v);
+		const k = n.kind;
+		if (k === NodeKind.StringLiteral || k === NodeKind.NumberLiteral || k === NodeKind.BooleanLiteral || k === NodeKind.NullLiteral) { return true; }
+		if (isAccessorTyped(n) || (k === NodeKind.CallExpr && accessorRead(n) !== null)) { return true; }
+		if (k === NodeKind.Identifier) { return isConstName(n) && isPlainTyped(n); }
+		if (k !== NodeKind.BinaryExpr && k !== NodeKind.UnaryExpr && k !== NodeKind.ConditionalExpr && k !== NodeKind.TypeAssertion
+			&& k !== NodeKind.ArrayLiteral && k !== NodeKind.ObjectLiteral) { return false; }
+		for (let i = 0; i < childCount(n); i = i + 1) { if (!isFixedButForSignals(childAt(n, i))) { return false; } }
+		return true;
+	}
+	function fieldsMoveTogether(sv: Node): boolean {
+		for (let i = 0; i < sv.keys.length; i = i + 1) {
+			if (isFixedButForSignals(sv.properties[i])) { continue; }
+			for (let j = 0; j < sv.keys.length; j = j + 1) {
+				if (j !== i && isLiveValue(sv.properties[j])) { return true; }
+			}
+		}
+		return false;
+	}
 	function liveFieldOverlaps(sv: Node): boolean {
 		for (let i = 0; i < sv.keys.length; i = i + 1) {
 			if (!isLiveValue(sv.properties[i])) { continue; }
@@ -809,7 +842,7 @@ export macro element(node: Node): Node {
 		return false;
 	}
 	function pushStyleObject(into: Node[], sv: Node, nodeVar: string, tempName: string, ln: int32, col: int32): void {
-		if (sv.keys.includes("...") || liveFieldOverlaps(sv)) {
+		if (sv.keys.includes("...") || liveFieldOverlaps(sv) || fieldsMoveTogether(sv)) {
 			pushStyleLayers(into, { kind: NodeKind.ArrayLiteral, line: sv.line, column: sv.column, elements: [sv] }, nodeVar, tempName, ln, col);
 			return;
 		}
