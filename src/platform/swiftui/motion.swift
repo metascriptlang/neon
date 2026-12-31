@@ -28,7 +28,11 @@ extension Model {
 	func tellInput() {
 		guard kind == .input || holdsInput else { return }
 		var above = parent
-		while let m = above, !m.holdsInput { (m.holdsInput, m.decided, above) = (true, false, m.parent) }
+		while let m = above, !m.holdsInput {
+			(m.holdsInput, m.decided, above) = (true, false, m.parent)
+			// At once and not when the input takes the focus, which it would lose to the change of place.
+			relist(from: m.parent)
+		}
 	}
 	func decide(_ plane: Model) {
 		if decided { return }
