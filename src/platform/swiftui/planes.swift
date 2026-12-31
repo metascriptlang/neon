@@ -25,20 +25,24 @@ func relist(from model: Model?) {
 	}
 }
 
+// The live pages, players and cameras.
+var foreigns: [Model] = []
+
 // What shows in the plane, in paint order. A scroller's plane reaches one step past the screen on each side.
 let steps: CGFloat = 4
 func showing(_ plane: Model) -> [Model] {
 	let w = plane.frame.width, h = plane.frame.height
 	let seen = plane.kind == .scroll ? CGRect(x: (plane.page.x - 1) * w / steps, y: (plane.page.y - 1) * h / steps, width: w + 3 * w / steps, height: h + 3 * h / steps) : .infinite
-	var out: [Model] = [], kept: [Model] = []
-	for input in typing {
-		var above: Model? = input
-		while let m = above { kept.append(m); above = m.parent }
+	var out: [Model] = [], kept: Set<Model> = []
+	// An input being typed in, a page and a player live on where they do not show.
+	for alive in foreigns + typing {
+		var above: Model? = alive
+		while let m = above, kept.insert(m).inserted { above = m.parent }
 	}
 	func walk(_ m: Model, _ x: CGFloat, _ y: CGFloat) {
 		let at = CGRect(x: x + m.frame.minX, y: y + m.frame.minY, width: m.frame.width, height: m.frame.height)
 		m.decide(plane)
-		if m.shows, (m.isMoved || m.isTurned ? m.reach.offsetBy(dx: x, dy: y) : at).intersects(seen) || m.kind == .foreign || kept.contains(where: { $0 === m }) { out.append(m) }
+		if m.shows, (m.isMoved || m.isTurned ? m.reach.offsetBy(dx: x, dy: y) : at).intersects(seen) || kept.contains(m) { out.append(m) }
 		if !m.whole { for child in m.children { walk(child, at.minX, at.minY) } }
 	}
 	for m in plane.children { walk(m, 0, 0) }

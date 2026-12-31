@@ -23,7 +23,10 @@ func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Color(.sRG
 }
 @_cdecl("niViewRelease") func niViewRelease(_ view: UnsafeMutableRawPointer) {
 	#if !os(watchOS)
-	if let foreign = model(view).foreign { neonForeignRelease(foreign) }
+	if let foreign = model(view).foreign {
+		neonForeignRelease(foreign)
+		foreigns.removeAll { $0 === model(view) }
+	}
 	model(view).inside = nil
 	model(view).mover = nil
 	#endif

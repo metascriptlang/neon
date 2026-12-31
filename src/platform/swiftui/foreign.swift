@@ -27,6 +27,7 @@ struct ForeignView: PlatformHolder {
 @_cdecl("neonForeign") func neonForeign(_ view: UnsafeMutableRawPointer) -> UnsafeMutableRawPointer {
 	let m = Model(.foreign)
 	m.foreign = Unmanaged<PlatformView>.fromOpaque(view).takeRetainedValue()
+	foreigns.append(m)
 	return Unmanaged.passRetained(m).toOpaque()
 }
 #endif
