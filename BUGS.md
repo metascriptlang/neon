@@ -441,17 +441,10 @@ and the invariants that outlived them were moved to the head of the test that pi
     "a ?? <X/> child mounts the node when present and the JSX arm when null" (element arm and fragment
     arm; `msc test tests/render/flow.test.ms` rc=0 on C and `--target=js`). In bare JSX too since
     2026-09-20: `preludeFlow.test.ms` "bare JSX lowers ?? over a nullable node".
-- **PARKED 2026-09-17 (one-NeonNode arc) — `isAccessorTyped` ~~exists twice (`element.ms`,
-  `direct.ms`) and~~ matches neither a type alias of `Accessor<T>` nor `Accessor<T> | null`.** The
-  duplicate is ✅ CLOSED 2026-09-19 by the macro merge (`direct.ms` is gone;
-  `grep -rn "function isAccessorTyped" src` prints one line, `element.ms`). The alias and nullable
-  arms stay PARKED on the compiler: how a macro asks for a type is part of
-  `~/metascript/.inbox/compiler/2026-09-19-design-typed-slots-value-read-and-text-coercion.md`
-  (ROADMAP Next 7); no Neon-side name matching is added meanwhile. Measured again 2026-10-03 on msc
-  `e5e932d0`: `function Card(props: { style?: Accessor<Style> | null }) { return <View style={props.style} />; }`
-  fails with `Type 'Accessor<Style> | null' is not assignable to type 'Style'`; with `style: Accessor<Style>` it
-  passes. A wrapper component cannot forward an optional style through JSX. Site parked on it:
-  `src/components/flatList.ms` builds its `ScrollView` by a direct call.
+- **PARKED 2026-09-17 (one-NeonNode arc) — `isAccessorTyped` matches no type alias of `Accessor<T>`.** How a macro
+  asks for a type is part of `~/metascript/.inbox/compiler/2026-09-19-design-typed-slots-value-read-and-text-coercion.md`
+  (ROADMAP Next 7). The nullable arm is closed: `<Card style={props.style} />` with `Accessor<Style> | null` hands the
+  accessor on (`tests/render/hostTag.test.ms`).
 ## §7 — Small debts of Neon itself
 
 A compiler debt is not one of these: the twelve this section used to carry moved to
