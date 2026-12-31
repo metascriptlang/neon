@@ -121,9 +121,14 @@ Text.selectable.fixed made eval-w +selectable=false
 Text.cellWidth.eight made +cellWidth=8
 Text.cellWidth.read made +cellWidth=5 | n: -cellWidth=5 +cellWidth=6
 Text.cellWidths.fixed made error <Text> cellWidths needs cellWidth -0/'plain' -<text>
+Text.spans.fixed made error <Text> takes spans or children, not both -0/'plain' -<text>
+Text.spans.live made error <Text> takes spans or children, not both -0/'plain' -<text>
 Text.onPress.arrow made +onPress +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: arrow arrow
 Text.onPress.bare made +onPress +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: bare bare
 Text.onPress.name made +onPress +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: noop noop
 Text.onPress.call made-c made +onPress +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: fired-c fired-c
 Text.onPress.member made +onPress +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: noop noop
 Text.onPress.none made
+Text.spansAlone.fixed made -0/'plain' +0/0/'a' +0/<text> +0/onPress +0/onTouchCancel +0/onTouchEnd +0/onTouchMove +0/onTouchStart +1/0/'b' +1/<text> +1/color:red +1/onPress +1/onTouchCancel +1/onTouchEnd +1/onTouchMove +1/onTouchStart
+Text.spansAlone.live made -0/'plain' +0/0/'a' +0/<text> +0/onPress +0/onTouchCancel +0/onTouchEnd +0/onTouchMove +0/onTouchStart +1/0/'plain' +1/<text> +1/onPress +1/onTouchCancel +1/onTouchEnd +1/onTouchMove +1/onTouchStart | s: -0/0/'a' +0/0/'z' | events: span span
+Text.cells made -0/'plain' +0/'ab' +cellWidth=5 +cellWidths=11 | n: -cellWidth=5 +cellWidth=6

@@ -46,7 +46,7 @@ const kidNode: NeonNode = <Text>k</Text>;
 interface Case { name: string; make: () => NeonNode; }
 
 const fired = ["onPress", "onKeyDown", "onKeyUp", "onFocus", "onBlur", "onLayout", "onTextInput", "onPreedit", "onPointerDown", "onPointerMove", "onPointerUp", "onWheel", "onDrop",
-	"onPointerEnter", "onPointerLeave", "onPointerLockChange", "onAccessibilityAction", "onPointerDownCapture", "onWheelCapture", "onTouchCancel", "onChangeText",
+	"onPointerEnter", "onPointerLeave", "onPointerLockChange", "onAccessibilityAction", "onPointerDownCapture", "onPointerMoveCapture", "onPointerUpCapture", "onWheelCapture", "onTouchCancel", "onChangeText",
 	"onSelectionChange", "onKeyPress", "onSubmitEditing", "onValueChange", "onLoad", "onError", "onScroll", "onScrollBeginDrag", "onScrollEndDrag",
 	"onMomentumScrollBegin", "onMomentumScrollEnd", "onRefresh"];
 let clock = 0;
@@ -95,7 +95,18 @@ function tracedAll(cases: Case[]): string[] {
 }
 
 test "every prop of View does what is recorded" {
-	const diff = heldTo("tests/render/contract/view.txt", tracedAll(everyProp(View, {
+	const together: Case[] = [
+		{ name: "View.responder", make: (): NeonNode => <View onStartShouldSetResponderCapture={(e: NeonEvent): boolean => { say("start-capture"); return false; }} onStartShouldSetResponder={(e: NeonEvent): boolean => { say("start"); return true; }}
+			onMoveShouldSetResponderCapture={(e: NeonEvent): boolean => { say("move-capture"); return false; }} onMoveShouldSetResponder={(e: NeonEvent): boolean => { say("move-asks"); return false; }}
+			onResponderGrant={(e: NeonEvent): boolean => { say("grant"); return true; }} onResponderReject={(e: NeonEvent): void => { say("reject"); }} onResponderStart={(e: NeonEvent): void => { say("responder-start"); }}
+			onResponderMove={(e: NeonEvent): void => { say("responder-move"); }} onResponderEnd={(e: NeonEvent): void => { say("responder-end"); }} onResponderRelease={(e: NeonEvent): void => { say("release"); }}
+			onResponderTerminate={(e: NeonEvent): void => { say("terminate"); }} onResponderTerminationRequest={(e: NeonEvent): boolean => { say("may-terminate"); return true; }}
+			onTouchStart={(e: NeonEvent): void => { say("touch"); }} onTouchEnd={(e: NeonEvent): void => { say("touch-end"); }}><Text>k</Text></View> },
+		{ name: "View.responderAround", make: (): NeonNode => <View onMoveShouldSetResponder={(e: NeonEvent): boolean => { say("outer-move"); return true; }} onResponderGrant={(e: NeonEvent): boolean => { say("outer-grant"); return true; }} onResponderRelease={(e: NeonEvent): void => { say("outer-release"); }}>
+			<View onStartShouldSetResponder={(e: NeonEvent): boolean => { say("inner-start"); return true; }} onResponderTerminationRequest={(e: NeonEvent): boolean => { say("inner-yields"); return b(); }} onResponderTerminate={(e: NeonEvent): void => { say("inner-gone"); }} /></View> },
+		{ name: "View.focusableAndTab", make: (): NeonNode => <View focusable={b()} tabIndex={b() ? 0 : -1} accessibilityLabel={s()} /> },
+	];
+	const single: Case[] = everyProp(View, {
 	string: { text: "x", read: s(), whole: s, call: told("v", s()), pick: b() ? "y" : "n", name: plain, getter: vm.label, member: given.label, own: counter() },
 	boolean: { yes: true, no: false, read: b(), whole: b, call: told("v", b()), compare: n() > 5, member: given.flag, fixed: told("w", false) },
 	number: { three: 3, half: 1.5, read: n(), whole: n, sum: n() / 2, getter: vm.wide, member: given.width },
@@ -118,12 +129,18 @@ test "every prop of View does what is recorded" {
 	ref: { arrow: (v: ViewHandle): void => { say("ref"); }, list: [(v: ViewHandle): void => { say("ref1"); }, (v: ViewHandle): void => { say("ref2"); }] },
 	handler: { arrow: (e: NeonEvent): void => { say("arrow"); }, bare: (): void => { say("bare"); }, name: noop, call: made("c"), member: given.on, none: noHandler },
 	asks: { yes: asking(true), no: asking(false) },
-	}, kidNode)));
+	}, kidNode);
+	const diff = heldTo("tests/render/contract/view.txt", tracedAll(single.concat(together)));
 	assert diff === "", diff;
 }
 
 test "every prop of Text does what is recorded" {
-	const diff = heldTo("tests/render/contract/text.txt", tracedAll(everyProp(Text, {
+	const alone: Case[] = [
+		{ name: "Text.spansAlone.fixed", make: (): NeonNode => <Text spans={[{ text: "a" }, { text: "b", style: { color: "red" } }]} /> },
+		{ name: "Text.spansAlone.live", make: (): NeonNode => <Text spans={[{ text: s(), onPress: (e: NeonEvent): void => { say("span"); } }, { text: plain }]} /> },
+		{ name: "Text.cells", make: (): NeonNode => <Text cellWidth={n()} cellWidths={[1, 1] as uint8[]}>ab</Text> },
+	];
+	const single: Case[] = everyProp(Text, {
 	string: { text: "x", read: s(), whole: s, call: told("v", s()), pick: b() ? "y" : "n", name: plain, getter: vm.label, member: given.label, own: counter() },
 	boolean: { yes: true, no: false, read: b(), whole: b, call: told("v", b()), compare: n() > 5, member: given.flag, fixed: told("w", false) },
 	number: { three: 3, half: 1.5, read: n(), whole: n, sum: n() / 2, getter: vm.wide, member: given.width },
@@ -139,14 +156,15 @@ test "every prop of Text does what is recorded" {
 	ellipsizeMode: { head: "head", pick: b() ? "tail" : "middle" },
 	cellWidth: { eight: 8, read: n() },
 	cellWidths: { fixed: [1, 1] as uint8[] },
-	spans: { },
+	spans: { fixed: [{ text: "a" }, { text: "b", style: { color: "red" } }], live: [{ text: s(), onPress: (e: NeonEvent): void => { say("span"); } }] },
 	hitSlop: { four: 4, read: n(), sides: { top: n(), left: 2 } },
 	android_ripple: { fixed: { color: "red" }, live: { color: "red", radius: n() } },
 	style: { fixed: { width: 3, color: "red" }, live: { width: n(), opacity: n() / 10 }, plainBeside: { zIndex: n(), left: pane.left, height: 10 * pane.zoom }, half: { padding: 4, paddingTop: n() }, spread: { ...base, width: n() }, whole: base, layers: [base, { width: n() }], read: b() ? base : ({ width: 2 } as Style) },
 	ref: { arrow: (v: ViewHandle): void => { say("ref"); }, list: [(v: ViewHandle): void => { say("ref1"); }, (v: ViewHandle): void => { say("ref2"); }] },
 	handler: { arrow: (e: NeonEvent): void => { say("arrow"); }, bare: (): void => { say("bare"); }, name: noop, call: made("c"), member: given.on, none: noHandler },
 	asks: { yes: asking(true), no: asking(false) },
-	}, plain)));
+	}, plain);
+	const diff = heldTo("tests/render/contract/text.txt", tracedAll(single.concat(alone)));
 	assert diff === "", diff;
 }
 

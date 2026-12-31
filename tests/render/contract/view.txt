@@ -169,17 +169,17 @@ View.onPointerDownCapture.name made +onPointerDownCapture | events: noop
 View.onPointerDownCapture.call made-c made +onPointerDownCapture | events: fired-c
 View.onPointerDownCapture.member made +onPointerDownCapture | events: noop
 View.onPointerDownCapture.none made
-View.onPointerMoveCapture.arrow made +onPointerMoveCapture
-View.onPointerMoveCapture.bare made +onPointerMoveCapture
-View.onPointerMoveCapture.name made +onPointerMoveCapture
-View.onPointerMoveCapture.call made-c made +onPointerMoveCapture
-View.onPointerMoveCapture.member made +onPointerMoveCapture
+View.onPointerMoveCapture.arrow made +onPointerMoveCapture | events: arrow
+View.onPointerMoveCapture.bare made +onPointerMoveCapture | events: bare
+View.onPointerMoveCapture.name made +onPointerMoveCapture | events: noop
+View.onPointerMoveCapture.call made-c made +onPointerMoveCapture | events: fired-c
+View.onPointerMoveCapture.member made +onPointerMoveCapture | events: noop
 View.onPointerMoveCapture.none made
-View.onPointerUpCapture.arrow made +onPointerUpCapture
-View.onPointerUpCapture.bare made +onPointerUpCapture
-View.onPointerUpCapture.name made +onPointerUpCapture
-View.onPointerUpCapture.call made-c made +onPointerUpCapture
-View.onPointerUpCapture.member made +onPointerUpCapture
+View.onPointerUpCapture.arrow made +onPointerUpCapture | events: arrow
+View.onPointerUpCapture.bare made +onPointerUpCapture | events: bare
+View.onPointerUpCapture.name made +onPointerUpCapture | events: noop
+View.onPointerUpCapture.call made-c made +onPointerUpCapture | events: fired-c
+View.onPointerUpCapture.member made +onPointerUpCapture | events: noop
 View.onPointerUpCapture.none made
 View.onWheelCapture.arrow made +onWheelCapture | events: arrow
 View.onWheelCapture.bare made +onWheelCapture | events: bare
@@ -297,3 +297,6 @@ View.onResponderTerminate.member made
 View.onResponderTerminate.none made
 View.onResponderTerminationRequest.yes made-ask made
 View.onResponderTerminationRequest.no made-ask made
+View.responder made +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: start-capture start grant responder-start touch responder-move responder-end release touch-end start-capture start grant responder-start touch responder-move responder-end release touch-end
+View.responderAround made -0/0/'k' -0/<text> +0/<view> +0/onTouchCancel +0/onTouchEnd +0/onTouchMove +0/onTouchStart +onTouchCancel +onTouchEnd +onTouchMove +onTouchStart | events: outer-move outer-grant outer-release inner-start outer-move inner-yields inner-gone outer-grant outer-release
+View.focusableAndTab made -0/0/'k' -0/<text> +accessibilityLabel=a +focusable=true | s: -accessibilityLabel=a +accessibilityLabel=z | b: -focusable=true +focusable=false | back: -focusable=false +focusable=true
