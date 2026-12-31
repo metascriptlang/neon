@@ -74,7 +74,8 @@ static int up(const void *a, const void *b) { double x = *(const double *)a, y =
 	if (_last > 0 && _count < 4000 && _wall > 0) _gaps[_count++] = (now - _last) * 1e3;
 	_last = now;
 	if (hostsOnly("scroll")) [self scroll];
-	if (_part == 4 || !hostsOnly("")) return;
+	const BOOL list = hostsOnly("list");
+	if (_part == (list ? 2 : 4) || !(hostsOnly("") || list)) return;
 	if (_wall == 0 && at >= parts[_part].from) { _wall = now; _main = mainCpu(); _all = processCpu(); _did = instructions(); _count = 0; }
 	if (_wall > 0 && at >= parts[_part].to) {
 		const double wall = now - _wall;
@@ -84,14 +85,14 @@ static int up(const void *a, const void *b) { double x = *(const double *)a, y =
 			100 * (mainCpu() - _main) / wall, 100 * (processCpu() - _all) / wall, 1e3 * (mainCpu() - _main) / n, (instructions() - _did) / 1e6 / n, n / wall, _gaps[n * 99 / 100], _gaps[n - 1], ({ int k = 0; for (int i = 0; i < n; i++) k += _gaps[i] > 25; k; }), footprintMb());
 		if (_part == 0) fprintf(stderr, "views under the scroller %d, layers %d, content %.0f high\n", viewsUnder(_scroll), layersUnder(_scroll.layer), height(_scroll));
 		_wall = 0; _part++;
-		if (_part == 4) { fprintf(stderr, "end\n"); }
+		if (_part == (list ? 2 : 4)) { fprintf(stderr, "end\n"); }
 	}
 	if (at > 5.2 && at < 10.6) [self scroll];
 	else if (at > 10.6 && offset(_scroll) != 0) moveTo(_scroll, 0);
 }
 - (void)scroll {
 	CGFloat y = offset(_scroll) + _way;
-	if (y > 3000 || y < 0) { _way = -_way; y += 2 * _way; }
+	if (y > (hostsOnly("list") ? 1e6 : 3000) || y < 0) { _way = -_way; y += 2 * _way; }
 	moveTo(_scroll, y);
 }
 + (void)load {

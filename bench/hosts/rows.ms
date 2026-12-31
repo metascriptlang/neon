@@ -1,12 +1,14 @@
 // The same hundred rows on whichever host the build picked (bench/hosts/run.sh), changing by a fixed timetable that
 // driver.m measures: one label from 11 s, a hundred from 15 s, each at every frame. HOSTS_ONLY=scroll|one|many keeps to
 // one part for 40 s, for a profiler, and HOSTS_WAY=40 scrolls so many points a frame in place of 5.
+// HOSTS_ONLY=list scrolls a FlatList of ten thousand of the same rows, which mounts them as they come.
 // HOSTS_ONLY=churn takes the hundred rows away and puts them back a hundred times, and prints the memory as it goes.
 import { createSignal } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
 import { For, Show } from "../../src/macros/ui/flow";
 import { NeonNode } from "../../src/render/node";
 import { Pressable, ScrollView, Text, View } from "../../src/components/primitives";
+import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
 import { hostsMemory, hostsOnly } from "./driver.h";
 
 when (macos || ios) { @compile("./driver.m", "-fobjc-arc"); }
@@ -52,6 +54,15 @@ export function Rows(): NeonNode {
 	};
 	const tickOne = (): void => { setOne(one() + 1); };
 	const tickMany = (): void => { setMany(many() + 1); };
+	if (hostsOnly("list")) {
+		for (let i = ROWS; i < 10000; i++) { rows.push(i); }
+		return element(
+			<FlatList
+				data={rows} style={{ flexGrow: 1, flexShrink: 1, backgroundColor: "#000000" }}
+				renderItem={(info: ListRenderItemInfo<number>): NeonNode => element(<Row index={info.item} />)}
+			/>
+		);
+	}
 	if (hostsOnly("one")) { every(1000, 40000, tickOne); }
 	if (hostsOnly("many")) { every(1000, 40000, tickMany); }
 	if (hostsOnly("churn")) {
