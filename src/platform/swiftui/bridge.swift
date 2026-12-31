@@ -286,8 +286,8 @@ private let empty = strdup("")!
 	case "animationType" where m.modal != nil: m.modal?.arrives = text
 	#if os(iOS)
 	case "statusBarStyle": NeonController.style = text == "light-content" ? .lightContent : text == "dark-content" ? .darkContent : .default
-	case "statusBarTranslucent": break
 	case "statusBarHidden": NeonController.hidesBar = text == "true"
+	case "statusBarTranslucent", "statusBarBackgroundColor": break // Android's
 	#endif
 	case let other: unwritten("prop " + other)
 	}
