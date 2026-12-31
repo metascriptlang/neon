@@ -66,6 +66,9 @@ func detach(_ child: Model) {
 	if m.frame == frame { return }
 	m.frame = frame
 	if m.kind == .image || m.kind == .scroll || m.kind == .input { m.redraw() }
+	#if os(iOS)
+	if m.kind == .accessory { m.foreign?.bounds.size = frame.size }
+	#endif
 	if m.whole { relist(from: m) }
 	relist(from: m.parent)
 }
