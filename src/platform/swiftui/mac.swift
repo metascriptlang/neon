@@ -83,7 +83,7 @@ private extension RootView {
 	func place(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
 	func under(_ event: NSEvent) -> Bool {
 		guard let frame = window?.contentView?.superview, let view = frame.hitTest(event.locationInWindow) else { return false }
-		return view.isDescendant(of: self)
+		return !(view is NSScroller) && view.isDescendant(of: self)
 	}
 }
 
