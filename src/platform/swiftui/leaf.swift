@@ -35,7 +35,7 @@ struct LeafView: View {
 		if model.speaks || model.pressable {
 			spoken
 				.accessibilityHidden(model.hidden)
-				.accessibilityLabel(Text(verbatim: model.label ?? model.text), isEnabled: model.kind != .input || model.label != nil)
+				.accessibilityLabel(Text(verbatim: model.label ?? ""), isEnabled: model.label != nil)
 				.accessibilityHint(Text(verbatim: model.hint ?? ""))
 				.accessibilityValue(Text(verbatim: spokenState), isEnabled: model.kind != .input || !spokenState.isEmpty)
 				.accessibilityAddTraits(traits)
