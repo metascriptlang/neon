@@ -281,7 +281,6 @@ static BOOL flagValue(const char *value, const char *name) {
 // An IME composition is no change until it commits, as on Windows.
 - (void)didChange {
 	NSTextView *editor = [self editor];
-	if (editor.hasMarkedText) self.composed = YES;
 	if (self.writing > 0 || editor.hasMarkedText) return;
 	NSString *text = [self text];
 	const BOOL composed = self.composed;
@@ -307,6 +306,7 @@ static BOOL flagValue(const char *value, const char *name) {
 
 - (BOOL)allowChange:(NSTextView *)editor range:(NSRange)range replacement:(NSString *)replacement {
 	if (!replacement) return YES;
+	if (editor.hasMarkedText) self.composed = YES;
 	NSString *wanted = self.upper ? replacement.uppercaseString : replacement;
 	if (self.maxLength >= 0 && !editor.hasMarkedText) {
 		NSInteger room = self.maxLength - (NSInteger)([self text].length - range.length);
