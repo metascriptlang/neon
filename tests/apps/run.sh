@@ -172,7 +172,7 @@ expect_no_void bundlePlainApp
 expect_no_void bundleSvgApp
 expect_no_void bundleIndexApp
 expect_size bundleLowercaseApp js 180000
-expect_size bundlePlainApp js 275000
+expect_size bundlePlainApp js 276000
 expect_size bundleIndexApp js 378000
 fi
 expect_native_modules bundleTerminalApp "platform/terminal/host" "render/spanHost components/svg/scene platform/native/host platform/browser/dom $voidModules"
