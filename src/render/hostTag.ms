@@ -11,3 +11,12 @@ export interface HostTag<Tag extends string, P extends { style?: Accessor<Style>
 	tag: Tag;
 	held: (tag: string, props: H, wire: Wire, kids: NeonNode | null, take: Wire | null) => NeonNode;
 }
+
+// A tag with parts nobody writes, a default role or a style of its own: `base` gives them to the element before any prop,
+// and `held` gives them to the one it builds.
+export interface BasedTag<Tag extends string, P, H> extends HostTag<Tag, P, H> {
+	base: Wire;
+}
+
+// A tag that holds something for every element, a content container or a handle's state: `held` always builds it.
+export interface HeldTag<Tag extends string, P, H> extends HostTag<Tag, P, H> {}

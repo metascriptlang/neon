@@ -3,6 +3,7 @@ import { Host, HostNode } from "../render/hostTypes";
 import { ViewHandle } from "../render/viewHandle";
 import { applyRef } from "../render/bind";
 import { onCleanup } from "../core/cleanup";
+import { visibleContentAttr } from "../render/visibleContent";
 
 export type AccessibilityRole = "none" | "button" | "link" | "search" | "image" | "text" | "header" | "switch" | "checkbox" | "adjustable" | "progressbar" | "summary" | "alert" | "radio" | "radiogroup" | "tab" | "tablist" | "togglebutton" | "combobox" | "menu" | "menuitem";
 
@@ -106,6 +107,20 @@ export interface ImeRect {
 
 export type EllipsizeMode = "head" | "middle" | "tail" | "clip";
 
+export interface MaintainVisibleContentPosition {
+	minIndexForVisible: number;
+	autoscrollToTopThreshold?: number | null;
+}
+
+export type KeyboardDismissMode = "none" | "on-drag" | "interactive";
+export type KeyboardShouldPersistTaps = "never" | "always" | "handled";
+
+export interface ImageSource {
+	uri: string;
+}
+
+export type ImageResizeMode = "cover" | "contain" | "stretch" | "center" | "repeat";
+
 function stateToken(out: string, on: boolean | null, token: string): string {
 	if (on !== true) { return out; }
 	return out === "" ? token : out + "," + token;
@@ -182,6 +197,25 @@ export function numberOfLines(n: number): string { return Math.max(0, Math.round
 export function ellipsizeMode(mode: EllipsizeMode): string { return mode; }
 export function selectable(on: boolean): string { return flag(on); }
 export function shapingBreaks(at: int32[]): string { return at.join(","); }
+
+export function scrollEnabled(on: boolean): string { return flag(on); }
+export function showsHorizontalScrollIndicator(on: boolean): string { return flag(on); }
+export function showsVerticalScrollIndicator(on: boolean): string { return flag(on); }
+export function pagingEnabled(on: boolean): string { return flag(on); }
+export function keyboardDismissMode(mode: KeyboardDismissMode): string { return mode; }
+export function keyboardShouldPersistTaps(when: KeyboardShouldPersistTaps): string { return when; }
+export function maintainVisibleContentPosition(at: MaintainVisibleContentPosition): string { return visibleContentAttr(at.minIndexForVisible, at.autoscrollToTopThreshold); }
+export function source(of: ImageSource): string { return of.uri; }
+export function resizeMode(mode: ImageResizeMode): string { return mode; }
+export function blurRadius(radius: number): string { return Math.max(0, radius).toString(); }
+export function value(on: boolean): string { return flag(on); }
+export function disabled(on: boolean): string { return flag(on); }
+export function thumbColor(color: string): string { return color; }
+export function trackColorOn(color: string): string { return color; }
+export function trackColorOff(color: string): string { return color; }
+export function animating(on: boolean): string { return flag(on); }
+export function hidesWhenStopped(on: boolean): string { return flag(on); }
+export function color(of: string): string { return of; }
 
 export function ref(host: Host, node: HostNode, take: (handle: ViewHandle) => void): void {
 	applyRef(node, (n: HostNode): void => {
