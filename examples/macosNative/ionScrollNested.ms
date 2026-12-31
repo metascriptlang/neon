@@ -4,7 +4,7 @@
 
 import { runNativeWindow, nativeWindowOptions } from "../../src/platform/macos/ion";
 import { createSignal } from "../../src/core/signal";
-import { For } from "../../src/macros/ui/flow";
+import { For, Show } from "../../src/macros/ui/flow";
 import { NeonNode } from "../../src/render/node";
 import { NeonEvent } from "../../src/render/event";
 import { View, ScrollView, ScrollViewHandle } from "../../src/components/primitives";
@@ -45,7 +45,9 @@ function App(): NeonNode {
 			style={{ width: 200, flexGrow: 0 }} maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
 			ref={(h: ScrollViewHandle): void => { kept = h; }} onScroll={(e: NeonEvent): void => { keptY = e.y; keptMoves += 1; }}
 		>
-			<For each={rows()}>{(row: number): NeonNode => <View style={{ height: 50, backgroundColor: colorOf(row) }} />}</For>
+			<For each={rows()}>{(row: number): NeonNode => <View style={{ height: 50, backgroundColor: colorOf(row) }}>
+				<Show when={row === 1}><View style={{ position: "absolute", top: -20, width: 200, height: 20, backgroundColor: "#ffffff" }} /></Show>
+			</View>}</For>
 		</ScrollView>
 	</View>;
 }
@@ -57,7 +59,11 @@ function expectNumber(name: string, got: number, want: number): void {
 }
 
 const steps: (() => void)[] = [
-	(): void => { harnessWheel(TITLE, 100, 50, -40); },
+	(): void => {
+		harnessExpect("row 1 over the one before it", 300, 40, 255, 255, 255);
+		failures += harnessSample(TITLE);
+		harnessWheel(TITLE, 100, 50, -40);
+	},
 	(): void => {
 		expectNumber("a wheel moves the inner one", innerY, 40);
 		expectNumber("and not the outer one", outerY, 0);

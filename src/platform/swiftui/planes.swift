@@ -138,7 +138,7 @@ final class RowsView: PlatformView {
 		return row
 	}
 	private func view(_ row: RowHost) -> PlatformView { row }
-	private func insert(_ view: PlatformView, _ at: Int) { addSubview(view, positioned: .below, relativeTo: at < subviews.count ? subviews[at] : nil) }
+	private func insert(_ view: PlatformView, _ at: Int) { if at < subviews.count { addSubview(view, positioned: .below, relativeTo: subviews[at]) } else { addSubview(view) } }
 	#else
 	typealias RowHost = UIHostingController<Row>
 	private func host(_ m: Model) -> RowHost {
