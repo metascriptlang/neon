@@ -26,6 +26,11 @@ import { Host, HostNode, VoidArea } from "../../src/render/hostTypes";
 import { getVoidAreaContext } from "../../src/render/voidScope";
 import { layerAnchor } from "../../src/render/voidLayer";
 import { useContext } from "../../src/render/context";
+import { Scene3D, Scene3DHandle, Camera3D, Mesh, OrbitControls, Pointer3DEvent } from "../../src/components/scene3d";
+import { MeshId, NO_MESH } from "../../../void/src/void3d/draw";
+import { MeshData, Rgba, addVertex, addTriangle } from "../../../void/src/void3d/meshData";
+import { added, litShape } from "../../../void/src/test/drawHelpers";
+import { vec3 } from "../../../void/src/math/math3d";
 import { onCleanup } from "../../src/core/cleanup";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { AppEvent, AppEventType, AppTouch } from "../../../void/src/host/window";
@@ -1134,4 +1139,104 @@ test "a key whose onKeyDown prevents its default does not type, not even the sec
 	strike(87 as int32, "^w");
 	strike(66 as int32, "b");
 	assert log.join("|") === "around a false|press a|text a|around x true|around ^ true|around b false|press b|text ab", log.join("|");
+}
+
+function square(): MeshData {
+	let data: MeshData = MeshData.empty();
+	const white: Rgba = { red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0 };
+	const corner = (x: float32, y: float32): int32 => try addVertex(data, vec3(x, y, 0.0), vec3(0.0, 0.0, 1.0), white) catch 0;
+	const a = corner(-1.0, -1.0);
+	const b = corner(1.0, -1.0);
+	const c = corner(1.0, 1.0);
+	const d = corner(-1.0, 1.0);
+	const _lower: int32 = try addTriangle(data, a, b, c) catch 0;
+	const _upper: int32 = try addTriangle(data, a, c, d) catch 0;
+	return data;
+}
+
+interface SceneInList {
+	input: SokolInput;
+	eye: () => string;
+}
+
+// A 200 x 100 point window holding a vertical ScrollView, whose first 100 points are a scene with a square in its middle.
+function sceneInList(log: string[], orbits: boolean, enableRotate: boolean = true): SceneInList {
+	const scenes: Scene3DHandle[] = [];
+	let mesh: MeshId = NO_MESH;
+	const input = openCanvas(element(
+		<Void>
+			<ScrollView style={{ width: 200, height: 100 }}>
+				<Void style={{ width: 200, height: 100 }}>
+					<Scene3D ref={(h: Scene3DHandle): void => {
+						scenes.push(h);
+						mesh = added(h.context, litShape());
+						h.context.meshData[mesh.index] = square();
+					}}>
+						<Camera3D position={vec3(0.0, 0.0, 5.0)} />
+						<Mesh mesh={mesh} onPress={(e: Pointer3DEvent): void => { log.push("mesh"); }} />
+						{orbits ? element(<OrbitControls enableRotate={enableRotate} />) : null}
+					</Scene3D>
+				</Void>
+				<View style={{ width: 200, height: 900 }} />
+			</ScrollView>
+		</Void>
+	));
+	return { input, eye: (): string => {
+		flush();
+		const scene = scenes[0].scene;
+		const at = scene.locals[scene.cameras[0].node.index].position;
+		return `${at.x.toFixed(1)},${at.y.toFixed(1)},${at.z.toFixed(1)}`;
+	} };
+}
+
+// Lands at `x`, 80 points down, and moves 50 points up and 30 across within 50 ms.
+function quickDrag(s: SokolInput, clock: ManualFrames, x: float32): void {
+	touch(s, AppEventType.TouchesBegan, 1 as int32, x, 160.0);
+	for (let i = 1; i <= 5; i += 1) {
+		clock.advance(10);
+		touch(s, AppEventType.TouchesMoved, 1 as int32, (x + 12 * i) as float32, (160 - 20 * i) as float32);
+	}
+	touch(s, AppEventType.TouchesEnded, 1 as int32, (x + 60) as float32, 60.0);
+	clock.runAll();
+}
+
+test "a finger that drags at once over a scene with OrbitControls turns the camera, and the ScrollView around it stays" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = sceneInList(log, true);
+	const rest = s.eye();
+	quickDrag(s.input, clock, 20.0);
+	assert s.eye() !== rest, "the camera stayed at " + rest;
+	assert scrollOf(s.input) === 0.0, `the list moved ${scrollOf(s.input)}`;
+	const still = sceneInList(log, true, false);
+	quickDrag(still.input, clock, 20.0);
+	assert still.eye() === rest && scrollOf(still.input) === 0.0, `as three's touch-action, controls that may not rotate keep the finger too: ${still.eye()} ${scrollOf(still.input)}`;
+	assert log.length === 0, log.join("|");
+	setFrameDriver(null);
+}
+
+test "a finger that drags over a scene without OrbitControls scrolls the ScrollView around it" {
+	const clock = useManualFrames();
+	const log: string[] = [];
+	const s = sceneInList(log, false);
+	const rest = s.eye();
+	quickDrag(s.input, clock, 20.0);
+	assert scrollOf(s.input) > 20.0, `the list moved ${scrollOf(s.input)}`;
+	assert s.eye() === rest && log.length === 0, `${s.eye()} ${log.join("|")}`;
+	setFrameDriver(null);
+}
+
+test "a tap on a mesh presses it with OrbitControls beside it and without" {
+	const clock = useManualFrames();
+	for (const orbits of [true, false]) {
+		const log: string[] = [];
+		const s = sceneInList(log, orbits);
+		const rest = s.eye();
+		touch(s.input, AppEventType.TouchesBegan, 1 as int32, 200.0, 100.0);
+		clock.advance(60);
+		touch(s.input, AppEventType.TouchesEnded, 1 as int32, 202.0, 100.0);
+		clock.runAll();
+		assert log.join("|") === "mesh" && s.eye() === rest, `orbits ${orbits}: ${log.join("|")} ${s.eye()}`;
+	}
+	setFrameDriver(null);
 }

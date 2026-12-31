@@ -442,6 +442,12 @@ function openSubArea(a: WindowArea, node: HostNode): VoidArea {
 				const at = n.ref.globalToLocal(vec2(x, y));
 				return (layer.hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(at.x, at.y, kind, e);
 			},
+			keepsFinger: (x: float32, y: float32): boolean => {
+				const keeps = layer.keepsFinger;
+				if (keeps === null || !n.ref.hitTest(vec2(x, y))) { return false; }
+				const at = n.ref.globalToLocal(vec2(x, y));
+				return (keeps as (x: float32, y: float32) => boolean)(at.x, at.y);
+			},
 		}),
 		layers: own.layers,
 		framesAsked: own.framesAsked,

@@ -140,6 +140,8 @@ export interface AreaLayer {
 	prepare: (pixelWidth: int32, pixelHeight: int32) => void;
 	draw: () => void;
 	hit?: ((x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean) | null;
+	// CSS touch-action: none: a finger that lands here presses at once, and no scroller takes it.
+	keepsFinger?: ((x: float32, y: float32) => boolean) | null;
 }
 
 export interface AreaHub {

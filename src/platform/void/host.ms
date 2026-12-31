@@ -673,6 +673,7 @@ export interface VoidHost {
 	layoutPending: () => boolean;
 	version: () => int32;
 	hitAt: (x: float32, y: float32) => VoidNode | null;
+	layerKeepsFinger: (x: float32, y: float32) => boolean;
 	hitFrom: (top: VoidNode, x: float32, y: float32) => VoidNode | null;
 	focusHeldOutside: (hit: VoidNode, top: VoidNode) => VoidNode | null;
 	takesFocus: (n: VoidNode) => boolean;
@@ -3101,23 +3102,34 @@ export function createVoidHostWith(
 		return (holder as VoidNode).ref.localToGlobal(vec2(size.w * 0.5, size.h * 0.5));
 	};
 
-	const topLayerTaking = (x: float32, y: float32, kind: AreaPointerKind, ev: NeonEvent, under: VoidNode | null, names: string[], byFocus: boolean = false): AreaLayer | null => {
+	// The layers a point reaches, top first, until one answers yes.
+	const topLayerThat = (x: float32, y: float32, kind: AreaPointerKind, under: VoidNode | null, names: string[], byFocus: boolean,
+		answers: (layer: AreaLayer, at: Vec2) => boolean): AreaLayer | null => {
 		if (layerOrder === null) { return null; }
 		const order = (layerOrder as () => AreaLayer[])();
 		const p = layerPoint(x, y);
 		for (let i = order.length - 1; i >= 0; i -= 1) {
-			if (lockedOut(order[i]) || covered(order[i], under) || claimedOver(order[i], under, names, byFocus)) { continue; }
-			const slot = slotNode(order[i]);
+			const layer = order[i];
+			if (lockedOut(layer) || covered(layer, under) || claimedOver(layer, under, names, byFocus)) { continue; }
+			const slot = slotNode(layer);
 			if (slot !== null && !takesPointer(tree, slot as VoidNode)) { continue; }
-			const hit = order[i].hit;
-			if (hit !== null && guardTop !== null && slot !== null && !owned(slot as VoidNode) && !(slot as VoidNode).ref.hitTest(p)) { continue; }
-			if (hit !== null && !admitsLayer(slot, kind)) { return null; }
-			if (hit !== null && (hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(p.x, p.y, kind, ev)) {
-				return order[i];
-			}
+			if (layer.hit === null) { continue; }
+			if (guardTop !== null && slot !== null && !owned(slot as VoidNode) && !(slot as VoidNode).ref.hitTest(p)) { continue; }
+			if (!admitsLayer(slot, kind)) { return null; }
+			if (answers(layer, p)) { return layer; }
 		}
 		return null;
 	};
+
+	const topLayerTaking = (x: float32, y: float32, kind: AreaPointerKind, ev: NeonEvent, under: VoidNode | null, names: string[], byFocus: boolean = false): AreaLayer | null =>
+		topLayerThat(x, y, kind, under, names, byFocus, (layer: AreaLayer, at: Vec2): boolean =>
+			(layer.hit as (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean)(at.x, at.y, kind, ev));
+
+	const layerKeepsFinger = (x: float32, y: float32): boolean =>
+		topLayerThat(x, y, AreaPointerKind.Button, nodeUnder(x, y), PRESS_HANDLERS, true, (layer: AreaLayer, at: Vec2): boolean => {
+			const keeps = layer.keepsFinger;
+			return keeps !== null && (keeps as (x: float32, y: float32) => boolean)(at.x, at.y);
+		}) !== null;
 
 	const foreignOver = (layer: AreaLayer, top: VoidNode, x: float32, y: float32): boolean => {
 		const slot = slotNode(layer);
@@ -3980,7 +3992,7 @@ export function createVoidHostWith(
 	};
 
 	return {
-		host, root, tree, scene, close, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, fingerTouch, scrollBlocker: (): VoidNode | null => blocker, wheel, drop, pointerLeave, pointerCancel, textInput, keyDown, keyUp,
+		host, root, tree, scene, close, layerKeepsFinger, clickAt, hearsFirst, pointerFirst, pointerDown, pointerMove, pointerUp, fingerTouch, scrollBlocker: (): VoidNode | null => blocker, wheel, drop, pointerLeave, pointerCancel, textInput, keyDown, keyUp,
 		takesPointer: (n: VoidNode): boolean => takesPointer(tree, n),
 		hearsScripted: owned,
 		foreignOver,

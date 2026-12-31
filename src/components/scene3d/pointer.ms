@@ -64,6 +64,7 @@ export interface Pointer3D {
 	addLook: (look: PointerLook) => () => void;
 	addDrag: (drag: PointerDrag, inView: boolean) => () => void;
 	hit: (x: float32, y: float32, kind: AreaPointerKind, e: NeonEvent) => boolean;
+	keepsFinger: (x: float32, y: float32) => boolean;
 	add: (entry: PointerEntry) => void;
 	drop: (entry: PointerEntry) => void;
 }
@@ -410,6 +411,8 @@ export function createPointer3D(state: SceneState, area: VoidAreaHandle, onMisse
 			if (scene.closed) { return false; }
 			return looks() ? routeLook(kind, e) : route(x, y, kind, e);
 		},
+		// three's OrbitControls sets touch-action: none for as long as it is connected, whichever of its moves are off.
+		keepsFinger: (x: float32, y: float32): boolean => !scene.closed && (drags.length > 0 || viewDrags.length > 0),
 		add: (entry: PointerEntry): void => {
 			const row = entry.node.index;
 			while (byRow.length <= row) { byRow.push(null); }

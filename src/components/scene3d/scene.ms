@@ -317,6 +317,7 @@ export function sceneWithView(props: Scene3DProps, view: NeonNode | null): NeonN
 					else { drawOverScreen(renderer); }
 				},
 				hit: pointer.hit,
+				keepsFinger: pointer.keepsFinger,
 			};
 			const unregister = area.addLayer(layer);
 			onCleanup((): void => {

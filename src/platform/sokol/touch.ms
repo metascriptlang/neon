@@ -316,10 +316,13 @@ export class TouchGesture {
 				this.candidates.push(new Candidate(n, position as ScrollPosition, (context as VoidScrollContext).horizontal));
 			}
 		}
+		const landed = this.logical(f.pixelX, f.pixelY);
+		const kept = !ignored && this.area.vh.layerKeepsFinger(landed.x as float32, landed.y as float32);
+		if (kept) { this.candidates = []; }
 		for (const c of this.candidates) { c.hold = c.position.hold(null); }
-		this.phase = TouchPhase.Pending;
+		this.phase = kept ? TouchPhase.Pressing : TouchPhase.Pending;
 		this.primary = f.id;
-		this.tapAlive = !ignored;
+		this.tapAlive = !ignored && !kept;
 		this.pressedIn = false;
 		this.originX = f.pixelX;
 		this.originY = f.pixelY;
@@ -333,6 +336,7 @@ export class TouchGesture {
 			deliverRawPointer(this.area, this.event(AreaPointerKind.Button, f.pixelX, f.pixelY, true, 0.0, 0.0));
 			this.tellTree(FingerPhase.Start, f.pixelX, f.pixelY);
 		}
+		if (kept) { this.pointer(AreaPointerKind.Button, f.pixelX, f.pixelY, true, 0.0, 0.0); }
 	}
 
 	moved(touches: AppTouch[], at: float64 | null = null): void {
