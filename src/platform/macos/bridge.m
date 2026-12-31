@@ -1859,7 +1859,7 @@ static BOOL isAccessibilityProp(const char *name) {
 }
 
 static BOOL hasNoMeaningOnMacOS(const char *name) {
-	return !strcmp(name, "androidRipple") || !strcmp(name, "statusBarStyle") || !strcmp(name, "statusBarHidden") || !strcmp(name, "statusBarTranslucent");
+	return !strcmp(name, "androidRipple") || !strcmp(name, "class") || !strncmp(name, "statusBar", 9);
 }
 
 void niSetProp(void *view, const char *name, const char *value) {
