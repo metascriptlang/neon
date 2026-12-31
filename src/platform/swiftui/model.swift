@@ -175,13 +175,17 @@ final class Model {
 	@ObservationIgnored let scroll: ScrollOptions?
 	@ObservationIgnored let widget: Widget?
 	@ObservationIgnored var modal: Modal?
-	#if !os(watchOS)
+	#if os(watchOS)
+	@ObservationIgnored var jumps: ((CGPoint, Bool) -> Void)?
+	@ObservationIgnored var area: Area?
+	#else
 	@ObservationIgnored var foreign: PlatformView?
 	// What draws the children of an InputAccessoryView, above the keyboard.
 	@ObservationIgnored var inside: AnyObject?
 	@ObservationIgnored var mover: Mover?
-	#else
-	@ObservationIgnored var area: Area?
+	@ObservationIgnored var scroller: ScrollBox?
+	// The scroller's view that shows this node.
+	@ObservationIgnored weak var rows: RowsView?
 	#endif
 	@ObservationIgnored var contentSize = CGSize.zero
 	@ObservationIgnored var children: [Model] = []
@@ -189,15 +193,23 @@ final class Model {
 	@ObservationIgnored var tag: Int32 = 0
 	@ObservationIgnored var offset = CGPoint.zero
 	@ObservationIgnored var page = CGPoint.zero
-	@ObservationIgnored var jump: ((CGPoint, Bool) -> Void)?
 	// The views of this model's plane, once SwiftUI has asked for them.
 	@ObservationIgnored var leaves: [Model]?
 
-	// Its children are drawn inside it, in a plane of its own.
-	var whole: Bool { kind != .view || modal != nil || isTurned || clips || pressable || isMoved || carries || gathers }
-	var shows: Bool { whole || background != nil }
+	// A piece of a scroller's content small enough to come and go as one (planes.swift showing).
+	@ObservationIgnored var row = false
 
-	func redraw() { drawn &+= 1 }
+	// Its children are drawn inside it, in a plane of its own.
+	var whole: Bool { kind != .view || row || isTurned || isSpecial }
+	var isSpecial: Bool { modal != nil || clips || pressable || isMoved || carries || gathers }
+	var shows: Bool { whole || background != nil }
+	// The side its words were last placed by.
+	@ObservationIgnored var placedSide: TextAlignment?
+
+	func redraw() {
+		drawn &+= 1
+		if kind == .text, side != placedSide { relist(from: parent) }
+	}
 	func set<T: Equatable>(_ field: ReferenceWritableKeyPath<Model, T>, _ value: T) {
 		if self[keyPath: field] == value { return }
 		self[keyPath: field] = value

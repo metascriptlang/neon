@@ -145,7 +145,6 @@ final class Touches: UIGestureRecognizer, UIGestureRecognizerDelegate {
 			if finger != nil { ignore(touch, for: event); continue }
 			finger = touch
 			began = touchBegan(root, touch.location(in: nil), touch.timestamp * 1000, local: touch.location(in: view))
-			holding = self
 		}
 		state = .began
 	}
@@ -169,7 +168,7 @@ final class Touches: UIGestureRecognizer, UIGestureRecognizerDelegate {
 		guard let last = finger else { return }
 		finger = nil
 		if began != nil { touchEnded(last.location(in: nil), last.timestamp * 1000, cancelled: cancelled) }
-		(began, holding) = (nil, nil)
+		began = nil
 	}
 
 	override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
@@ -177,20 +176,7 @@ final class Touches: UIGestureRecognizer, UIGestureRecognizerDelegate {
 		guard let view, let theirs = other.view else { return true }
 		return !theirs.isDescendant(of: view)
 	}
-
-	// A node that holds the touch keeps it from the scrollers it lies in: their drag is given up for this touch.
-	func hold(_ holder: Model) {
-		var scrollers: [Model] = [], at: Model? = began?.model
-		while let m = at { if m.kind == .scroll { scrollers.append(m) }; at = m.parent }
-		var views: [UIScrollView] = [], up = finger?.view
-		while let v = up { if let scroll = v as? UIScrollView { views.append(scroll) }; up = v.superview }
-		for (model, view) in zip(scrollers, views) where holder.isIn(model) {
-			view.panGestureRecognizer.isEnabled = false
-			view.panGestureRecognizer.isEnabled = true
-		}
-	}
 }
-private weak var holding: Touches?
 #endif
 
 extension Model {
@@ -201,9 +187,12 @@ extension Model {
 	}
 }
 
-@_cdecl("niSetResponder") func niSetResponder(_ view: UnsafeMutableRawPointer, _ block: Int32) {
-	#if os(iOS)
-	if block != 0 { holding?.hold(model(view)) }
-	#endif
+private weak var holder: Model?
+@_cdecl("niSetResponder") func niSetResponder(_ view: UnsafeMutableRawPointer, _ block: Int32) { holder = block != 0 ? model(view) : nil }
+@_cdecl("niClearResponder") func niClearResponder() { holder = nil }
+
+// Whether a node in the scroller holds the touch that would drag it. The program hears that move first and may take hold on it.
+func blocks(_ scroller: Model, _ at: CGPoint) -> Bool {
+	if let touched, touched.model !== scroller, touched.model.isIn(scroller) { touchMoved(at, ProcessInfo.processInfo.systemUptime * 1000) }
+	return holder !== scroller && holder?.isIn(scroller) == true
 }
-@_cdecl("niClearResponder") func niClearResponder() {}

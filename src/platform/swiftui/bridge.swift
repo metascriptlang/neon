@@ -32,6 +32,7 @@ func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Color(.sRG
 	}
 	model(view).inside = nil
 	model(view).mover = nil
+	model(view).scroller = nil
 	#endif
 	release(model(view))
 	detach(model(view))
@@ -75,19 +76,20 @@ func detach(_ child: Model) {
 	let frame = CGRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(w), height: CGFloat(h))
 	let m = model(view)
 	if m.frame == frame { return }
+	let grew = m.frame.size != frame.size
 	m.frame = frame
 	if m.kind == .image || m.kind == .scroll || m.kind == .input || m.kind == .foreign { m.redraw() }
 	#if os(iOS)
 	if m.kind == .accessory { m.foreign?.bounds.size = frame.size }
 	#endif
-	if m.whole { relist(from: m) }
+	if m.whole, grew { relist(from: m) }
 	relist(from: m.parent)
 }
 @_cdecl("niSetTransform") func niSetTransform(_ view: UnsafeMutableRawPointer, _ sx: Float, _ sy: Float, _ tx: Float, _ ty: Float) {
 	let m = model(view)
 	let scale = CGSize(width: CGFloat(sx), height: CGFloat(sy)), shift = CGSize(width: CGFloat(tx), height: CGFloat(ty))
 	m.turn(\.scale, scale)
-	m.turn(\.shift, shift)
+	m.shift(by: shift)
 }
 @_cdecl("niSetRotation") func niSetRotation(_ view: UnsafeMutableRawPointer, _ degrees: Float) { model(view).turn(\.degrees, Double(degrees)) }
 @_cdecl("niSetBackgroundColor") func niSetBackgroundColor(_ view: UnsafeMutableRawPointer, _ r: Float, _ g: Float, _ b: Float, _ a: Float) {
@@ -233,38 +235,6 @@ var place = CGRect.zero
 @_cdecl("niMeasurementY") func niMeasurementY() -> Double { place.minY }
 @_cdecl("niMeasurementW") func niMeasurementW() -> Double { place.width }
 @_cdecl("niMeasurementH") func niMeasurementH() -> Double { place.height }
-
-@_cdecl("niScrollSetContentSize") func niScrollSetContentSize(_ view: UnsafeMutableRawPointer, _ w: Float, _ h: Float) {
-	let size = CGSize(width: CGFloat(w), height: CGFloat(h))
-	if model(view).contentSize != size {
-		model(view).contentSize = size
-		model(view).placed &+= 1
-		model(view).redraw()
-	}
-}
-@_cdecl("niScrollTo") func niScrollTo(_ view: UnsafeMutableRawPointer, _ x: Float, _ y: Float, _ animated: Int32) { model(view).jump?(CGPoint(x: CGFloat(x), y: CGFloat(y)), animated != 0) }
-@_cdecl("niScrollShift") func niScrollShift(_ view: UnsafeMutableRawPointer, _ dx: Float, _ dy: Float) {
-	let m = model(view)
-	m.jump?(CGPoint(x: m.offset.x + CGFloat(dx), y: m.offset.y + CGFloat(dy)), false)
-}
-@_cdecl("niScrollOffsetX") func niScrollOffsetX(_ view: UnsafeMutableRawPointer) -> Float { Float(model(view).offset.x) }
-@_cdecl("niScrollOffsetY") func niScrollOffsetY(_ view: UnsafeMutableRawPointer) -> Float { Float(model(view).offset.y) }
-@_cdecl("niScrollSetOption") func niScrollSetOption(_ view: UnsafeMutableRawPointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>) {
-	let m = model(view), text = String(cString: value), on = text == "true"
-	guard let scroll = m.scroll else { return }
-	switch String(cString: name) {
-	case "horizontal": scroll.horizontal = on
-	case "scrollEnabled": scroll.enabled = text != "false"
-	case "showsHorizontalScrollIndicator": scroll.showsHorizontal = text != "false"
-	case "showsVerticalScrollIndicator": scroll.showsVertical = text != "false"
-	case "pagingEnabled": scroll.pages = on
-	case "keyboardDismissMode": scroll.dismisses = text
-	case "refreshEnabled": scroll.refreshes = on
-	case "refreshing": scroll.refreshing = on
-	case let other: return unwritten("scroll option " + other)
-	}
-	m.redraw()
-}
 
 var told = Set<String>()
 func unwritten(_ what: String) {

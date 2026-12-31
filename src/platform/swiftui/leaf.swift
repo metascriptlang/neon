@@ -8,19 +8,28 @@ struct LeafView: View {
 	var body: some View {
 		let _ = model.drawn
 		let _ = model.wasDrawn = true
-		if moved { described } else { turned }
+		switch model.plain {
+		case .box: outline.fill(model.background ?? .clear)
+		case .row: Plane(model: model).background(model.background ?? .clear, in: outline)
+		case .words:
+			Text(verbatim: model.text).font(Font(model.native)).foregroundStyle(model.color).transformEnvironment(\.self) { given in
+				(given.multilineTextAlignment, given.lineLimit, given.truncationMode) = (model.align, model.lines, model.truncation)
+			}
+		case nil: if moved { described } else { turned }
+		}
 	}
 
 	@ViewBuilder private var turned: some View {
 		#if !os(watchOS)
-		if model.isMoved { ForeignView(view: model.moving) } else { turnedHere }
+		// A row's view that goes to another row takes that row's mover in place of its own.
+		if model.isMoved { ForeignView(view: model.moving).id(model) } else { turnedHere }
 		#else
 		turnedHere
 		#endif
 	}
 
 	@ViewBuilder private var turnedHere: some View {
-		if model.isTurned || model.carries {
+		if model.isTurned && !model.slides || model.carries {
 			described
 				.scaleEffect(model.scale)
 				.rotationEffect(.degrees(model.degrees))
@@ -58,7 +67,7 @@ struct LeafView: View {
 				.foregroundStyle(model.color)
 				.multilineTextAlignment(model.align)
 				.lineLimit(model.lines)
-				.truncationMode(model.ellipsis == "head" ? .head : model.ellipsis == "middle" ? .middle : .tail)
+				.truncationMode(model.truncation)
 				.fixedSize(horizontal: false, vertical: true)
 				.frame(maxWidth: model.align == .leading ? nil : .infinity, alignment: Alignment(horizontal: model.align.edge, vertical: .top))
 		case .image:
@@ -74,8 +83,7 @@ struct LeafView: View {
 				Color.clear
 			}
 		case .scroll:
-			// A ScrollView draws and takes touches past its frame, up to the edge of the screen.
-			ScrollerView(model: model).frame(width: model.frame.width, height: model.frame.height).clipped().contentShape(Rectangle())
+			ScrollerView(model: model)
 		#if os(watchOS)
 		case .input:
 			FieldView(model: model, field: model.field!)
@@ -211,6 +219,19 @@ extension GraphicsContext {
 			#endif
 		}
 	}
+}
+
+// The nodes a list is made of, drawn with no choice or modifier they do not use: each costs SwiftUI at every row it makes.
+enum Plain { case box, row, words }
+extension Model {
+	var plain: Plain? {
+		if isSpecial || speaks || isTurned && !slides { return nil }
+		if kind == .text { return background == nil && runs.isEmpty && direction == .natural && aligned != "justify" && ellipsis != "clip" ? .words : nil }
+		return kind != .view ? nil : row ? .row : .box
+	}
+	// Plain words are placed by the side they are aligned to, any other view by its corner.
+	var side: TextAlignment? { plain == .words ? align : nil }
+	fileprivate var truncation: Text.TruncationMode { ellipsis == "head" ? .head : ellipsis == "middle" ? .middle : .tail }
 }
 
 extension TextAlignment {
