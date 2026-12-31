@@ -912,8 +912,10 @@ export function deliverAreaResize(a: WindowArea, width: int32, height: int32, sc
 export function logicalWidth(this a: WindowArea): float32 { return (a.width as float32) / a.scale; }
 export function logicalHeight(this a: WindowArea): float32 { return (a.height as float32) / a.scale; }
 
-export function syncTextInput(a: WindowArea, set: (on: boolean) => void): void {
-	const wants = a.vh.imeRect() !== null;
+// With a keyboard on the screen, text input is that keyboard and stays away until a field takes the focus. With a real one it
+// is the input method alone, which an area without a focused View keeps for its own onText.
+export function syncTextInput(a: WindowArea, set: (on: boolean) => void, softKeyboard: boolean = true): void {
+	const wants = a.vh.imeRect() !== null || (!softKeyboard && a.vh.focused() === null);
 	if (wants === a.textInput) { return; }
 	a.textInput = wants;
 	set(wants);

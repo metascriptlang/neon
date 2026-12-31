@@ -1,6 +1,6 @@
 import {
 	createWindow, requestX11, windowContentXid, defaultOptions, runLoop, windowRoot, windowDevice, commit, setImeRect,
-	setFramePolicy, requestFrame, FrameOnDemand, pixelWidth, pixelHeight, show,
+	setFramePolicy, requestFrame, FrameOnDemand, pixelWidth, pixelHeight, show, setTextInput,
 	onPointer, onKey, onText, onImePreedit, onFocus, onResize, onFrame, onDrop, onEditCommand, setEditCommands, MenuRole,
 	PointerEvent, DropEvent, PointerKind, DeltaMode, ScrollPhase, KeyEvent, KeyAction, Window, WindowOptions, keyName, setTitle,
 	setOptionAsAlt as ionSetOptionAsAlt, OptionAsAltNeither, OptionAsAltLeft, OptionAsAltRight, OptionAsAltBoth,
@@ -39,6 +39,7 @@ import {
 	WindowArea,
 	windowHost,
 	drawArea,
+	syncTextInput,
 	windowNode,
 	deliverKey,
 	deliverPointer,
@@ -334,6 +335,10 @@ function drawHeldFrame(win: Window): void {
 	showWithFirstFrame(win);
 }
 
+function followTextFocus(a: Area): void {
+	syncTextInput(a.area, (on: boolean): void => { setTextInput(a.win, on); }, false);
+}
+
 function wireInput(): void {
 	if (wired) { return; }
 	wired = true;
@@ -348,6 +353,7 @@ function wireInput(): void {
 		}
 		runFrameFires(timeMs);
 		flush();
+		if (owner !== null) { followTextFocus(owner); }
 		if (owner !== null && owner.view !== ViewInvalid && (owner.owed || owner.area.vh.scene.isDirty()) && !viewFrame(owner.view)) {
 			requestFrame(owner.win);
 		}
@@ -368,6 +374,7 @@ function wireInput(): void {
 			return;
 		}
 		deliverPointer(a.area, areaPointer(e));
+		followTextFocus(a);
 	});
 	onDrop((e: DropEvent): void => {
 		const a = areaOfWindow(e.window);
@@ -376,7 +383,9 @@ function wireInput(): void {
 	onKey((e: KeyEvent): void => {
 		when (voidProfiler) { voidProfileInput(); }
 		const a = areaOfWindow(e.window);
-		if (a !== null) { deliverKey(a.area, areaKey(e), keyName(e.key)); }
+		if (a === null) { return; }
+		deliverKey(a.area, areaKey(e), keyName(e.key));
+		followTextFocus(a);
 	});
 	onEditCommand((window: int32, command: MenuRole): void => {
 		const a = areaOfWindow(window);
@@ -451,6 +460,8 @@ function ionWindowHost(win: Window): Host {
 		},
 		opened: (area: WindowArea): void => {
 			setFramePolicy(win, FrameOnDemand);
+			setTextInput(win, true);
+			area.textInput = true;
 			const owner: Area = { win, view: ViewInvalid, visual: null, area, touch: new TouchGesture(area), owed: true };
 			areas.push(owner);
 			if (pixelWidth(win) > (0 as int32) && pixelHeight(win) > (0 as int32)) {

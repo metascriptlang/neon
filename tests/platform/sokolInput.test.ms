@@ -6,6 +6,7 @@ import { Void, View, ViewHandle, Text, TextInput, ScrollView, Pressable } from "
 import { FlatList, ListRenderItemInfo } from "../../src/components/flatList";
 import { ListWheelScrollView, WheelRenderItemInfo } from "../../src/components/listWheel";
 import { flush } from "../../src/core/runtime";
+import { createSignal } from "../../src/core/signal";
 import { NeonNode } from "../../src/render/node";
 import { WindowArea, windowHost, windowNode, deliverResize, drainInput, logicalWidth, logicalHeight, syncTextInput } from "../../src/platform/void/windowHost";
 import {
@@ -660,6 +661,31 @@ test "the window's text input is on while a node that places the IME holds focus
 	setFrameDriver(null);
 }
 
+test "a focused View's imeRect that goes away and comes back turns the input method off and on" {
+	const clock = useManualFrames();
+	const [insert, setInsert] = createSignal(true);
+	const s = openCanvas(element(
+		<Void>
+			<View style={{ width: 200, height: 50 }} focusable imeRect={insert() ? { x: 0, y: 0, width: 2, height: 16 } : null} />
+		</Void>
+	));
+	const calls: string[] = [];
+	const follow = (): void => { flush(); syncTextInput(s.area, (on: boolean): void => { calls.push(on ? "on" : "off"); }, false); };
+	s.area.textInput = true;
+	follow();
+	assert calls.length === 0, "nothing holds the focus, so the area's own onText keeps composing";
+	touch(s, AppEventType.TouchesBegan, 1 as int32, 40.0, 40.0);
+	touch(s, AppEventType.TouchesEnded, 1 as int32, 40.0, 40.0);
+	follow();
+	assert calls.length === 0, "the focused View places the caret";
+	setInsert(false);
+	follow();
+	follow();
+	setInsert(true);
+	follow();
+	assert calls.join("|") === "off|on", calls.join("|");
+	setFrameDriver(null);
+}
 
 // A 200 x 100 point window holding a vertical ScrollView of 1000 points, whose content logs the presses it hears.
 function scroller(log: string[]): SokolInput {

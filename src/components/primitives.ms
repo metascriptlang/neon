@@ -311,7 +311,9 @@ export interface ImeRect {
 
 export interface InteractiveProps extends HostProps {
 	focusable?: Accessor<boolean> | null;
-	imeRect?: Accessor<ImeRect> | null;
+	// Where the caret stands while this View holds the focus. null, or none given: a key comes as onKeyDown with its text and no
+	// input method composes; on a phone the keyboard goes too.
+	imeRect?: Accessor<ImeRect | null> | null;
 	onTextInput?: ((e: NeonEvent) => void) | null;
 	onPreedit?: ((e: NeonEvent) => void) | null;
 	onPointerDown?: ((e: NeonEvent) => void) | null;
@@ -363,9 +365,10 @@ function interactiveAttrs(props: InteractiveProps, attrs: VAttr[]): VAttr[] {
 	if (props.tabIndex === null) { flagAttr(attrs, "focusable", props.focusable); }
 	const rect = props.imeRect;
 	if (rect !== null) {
-		const read = rect as Accessor<ImeRect>;
+		const read = rect as Accessor<ImeRect | null>;
 		attrs.push(dynAttr("imeRect", (): string | null => {
 			const r = read();
+			if (r === null) { return null; }
 			return r.x.toString() + "," + r.y.toString() + "," + r.width.toString() + "," + r.height.toString();
 		}));
 	}

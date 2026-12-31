@@ -2653,7 +2653,10 @@ export function createVoidHostWith(
 				if (name === "style") { n.flex = parseFlexStyle(""); }
 				else if (name === "focusable") { n.focusAttr = false; }
 				else if (name === "accessibilityLabel") { n.accessibilityLabel = null; }
-				else if (name === "imeRect") { n.imeBox = null; }
+				else if (name === "imeRect") {
+					n.imeBox = null;
+					if (focusedNode === n && dirtyListener !== null) { (dirtyListener as () => void)(); }
+				}
 				else if (name === "placeholder" || name === "placeholderTextColor") {
 					const f = placeholderField(n, name);
 					if (name === "placeholder") { f.placeholder = ""; } else { f.placeholderColor = PLACEHOLDER_COLOR; }

@@ -82,7 +82,7 @@ when (ios || android) {
 	function followTextFocus(area: WindowArea): void { syncTextInput(area, setTextInput); }
 } else {
 	function startTextInput(): void { setTextInput(true); }
-	function followTextFocus(area: WindowArea): void {}
+	function followTextFocus(area: WindowArea): void { syncTextInput(area, setTextInput, false); }
 }
 
 function showStatusBar(hidden: boolean, barStyle: string): void {
