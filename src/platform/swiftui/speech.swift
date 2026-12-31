@@ -53,9 +53,9 @@ struct Spoken: ViewModifier {
 	#endif
 
 	func body(content: Content) -> some View {
-		let states = model.states, label = model.spokenLabel, value = model.spokenValue
+		let states = model.states, value = model.spokenValue
 		return gathered(content)
-			.accessibilityLabel(Text(verbatim: label), isEnabled: !label.isEmpty)
+			.modifier(Named(model: model))
 			.accessibilityHint(Text(verbatim: model.said("accessibilityHint") ?? ""), isEnabled: model.said("accessibilityHint") != nil)
 			.accessibilityValue(Text(verbatim: value), isEnabled: !value.isEmpty)
 			.accessibilityAddTraits(traits(states))
@@ -201,3 +201,16 @@ extension Model {
 	var speaks: Bool { pressable || !spoken.isEmpty }
 }
 #endif
+
+// Its words, worked out only once something asks for them.
+private struct Named: ViewModifier {
+	let model: Model
+	func body(content: Content) -> some View { content.accessibilityLabel { given in Words(model: model, given: given) } }
+	private struct Words<Given: View>: View {
+		let model: Model, given: Given
+		var body: some View {
+			let label = model.spokenLabel
+			if label.isEmpty { given } else { Text(verbatim: label) }
+		}
+	}
+}
