@@ -454,6 +454,14 @@ static NSString *shown(id value) { return value ? [NSString stringWithFormat:@"%
 
 const char *harnessAccessibility(const char *title, const char *label) {
 	static char out[256];
+	// SwiftUI makes the elements of its own controls once a client has asked, and this process may be one.
+	static dispatch_once_t asked;
+	dispatch_once(&asked, ^{
+		CFTypeRef windows = NULL;
+		AXUIElementRef app = AXUIElementCreateApplication(getpid());
+		if (AXUIElementCopyAttributeValue(app, kAXWindowsAttribute, &windows) == kAXErrorSuccess) CFRelease(windows);
+		CFRelease(app);
+	});
 	id node = accessibleWithLabel(windowTitled(title).contentView, @(label));
 	if (!node) return "none";
 	NSString *line = [NSString stringWithFormat:@"%@|%@|%@|%@|%@|%d|%d|%d", [node accessibilityRole], shown([node accessibilityValue]),
