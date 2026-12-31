@@ -36,6 +36,8 @@ func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Color(.sRG
 	#endif
 	release(model(view))
 	detach(model(view))
+	// Its scroller may still be on the screen for a moment, and its tag goes to another node.
+	model(view).tag = 0
 	Unmanaged<Model>.fromOpaque(view).release()
 }
 
@@ -157,8 +159,8 @@ private let empty = strdup("")!
 	case "overflow": m.place(\.clips, text == "hidden")
 	case "numberOfLines": m.set(\.lines, Int(text).flatMap { $0 > 0 ? $0 : nil })
 	case "hitSlop":
-		let side = text.split(separator: ",").compactMap { Double($0) }
-		m.slop = side.count == 4 ? EdgeInsets(top: side[0], leading: side[1], bottom: side[2], trailing: side[3]) : EdgeInsets()
+		let side = fourSides(text)
+		m.slop = side.map { EdgeInsets(top: $0[0], leading: $0[1], bottom: $0[2], trailing: $0[3]) } ?? EdgeInsets()
 	#if !os(watchOS)
 	case _ where m.foreign != nil: neonForeignProp(m.foreign!, name, value ?? UnsafePointer(empty))
 	#endif
@@ -183,6 +185,11 @@ private let empty = strdup("")!
 	case _ where prop.hasPrefix("statusBar"): break
 	default: unwritten("prop " + prop)
 	}
+}
+
+func fourSides(_ text: String) -> [Double]? {
+	let side = text.split(separator: ",").compactMap { Double($0) }
+	return side.count == 4 ? side : nil
 }
 
 func setWidget(_ m: Model, _ widget: Widget, _ name: String, _ text: String) -> Bool {

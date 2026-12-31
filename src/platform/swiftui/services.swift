@@ -14,7 +14,6 @@ import SwiftUI
 	@ObservationIgnored var senses: [String: Bool] = [:]
 }
 let desk = AppDesk()
-let fieldMark = "\u{1f}", recordMark = "\u{1e}"
 
 struct Dialog: Identifiable {
 	struct Choice: Identifiable { let id: Int, name: String, role: ButtonRole?, barred: Bool }
@@ -37,9 +36,9 @@ func answer(_ name: String, _ arg: String) -> String {
 	case "image.size":
 		let asked = arg.components(separatedBy: fieldMark)
 		func tell(_ picture: Picture?, _ failure: String) {
-			neonAppEvent(8, [asked[0], "\(picture?.size.width ?? 0)", "\(picture?.size.height ?? 0)", failure].joined(separator: fieldMark))
+			tellApp(.imageSize, asked[0], "\(picture?.size.width ?? 0)", "\(picture?.size.height ?? 0)", failure)
 		}
-		if let kept = pictures.object(forKey: asked[1] as NSString) { DispatchQueue.main.async { tell(kept, "") } } else { fetch(asked[1], tell) }
+		fetch(asked[1], tell)
 		return ""
 	default:
 		#if os(watchOS)

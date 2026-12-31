@@ -30,8 +30,8 @@ final class ScrollBox: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDe
 
 	func jump(_ to: CGPoint, animated: Bool) {
 		if bounds.size != model.frame.size { frame.size = model.frame.size }
-		let end = CGPoint(x: min(max(0, to.x), max(0, contentSize.width - bounds.width)), y: min(max(0, to.y), max(0, contentSize.height - bounds.height)))
-		if animated && contentOffset != end { model.scrolled(3) }
+		let end = model.clamped(to)
+		if animated && contentOffset != end { model.tellScroll(.beginMomentum) }
 		setContentOffset(end, animated: animated)
 	}
 	func shift(_ by: CGSize) { contentOffset = CGPoint(x: contentOffset.x + by.width, y: contentOffset.y + by.height) }
@@ -70,7 +70,7 @@ final class ScrollBox: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDe
 		refreshControl = control
 	}
 	@objc private func pulled() {
-		model.scrolled(5)
+		model.tellScroll(.refresh)
 		if !refreshing { refreshControl?.endRefreshing() }
 	}
 	private func refresh(_ on: Bool) {
@@ -108,21 +108,21 @@ final class ScrollBox: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDe
 	func scrollViewDidScroll(_ view: UIScrollView) {
 		model.offset = contentOffset
 		follow(model)
-		model.scrolled(0)
+		model.tellScroll(.moved)
 	}
 	func scrollViewWillBeginDragging(_ view: UIScrollView) {
 		held = true
-		model.scrolled(1)
+		model.tellScroll(.beginDrag)
 	}
 	func scrollViewDidEndDragging(_ view: UIScrollView, willDecelerate: Bool) {
-		model.scrolled(2)
-		if willDecelerate { model.scrolled(3) } else { held = false }
+		model.tellScroll(.endDrag)
+		if willDecelerate { model.tellScroll(.beginMomentum) } else { held = false }
 	}
 	func scrollViewDidEndDecelerating(_ view: UIScrollView) {
 		held = false
-		model.scrolled(4)
+		model.tellScroll(.endMomentum)
 	}
-	func scrollViewDidEndScrollingAnimation(_ view: UIScrollView) { model.scrolled(4) }
+	func scrollViewDidEndScrollingAnimation(_ view: UIScrollView) { model.tellScroll(.endMomentum) }
 	func scrollViewShouldScrollToTop(_ view: UIScrollView) -> Bool {
 		held = true
 		return true
@@ -141,16 +141,10 @@ final class ScrollBox: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDe
 
 	func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
 		guard recognizer === keyboardTap else { return true }
-		guard persistsTaps != "always", !typing.isEmpty else { return false }
-		var root = model, handled = false
-		while let above = root.parent { root = above }
-		var at = hit(root, touch.location(in: nil))?.model
-		while let m = at, m !== model {
-			if m.kind == .input { return false }
-			if m.pressable || m.kind == .toggle { handled = true }
-			at = m.parent
-		}
-		return persistsTaps != "handled" || !handled
+		guard persistsTaps != "always", !typing.isEmpty, NeonController.keyboard > 0 else { return false }
+		let under = hit(model.root, touch.location(in: nil))?.model.upward.prefix { $0 !== model } ?? []
+		if under.contains(where: { $0.kind == .input }) { return false }
+		return persistsTaps != "handled" || !under.contains { $0.pressable || $0.kind == .toggle }
 	}
 	@objc private func dismissKeyboard() { window?.endEditing(true) }
 }

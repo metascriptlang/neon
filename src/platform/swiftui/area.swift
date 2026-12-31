@@ -75,10 +75,6 @@ struct AreaView: View {
 }
 
 private extension Model {
-	var isScrolled: Bool {
-		var at = parent
-		while let m = at { if m.kind == .scroll { return true }; at = m.parent }
-		return false
-	}
+	var isScrolled: Bool { upward.contains { $0.kind == .scroll } }
 }
 #endif

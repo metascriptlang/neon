@@ -17,8 +17,8 @@ private let settings: [String: () -> Bool] = [
 ]
 private let settingsHeard: Void = {
 	NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { _ in
-		neonAppEvent(7, settings["reduceMotion"]!() ? "1" : "0")
-		for name in ["invertColors", "reduceTransparency", "darkerSystemColors"] { neonAppEvent(15, name + "Changed" + fieldMark + (settings[name]!() ? "1" : "0")) }
+		tellApp(.reduceMotion, settings["reduceMotion"]!() ? "1" : "0")
+		for name in ["invertColors", "reduceTransparency", "darkerSystemColors"] { tellApp(.setting, name + "Changed", settings[name]!() ? "1" : "0") }
 	}
 	_ = reader
 }()
@@ -27,7 +27,7 @@ private let reader = NSWorkspace.shared.observe(\.isVoiceOverEnabled, options: .
 	DispatchQueue.main.async {
 		if isRead == NSWorkspace.shared.isVoiceOverEnabled { return }
 		isRead.toggle()
-		neonAppEvent(3, isRead ? "1" : "0")
+		tellApp(.screenReader, isRead ? "1" : "0")
 	}
 }
 
@@ -65,9 +65,8 @@ extension Model {
 			return child.isElement ? [child.element] : child.heard(root)
 		}
 	}
-	private var top: Model { var m = self; while let parent = m.parent { m = parent }; return m }
-	var root: RootView? { roots.first { $0.model === top } }
-	func hearOnMac() { if kind == .input { focus(self, true) } else { root?.focusSpoken(self) } }
+	var window: RootView? { let top = root; return roots.first { $0.model === top } }
+	func hearOnMac() { if kind == .input { focus(self, true) } else { window?.focusSpoken(self) } }
 }
 
 final class Speaker: NSAccessibilityElement {
@@ -79,18 +78,16 @@ final class Speaker: NSAccessibilityElement {
 
 	override func isAccessibilityElement() -> Bool { model != nil }
 	override func accessibilityParent() -> Any? {
-		var at = model?.parent
-		while let m = at { if m.isElement { return m.element }; at = m.parent }
-		return model?.root
+		model?.upward.dropFirst().first { $0.isElement }?.element ?? model?.window
 	}
-	override func accessibilityChildren() -> [Any]? { model.flatMap { m in m.root.map { m.heard($0) } } }
-	override func accessibilityWindow() -> Any? { model?.root?.window }
-	override func accessibilityTopLevelUIElement() -> Any? { model?.root?.window }
+	override func accessibilityChildren() -> [Any]? { model.flatMap { m in m.window.map { m.heard($0) } } }
+	override func accessibilityWindow() -> Any? { model?.window?.window }
+	override func accessibilityTopLevelUIElement() -> Any? { model?.window?.window }
 	override func accessibilityFrame() -> NSRect {
-		guard let model, let root = model.root, let window = root.window, let place = placeInWindow(model) else { return .zero }
+		guard let model, let root = model.window, let window = root.window, let place = placeInWindow(model) else { return .zero }
 		return window.convertToScreen(root.convert(place, to: nil))
 	}
-	override func isAccessibilityFocused() -> Bool { model?.root?.spoken === self }
+	override func isAccessibilityFocused() -> Bool { model?.window?.spoken === self }
 
 	override func accessibilityRole() -> NSAccessibility.Role? {
 		guard let model else { return .unknown }
@@ -135,7 +132,7 @@ final class Speaker: NSAccessibilityElement {
 		guard let model, isAccessibilityEnabled() else { return false }
 		if model.act("activate") { return true }
 		if !model.pressable || model.tag == 0 { return false }
-		model.press()
+		model.press(model.tag)
 		return true
 	}
 	override func accessibilityPerformCancel() -> Bool { model?.act("escape") ?? false }
@@ -166,12 +163,10 @@ extension RootView {
 	func spokenChildren() -> [Any] { model.heard(self) }
 	func spokenAt(_ screen: NSPoint) -> Any? {
 		guard let window, let found = hit(model, convert(window.convertPoint(fromScreen: screen), from: nil)) else { return nil }
-		var at: Model? = found.model
-		while let m = at {
+		for m in found.model.upward {
 			if m.kind == .input || m.kind == .toggle { return native(m) }
 			if m.isElement { return m.element }
 			if let view = m.foreign { return view.accessibilityHitTest(screen) ?? view }
-			at = m.parent
 		}
 		return self
 	}

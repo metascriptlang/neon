@@ -11,7 +11,8 @@ func plane(_ model: Model?) -> Model? {
 }
 
 func relist(from model: Model?) {
-	guard let plane = plane(model), plane.leaves != nil, !stale.contains(where: { $0 === plane }) else { return }
+	guard let plane = plane(model), plane.leaves != nil, !plane.isStale else { return }
+	plane.isStale = true
 	stale.append(plane)
 }
 
@@ -20,6 +21,7 @@ func relist(from model: Model?) {
 	let planes = stale
 	stale = []
 	for plane in planes {
+		plane.isStale = false
 		list(plane)
 		plane.arrange()
 	}
@@ -40,8 +42,7 @@ func showing(_ plane: Model) -> [Model] {
 	var out: [Model] = [], kept: Set<Model> = []
 	// An input being typed in, a page and a player live on where they do not show.
 	for alive in foreigns + typing {
-		var above: Model? = alive
-		while let m = above, kept.insert(m).inserted { above = m.parent }
+		for m in alive.upward where !kept.insert(m).inserted { break }
 	}
 	func walk(_ m: Model, _ x: CGFloat, _ y: CGFloat) {
 		let at = CGRect(x: x + m.frame.minX, y: y + m.frame.minY, width: m.frame.width, height: m.frame.height)
@@ -129,7 +130,7 @@ extension Model {
 		#if os(watchOS)
 		false
 		#else
-		row && rows != nil && !isMoved && !carries && opacity == 1 && degrees == 0 && scale == CGSize(width: 1, height: 1)
+		row && rows != nil && !isMoved && !carries && opacity == 1 && degrees == 0 && scale == .one
 		#endif
 	}
 	func shift(by: CGSize) {
@@ -170,11 +171,7 @@ extension Model {
 	// Its view holds something that is this node's alone: what a person types, a page, an animation under way.
 	var keeps: Bool { modal != nil || isMoved || ![.view, .text, .image].contains(kind) }
 
-	var isInRow: Bool {
-		var at: Model? = self
-		while let m = at, m.kind != .scroll { if m.row { return true }; at = m.parent }
-		return false
-	}
+	var isInRow: Bool { upward.first { $0.row || $0.kind == .scroll }?.row == true }
 
 	func settleRow(in plane: Model) {
 		let area = frame.width * frame.height
@@ -188,4 +185,9 @@ extension Model {
 extension Model: Hashable {
 	static func == (a: Model, b: Model) -> Bool { a === b }
 	func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+
+extension View {
+	// As large as what it is in, whatever that is, from the top left.
+	func filling() -> some View { frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading) }
 }

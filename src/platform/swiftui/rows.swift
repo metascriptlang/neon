@@ -9,21 +9,10 @@ final class RowsView: PlatformView {
 	#if os(macOS)
 	typealias RowHost = NSHostingView<Row>
 	override var isFlipped: Bool { true }
-	private func host(_ m: Model) -> RowHost {
-		let row = NSHostingView(rootView: Row(model: m))
-		(row.safeAreaRegions, row.sizingOptions) = ([], [])
-		return row
-	}
 	private func view(_ row: RowHost) -> PlatformView { row }
 	private func insert(_ view: PlatformView, _ at: Int) { if at < subviews.count { addSubview(view, positioned: .below, relativeTo: subviews[at]) } else { addSubview(view) } }
 	#else
 	typealias RowHost = UIHostingController<Row>
-	private func host(_ m: Model) -> RowHost {
-		let row = UIHostingController(rootView: Row(model: m))
-		row.safeAreaRegions = []
-		row.view.backgroundColor = .clear
-		return row
-	}
 	private func view(_ row: RowHost) -> PlatformView { row.view }
 	private func insert(_ view: PlatformView, _ at: Int) { insertSubview(view, at: at) }
 	#endif
@@ -38,7 +27,7 @@ final class RowsView: PlatformView {
 		}
 		for (at, m) in now.enumerated() {
 			m.rows = self
-			let row = shown[m] ?? reuse(m) ?? host(m)
+			let row = shown[m] ?? reuse(m) ?? hosting(Row(model: m))
 			if shown[m] == nil {
 				shown[m] = row
 				put(m, view(row))

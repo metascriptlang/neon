@@ -42,6 +42,9 @@ extension Model {
 		if wasDrawn { redraw() }
 	}
 
+	// Its opacity or a part of its transform, as niLayerPresented counts them.
+	func turned(_ component: Int32) -> Double { [opacity, scale.width, scale.height, shift.width, shift.height, degrees][Int(component)] }
+
 	// Where it shows in its parent, at any time of its tracks.
 	var reach: CGRect {
 		#if !os(watchOS)
@@ -69,8 +72,7 @@ extension Model {
 @_cdecl("niLayerRemove") func niLayerRemove(_ view: UnsafeMutableRawPointer, _ property: Int32) {}
 @_cdecl("niLayerHold") func niLayerHold(_ timeMs: Double) {}
 @_cdecl("niLayerPresented") func niLayerPresented(_ view: UnsafeMutableRawPointer, _ component: Int32) -> Double {
-	let m = model(view)
-	return [m.opacity, m.scale.width, m.scale.height, m.shift.width, m.shift.height, m.degrees][Int(component)]
+	model(view).turned(component)
 }
 #else
 import QuartzCore
@@ -120,10 +122,10 @@ final class Mover: PlatformView {
 
 	init(_ model: Model) {
 		self.model = model
-		let content = LeafView(model: model, moved: true).frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+		let content = LeafView(model: model, moved: true).filling()
 		#if os(macOS)
-		let hosted = NSHostingView(rootView: content)
-		(hosted.sizingOptions, hosted.safeAreaRegions, hosted.autoresizingMask) = ([], [], [.width, .height])
+		let hosted = hosting(content)
+		hosted.autoresizingMask = [.width, .height]
 		drawn = Turned()
 		drawn.wantsLayer = true
 		drawn.addSubview(hosted)
@@ -337,6 +339,6 @@ extension Model {
 }
 @_cdecl("niLayerPresented") func niLayerPresented(_ view: UnsafeMutableRawPointer, _ component: Int32) -> Double {
 	let m = model(view)
-	return m.mover?.presented(component) ?? [m.opacity, m.scale.width, m.scale.height, m.shift.width, m.shift.height, m.degrees][Int(component)]
+	return m.mover?.presented(component) ?? m.turned(component)
 }
 #endif

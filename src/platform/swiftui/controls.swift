@@ -13,7 +13,7 @@ struct ModalView: View {
 			.contentShape(Rectangle())
 			.accessibilityElement(children: .contain)
 			.accessibilityAddTraits(.isModal)
-			.accessibilityAction(.escape) { model.tell(7, "") }
+			.accessibilityAction(.escape) { model.tell(.close, "") }
 			#if os(watchOS)
 			.opacity(modal.arrives == "fade" && !arrived && !modal.arrived ? 0 : 1)
 			.offset(y: modal.arrives == "slide" && !arrived && !modal.arrived ? model.frame.height : 0)
@@ -33,7 +33,7 @@ struct SwitchView: UIViewRepresentable {
 		let view = UISwitch()
 		view.addAction(UIAction { [weak view] _ in
 			guard let view else { return }
-			model.tell(4, view.isOn ? "true" : "false")
+			model.tell(.value, view.isOn ? "true" : "false")
 			// The program holds the value: a flip it does not take goes back.
 			if view.isOn != widget.on { view.setOn(widget.on, animated: true) }
 		}, for: .valueChanged)
@@ -65,7 +65,7 @@ struct SwitchView: View {
 	private func flip(_ on: Bool) {
 		widget.flipped = on
 		model.redraw()
-		model.tell(4, on ? "true" : "false")
+		model.tell(.value, on ? "true" : "false")
 		DispatchQueue.main.async {
 			widget.flipped = nil
 			model.redraw()

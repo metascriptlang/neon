@@ -64,7 +64,7 @@ final class Model {
 	@ObservationIgnored var background: Color?
 	@ObservationIgnored var radius: CGFloat = 0
 	@ObservationIgnored var opacity = 1.0
-	@ObservationIgnored var scale = CGSize(width: 1, height: 1)
+	@ObservationIgnored var scale = CGSize.one
 	@ObservationIgnored var shift = CGSize.zero
 	@ObservationIgnored var degrees = 0.0
 	// Drawn by a SwiftUI of its own, in a layer that is turned instead of the node (motion.swift).
@@ -132,6 +132,8 @@ final class Model {
 	@ObservationIgnored var tag: Int32 = 0
 	@ObservationIgnored var offset = CGPoint.zero
 	@ObservationIgnored var page = CGPoint.zero
+	// Waits in `stale` (planes.swift).
+	@ObservationIgnored var isStale = false
 	// The views of this model's plane, once SwiftUI has asked for them.
 	@ObservationIgnored var leaves: [Model]?
 
@@ -171,11 +173,16 @@ final class Model {
 		widget = kind == .toggle || kind == .spinner ? Widget() : nil
 	}
 
-	var isTurned: Bool { opacity != 1 || degrees != 0 || scale != CGSize(width: 1, height: 1) || shift != .zero }
+	var isTurned: Bool { opacity != 1 || degrees != 0 || scale != .one || shift != .zero }
 	var native: CTFont { face(family, size, bold, false) }
 }
 
+extension CGSize { static let one = CGSize(width: 1, height: 1) }
+
 extension Model {
-	func tell(_ phase: Int32, _ value: String) { neonControl(tag, phase, value, 0, 0) }
+	// This node, then each one above it.
+	var upward: some Sequence<Model> { sequence(first: self) { $0.parent } }
+	var root: Model { upward.first { $0.parent == nil }! }
+	func isIn(_ above: Model) -> Bool { upward.contains { $0 === above } }
 }
 

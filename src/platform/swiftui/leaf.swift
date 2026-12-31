@@ -83,7 +83,11 @@ struct LeafView: View {
 				Color.clear
 			}
 		case .scroll:
+			#if os(watchOS)
 			ScrollerView(model: model)
+			#else
+			ForeignView(view: model.box)
+			#endif
 		#if os(watchOS)
 		case .input:
 			FieldView(model: model, field: model.field!)
@@ -100,8 +104,8 @@ struct LeafView: View {
 			#endif
 		#if os(watchOS)
 		case .view where model.pressable:
-			Button { touch(2) } label: { Plane(model: model).contentShape(Rectangle()) }
-				.buttonStyle(PressStyle { touch($0 ? 0 : 1) })
+			Button { model.touch(.press, model.tag) } label: { Plane(model: model).contentShape(Rectangle()) }
+				.buttonStyle(PressStyle { model.touch($0 ? .down : .up, model.tag) })
 		#endif
 		#if os(watchOS)
 		case .foreign: AreaView(model: model, area: model.area!)
@@ -138,7 +142,7 @@ struct LeafView: View {
 		#if os(watchOS)
 		return AnyView(Text(all).environment(\.openURL, OpenURLAction { link in
 			guard link.scheme == "neon-span", let tag = Int32(link.absoluteString.dropFirst("neon-span:".count)) else { return .systemAction }
-			for phase: Int32 in [0, 1, 2] { model.touch(phase, tag) }
+			model.press(tag)
 			return .handled
 		}))
 		#else
@@ -162,8 +166,6 @@ struct LeafView: View {
 		default: image.resizable().scaledToFill()
 		}
 	}
-
-	private func touch(_ phase: Int32) { model.touch(phase, model.tag) }
 }
 
 struct SvgView: View {
@@ -207,14 +209,6 @@ extension Model {
 
 extension TextAlignment {
 	var edge: HorizontalAlignment { self == .center ? .center : self == .trailing ? .trailing : .leading }
-}
-
-extension Model {
-	// A press with no finger to say where: at the middle.
-	func touch(_ phase: Int32, _ tag: Int32) {
-		let place = placeInWindow(self) ?? .zero
-		neonTouch(tag, phase, Float(place.midX), Float(place.midY), ProcessInfo.processInfo.systemUptime * 1000)
-	}
 }
 
 #if os(watchOS)

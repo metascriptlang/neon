@@ -5,8 +5,7 @@ var typing: [Model] = []
 func hold(_ m: Model) {
 	if typing.contains(where: { $0 === m }) { return }
 	typing.append(m)
-	var at = m.parent
-	while let above = at { relist(from: above); at = above.parent }
+	for above in m.upward.dropFirst() { relist(from: above) }
 }
 func release(_ m: Model) {
 	guard let at = typing.firstIndex(where: { $0 === m }) else { return }
@@ -49,7 +48,7 @@ private var leaving: Set<Model> = []
 			neonSettle()
 		}
 	}
-	m.tell(phase, value as String)
+	m.tell(ControlPhase(rawValue: phase)!, value as String)
 }
 
 private func focusOnArrival(_ view: PlatformView, _ wanted: Bool) {
@@ -136,9 +135,7 @@ private func write(_ m: Model, _ name: String, _ text: String) {
 // SwiftUI draws its children there.
 @_cdecl("neonAccessory") func neonAccessory(_ view: UnsafeMutableRawPointer) -> UnsafeMutableRawPointer {
 	let m = Model(.accessory), bar = Unmanaged<UIView>.fromOpaque(view).takeRetainedValue()
-	let inside = UIHostingController(rootView: Plane(model: m))
-	inside.safeAreaRegions = []
-	inside.view.backgroundColor = .clear
+	let inside = hosting(Plane(model: m))
 	inside.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 	inside.view.addGestureRecognizer(Touches(m))
 	bar.addSubview(inside.view)

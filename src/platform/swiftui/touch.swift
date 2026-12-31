@@ -6,9 +6,7 @@ import SwiftUI
 struct Touched {
 	let model: Model, tag: Int32
 	func holds(_ at: CGPoint) -> Bool {
-		var root = model
-		while let parent = root.parent { root = parent }
-		guard let found = hit(root, at), found.model.isIn(model) else { return false }
+		guard let found = hit(model.root, at), found.model.isIn(model) else { return false }
 		return tag == model.tag || found.model.tagAt(found.local) == tag
 	}
 }
@@ -19,15 +17,15 @@ private var touched: Touched?
 func touchBegan(_ root: Model, _ at: CGPoint, _ time: Double, local: CGPoint? = nil) -> Touched? {
 	if touched != nil { return nil }
 	guard let found = hit(root, local ?? at) else { return nil }
-	var tag = found.model.tagAt(found.local), model = found.model
-	while tag == 0, let parent = model.parent { (model, tag) = (parent, parent.tag) }
+	let own = found.model.tagAt(found.local), model = own != 0 ? found.model : found.model.upward.first { $0.tag != 0 } ?? found.model.root
+	let tag = own != 0 ? own : model.tag
 	touched = Touched(model: model, tag: tag)
-	neonTouch(tag, 0, Float(at.x), Float(at.y), time)
+	tellTouch(tag, .down, at, time)
 	return touched
 }
 
 func touchMoved(_ at: CGPoint, _ time: Double) {
-	if let touched { neonTouch(touched.tag, 4, Float(at.x), Float(at.y), time) }
+	if let touched { tellTouch(touched.tag, .move, at, time) }
 }
 
 func touchEnded(_ at: CGPoint, _ time: Double, cancelled: Bool) {
@@ -37,9 +35,9 @@ func touchEnded(_ at: CGPoint, _ time: Double, cancelled: Bool) {
 	// AppKit's host takes a press only from a release on what was pressed.
 	let cancelled = cancelled || !now.holds(at)
 	#endif
-	if cancelled { return neonTouch(now.tag, 3, Float(at.x), Float(at.y), time) }
-	neonTouch(now.tag, 1, Float(at.x), Float(at.y), time)
-	neonTouch(now.tag, 2, Float(at.x), Float(at.y), time)
+	if cancelled { return tellTouch(now.tag, .cancel, at, time) }
+	tellTouch(now.tag, .up, at, time)
+	tellTouch(now.tag, .press, at, time)
 }
 
 // What a point falls on, topmost first, as src/platform/macos/bridge.m hitIn.
@@ -104,20 +102,12 @@ extension Model {
 	}
 }
 
-extension Model {
-	func isIn(_ above: Model) -> Bool {
-		var at: Model? = self
-		while let m = at { if m === above { return true }; at = m.parent }
-		return false
-	}
-}
-
 private weak var holder: Model?
 @_cdecl("niSetResponder") func niSetResponder(_ view: UnsafeMutableRawPointer, _ block: Int32) { holder = block != 0 ? model(view) : nil }
 @_cdecl("niClearResponder") func niClearResponder() { holder = nil }
 
 // Whether a node in the scroller holds the touch that would drag it. The program hears that move first and may take hold on it.
 func blocks(_ scroller: Model, _ at: CGPoint) -> Bool {
-	if let touched, touched.model !== scroller, touched.model.isIn(scroller) { touchMoved(at, ProcessInfo.processInfo.systemUptime * 1000) }
+	if let touched, touched.model !== scroller, touched.model.isIn(scroller) { touchMoved(at, systemTime) }
 	return holder !== scroller && holder?.isIn(scroller) == true
 }

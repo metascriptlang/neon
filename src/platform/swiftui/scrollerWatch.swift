@@ -13,13 +13,13 @@ struct ScrollerView: View {
 		.onScrollGeometryChange(for: CGPoint.self) { CGPoint(x: $0.contentOffset.x + $0.contentInsets.leading, y: $0.contentOffset.y + $0.contentInsets.top) } action: { _, offset in
 			model.offset = offset
 			follow(model)
-			model.scrolled(0)
+			model.tellScroll(.moved)
 		}
 		.onScrollPhaseChange { old, new in
-			if new == .interacting { model.scrolled(1) }
-			if old == .interacting { model.scrolled(2) }
-			if new == .decelerating { model.scrolled(3) }
-			if old == .decelerating { model.scrolled(4) }
+			if new == .interacting { model.tellScroll(.beginDrag) }
+			if old == .interacting { model.tellScroll(.endDrag) }
+			if new == .decelerating { model.tellScroll(.beginMomentum) }
+			if old == .decelerating { model.tellScroll(.endMomentum) }
 		}
 		.onAppear {
 			model.jumps = { point, animated in
@@ -41,7 +41,7 @@ struct ScrollerView: View {
 
 	// SwiftUI shows its spinner until this returns: when the program is done, or at once if it began nothing.
 	@MainActor private func refresh(_ options: ScrollOptions) async {
-		model.scrolled(5)
+		model.tellScroll(.refresh)
 		if options.refreshing { await withCheckedContinuation { options.settled = $0 } }
 	}
 
@@ -55,7 +55,7 @@ extension Model {
 	}
 	func jump(_ to: CGPoint, animated: Bool) {
 		// SwiftUI scrolls at its next update, and the program may ask where a node is before that.
-		if !animated { offset = CGPoint(x: min(max(0, to.x), max(0, contentSize.width - frame.width)), y: min(max(0, to.y), max(0, contentSize.height - frame.height))) }
+		if !animated { offset = clamped(to) }
 		jumps?(to, animated)
 	}
 	func shift(_ by: CGSize) { jump(CGPoint(x: offset.x + by.width, y: offset.y + by.height), animated: false) }

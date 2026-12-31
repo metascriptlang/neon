@@ -26,10 +26,9 @@ extension Model {
 	func has(_ action: String) -> Bool { tag != 0 && actions.contains { $0.name == action } }
 	@discardableResult func act(_ action: String) -> Bool {
 		if !has(action) { return false }
-		tell(15, action)
+		tell(.action, action)
 		return true
 	}
-	func press() { for phase: Int32 in [0, 1, 2] { touch(phase, tag) } }
 
 	func speak(_ prop: String, _ text: String) {
 		if spoken[prop] == text { return }
@@ -84,13 +83,13 @@ struct Spoken: ViewModifier {
 	}
 
 	@ViewBuilder private func acting(_ view: some View) -> some View {
-		if model.actions.isEmpty, !isPressed { view } else {
+		if model.actions.isEmpty, !isPressed, !isAdjustable { view } else {
 			let named = model.actions.filter { !$0.label.isEmpty }
 			view
 				.accessibilityActions { ForEach(named, id: \.name) { action in Button { model.act(action.name) } label: { Text(verbatim: action.label) } } }
 				// SwiftUI calls what has an action a button, which only a role does.
-				.when(isPressed || model.has("activate")) { $0.accessibilityAction { if !model.act("activate") { model.press() } }.accessibilityRemoveTraits(.isButton) }
-				.when(model.has("increment") || model.has("decrement")) { $0.accessibilityAdjustableAction { model.act($0 == .increment ? "increment" : "decrement") } }
+				.when(isPressed || model.has("activate")) { $0.accessibilityAction { if !model.act("activate") { model.press(model.tag) } }.accessibilityRemoveTraits(.isButton) }
+				.when(isAdjustable) { $0.accessibilityAdjustableAction { model.act($0 == .increment ? "increment" : "decrement") } }
 				.when(model.has("escape")) { $0.accessibilityAction(.escape) { model.act("escape") } }
 				#if os(iOS)
 				.when(model.has("magicTap")) { $0.accessibilityAction(.magicTap) { model.act("magicTap") } }
@@ -98,6 +97,7 @@ struct Spoken: ViewModifier {
 		}
 	}
 
+	private var isAdjustable: Bool { model.has("increment") || model.has("decrement") || model.role == "adjustable" }
 	private var isPressed: Bool { model.pressable && model.isElement && !isButton }
 	// A press on a watch is a Button of SwiftUI's, which answers for itself.
 	private var isButton: Bool {

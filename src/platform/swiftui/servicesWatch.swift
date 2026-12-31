@@ -56,7 +56,7 @@ struct Dialogs: ViewModifier {
 		ForEach(dialog.choices) { choice in
 			Button(role: choice.role) {
 				desk.dialogs.removeAll { $0.id == dialog.id }
-				neonAppEvent(dialog.sheet ? 16 : 2, dialog.id + fieldMark + String(choice.id))
+				tellApp(dialog.sheet ? .actionSheet : .alert, dialog.id, String(choice.id))
 			} label: { Text(verbatim: choice.name) }.disabled(choice.barred)
 		}
 	}
@@ -77,8 +77,8 @@ struct Senses: ViewModifier {
 		let _ = desk.senses = now
 		content.onChange(of: now) { before, now in
 			for (name, on) in now where before[name] != on {
-				let kind: Int32 = name == "screenReader" ? 3 : name == "reduceMotion" ? 7 : 15
-				neonAppEvent(kind, (kind == 15 ? name + "Changed" + fieldMark : "") + (on ? "1" : "0"))
+				let said = on ? "1" : "0"
+				if name == "screenReader" { tellApp(.screenReader, said) } else if name == "reduceMotion" { tellApp(.reduceMotion, said) } else { tellApp(.setting, name + "Changed", said) }
 			}
 		}
 	}

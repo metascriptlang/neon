@@ -20,7 +20,7 @@ struct NeonWindow: View {
 				#endif
 			}
 		}
-			.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+			.filling()
 			.background(.black)
 			.environment(\.layoutDirection, .leftToRight) // Yoga has mirrored already
 			.ignoresSafeArea()
@@ -34,7 +34,8 @@ struct NeonWindow: View {
 			.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
 				guard let window = NeonController.shown?.view.window, let keys = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
 				let covered = window.bounds.intersection(window.convert(keys, from: window.screen.coordinateSpace))
-				neonKeyboard(covered.isNull ? 0 : Float(covered.height))
+				NeonController.keyboard = covered.isNull ? 0 : covered.height
+				neonKeyboard(Float(NeonController.keyboard))
 			}
 			#endif
 	}

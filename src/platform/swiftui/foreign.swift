@@ -24,6 +24,22 @@ struct ForeignView: PlatformHolder {
 	#endif
 }
 
+// A SwiftUI of its own that is given its size and paints nothing behind what it holds.
+#if os(macOS)
+func hosting<Content: View>(_ content: Content) -> NSHostingView<Content> {
+	let view = NSHostingView(rootView: content)
+	(view.safeAreaRegions, view.sizingOptions) = ([], [])
+	return view
+}
+#else
+func hosting<Content: View>(_ content: Content) -> UIHostingController<Content> {
+	let controller = UIHostingController(rootView: content)
+	controller.safeAreaRegions = []
+	controller.view.backgroundColor = .clear
+	return controller
+}
+#endif
+
 #if os(macOS)
 @_cdecl("neonCssColor") func neonCssColor(_ css: NSString) -> NSColor? { cssColor(css as String).map(NSColor.init) }
 #endif

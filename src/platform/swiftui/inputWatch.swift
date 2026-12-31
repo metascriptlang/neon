@@ -57,8 +57,7 @@ func setField(_ m: Model, _ name: String, _ text: String) -> Bool {
 	case "autoFocus": if text == "true" { focus(m, true) }
 	case "multiline", "keyboardType": break
 	case "textInsets":
-		let side = text.split(separator: ",").compactMap { Double($0) }
-		guard side.count == 4 else { return false }
+		guard let side = fourSides(text) else { return false }
 		field.insets = EdgeInsets(top: side[1], leading: side[0], bottom: side[3], trailing: side[2])
 	default: return false
 	}
@@ -84,11 +83,11 @@ struct FieldView: View {
 				if now == (typing.first === model) { return }
 				if let left = typing.first {
 					release(left)
-					left.tell(2, left.text)
+					left.tell(.blur, left.text)
 				}
 				guard now else { return }
 				hold(model)
-				model.tell(1, model.text)
+				model.tell(.focus, model.text)
 			}
 			.onAppear {
 				field.focus = { focused = $0 }
@@ -148,12 +147,12 @@ struct FieldView: View {
 			return
 		}
 		model.text = text
-		model.tell(0, text)
+		model.tell(.text, text)
 	}
 
 	// SwiftUI takes the focus from a field of one line once this returns.
 	private func submit() {
-		model.tell(3, model.text)
+		model.tell(.submit, model.text)
 		if !field.blursOnSubmit { focused = true }
 	}
 

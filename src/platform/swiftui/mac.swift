@@ -37,7 +37,7 @@ struct RootPlane: View {
 	@Environment(\.colorScheme) private var scheme
 	var body: some View {
 		ZStack(alignment: .topLeading) { Plane(model: model) }
-			.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+			.filling()
 			.environment(\.layoutDirection, .leftToRight) // Yoga has mirrored already
 			.onChange(of: scheme) { neonScheme(scheme == .dark ? 1 : 0) }
 	}
@@ -68,7 +68,7 @@ private let mouse: Any? = NSEvent.addLocalMonitorForEvents(matching: [.leftMouse
 private let escape: Any? = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
 	guard event.keyCode == 53, let root = roots.first(where: { $0.window === event.window }),
 		let modal = root.model.children.last(where: { $0.modal != nil }), modal.tag != 0 else { return event }
-	modal.tell(7, "")
+	modal.tell(.close, "")
 	return nil
 }
 
@@ -112,7 +112,7 @@ private extension RootView {
 	guard let at = roots.firstIndex(where: { $0.model === model(root) }) else { fatalError("neon swiftui host: nimDetach on a root that is not open") }
 	if pressed === roots[at] {
 		pressed = nil
-		touchEnded(.zero, ProcessInfo.processInfo.systemUptime * 1000, cancelled: true)
+		touchEnded(.zero, systemTime, cancelled: true)
 	}
 	roots.remove(at: at).removeFromSuperview()
 }

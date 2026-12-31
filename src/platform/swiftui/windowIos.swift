@@ -43,6 +43,8 @@ final class NeonController: UIHostingController<NeonWindow> {
 	static var style = UIStatusBarStyle.default { didSet { shown?.setNeedsStatusBarAppearanceUpdate() } }
 	static var hidesBar = false { didSet { shown?.setNeedsStatusBarAppearanceUpdate() } }
 	static weak var shown: NeonController?
+	// Points it covers of the window; an input may be typed in with no keyboard on the screen.
+	static var keyboard: CGFloat = 0
 
 	override func viewDidLoad() {
 		super.viewDidLoad()

@@ -14,11 +14,11 @@ struct Life: ViewModifier {
 			.onChange(of: phase) {
 				if phase == .active { desk.shown = true }
 				desk.phase = phase == .active ? "active" : phase == .inactive ? "inactive" : "background"
-				neonAppEvent(0, desk.phase)
+				tellApp(.state, desk.phase)
 			}
 			.onOpenURL { url in
 				if !desk.shown { desk.launchedBy = url.absoluteString }
-				neonAppEvent(4, url.absoluteString)
+				tellApp(.url, url.absoluteString)
 			}
 	}
 }

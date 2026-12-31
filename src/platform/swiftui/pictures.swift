@@ -24,6 +24,7 @@ final class Picture {
 	#if os(watchOS)
 	func blurred(_ radius: CGFloat) -> CGImage { pixels }
 	#else
+	private static let paints = CIContext()
 	private var blur: (radius: CGFloat, pixels: CGImage)?
 	// Blurred in its own pixels, as the older hosts do, and once.
 	func blurred(_ radius: CGFloat) -> CGImage {
@@ -31,7 +32,7 @@ final class Picture {
 		if let blur, blur.radius == radius { return blur.pixels }
 		let clear = CIImage(cgImage: pixels), filter = CIFilter.gaussianBlur()
 		(filter.inputImage, filter.radius) = (clear.clampedToExtent(), Float(radius))
-		let made = filter.outputImage.flatMap { CIContext().createCGImage($0, from: clear.extent) } ?? pixels
+		let made = filter.outputImage.flatMap { Self.paints.createCGImage($0, from: clear.extent) } ?? pixels
 		blur = (radius, made)
 		return made
 	}
@@ -59,16 +60,14 @@ func load(_ m: Model, _ source: String) {
 		guard m.source == source else { return }
 		m.image = picture
 		m.redraw()
-		neonControl(m.tag, picture == nil ? 6 : 5, failure, Float(picture?.size.width ?? 0), Float(picture?.size.height ?? 0))
+		m.tell(picture == nil ? .error : .load, failure, picture?.size ?? .zero)
 	}
-	if let kept = pictures.object(forKey: source as NSString) {
-		m.image = kept
-		return DispatchQueue.main.async { show(kept, "") }
-	}
+	m.image = pictures.object(forKey: source as NSString)
 	fetch(source, show)
 }
 
 func fetch(_ source: String, _ done: @escaping (Picture?, String) -> Void) {
+	if let kept = pictures.object(forKey: source as NSString) { return DispatchQueue.main.async { done(kept, "") } }
 	guard let url = URL(string: source) else { return DispatchQueue.main.async { done(nil, "malformed URI") } }
 	loading += 1
 	URLSession.shared.dataTask(with: url) { file, response, error in
@@ -88,6 +87,6 @@ func fetch(_ source: String, _ done: @escaping (Picture?, String) -> Void) {
 	func tell(_ picture: Picture?, _ failure: String) {
 		done(picture.map { UIImage(cgImage: $0.pixels, scale: 1, orientation: $0.size.width == CGFloat($0.pixels.width) ? .up : .right) }, failure.isEmpty ? nil : failure as NSString)
 	}
-	if let kept = pictures.object(forKey: source) { DispatchQueue.main.async { tell(kept, "") } } else { fetch(source as String, tell) }
+	fetch(source as String, tell)
 }
 #endif
