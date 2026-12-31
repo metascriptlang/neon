@@ -6,23 +6,17 @@
 // A bare <jsx/> lowers wherever a NeonNode is expected — a component's return, an
 // annotated const, a render call — because the converter is selected by that type.
 //
-// The emitted code calls its runtime helpers BY NAME, which is why this module
-// re-exports them: prelude injection puts them in scope of every file.
+// Every file of an app sees what this module exports, so it holds what an author writes and nothing the emitted code
+// calls: the macros bind that themselves (tests/macros/innerNameNotInScopeRejected.ms).
 
 import { Node, NodeKind } from "std/meta";
 import { NeonNode } from "./render/hostTypes";
 
 export { element } from "./macros/ui/element";
-export { VAttr, VEvent, RegionFn, ComponentFn, RefFn, attr, dynAttr, evt, el, hostElement, text, dynText, mountChild, regionNode } from "./render/node";
+export { Accessor } from "./core/signal";
+export { NeonNode } from "./render/hostTypes";
+export { render } from "./render/host";
 export { renderToString } from "./render/ssr";
-export { createComponent } from "./render/component";
-export { Accessor, accessor } from "./core/signal";
-export { Template, createTemplate, instantiate, mountTemplate, childOf, siblingOf } from "./render/template";
-export { render, bindText, bindAttr, writeAttr, bindStyleAll, bindStyleProp, applyStaticStyle, applyRef, setupRef, composeRefs } from "./render/host";
-export { Row, makeRow, rowOf, place, mountAt, moveRow, removeRow, reconcileArrays } from "./render/reconcile";
-export { Host, HostNode, NeonNode } from "./render/hostTypes";
-export { Style, StyleValue, emptyStyle, mergeStyle, layerStyles } from "./render/style";
-export { HtmlElements, HtmlGlobalAttributes } from "./render/htmlTags";
 
 when (js) {
 	export {
@@ -101,25 +95,5 @@ export converter jsxToNode(n: Node): NeonNode {
 	return { kind: NodeKind.MacroInvocation, line: n.line, column: n.column, macroName: "element", macroArgs: [n] };
 }
 
-export { LiveNode, LiveNodes, For, ForKeyedBy, ForUnkeyed, Repeat, ForList, Show, ShowKeyed, ShowWith, ShowKeyedWith, showWhen, Match, Case, CaseKeyed, CaseWith, CaseKeyedWith, caseWhen, Errored, Loading } from "./macros/ui/flow";
+export { For, Repeat, Show, Match, Case, Errored, Loading } from "./macros/ui/flow";
 export { refreshPass } from "./macros/refresh";
-when (refresh || hcr) {
-	export {
-		refreshBoundary,
-		refreshBoundary0,
-		refreshComponent,
-		refreshComponent0,
-		refreshAfterReload,
-		refreshDeclared,
-		refreshDependency,
-		refreshReads,
-		refreshKeep,
-		refreshModule,
-		refreshModuleEval,
-		refreshModuleSeen,
-		refreshRegion,
-		refreshState,
-		refreshTemplate,
-		refreshTemplate0,
-	} from "./render/refresh";
-}

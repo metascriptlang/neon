@@ -10,7 +10,7 @@ import {
 	useRoute,
 } from "../../src/navigation/index";
 import { flush } from "../../src/core/runtime";
-import { refreshReset } from "../../src/render/refresh";
+import { refreshComponent0, refreshModule, refreshReset } from "../../src/render/refresh";
 import { press, visibleText } from "../navigation/navHarness";
 import { thisFile } from "./here";
 

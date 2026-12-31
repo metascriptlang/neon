@@ -10,7 +10,7 @@ import {
 	mockToString,
 } from "../../src/render/host";
 import { flush } from "../../src/core/runtime";
-import { refreshReset, refreshMounted } from "../../src/render/refresh";
+import { refreshComponent, refreshComponent0, refreshKeep, refreshModule, refreshMounted, refreshRegion, refreshReset, refreshTemplate, refreshTemplate0 } from "../../src/render/refresh";
 import { thisFile } from "./here";
 import { JsonKind } from "std/serialize/json";
 import { View } from "../../src/components/primitives";

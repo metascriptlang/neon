@@ -5,6 +5,7 @@ import { createRoot } from "../../src/core/owner";
 import { Show } from "../../src/macros/ui/flow";
 import { render, HostNode } from "../../src/render/host";
 import { NeonNode, Host } from "../../src/render/hostTypes";
+import { Style } from "../../src/render/style";
 import { NeonEvent } from "../../src/render/event";
 import { Void, View, Text, Pressable, TextInput } from "../../src/components/primitives";
 import { VoidNode } from "../../src/platform/void/host";

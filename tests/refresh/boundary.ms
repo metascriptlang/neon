@@ -10,7 +10,7 @@ import {
 	mockToString,
 } from "../../src/render/host";
 import { flush } from "../../src/core/runtime";
-import { refreshReset } from "../../src/render/refresh";
+import { refreshComponent, refreshModule, refreshModuleEval, refreshReset, refreshTemplate } from "../../src/render/refresh";
 import { thisFile } from "./here";
 
 interface CounterProps {
