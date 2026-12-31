@@ -57,7 +57,7 @@ struct Spoken: ViewModifier {
 		let states = model.states, label = model.spokenLabel, value = model.spokenValue
 		return gathered(content)
 			.accessibilityLabel(Text(verbatim: label), isEnabled: !label.isEmpty)
-			.accessibilityHint(Text(verbatim: model.said("accessibilityHint") ?? ""))
+			.accessibilityHint(Text(verbatim: model.said("accessibilityHint") ?? ""), isEnabled: model.said("accessibilityHint") != nil)
 			.accessibilityValue(Text(verbatim: value), isEnabled: !value.isEmpty)
 			.accessibilityAddTraits(traits(states))
 			.accessibilityHidden(model.isUnheard)
