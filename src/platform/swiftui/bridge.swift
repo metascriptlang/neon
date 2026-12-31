@@ -136,7 +136,7 @@ extension Model {
 		all.addAttribute(.paragraphStyle, value: lines, range: NSRange(location: 0, length: all.length))
 		return all
 	}
-	private var alignment: NSTextAlignment {
+	var alignment: NSTextAlignment {
 		switch aligned {
 		case "left": .left
 		case "center": .center
@@ -154,8 +154,8 @@ extension Model {
 		}
 	}
 }
-// The app speaks a language that is read from the right.
-private let isMirrored = NSParagraphStyle.defaultWritingDirection(forLanguage: Bundle.main.preferredLocalizations.first ?? "en") == .rightToLeft
+// The app is laid out from the right.
+let isMirrored = NSParagraphStyle.defaultWritingDirection(forLanguage: nil) == .rightToLeft
 // SwiftUI has no measure outside a layout but the renderer's. An iPhone's switch draws 2 points past what SwiftUI lays out.
 @MainActor let switchSize: CGSize = {
 	#if os(iOS)

@@ -81,7 +81,7 @@ struct LeafView: View {
 			FieldView(model: model, field: model.field!)
 		#endif
 		case .toggle:
-			SwitchView(model: model, widget: model.widget!, drawn: model.drawn).disabled(!model.widget!.enabled)
+			SwitchView(model: model, widget: model.widget!, drawn: model.drawn).disabled(!model.widget!.enabled).environment(\.layoutDirection, isMirrored ? .rightToLeft : .leftToRight)
 		case .svg:
 			SvgView(model: model)
 		case .spinner:
@@ -164,6 +164,13 @@ struct Lettered: View {
 	var body: some View {
 		let _ = model.drawn, text = NSMutableAttributedString(attributedString: model.lettered), plain = NativeColor(model.color)
 		text.addAttribute(.foregroundColor, value: plain, range: NSRange(location: 0, length: text.length))
+		let clips = model.ellipsis == "clip"
+		if clips, model.lines == 1 {
+			// One line that runs on past the edge, not the words that fit.
+			let line = NSMutableParagraphStyle()
+			(line.lineBreakMode, line.alignment, line.baseWritingDirection) = (.byClipping, model.alignment, model.direction)
+			text.addAttribute(.paragraphStyle, value: line, range: NSRange(location: 0, length: text.length))
+		}
 		var at = 0
 		for run in model.runs {
 			let range = NSRange(location: at, length: run.text.utf16.count)
@@ -173,7 +180,7 @@ struct Lettered: View {
 			at += range.length
 		}
 		return Canvas { context, size in
-			context.withCurrent { _ in text.draw(with: CGRect(origin: .zero, size: size), options: model.ellipsis == "clip" ? .usesLineFragmentOrigin : inLines, context: nil) }
+			context.withCurrent { _ in text.draw(with: CGRect(origin: .zero, size: size), options: clips ? .usesLineFragmentOrigin : inLines, context: nil) }
 		}
 		.accessibilityElement()
 		.accessibilityLabel(Text(verbatim: model.text))
