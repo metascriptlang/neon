@@ -249,7 +249,12 @@ final class Mover: PlatformView {
 		guard ["fade", "slide"].contains(modal.arrives) else { return }
 		let fades = modal.arrives == "fade", arrival = CABasicAnimation(keyPath: fades ? "opacity" : "transform.translation.y")
 		(arrival.fromValue, arrival.toValue, arrival.isAdditive) = (fades ? -1 : model.frame.height, 0, true)
-		(arrival.duration, arrival.timingFunction) = (0.3, CAMediaTimingFunction(name: .easeInEaseOut))
+		#if os(macOS)
+		let pace: CAMediaTimingFunctionName = fades ? .default : .linear
+		#else
+		let pace: CAMediaTimingFunctionName = .easeInEaseOut
+		#endif
+		(arrival.duration, arrival.timingFunction) = (0.3, CAMediaTimingFunction(name: pace))
 		moving.add(arrival, forKey: "neon.arrival")
 	}
 
