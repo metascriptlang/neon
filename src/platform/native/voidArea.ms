@@ -9,7 +9,7 @@ import {
 } from "./voidArea.h";
 import { VoidArea } from "../../render/hostTypes";
 import { AreaKeyMod } from "../../render/voidAreaHandle";
-import { embedRegister, viewCreate, viewResize, viewFrame, viewDestroy, currentView, gfxSetup, ViewId, ViewInvalid } from "../../../../void/src/host/gpu";
+import { embedRegister, viewsDeviceEnsure, viewCreate, viewResize, viewFrame, viewDestroy, currentView, gfxSetup, ViewId, ViewInvalid } from "../../../../void/src/host/gpu";
 import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
 import { commit } from "../../../../void/src/gpu/door";
@@ -116,6 +116,7 @@ function drawOwed(): void {
 
 function open(view: Ptr<void>): VoidArea {
 	const face = areaFont();
+	viewsDeviceEnsure();
 	return openWindowArea({
 		name: "native Void area",
 		font: face.font,
