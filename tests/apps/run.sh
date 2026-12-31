@@ -162,6 +162,7 @@ expect_output tests/apps/moduleSignalApp.ms
 expect_warnings tests/apps/listWarnApp.ms '^(initialScrollIndex|FlatList: Both)' "$listWarnings"
 expect_warnings tests/apps/navWarnApp.ms '^(The action|Do you have|Is there|Is your screen)' "$navWarnings"
 expect_bundle bundlePlainApp "platform/browser/dom" "void2d/types gpu/door render/spanHost platform/browser/pointerLock platform/browser/media motion/layoutAnimation platform/browser/layoutAnimation platform/browser/camera platform/browser/captureServices platform/browser/svg components/svg/markup components/svg/scene platform/browser/notifications api/notifications platform/browser/geolocation api/geolocation platform/browser/netInfo api/netInfo platform/browser/asyncStorage api/asyncStorage platform/browser/haptics api/haptics platform/browser/deviceInfo api/deviceInfo platform/browser/localization api/localization platform/browser/permissions api/permissions platform/browser/clipboard api/clipboard platform/browser/linking api/linking platform/browser/vibration api/vibration platform/browser/accessibilityInfo api/accessibilityInfo platform/browser/appServices platform/browser/environment api/dimensions api/appState api/pageScroll api/platform"
+expect_bundle bundleLowercaseApp "platform/browser/dom" "platform/browser/domEvents platform/browser/domLayout platform/browser/domPress platform/browser/domMeasure platform/browser/domFocus platform/browser/domModal platform/browser/domMultiline platform/browser/domHead platform/browser/domClaim"
 expect_bundle bundleSvgApp "platform/browser/svg components/svg/markup" "platform/browser/media platform/browser/camera platform/browser/captureServices"
 uncalledApis="platform/browser/pointerLock platform/browser/vibration platform/browser/clipboard platform/browser/asyncStorage platform/browser/netInfo platform/browser/permissions platform/browser/geolocation platform/browser/haptics platform/browser/deviceInfo platform/browser/localization platform/browser/notifications platform/browser/captureServices platform/browser/appServices platform/browser/accessibilityInfo api/pageScroll"
 expect_bundle bundleIndexApp "platform/browser/dom" "components/svg/markup platform/browser/media $uncalledApis"
@@ -170,8 +171,9 @@ expect_guest_free_of guestPlainApp "void|pulse"
 expect_no_void bundlePlainApp
 expect_no_void bundleSvgApp
 expect_no_void bundleIndexApp
-expect_size bundlePlainApp js 325000
-expect_size bundleIndexApp js 429000
+expect_size bundleLowercaseApp js 180000
+expect_size bundlePlainApp js 275000
+expect_size bundleIndexApp js 378000
 fi
 expect_native_modules bundleTerminalApp "platform/terminal/host" "render/spanHost components/svg/scene platform/native/host platform/browser/dom $voidModules"
 if [ "$(uname)" = Darwin ]; then
