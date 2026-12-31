@@ -7,7 +7,7 @@ import { createSignal } from "../../src/core/signal";
 import { NeonNode } from "../../src/render/node";
 import { NeonEvent } from "../../src/render/event";
 import { ScrollView, ScrollViewHandle, TextInput, TextInputHandle, TextSelection, View } from "../../src/components/primitives";
-import { harnessIsCheck, harnessExpectCount, harnessSample, harnessPostKeys, harnessClick, harnessCompose, harnessCommit, harnessFocusedText, harnessAccessibility } from "./harness.h";
+import { harnessIsCheck, harnessExpectCount, harnessSample, harnessPostKeys, harnessClick, harnessCompose, harnessCommit, harnessFocusedText } from "./harness.h";
 import { exit } from "std/process";
 
 when (macos) {
@@ -45,7 +45,7 @@ function textOf(name: string): string { return texts.has(name) ? texts.get(name)
 function App(): NeonNode {
 	return <View style={styles.base}>
 		<ScrollView style={styles.list} ref={(h: ScrollViewHandle): void => { list = h; }}>
-			<TextInput style={styles.input} accessibilityLabel="First" autoFocus={true} autoCorrect={false} selection={chosen()} ref={(h: TextInputHandle): void => { first = h; }} onChangeText={typed("first")}
+			<TextInput style={styles.input} autoFocus={true} autoCorrect={false} selection={chosen()} ref={(h: TextInputHandle): void => { first = h; }} onChangeText={typed("first")}
 				onFocus={hear("first focus")} onBlur={hear("first blur")} onSelectionChange={(s: TextSelection): void => { caret = `${s.start},${s.end}`; }} />
 			<TextInput style={styles.right} autoCorrect={false} maxLength={4} blurOnSubmit={false} onChangeText={typed("limited")} onFocus={hear("limited focus")} onBlur={hear("limited blur")} onSubmitEditing={hear("limited submit")} />
 			<TextInput style={styles.notes} autoCorrect={false} multiline={true} value={kept()} onChangeText={(t: string): void => {
@@ -87,7 +87,6 @@ steps.push((): void => {
 });
 steps.push((): void => {
 	expect("typed", textOf("first") === "abcd" && caret === "4,4", `${textOf("first")} at ${caret}`);
-	console.log(`spoken: ${harnessAccessibility(TITLE, "First") as string}`);
 	setChosen({ start: 1, end: 3 });
 });
 steps.push((): void => { harnessPostKeys(TITLE, "x"); });
