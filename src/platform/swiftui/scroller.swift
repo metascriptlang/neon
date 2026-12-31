@@ -73,8 +73,12 @@ extension Model {
 		placed &+= 1
 		redraw()
 	}
-	func jump(_ to: CGPoint, animated: Bool) { jumps?(to, animated) }
-	func shift(_ by: CGSize) { jumps?(CGPoint(x: offset.x + by.width, y: offset.y + by.height), false) }
+	func jump(_ to: CGPoint, animated: Bool) {
+		// SwiftUI scrolls at its next update, and the program may ask where a node is before that.
+		if !animated { offset = CGPoint(x: min(max(0, to.x), max(0, contentSize.width - frame.width)), y: min(max(0, to.y), max(0, contentSize.height - frame.height))) }
+		jumps?(to, animated)
+	}
+	func shift(_ by: CGSize) { jump(CGPoint(x: offset.x + by.width, y: offset.y + by.height), animated: false) }
 	func set(_ name: String, _ text: String) -> Bool {
 		let on = text == "true", scroll = self.scroll!
 		switch name {
