@@ -20,7 +20,10 @@ final class NeonScene: UIResponder, UIWindowSceneDelegate {
 
 	func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
 		guard let scene = scene as? UIWindowScene else { return }
-		if Self.held != nil { return UIApplication.shared.requestSceneSessionDestruction(session, options: nil) }
+		if let held = Self.held {
+			UIApplication.shared.requestSceneSessionActivation(held.session, userActivity: nil, options: nil)
+			return UIApplication.shared.requestSceneSessionDestruction(session, options: nil)
+		}
 		Self.held = scene
 		let link = options.urlContexts.first?.url ?? options.userActivities.compactMap(page).first
 		if let link { stage == nil ? niLinkingLaunched([UIApplication.LaunchOptionsKey.url: link]) : niLinkingOpened(link) }
