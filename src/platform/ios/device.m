@@ -2,6 +2,12 @@
 #import <UIKit/UIKit.h>
 #if TARGET_OS_WATCH
 #import <WatchKit/WatchKit.h>
+#define UIDevice WKInterfaceDevice
+#define UIDeviceBatteryStateCharging WKInterfaceDeviceBatteryStateCharging
+#define UIDeviceBatteryStateFull WKInterfaceDeviceBatteryStateFull
+#define IS_PAD(device) NO
+#else
+#define IS_PAD(device) (device.userInterfaceIdiom == UIUserInterfaceIdiomPad)
 #endif
 #include <sys/utsname.h>
 
@@ -61,30 +67,23 @@ static NSString *bundleValue(NSString *key) {
 	return [value isKindOfClass:NSString.class] ? value : @"";
 }
 
-#if TARGET_OS_WATCH
-static WKInterfaceDevice *thisDevice(void) { return WKInterfaceDevice.currentDevice; }
-static BOOL isPad(void) { return NO; }
-static BOOL isCharging(void) { return thisDevice().batteryState == WKInterfaceDeviceBatteryStateCharging || thisDevice().batteryState == WKInterfaceDeviceBatteryStateFull; }
-#else
-static UIDevice *thisDevice(void) { return UIDevice.currentDevice; }
-static BOOL isPad(void) { return thisDevice().userInterfaceIdiom == UIUserInterfaceIdiomPad; }
-static BOOL isCharging(void) { return thisDevice().batteryState == UIDeviceBatteryStateCharging || thisDevice().batteryState == UIDeviceBatteryStateFull; }
-#endif
-
 static NSString *info(void) {
+	UIDevice *device = UIDevice.currentDevice;
 	NSString *name = bundleValue(@"CFBundleDisplayName");
 	if (!name.length) name = bundleValue(@"CFBundleName");
 	return joined(@[
-		@"Apple", @"Apple", thisDevice().model, hardware(), thisDevice().systemName, thisDevice().systemVersion, name,
+		@"Apple", @"Apple", device.model, hardware(), device.systemName, device.systemVersion, name,
 		NSBundle.mainBundle.bundleIdentifier ?: @"", bundleValue(@"CFBundleShortVersionString"), bundleValue(@"CFBundleVersion"),
-		TARGET_OS_SIMULATOR ? @"1" : @"0", isPad() ? @"1" : @"0",
+		TARGET_OS_SIMULATOR ? @"1" : @"0", IS_PAD(device) ? @"1" : @"0",
 	]);
 }
 
 static NSString *battery(void) {
-	thisDevice().batteryMonitoringEnabled = YES;
-	const float charge = thisDevice().batteryLevel;
-	return joined(@[charge < 0 ? @"" : [NSString stringWithFormat:@"%g", charge], isCharging() ? @"1" : @"0"]);
+	UIDevice *device = UIDevice.currentDevice;
+	device.batteryMonitoringEnabled = YES;
+	NSString *level = device.batteryLevel < 0 ? @"" : [NSString stringWithFormat:@"%g", device.batteryLevel];
+	BOOL charging = device.batteryState == UIDeviceBatteryStateCharging || device.batteryState == UIDeviceBatteryStateFull;
+	return joined(@[level, charging ? @"1" : @"0"]);
 }
 
 static NSString *measurement(NSLocale *locale) {
