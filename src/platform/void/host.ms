@@ -22,13 +22,12 @@ import { tile, whiteTile } from "../../../../void/src/void2d/types";
 import { ObjectFit, imageStyle } from "../../../../void/src/void2d/imageStyle";
 import { ImageEntry, ImageLoadOptions, imageCache, loadImage, releaseImage } from "../../../../void/src/assets/imageLoad";
 import { ImageTexture, imageTexture, release as releaseTexture } from "../../../../void/src/assets/imageTexture";
-import { LoadState } from "../../../../void/src/loader/load";
+import { LoadEntry, LoadState } from "../../../../void/src/loader/load";
 import { AssetUrl, assetUrlScope } from "../../render/assetScope";
 import { countImageLoads } from "../../render/imageLoads";
 import { memoryWarnings } from "../../api/memoryWarning";
 import { FontFaceScope, fontFaceScope } from "../../render/fontFaces";
 import { awaitedFace, awaitedFont, faceNow, familyFont, scopedFamilies } from "./fontFaces";
-import { FontFileEntry } from "../../../../void/src/void2d/fontLoad";
 import { AreaFace, getAreaFaceContext } from "./areaFace";
 import { useContext } from "../../render/context";
 import {
@@ -188,7 +187,7 @@ export class VoidNode {
 	assetUrl: AssetUrl | null = null;
 	faces: FontFaceScope | null = null;
 	face: AreaFace | null = null;
-	awaitedFont: FontFileEntry | null = null;
+	awaitedFont: LoadEntry | null = null;
 	accessibilityLabel: string | null = null;
 	zIndex: int32 = 0;
 	zChildren: int32 = 0;
@@ -1934,7 +1933,7 @@ export function createVoidHostWith(
 		}
 	};
 
-	const drawAgainWith = async (n: VoidNode, font: FontFileEntry, again: (n: VoidNode) => void): Promise<void> => {
+	const drawAgainWith = async (n: VoidNode, font: LoadEntry, again: (n: VoidNode) => void): Promise<void> => {
 		n.awaitedFont = font;
 		if (!fontWaits.includes(n)) {
 			fontWaits.push(n);

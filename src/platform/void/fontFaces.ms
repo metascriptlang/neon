@@ -4,9 +4,14 @@ import { flush } from "../../core/runtime";
 import { countImageLoads } from "../../render/imageLoads";
 import { DeclaredFace, FontFaceScope, declaringScope, familyKey } from "../../render/fontFaces";
 import { AreaFace, VOID_FACE } from "./areaFace";
-import { LoadState } from "../../../../void/src/loader/load";
-import { FontFileEntry } from "../../../../void/src/void2d/fontLoad";
+import { LoadEntry, LoadState } from "../../../../void/src/loader/load";
 import { FontId, FontError, FontStyle as FaceStyle, SizeAdjust, resolveFont, registerFace } from "../../../../void/src/void2d/font";
+
+when (neonSwiftUI && !testBuild) {
+	import { loadFontsWith } from "../../render/fontFaceScope";
+	import { loadFont } from "../../../../void/src/void2d/fontLoad";
+	loadFontsWith((url: string): LoadEntry => loadFont(url));
+}
 
 function familyName(families: string, part: string): string {
 	const name = part.trim();
@@ -84,7 +89,7 @@ export function scopedFamilies(scope: FontFaceScope | null, families: string): s
 }
 
 // The first file a family list still waits for.
-export function awaitedFont(scope: FontFaceScope | null, families: string): FontFileEntry | null {
+export function awaitedFont(scope: FontFaceScope | null, families: string): LoadEntry | null {
 	if (scope === null) { return null; }
 	for (const part of families.split(",")) {
 		const name = familyName(families, part);
@@ -118,17 +123,17 @@ export function faceNow(face: AreaFace | null, behind: AreaFace): AreaFace {
 	return face;
 }
 
-export function awaitedFace(face: AreaFace | null): FontFileEntry | null {
+export function awaitedFace(face: AreaFace | null): LoadEntry | null {
 	if (face === null || face.declaredBy === null) { return null; }
 	return awaitedFont(face.declaredBy, face.family as string);
 }
 
 // For a component that draws its own text: a computation that hands it the file it waits for runs again once that is in.
-export function fontArrivals(): (awaited: FontFileEntry | null) => void {
+export function fontArrivals(): (awaited: LoadEntry | null) => void {
 	const [arrivals, setArrivals] = createSignal<int32>(0);
 	let awaits = false;
 	let uncount: () => void = (): void => {};
-	const runAgainAfter = async (font: FontFileEntry): Promise<void> => {
+	const runAgainAfter = async (font: LoadEntry): Promise<void> => {
 		awaits = true;
 		uncount = countImageLoads((): int32 => 1);
 		try { await font.loaded; } catch (e) {}
@@ -138,7 +143,7 @@ export function fontArrivals(): (awaited: FontFileEntry | null) => void {
 		flush();
 	};
 	onCleanup((): void => { uncount(); });
-	return (awaited: FontFileEntry | null): void => {
+	return (awaited: LoadEntry | null): void => {
 		arrivals();
 		if (awaited !== null && !awaits) { const _again = runAgainAfter(awaited); }
 	};
