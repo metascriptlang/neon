@@ -1,12 +1,13 @@
 // The same hundred rows on whichever host the build picked (bench/hosts/run.sh), changing by a fixed timetable that
 // driver.m measures: one label from 11 s, a hundred from 15 s, each at every frame. HOSTS_ONLY=scroll|one|many keeps to
 // one part for 40 s, for a profiler, and HOSTS_WAY=40 scrolls so many points a frame in place of 5.
+// HOSTS_ONLY=churn takes the hundred rows away and puts them back a hundred times, and prints the memory as it goes.
 import { createSignal } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
-import { For } from "../../src/macros/ui/flow";
+import { For, Show } from "../../src/macros/ui/flow";
 import { NeonNode } from "../../src/render/node";
 import { Pressable, ScrollView, Text, View } from "../../src/components/primitives";
-import { hostsOnly } from "./driver.h";
+import { hostsMemory, hostsOnly } from "./driver.h";
 
 when (macos || ios) { @compile("./driver.m", "-fobjc-arc"); }
 
@@ -17,6 +18,7 @@ const WORDS = [
 const ROWS = 100;
 const [one, setOne] = createSignal(0);
 const [many, setMany] = createSignal(0);
+const [there, setThere] = createSignal(true);
 
 function Row(props: { index: number }): NeonNode {
 	const count = (): number => (props.index === 0 ? one() : 0) + many();
@@ -52,13 +54,28 @@ export function Rows(): NeonNode {
 	const tickMany = (): void => { setMany(many() + 1); };
 	if (hostsOnly("one")) { every(1000, 40000, tickOne); }
 	if (hostsOnly("many")) { every(1000, 40000, tickMany); }
+	if (hostsOnly("churn")) {
+		let turns = 0;
+		const turn = (): void => {
+			if (turns % 40 === 0) { hostsMemory(`${turns / 2} times`); }
+			if (turns === 200) { console.error("end"); return; }
+			turns += 1;
+			setThere(!there());
+			setTimeout(turn, 100);
+		};
+		setTimeout(turn, 3000);
+	}
 	if (hostsOnly("")) {
 		every(11000, 14000, tickOne);
 		every(15000, 18000, tickMany);
 	}
 	return element(
-		<ScrollView style={{ flexGrow: 1, flexShrink: 1, backgroundColor: "#000000" }}>
-			<For each={rows}>{(i: number): NeonNode => element(<Row index={i} />)}</For>
-		</ScrollView>
+		<View style={{ flexGrow: 1, flexShrink: 1, backgroundColor: "#000000" }}>
+			<Show when={there()}>
+				<ScrollView style={{ flexGrow: 1, flexShrink: 1 }}>
+					<For each={rows}>{(i: number): NeonNode => element(<Row index={i} />)}</For>
+				</ScrollView>
+			</Show>
+		</View>
 	);
 }

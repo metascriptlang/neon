@@ -42,6 +42,7 @@ static double processCpu(void) { struct rusage u; getrusage(RUSAGE_SELF, &u); re
 extern int thread_selfcounts(int type, void *counts, size_t size);
 static double instructions(void) { uint64_t count[2] = { 0 }; thread_selfcounts(1, count, sizeof count); return (double)count[0]; }
 static double footprintMb(void) { task_vm_info_data_t v; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&v, &n); return v.phys_footprint / 1048576.0; }
+void hostsMemory(const char *when) { fprintf(stderr, "%s: %.1f MB\n", when, footprintMb()); }
 static double sinceLaunch(void) {
 	struct kinfo_proc p; size_t n = sizeof p; int name[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid() };
 	sysctl(name, 4, &p, &n, NULL, 0);
@@ -65,6 +66,7 @@ static int up(const void *a, const void *b) { double x = *(const double *)a, y =
 	if (!_scroll) {
 		for (View *top in tops()) { Scroll *s = tallest(top); if (s && height(s) > 1000) _scroll = s; }
 		if (!_scroll) return;
+		if (_began > 0) return;
 		_began = now; _way = getenv("HOSTS_WAY") ? atof(getenv("HOSTS_WAY")) : 5;
 		fprintf(stderr, "content on screen %.0f ms after launch, main thread used %.0f ms\n", sinceLaunch(), mainCpu() * 1e3);
 	}
