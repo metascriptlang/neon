@@ -5,7 +5,7 @@
 
 // The TextInputs of macOS, for the AppKit host (bridge.m) and the SwiftUI one (../swiftui/input.swift).
 @interface NeonInput : NeonView <NSTextViewDelegate>
-@property(nonatomic) BOOL multiline, blurOnSubmit, upper, autoFocus, editable;
+@property(nonatomic) BOOL multiline, blurOnSubmit, upper, autoFocus, editable, composed;
 @property(nonatomic) BOOL autoCorrect, defaultAutoCorrect;
 @property(nonatomic) int writing;
 @property(nonatomic) NSInteger maxLength;

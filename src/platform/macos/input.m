@@ -281,9 +281,12 @@ static BOOL flagValue(const char *value, const char *name) {
 // An IME composition is no change until it commits, as on Windows.
 - (void)didChange {
 	NSTextView *editor = [self editor];
+	if (editor.hasMarkedText) self.composed = YES;
 	if (self.writing > 0 || editor.hasMarkedText) return;
 	NSString *text = [self text];
-	if (NEON_SWIFTUI && self.maxLength >= 0 && (NSInteger)text.length > self.maxLength) {
+	const BOOL composed = self.composed;
+	self.composed = NO;
+	if (NEON_SWIFTUI && composed && self.maxLength >= 0 && (NSInteger)text.length > self.maxLength) {
 		NSUInteger most = (NSUInteger)self.maxLength, caret = editor.selectedRange.location;
 		NSRange last = most ? [text rangeOfComposedCharacterSequenceAtIndex:most - 1] : NSMakeRange(0, 0);
 		[self write:[text substringToIndex:NSMaxRange(last) > most ? last.location : most]];

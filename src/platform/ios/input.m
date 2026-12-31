@@ -83,7 +83,10 @@ static void showText(UIView<NeonComposing> *input, NSString *text, NSInteger car
 }
 
 static void reportText(UIView<NeonComposing> *input, NSString *now) {
-	if (NEON_SWIFTUI && !input.markedTextRange) {
+	if (input.markedTextRange) {
+		input.neonComposed = YES;
+	} else if (NEON_SWIFTUI && input.neonComposed) {
+		input.neonComposed = NO;
 		if (input.neonMaxLength >= 0 && (NSInteger)now.length > input.neonMaxLength) {
 			now = cutTo(now, input.neonMaxLength);
 			showText(input, now, caretOf(input));
@@ -100,7 +103,7 @@ static void reportText(UIView<NeonComposing> *input, NSString *now) {
 
 // The part of a typed or pasted text that maxLength leaves room for goes in, as in RN's textInputShouldChangeText.
 static BOOL allowChange(UIView<NeonComposing> *input, NSString *now, NSRange range, NSString *text) {
-	if (input.neonMaxLength < 0 || (NEON_SWIFTUI && input.markedTextRange)) return YES;
+	if (input.neonMaxLength < 0 || (NEON_SWIFTUI && (input.markedTextRange || text.length == 0))) return YES;
 	NSInteger room = input.neonMaxLength - (NSInteger)(now.length - range.length);
 	if ((NSInteger)text.length <= room) return YES;
 	NSString *part = NEON_SWIFTUI ? cutTo(text, room) : @"";
@@ -117,7 +120,7 @@ static BOOL holdsValue(UIView<NeonComposing> *input, NSString *text) {
 }
 
 @implementation NeonInput
-@synthesize neonHeldValue, neonMaxLength;
+@synthesize neonHeldValue, neonComposed, neonMaxLength;
 
 - (void)neonSetText:(NSString *)text {
 	if ([self.text isEqualToString:text]) return;
@@ -260,7 +263,7 @@ static void setInputProp(NeonInput *input, const char *name, const char *value) 
 }
 
 @implementation NeonTextArea
-@synthesize neonHeldValue, neonMaxLength;
+@synthesize neonHeldValue, neonComposed, neonMaxLength;
 
 - (void)didMoveToWindow {
 	[super didMoveToWindow];

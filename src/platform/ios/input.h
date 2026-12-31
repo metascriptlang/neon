@@ -7,6 +7,7 @@
 @protocol NeonComposing <UITextInput>
 // The program's value for a text still being composed: written over the composition, both would stand side by side.
 @property (nonatomic, copy) NSString *neonHeldValue;
+@property (nonatomic) BOOL neonComposed;
 @property (nonatomic) NSInteger neonMaxLength;
 - (void)neonSetText:(NSString *)text;
 @end
