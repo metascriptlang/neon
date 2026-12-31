@@ -343,6 +343,22 @@ int harnessWebPixel(int x, int y) {
 	return ((int)lround(color.redComponent * 255) << 16) | ((int)lround(color.greenComponent * 255) << 8) | (int)lround(color.blueComponent * 255);
 }
 
+static NSHashTable<NSView *> *g_watched;
+
+static void watch(NSView *view) {
+	if ([view isKindOfClass:WKWebView.class] || [view isKindOfClass:NSClassFromString(@"NeonVideo")]) [g_watched addObject:view];
+	for (NSView *child in view.subviews) watch(child);
+}
+
+void harnessWatch(const char *title) {
+	if (!g_watched) g_watched = [NSHashTable weakObjectsHashTable];
+	@autoreleasepool { watch(windowTitled(title).contentView); }
+}
+
+int harnessLive(void) {
+	@autoreleasepool { return (int)g_watched.allObjects.count; }
+}
+
 const char *harnessMeasure(const char *title, const char *label) {
 	static char out[128];
 	NSView *view = labelled(windowTitled(title).contentView, @(label));

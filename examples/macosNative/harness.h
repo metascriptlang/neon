@@ -48,6 +48,9 @@ int harnessAccessibilityAction(const char *title, const char *label, const char 
 // or -1 before the snapshot arrives.
 void harnessSnapshotWeb(const char *title);
 int harnessWebPixel(int x, int y);
+// Remembers the window's web views and videos without holding them, and tells how many of those are still live.
+void harnessWatch(const char *title);
+int harnessLive(void);
 
 #ifdef __cplusplus
 }
