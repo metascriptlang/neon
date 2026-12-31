@@ -6,23 +6,26 @@ import { createContext, useContext } from "./context";
 import { Host, HostNode, NeonNode } from "./hostTypes";
 import { AssetUrl, assetUrlScope } from "./assetScope";
 import { FontFace, FaceRequest, faceRequests, unreadable } from "./fontFace";
-import { LoadEntry, LoadState } from "../../../void/src/loader/load";
+import { LoadState } from "../../../void/src/loader/load";
 when (!emcc) {
 	import { finishLoad, loadFile, releaseFile, resolvedUrl } from "../../../void/src/loader/file";
 	import { DeclaredFamilies, RegisterFace, declaredFamilies } from "./declaredFamilies";
 }
 when (neonSwiftUI && !testBuild) {
+	import { LoadEntry } from "../../../void/src/loader/load";
+	export type FaceFile = LoadEntry;
 	// The file alone, unless the app has a <Void>: Void's fonts bring its GPU code along, which a watch cannot build.
 	let loadFont: (url: string) => LoadEntry = (url: string): LoadEntry => loadFile(url);
 
 	export function loadFontsWith(load: (url: string) => LoadEntry): void { loadFont = load; }
 } else {
-	import { loadFont } from "../../../void/src/void2d/fontLoad";
+	import { FontFileEntry, loadFont } from "../../../void/src/void2d/fontLoad";
+	export type FaceFile = FontFileEntry;
 }
 
 export interface DeclaredFace {
 	request: FaceRequest;
-	font: LoadEntry;
+	font: FaceFile;
 }
 
 export class FontFaceScope {
@@ -107,7 +110,7 @@ when (!emcc) {
 
 // Void never unloads a font (void2d/fontLoad.ms), so a declaration keeps its hold. A file of this machine is read before
 // the first text draws; a page and a server answer later.
-function openFont(url: string): LoadEntry {
+function openFont(url: string): FaceFile {
 	const font = loadFont(url);
 	when (!emcc) {
 		if (font.loadState() === LoadState.Pending && !resolvedUrl(url).startsWith("http")) {

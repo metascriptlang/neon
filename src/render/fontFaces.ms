@@ -5,5 +5,5 @@ when (raiser) {
 } else when (js) {
 	export { FontFaces } from "../platform/browser/fontFaces";
 } else {
-	export { DeclaredFace, FontFaceScope, fontFaceScope, declaringScope, familyKey, declareFaces, FontFaces } from "./fontFaceScope";
+	export { DeclaredFace, FaceFile, FontFaceScope, fontFaceScope, declaringScope, familyKey, declareFaces, FontFaces } from "./fontFaceScope";
 }
