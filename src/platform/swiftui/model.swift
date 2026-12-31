@@ -104,6 +104,9 @@ final class Model {
 	@ObservationIgnored var scale = CGSize(width: 1, height: 1)
 	@ObservationIgnored var shift = CGSize.zero
 	@ObservationIgnored var degrees = 0.0
+	// Drawn by a SwiftUI of its own, in a layer that is turned instead of the node (motion.swift).
+	@ObservationIgnored var isMoved = false
+	@ObservationIgnored var staysWhole = false
 	@ObservationIgnored var clips = false
 	@ObservationIgnored var pressable = false
 	@ObservationIgnored var slop = EdgeInsets()
@@ -139,6 +142,7 @@ final class Model {
 	@ObservationIgnored var foreign: PlatformView?
 	// What draws the children of an InputAccessoryView, above the keyboard.
 	@ObservationIgnored var inside: AnyObject?
+	@ObservationIgnored var mover: Mover?
 	#endif
 	@ObservationIgnored var contentSize = CGSize.zero
 	@ObservationIgnored var children: [Model] = []
@@ -151,7 +155,7 @@ final class Model {
 	@ObservationIgnored var leaves: [Model]?
 
 	// Its children are drawn inside it, in a plane of its own.
-	var whole: Bool { kind != .view || modal != nil || isTurned || clips || pressable }
+	var whole: Bool { kind != .view || modal != nil || isTurned || clips || pressable || isMoved || staysWhole }
 	var shows: Bool { whole || background != nil || label != nil }
 
 	func redraw() { drawn &+= 1 }
@@ -163,8 +167,10 @@ final class Model {
 	// For a field `whole` or `shows` reads.
 	func place<T: Equatable>(_ field: ReferenceWritableKeyPath<Model, T>, _ value: T) {
 		if self[keyPath: field] == value { return }
+		let was = (whole, shows)
 		self[keyPath: field] = value
 		redraw()
+		if (whole, shows) == was { return }
 		relist(from: parent)
 		relist(from: self)
 	}

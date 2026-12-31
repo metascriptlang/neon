@@ -3,10 +3,10 @@ import SwiftUI
 // Planes whose views may be others or stand elsewhere; neonSettle works each out once the program's turn is over.
 var stale: [Model] = []
 
-func relist(from model: Model?) {
+func relist(from model: Model?, ifScroller: Bool = false) {
 	var m = model
 	while let at = m, !at.whole, at.parent != nil { m = at.parent }
-	guard let plane = m, plane.leaves != nil, !stale.contains(where: { $0 === plane }) else { return }
+	guard let plane = m, plane.leaves != nil, !ifScroller || plane.kind == .scroll, !stale.contains(where: { $0 === plane }) else { return }
 	stale.append(plane)
 }
 
@@ -32,7 +32,7 @@ func showing(_ plane: Model) -> [Model] {
 	}
 	func walk(_ m: Model, _ x: CGFloat, _ y: CGFloat) {
 		let at = CGRect(x: x + m.frame.minX, y: y + m.frame.minY, width: m.frame.width, height: m.frame.height)
-		if m.shows, at.intersects(seen) || m.kind == .foreign || kept.contains(where: { $0 === m }) { out.append(m) }
+		if m.shows, (m.isMoved || m.isTurned ? m.reach.offsetBy(dx: x, dy: y) : at).intersects(seen) || m.kind == .foreign || kept.contains(where: { $0 === m }) { out.append(m) }
 		if !m.whole { for child in m.children { walk(child, at.minX, at.minY) } }
 	}
 	for m in plane.children { walk(m, 0, 0) }

@@ -41,6 +41,7 @@ extern function niLayerAnimate(
 extern function niLayerRemove(view: Ptr<void>, property: int32): void;
 extern function niLayerPresented(view: Ptr<void>, component: int32): float64;
 extern function niLayerHold(timeMs: float64): void;
+export extern function niHasLayers(): int32;
 
 export function layerHold(timeMs: float64 | null): void {
 	niLayerHold(timeMs === null ? NaN : timeMs);

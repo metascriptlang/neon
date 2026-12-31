@@ -2,13 +2,23 @@ import SwiftUI
 
 struct LeafView: View {
 	let model: Model
+	// Drawn inside its mover, which turns it.
+	var moved = false
 
 	var body: some View {
 		let _ = model.drawn
-		turned
+		if moved { described } else { turned }
 	}
 
 	@ViewBuilder private var turned: some View {
+		#if !os(watchOS)
+		if model.isMoved { ForeignView(view: model.moving) } else { turnedHere }
+		#else
+		turnedHere
+		#endif
+	}
+
+	@ViewBuilder private var turnedHere: some View {
 		if model.isTurned {
 			described
 				.scaleEffect(model.scale)
@@ -118,7 +128,11 @@ struct LeafView: View {
 		case .foreign, .accessory, .input: ForeignView(view: model.foreign!)
 		#endif
 		case .view where model.modal != nil:
+			#if os(watchOS)
 			ModalView(model: model, modal: model.modal!)
+			#else
+			ModalView(model: model)
+			#endif
 		case .view:
 			if model.whole { Plane(model: model) } else { Color.clear }
 		}

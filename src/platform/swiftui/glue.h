@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <TargetConditionals.h>
 #include "../apple/fontFace.h"
+#include "../native/layerMotion.h"
 #ifdef __OBJC__
 #if TARGET_OS_OSX
 #import <AppKit/AppKit.h>

@@ -3,19 +3,22 @@ import SwiftUI
 // The app's layer above itself, where src/components/modal.ms portals it.
 struct ModalView: View {
 	let model: Model
+	#if os(watchOS)
 	let modal: Modal
 	@State private var arrived = false
+	#endif
 
 	var body: some View {
-		let here = arrived || modal.arrived
 		Plane(model: model)
 			.contentShape(Rectangle())
-			.opacity(modal.arrives == "fade" && !here ? 0 : 1)
-			.offset(y: modal.arrives == "slide" && !here ? model.frame.height : 0)
 			.accessibilityElement(children: .contain)
 			.accessibilityAddTraits(.isModal)
 			.accessibilityAction(.escape) { model.tell(7, "") }
+			#if os(watchOS)
+			.opacity(modal.arrives == "fade" && !arrived && !modal.arrived ? 0 : 1)
+			.offset(y: modal.arrives == "slide" && !arrived && !modal.arrived ? model.frame.height : 0)
 			.onAppear { withAnimation(.easeInOut(duration: 0.3)) { arrived = true } completion: { modal.arrived = true } }
+			#endif
 	}
 }
 

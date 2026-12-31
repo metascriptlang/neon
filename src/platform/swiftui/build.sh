@@ -15,7 +15,7 @@ watchsimulator) system=watchos${WATCHOS_DEPLOYMENT_TARGET:-11.0}-simulator ;;
 esac
 unset SDKROOT TOOLCHAINS
 root=$(xcrun -sdk "$sdk" --show-sdk-path) swift=$(xcrun -sdk "$sdk" --find swiftc)
-key=$({ echo "$root" "$swift" "$cpu" "$system"; stat -f %m "$swift"; cat build.sh ./*.swift ./*.h ../apple/fontFace.h ../macos/view.h ../macos/input.h ../ios/component.h ../ios/input.h; } | shasum | cut -c1-20)
+key=$({ echo "$root" "$swift" "$cpu" "$system"; stat -f %m "$swift"; cat build.sh ./*.swift ./*.h ../apple/*.h ../ios/*.h ../macos/*.h ../native/*.h; } | shasum | cut -c1-20)
 object=$HOME/.metascript/cache/neon-swiftui/$key.o
 if [ ! -f "$object" ]; then
 	mkdir -p "$(dirname "$object")"

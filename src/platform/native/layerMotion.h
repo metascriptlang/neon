@@ -26,6 +26,8 @@ double niLayerPresented(void *view, int32_t component);
 // from. NaN ends it at once (the extern passes NaN for null: the clock is the wall again), so the next
 // niLayerAnimate is live. Only a bridge whose compositor has a clock to set (Core Animation) defines it.
 void   niLayerHold(double timeMs);
+// 0 where nothing runs an animation off the app thread. Only the SwiftUI host defines it: a watch has no layers.
+int32_t niHasLayers(void);
 
 // Core Animation keeps an animation active for duration * repeatCount after beginTime whatever its timeOffset,
 // so a timeOffset wraps local time instead of shortening the run (CAMediaTiming.h: t = (tp - begin) * speed +

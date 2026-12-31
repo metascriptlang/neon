@@ -346,10 +346,16 @@ export function nativeLayerEngine(): LayerEngine {
 	};
 }
 
-when (ios && !neonSwiftUI) {
+when (ios) {
 	import { installLayerEngine } from "./layerEngine";
 
-	installLayerEngine(nativeLayerEngine());
+	when (neonSwiftUI) {
+		import { niHasLayers } from "./layerMotion";
+
+		if (niHasLayers() !== 0) { installLayerEngine(nativeLayerEngine()); }
+	} else {
+		installLayerEngine(nativeLayerEngine());
+	}
 }
 
 // ---- the yoga sync protocol (yoga/src/sync.ms) on NativeNode ----

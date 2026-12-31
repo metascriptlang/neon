@@ -16,12 +16,16 @@ func color(_ r: Float, _ g: Float, _ b: Float, _ a: Float) -> Color { Color(.sRG
 @_cdecl("niModalCreate") func niModalCreate() -> UnsafeMutableRawPointer {
 	let m = Model(.view)
 	m.modal = Modal()
+	#if !os(watchOS)
+	m.isMoved = true
+	#endif
 	return Unmanaged.passRetained(m).toOpaque()
 }
 @_cdecl("niViewRelease") func niViewRelease(_ view: UnsafeMutableRawPointer) {
 	#if !os(watchOS)
 	if let foreign = model(view).foreign { neonForeignRelease(foreign) }
 	model(view).inside = nil
+	model(view).mover = nil
 	#endif
 	release(model(view))
 	detach(model(view))
@@ -75,16 +79,16 @@ func detach(_ child: Model) {
 @_cdecl("niSetTransform") func niSetTransform(_ view: UnsafeMutableRawPointer, _ sx: Float, _ sy: Float, _ tx: Float, _ ty: Float) {
 	let m = model(view)
 	let scale = CGSize(width: CGFloat(sx), height: CGFloat(sy)), shift = CGSize(width: CGFloat(tx), height: CGFloat(ty))
-	m.place(\.scale, scale)
-	m.place(\.shift, shift)
+	m.turn(\.scale, scale)
+	m.turn(\.shift, shift)
 }
-@_cdecl("niSetRotation") func niSetRotation(_ view: UnsafeMutableRawPointer, _ degrees: Float) { model(view).place(\.degrees, Double(degrees)) }
+@_cdecl("niSetRotation") func niSetRotation(_ view: UnsafeMutableRawPointer, _ degrees: Float) { model(view).turn(\.degrees, Double(degrees)) }
 @_cdecl("niSetBackgroundColor") func niSetBackgroundColor(_ view: UnsafeMutableRawPointer, _ r: Float, _ g: Float, _ b: Float, _ a: Float) {
 	// An InputAccessoryView paints its own, above the keyboard.
 	if model(view).kind != .accessory { model(view).place(\.background, color(r, g, b, a)) }
 }
 @_cdecl("niSetCornerRadius") func niSetCornerRadius(_ view: UnsafeMutableRawPointer, _ radius: Float) { model(view).set(\.radius, CGFloat(radius)) }
-@_cdecl("niSetOpacity") func niSetOpacity(_ view: UnsafeMutableRawPointer, _ opacity: Float) { model(view).place(\.opacity, Double(opacity)) }
+@_cdecl("niSetOpacity") func niSetOpacity(_ view: UnsafeMutableRawPointer, _ opacity: Float) { model(view).turn(\.opacity, Double(opacity)) }
 
 @_cdecl("niSetText") func niSetText(_ view: UnsafeMutableRawPointer, _ text: UnsafePointer<CChar>?) {
 	let m = model(view)
