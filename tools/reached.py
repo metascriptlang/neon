@@ -25,6 +25,8 @@ LANES = {
     "terminal": ("tests/terminal/",), "ssrParity": ("tests/ssrParity/",), "edge": ("tests/edge/",),
 }
 CANVAS = ("tests/canvas.sh", "tests/browser/voidField", "tests/browser/soundWasm", "tests/browser/soundTap.mjs", "tests/browser/pageStorage", "tests/browser/voidThrow")
+# The files a Mac of the SwiftUI host is made of. Most changes reach them; only one in them runs its programs.
+SWIFTUI = ("src/platform/swiftui/", "src/platform/macos/", "src/platform/native/", "src/platform/apple/", "tests/swiftui.sh")
 DESKTOP = ("examples/macosNative/", "examples/scene3d.ms")
 # What a change needs no program to answer for.
 PROSE = re.compile(r"\.(md|txt)$|^(docs|\.claude|bench)/|^\.gitignore$")
@@ -81,11 +83,12 @@ def parts(changed, texts):
     pages = sorted(n for n in seen if re.fullmatch(r"tests/browser/\w+\.test\.ms", n) or n in runs)
     if any(n in seen for n in ("tests/browser/run.sh", "tests/browser/serveApps.ms")):
         pages = sorted(set(runs) | {n for n in texts if re.fullmatch(r"tests/browser/\w+\.test\.ms", n)})
-    silent = sorted(c for c in changed if not PROSE.search(c) and not any(n.startswith((*TESTS, "examples/")) for n in reach([c], users)))
+    silent = sorted(c for c in changed if not PROSE.search(c) and not c.startswith(SWIFTUI) and not any(n.startswith((*TESTS, "examples/")) for n in reach([c], users)))
     return {
         "GATE_FILES": files, "GATE_GUESTS": guests, "GATE_LANES": lanes + (["browser"] if pages else []), "GATE_BROWSER": pages,
         "DEVICE_FILES": under((n for n in seen if n.endswith(".ms")), ("tests/device/",)),
         "DESKTOP": ["1"] if under(seen, DESKTOP) else [], "CANVAS": ["1"] if under(seen, CANVAS) else [],
+        "SWIFTUI": ["1"] if under(changed, SWIFTUI) else [],
     }, silent
 
 
@@ -120,6 +123,7 @@ def check():
     assert found["GATE_BROWSER"] == ["tests/browser/one.test.ms", "tests/browser/tap.mjs"], found
     assert parts(["tests/fixtures/one.wav"], texts)[0]["GATE_FILES"] == ["tests/a.test.ms", "tests/core/c.test.ms"]
     assert parts(["src/c.c"], texts)[0]["GATE_FILES"] == ["tests/c.test.ms", "tests/core/c.test.ms"]
+    assert parts(["src/platform/swiftui/a.swift"], texts)[0]["SWIFTUI"] and not found["SWIFTUI"]
     assert parts(["src/alone.ms", "docs/x.md"], texts)[1] == ["src/alone.ms"]
     print("reached.py: ok")
 

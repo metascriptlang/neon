@@ -37,6 +37,7 @@ for lane in $GATE_LANES; do
 	part "$lane" "--no-mac --cores 3" 10 "GATE_SHARD=lanes GATE_LANES=$lane GATE_BROWSER='$GATE_BROWSER' sh tests/run.sh"
 done
 [ -z "$CANVAS" ] || part canvas "--linux-kernel emsdk --cores 3 --ram 6" 3 "sh tests/canvas.sh"
+[ -z "$SWIFTUI" ] || part swiftui "--mac-away --cores 3" 3 "sh tests/swiftui.sh"
 if [ -n "$DEVICE_FILES$DESKTOP" ]; then
 	shards=$((($(echo "$DEVICE_FILES" | wc -w) + 19) / 20))
 	[ $shards -gt 0 ] || shards=1
