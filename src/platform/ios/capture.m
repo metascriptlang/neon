@@ -3,6 +3,7 @@
 #import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <AVFoundation/AVFoundation.h>
+#if !TARGET_OS_WATCH
 
 enum { REPLY_EVENT = 9 };
 
@@ -284,3 +285,4 @@ NSString *niCaptureCall(NSString *name, NSString *arg) {
 	NSLog(@"Neon niAppCall: unknown command %@", name);
 	abort();
 }
+#endif

@@ -1,6 +1,7 @@
 #include "../native/app.h"
 #import "modules.h"
 #include "component.h"
+#if !TARGET_OS_WATCH
 
 static NSMutableArray<NSArray *> *g_sheets;
 
@@ -101,3 +102,4 @@ NSString *niActionSheetCall(NSString *name, NSString *arg) {
 	NSLog(@"Neon niAppCall: unknown command %@", name);
 	abort();
 }
+#endif

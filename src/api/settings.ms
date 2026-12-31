@@ -2,7 +2,7 @@ import { INT32_MAX, checkedInt32 } from "./hostCodec";
 import { SettingsServices, installedSettingsServices, listenSettings } from "./settingsServices";
 import { EventSubscription, Listeners } from "./subscription";
 
-when (!raiser && ios && !neonSwiftUI) {
+when (!raiser && ios) {
 	import { nativeSettingsServices as platform } from "../platform/native/settings";
 } else {
 	const platform: SettingsServices | null = null;

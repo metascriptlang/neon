@@ -302,6 +302,11 @@ static NSString *soundCommand(NSString *name, NSString *arg) {
 // --- Audio session ---
 
 static BOOL g_allowsRecording;
+#if TARGET_OS_WATCH
+#define RECORDING_ROUTE AVAudioSessionCategoryOptionAllowBluetoothHFP
+#else
+#define RECORDING_ROUTE (AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetoothHFP)
+#endif
 
 static NSString *audioMode(NSString *arg) {
 	NSArray<NSString *> *fields = fieldsOf(@"audio.mode", arg, 2);
@@ -311,7 +316,7 @@ static NSString *audioMode(NSString *arg) {
 	NSError *error = nil;
 	BOOL done = recording
 		? [session setCategory:AVAudioSessionCategoryPlayAndRecord mode:AVAudioSessionModeDefault
-			options:AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetoothHFP error:&error]
+			options:RECORDING_ROUTE error:&error]
 		: [session setCategory:silent ? AVAudioSessionCategoryPlayback : AVAudioSessionCategorySoloAmbient mode:AVAudioSessionModeDefault options:0 error:&error];
 	if (done) done = [session setActive:YES error:&error];
 	if (!done) return [NSString stringWithFormat:@"!Audio.setAudioModeAsync: %@", error.localizedDescription ?: @"the audio session refused the mode"];

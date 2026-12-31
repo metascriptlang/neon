@@ -37,6 +37,7 @@ struct RootPlane: View {
 }
 
 private var roots: [RootView] = []
+func rootView(of m: Model) -> RootView? { roots.first { m.isIn($0.model) } }
 private var pressed: RootView?
 
 // Sees each mouse event before the view it is for, and leaves it to that view.

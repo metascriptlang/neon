@@ -18,6 +18,14 @@ void neonForeignRelease(NSView *view);
 void neonForeignTag(UIView *view, int32_t tag);
 void neonForeignProp(UIView *view, const char *name, const char *value);
 void neonForeignRelease(UIView *view);
+// src/platform/ios/linking.m and app.m
+void niLinkingLaunched(NSDictionary * _Nonnull launchOptions);
+void niLinkingOpened(NSURL * _Nonnull url);
+void niLinkingActive(void);
+#else
+#import <Foundation/Foundation.h>
+// src/platform/ios/modules.m
+NSString * _Nonnull niModuleCall(NSString * _Nonnull name, NSString * _Nonnull arg);
 #endif
 #endif
 
@@ -49,6 +57,7 @@ int32_t neonCountStored(const char *name, const char *value);
 #else
 // Runs the app, and returns when it has ended.
 void neonRun(void);
+void neonTerminated(void);
 #endif
 
 // Answers a command of src/platform/native/appServices.ms with a string the caller frees.

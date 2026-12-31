@@ -1,6 +1,10 @@
+#include "../native/app.h"
 #import "modules.h"
 #import <UIKit/UIKit.h>
 
+#if TARGET_OS_WATCH
+const char *niLinkingCommand(const char *name, const char *arg) { return niAppCall(name, arg); }
+#else
 static NSString *g_initialUrl = @"";
 
 NSString *niLinkingInitial(void) {
@@ -42,3 +46,4 @@ static NSString *call(NSString *name, NSString *arg) {
 const char *niLinkingCommand(const char *name, const char *arg) {
 	return niAppReply(call(@(name), @(arg ? arg : "")));
 }
+#endif

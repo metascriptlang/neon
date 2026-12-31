@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static msClosure s_mount, s_touch, s_resize, s_scroll, s_teardown, s_loop, s_frame, s_control, s_environment, s_app;
+static msClosure s_mount, s_touch, s_resize, s_scroll, s_teardown, s_loop, s_frame, s_control, s_environment;
 static void *s_container;
 static float s_width, s_height;
 static CFRunLoopTimerRef s_timer;
@@ -104,6 +104,8 @@ void neonKeyboard(float covered) {
 }
 float niKeyboardHeight(void) { return s_keyboard; }
 
+#if !TARGET_OS_IOS // iOS has src/platform/ios/app.m
+static msClosure s_app;
 static int s_event;
 static char *s_eventValue;
 void niAppEmit(int kind, NSString *value) {
@@ -113,6 +115,8 @@ void niAppEmit(int kind, NSString *value) {
 	call(s_app);
 }
 void neonAppEvent(int32_t kind, const char *value) { niAppEmit(kind, @(value)); }
+void niSetAppHandler(msClosure handler) { s_app = handler; }
+void niSetAppEventResult(int result) { (void)result; }
 const char *niAppCall(const char *name, const char *arg) {
 	static char *reply;
 	free(reply);
@@ -120,6 +124,7 @@ const char *niAppCall(const char *name, const char *arg) {
 }
 int niLastAppEvent(void) { return s_event; }
 const char *niLastAppValue(void) { return s_eventValue ? s_eventValue : ""; }
+#endif
 
 void neonScheme(int32_t dark) {
 	if (dark == s_dark) return;
@@ -220,6 +225,7 @@ int nimStoredAccessibility(const char *name, const char *value) { return neonCou
 int nimLayoutsBuilt(void) { return 0; } // SwiftUI lays its text out itself and tells no count.
 void nimShutdown(void) { if (s_teardown.fn) invoke(s_teardown); }
 #else
+void neonTerminated(void) { if (s_teardown.fn) invoke(s_teardown); }
 int niRunApp(void) {
 	loopStart();
 	neonRun();
@@ -240,7 +246,6 @@ void niSetLoopHandler(msClosure handler) { s_loop = handler; }
 void niSetFrameHandler(msClosure handler) { s_frame = handler; }
 void niSetControlHandler(msClosure handler) { s_control = handler; }
 void niSetEnvironmentHandler(msClosure handler) { s_environment = handler; }
-void niSetAppHandler(msClosure handler) { s_app = handler; }
 void niInvokeClosure(msClosure c) { call(c); }
 
 void *niContainerView(void) { return s_container; }
@@ -268,8 +273,3 @@ int niLastControlPhase(void) { return s_controlled.phase; }
 const char *niLastControlValue(void) { return s_controlled.value ? s_controlled.value : ""; }
 float niLastControlWidth(void) { return s_controlled.w; }
 float niLastControlHeight(void) { return s_controlled.h; }
-
-// Not written yet: each says so once, or answers "nothing".
-static void missing(const char *what) { fprintf(stderr, "neon swiftui host: %s is not written yet\n", what); }
-void niAccessibilityFocus(void *view) { (void)view; missing("accessibility focus"); }
-void niSetAppEventResult(int result) { (void)result; }

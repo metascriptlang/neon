@@ -1917,7 +1917,7 @@ function closeRoot(r: NativeRoot): void {
 }
 
 function declaredStatusBar(): void {
-	when (ios && !neonSwiftUI) {
+	when (ios) {
 		const view = niContainerView();
 		when (statusBarLight) { niSetProp(view, "statusBarStyle", "light-content"); }
 		when (statusBarDark) { niSetProp(view, "statusBarStyle", "dark-content"); }

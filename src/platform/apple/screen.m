@@ -1,7 +1,13 @@
 #import <TargetConditionals.h>
 #include "screen.h"
 
-#if TARGET_OS_IOS
+#if TARGET_OS_WATCH
+#import <WatchKit/WatchKit.h>
+
+double neonScreenScale(void) { return WKInterfaceDevice.currentDevice.screenScale; }
+double neonScreenWidth(void) { return WKInterfaceDevice.currentDevice.screenBounds.size.width; }
+double neonScreenHeight(void) { return WKInterfaceDevice.currentDevice.screenBounds.size.height; }
+#elif TARGET_OS_IOS
 #import <UIKit/UIKit.h>
 
 double neonScreenScale(void) { return UIScreen.mainScreen.scale; }

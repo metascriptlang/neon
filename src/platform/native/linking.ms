@@ -3,14 +3,14 @@ import { AppCommand, AppEvent, appCall, onNativeAppEvent } from "./appBridge";
 import { niLinkingCommand } from "./commands.h";
 import "../android/library";
 
-when (ios && !neonSwiftUI) {
+when (ios) {
 	@compile("../ios/linking.m", "-fobjc-arc");
 	@compile("../ios/wire.m", "-fobjc-arc");
 } else when (android) {
 	@compile("../android/app.c");
 }
 
-when ((ios && !neonSwiftUI) || android) {
+when (ios || android) {
 	function command(name: string, arg: string): string {
 		return niLinkingCommand(name, arg) as string;
 	}

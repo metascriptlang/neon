@@ -3,6 +3,7 @@
 #import "modules.h"
 #include <stdlib.h>
 #include <string.h>
+#if !TARGET_OS_WATCH
 
 static msClosure s_app;
 static int g_event;
@@ -204,3 +205,4 @@ void niSetAppHandler(msClosure handler) { s_app = handler; }
 int niLastAppEvent(void) { return g_event; }
 const char *niLastAppValue(void) { return g_value ? g_value : ""; }
 void niSetAppEventResult(int result) { (void)result; }
+#endif

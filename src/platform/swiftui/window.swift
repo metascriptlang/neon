@@ -1,16 +1,86 @@
 #if !os(macOS)
 import SwiftUI
 
+#if os(iOS)
+@_cdecl("neonRun") func neonRun() { _ = UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(NeonDelegate.self)) }
+
+final class NeonDelegate: UIResponder, UIApplicationDelegate {
+	func application(_ app: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+		let scene = UISceneConfiguration(name: nil, sessionRole: session.role)
+		scene.delegateClass = NeonScene.self
+		return scene
+	}
+	func applicationWillTerminate(_ app: UIApplication) { neonTerminated() }
+}
+
+// An app has one window. The system may drop its scene in the background and connect another later: that one shows the same root.
+final class NeonScene: UIResponder, UIWindowSceneDelegate {
+	private static weak var held: UIWindowScene?
+	var window: UIWindow?
+
+	func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+		guard let scene = scene as? UIWindowScene else { return }
+		if Self.held != nil { return UIApplication.shared.requestSceneSessionDestruction(session, options: nil) }
+		Self.held = scene
+		let link = options.urlContexts.first?.url ?? options.userActivities.compactMap(page).first
+		if let link { stage == nil ? niLinkingLaunched([UIApplication.LaunchOptionsKey.url: link]) : niLinkingOpened(link) }
+		let made = UIWindow(windowScene: scene)
+		made.rootViewController = NeonController(rootView: NeonWindow())
+		made.makeKeyAndVisible()
+		window = made
+	}
+	func sceneDidDisconnect(_ scene: UIScene) { if Self.held === scene { Self.held = nil } }
+	func sceneDidBecomeActive(_ scene: UIScene) { niLinkingActive() }
+	func scene(_ scene: UIScene, openURLContexts links: Set<UIOpenURLContext>) { for link in links { niLinkingOpened(link.url) } }
+	func scene(_ scene: UIScene, continue activity: NSUserActivity) { if let link = page(activity) { niLinkingOpened(link) } }
+
+	private func page(_ activity: NSUserActivity) -> URL? { activity.activityType == NSUserActivityTypeBrowsingWeb ? activity.webpageURL : nil }
+}
+
+final class NeonController: UIHostingController<NeonWindow> {
+	static var style = UIStatusBarStyle.default { didSet { shown?.setNeedsStatusBarAppearanceUpdate() } }
+	static var hidesBar = false { didSet { shown?.setNeedsStatusBarAppearanceUpdate() } }
+	static weak var shown: NeonController?
+
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		Self.shown = self
+		view.backgroundColor = .black
+	}
+	override var preferredStatusBarStyle: UIStatusBarStyle { Self.style }
+	override var prefersStatusBarHidden: Bool { Self.hidesBar }
+}
+#else
 struct NeonApp: App {
-	var body: some Scene { WindowGroup { NeonWindow() } }
+	var body: some Scene { WindowGroup { NeonWindow().modifier(Dialogs()).modifier(Senses()).modifier(Life()) } }
 }
 @_cdecl("neonRun") func neonRun() { MainActor.assumeIsolated { NeonApp.main() } }
 
+// What the system tells the app of its state and its links.
+struct Life: ViewModifier {
+	@Environment(\.scenePhase) private var phase
+	func body(content: Content) -> some View {
+		content
+			.onChange(of: phase) {
+				if phase == .active { desk.shown = true }
+				desk.phase = phase == .active ? "active" : phase == .inactive ? "inactive" : "background"
+				neonAppEvent(0, desk.phase)
+			}
+			.onOpenURL { url in
+				if !desk.shown { desk.launchedBy = url.absoluteString }
+				neonAppEvent(4, url.absoluteString)
+			}
+	}
+}
+#endif
+
+// The program's root, once the window has a size.
+private(set) var stage: Model?
+
 // The program's window. It fills the screen and tells the program what the system covers of it.
 struct NeonWindow: View {
-	@State private var root: Model?
+	@State private var root = stage
 	@Environment(\.colorScheme) private var scheme
-	@Environment(\.scenePhase) private var phase
 	@Environment(\.displayScale) private var pixels
 	@Environment(\.dynamicTypeSize) private var letters
 
@@ -29,16 +99,6 @@ struct NeonWindow: View {
 			.background { GeometryReader { screen in Color.clear.onAppear { show(screen) }.onChange(of: Shape(screen)) { show(screen) } }.ignoresSafeArea(.keyboard) }
 			.background { FrameClock() }
 			.onChange(of: scheme) { neonScheme(scheme == .dark ? 1 : 0) }
-			.onChange(of: phase) {
-				if phase == .active { desk.shown = true }
-				desk.phase = phase == .active ? "active" : phase == .inactive ? "inactive" : "background"
-				neonAppEvent(0, desk.phase)
-			}
-			.modifier(Dialogs())
-			.onOpenURL { url in
-				if !desk.shown { desk.launchedBy = url.absoluteString }
-				neonAppEvent(4, url.absoluteString)
-			}
 			#if os(iOS)
 			.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
 				guard let root, let keys = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
@@ -55,7 +115,9 @@ struct NeonWindow: View {
 	private func show(_ screen: GeometryProxy) {
 		let edges = screen.safeAreaInsets
 		let size = CGSize(width: screen.size.width + edges.leading + edges.trailing, height: screen.size.height + edges.top + edges.bottom)
+		#if os(watchOS)
 		(desk.pixels, desk.letters, desk.screen) = (Double(pixels), letters.scale, size)
+		#endif
 		neonScheme(scheme == .dark ? 1 : 0)
 		neonSafeArea(Float(edges.top), Float(edges.trailing), Float(edges.bottom), Float(edges.leading))
 		if let root {
@@ -67,7 +129,7 @@ struct NeonWindow: View {
 		made.frame.size = size
 		made.isRoot = true
 		neonMount(Unmanaged.passRetained(made).toOpaque(), Float(size.width), Float(size.height))
-		root = made
+		(root, stage) = (made, made)
 	}
 }
 

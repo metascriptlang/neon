@@ -1,6 +1,10 @@
+#include "../native/app.h"
 #import "modules.h"
 #import <UIKit/UIKit.h>
 
+#if TARGET_OS_WATCH
+const char *niAccessibilityCommand(const char *name, const char *arg) { return niAppCall(name, arg); }
+#else
 const char *niAccessibilityCommand(const char *name, const char *arg) {
 	NSString *command = @(name);
 	if ([command isEqualToString:@"a11y.screenReader"]) return niAppReply(UIAccessibilityIsVoiceOverRunning() ? @"1" : @"0");
@@ -24,3 +28,4 @@ const char *niAccessibilityCommand(const char *name, const char *arg) {
 	NSLog(@"Neon niAppCall: unknown command %@", command);
 	abort();
 }
+#endif
