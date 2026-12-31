@@ -557,12 +557,13 @@ final class ScrollMatrixUITests: XCTestCase {
         keyboard(true)
         XCTAssertTrue(label(startingWith: "keyboard ").hasSuffix("focus yes"))
         report("keyboard-shown")
-        let start = one.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        // A place in the window: the drag takes card 1 off the screen, where a host need not hold it.
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: one.frame.midX, dy: one.frame.minY + one.frame.height * 0.3))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -120)))
         keyboard(false)
         report("keyboard-dragged")
 
-        let pull = one.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        let pull = start
         pull.press(forDuration: 0.05, thenDragTo: pull.withOffset(CGVector(dx: 0, dy: 200)))
         settle()
         let before = label(startingWith: "pressed ")
@@ -1272,11 +1273,11 @@ final class FlutterListsUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Mail 5")).firstMatch.exists, "a short swipe springs back")
         XCTAssertEqual(status(), "status opened Mail 4", "and neither dismisses nor presses")
 
-        let firstY = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Mail 1")).firstMatch.frame.minY
+        let firstY = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Mail 6")).firstMatch.frame.minY
         let scroll = rowPoint(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Mail 6")).firstMatch, 0.5)
         scroll.press(forDuration: 0.05, thenDragTo: scroll.withOffset(CGVector(dx: 0, dy: -200)))
         settle()
-        XCTAssertLessThan(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Mail 1")).firstMatch.frame.minY, firstY - 50, "a vertical drag over the rows scrolls the list")
+        XCTAssertLessThan(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Mail 6")).firstMatch.frame.minY, firstY - 50, "a vertical drag over the rows scrolls the list")
         XCTAssertEqual(status(), "status opened Mail 4", "the vertical drag dismissed nothing")
         report("scrolled")
 
