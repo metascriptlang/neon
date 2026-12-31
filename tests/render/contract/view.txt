@@ -109,6 +109,8 @@ View.focusable.member made +focusable=true | b: -focusable=true +focusable=false
 View.focusable.fixed made eval-w +focusable=false
 View.imeRect.fixed made +imeRect=1,2,3,4
 View.imeRect.live made +imeRect=5,2,3,4 | n: -imeRect=5,2,3,4 +imeRect=6,2,3,4
+View.imeRect.sometimes made +imeRect=1,2,3,4 | b: -imeRect=1,2,3,4 | back: +imeRect=1,2,3,4
+View.imeRect.absent made
 View.onTextInput.arrow made +onTextInput | events: arrow
 View.onTextInput.bare made +onTextInput | events: bare
 View.onTextInput.name made +onTextInput | events: noop

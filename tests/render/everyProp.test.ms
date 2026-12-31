@@ -130,7 +130,7 @@ test "every prop of View does what is recorded" {
 	importantForAccessibility: { no: "no", pick: b() ? "yes" : "no" },
 	accessibilityLabelledBy: { one: "x", list: "x , y", read: s() },
 	accessibilityActions: { fixed: [{ name: "a" }], live: [{ name: s() }] },
-	imeRect: { fixed: { x: 1, y: 2, width: 3, height: 4 }, live: { x: n(), y: 2, width: 3, height: 4 } },
+	imeRect: { fixed: { x: 1, y: 2, width: 3, height: 4 }, live: { x: n(), y: 2, width: 3, height: 4 }, sometimes: b() ? { x: 1, y: 2, width: 3, height: 4 } : null, absent: null },
 	ellipsizeMode: { head: "head", pick: b() ? "tail" : "middle" },
 	cellWidth: { eight: 8, read: n() },
 	cellWidths: { fixed: [1, 1] as uint8[] },

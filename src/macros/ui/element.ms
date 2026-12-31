@@ -1788,7 +1788,8 @@ export macro element(node: Node): Node {
 			const source = sourceOf(into, v);
 			push(into, call(boundBindAttr, [...lead, thunk(propCall(name, wire, readOf(source)))], a));
 		} else if (isLiteral(v) || !isReactiveExpr(v) || isFixed(v, false)) {
-			push(into, call(boundSetAttr, [...lead, propCall(name, wire, v)], a));
+			const said = propCall(name, wire, v);
+			push(into, call(unionHasNull(getType(said.callee).typExprReturn) ? boundWriteAttr : boundSetAttr, [...lead, said], a));
 		} else {
 			push(into, call(boundBindAttr, [...lead, thunk(propCall(name, wire, v))], a));
 		}
