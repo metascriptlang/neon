@@ -4,8 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Under the SwiftUI host alone (../swiftui/input.m), so that the UIKit host stays as it was: key presses, and a composition the
-// program's value and maxLength wait for.
+// Under the SwiftUI host alone (../swiftui/input.m), so that the UIKit host stays as it was: key presses, a composition the
+// program's value and maxLength wait for, and a padding counted once (UITextField takes the text rectangle for its own size and
+// for the placeholder's place).
 #ifndef NEON_SWIFTUI
 #define NEON_SWIFTUI 0
 #endif
@@ -140,11 +141,17 @@ static BOOL holdsValue(UIView<NeonComposing> *input, NSString *text) {
 
 - (CGRect)textRectForBounds:(CGRect)bounds { return UIEdgeInsetsInsetRect([super textRectForBounds:bounds], self.neonInsets); }
 - (CGRect)editingRectForBounds:(CGRect)bounds { return UIEdgeInsetsInsetRect([super editingRectForBounds:bounds], self.neonInsets); }
-- (CGRect)placeholderRectForBounds:(CGRect)bounds { return UIEdgeInsetsInsetRect([super placeholderRectForBounds:bounds], self.neonInsets); }
+- (CGRect)placeholderRectForBounds:(CGRect)bounds {
+	if (NEON_SWIFTUI) return [self textRectForBounds:bounds];
+	return UIEdgeInsetsInsetRect([super placeholderRectForBounds:bounds], self.neonInsets);
+}
 
 - (CGSize)sizeThatFits:(CGSize)size {
+	UIEdgeInsets insets = self.neonInsets;
+	if (NEON_SWIFTUI) self.neonInsets = UIEdgeInsetsZero;
 	CGSize fit = [super sizeThatFits:size];
-	return CGSizeMake(fit.width + self.neonInsets.left + self.neonInsets.right, fit.height + self.neonInsets.top + self.neonInsets.bottom);
+	self.neonInsets = insets;
+	return CGSizeMake(fit.width + insets.left + insets.right, fit.height + insets.top + insets.bottom);
 }
 
 - (void)neonChanged {
