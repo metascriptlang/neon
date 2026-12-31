@@ -50,6 +50,7 @@ final class Widget {
 	var offTint: Color?
 	var spins = true
 	var staysWhenStopped = false
+	var isGone: Bool { !spins && !staysWhenStopped }
 	var thumb: Color?
 }
 

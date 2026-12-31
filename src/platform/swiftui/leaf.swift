@@ -38,6 +38,7 @@ struct LeafView: View {
 
 	@ViewBuilder private var painted: some View {
 		switch (model.background, model.clips) {
+		case _ where model.widget?.isGone == true: Color.clear
 		case (let color?, _) where !model.whole: outline.fill(color)
 		case (nil, false): content
 		case (let color?, false): content.background(color, in: outline)
