@@ -5,6 +5,6 @@ when (js && !server) {
 
 export function focusOf(host: Host): ((node: HostNode, focused: boolean) => void) | null {
 	const own = host.features.focus;
-	when (js && !server) { if (own === null && host.features.page) { return domFocus; } }
+	when (js && !server) { if (own === null && host.features.page !== null) { return domFocus; } }
 	return own;
 }

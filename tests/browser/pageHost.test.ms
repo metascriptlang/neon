@@ -1,4 +1,4 @@
-import { Host, HostNode, mockHost, render } from "../../src/render/host";
+import { Host, HostNode, mockHost, mockNode, render } from "../../src/render/host";
 import { domHost, documentBody } from "../../src/platform/browser/dom";
 import { element } from "../../src/macros/ui/element";
 import { Pressable, Text, View } from "../../src/components/primitives";
@@ -10,6 +10,11 @@ import { setAttr } from "../../src/render/hostAttrs";
 import { setStyle } from "../../src/render/hostStyle";
 import { measureInWindowOf } from "../../src/render/hostMeasure";
 import { scrollToOf } from "../../src/render/hostScroll";
+import { resetCss } from "../../src/render/sheet";
+import { createStyles } from "../../src/macros/ui/style";
+import { Show } from "../../src/macros/ui/flow";
+import { createSignal } from "../../src/core/signal";
+import { flush } from "../../src/core/runtime";
 
 extern class PageStyle {
 	width: string;
@@ -17,6 +22,7 @@ extern class PageStyle {
 
 extern class PageNode {
 	style: PageStyle;
+	isConnected: boolean;
 	extern getAttribute(name: string): string | null;
 	extern querySelector(selector: string): PageNode;
 	extern appendChild(node: PageNode): void;
@@ -27,7 +33,13 @@ extern class PageNode {
 extern class document {
 	static extern createElement(tag: string): PageNode;
 	static body: PageNode;
+	static head: PageNode;
 }
+
+extern function display(n: PageNode): string from "getComputedStyle(#).display";
+extern function titles(): string from "[...document.head.querySelectorAll('title')].map((t) => t.textContent).join('|')";
+
+const looks = createStyles({ box: { width: 40 } });
 
 function mountPoint(): PageNode {
 	const at = document.createElement("div");
@@ -104,3 +116,83 @@ test "an Image says its size when it loads and names its fault when it cannot" {
 }
 
 extern function dispatch(node: PageNode, type: string): void from "((n, t) => { n.dispatchEvent(new Event(t)); })(#, #)";
+
+function takenOut(inside: PageNode, inner: () => void, press: () => void, pressed: () => number): void {
+	const at = mountPoint();
+	const [open, setOpen] = createSignal(true);
+	const outer = render(element(<view><Show when={open()}><view role="group" /></Show></view>), domHost(), at as unknown as HostNode);
+	try {
+		at.querySelector("[role=group]").appendChild(inside);
+		press();
+		if (pressed() !== 1) { throw new Error("before: pressed " + pressed().toString()); }
+		setOpen(false);
+		flush();
+		if (inside.isConnected) { throw new Error("the slot is still in the page"); }
+		setOpen(true);
+		flush();
+		at.querySelector("[role=group]").appendChild(inside);
+		press();
+		if (pressed() !== 2) { throw new Error("after the slot came back: pressed " + pressed().toString()); }
+	} finally { inner(); outer(); at.remove(); }
+}
+
+test "a second render's island hears its presses after the first render takes its slot out and puts it back" {
+	const inside = document.createElement("div");
+	let pressed = 0;
+	const inner = render(element(<Pressable onPress={(e: NeonEvent): void => { pressed += 1; }}><Text>in</Text></Pressable>), domHost(), inside as unknown as HostNode);
+	takenOut(inside, inner, (): void => { inside.querySelector("button").click(); }, (): number => pressed);
+}
+
+test "an island cloned from a template hears its presses after the first render takes its slot out and puts it back" {
+	const inside = document.createElement("div");
+	let pressed = 0;
+	const inner = render(element(<view><view role="button" onPress={(e: NeonEvent): void => { pressed += 1; }}><text>in</text></view></view>), domHost(), inside as unknown as HostNode);
+	takenOut(inside, inner, (): void => { inside.querySelector("[role=button]").click(); }, (): number => pressed);
+}
+
+test "a program that takes over setStyle is given the sheet's and the live styles too" {
+	const at = mountPoint();
+	const page = domHost();
+	const seen: string[] = [];
+	const own: Host = { ...page, features: { ...page.features, setStyle: (node: HostNode, style: Style): void => { seen.push(`${style.width}`); setStyle(page, node, style); } } };
+	const [w, setW] = createSignal(10);
+	const dispose = render(element(<view><view style={looks.box} /><view style={{ width: w() }} /></view>), own, at as unknown as HostNode);
+	setW(20);
+	flush();
+	dispose();
+	at.remove();
+	assert seen.includes("40") && seen.includes("20"), "setStyle saw " + seen.join(",");
+}
+
+test "a page host made after resetCss brings the base rules back" {
+	const at = mountPoint();
+	const one = render(element(<View><Text>x</Text></View>), domHost(), at as unknown as HostNode);
+	const before = display(at.querySelector("div"));
+	one();
+	resetCss();
+	const two = render(element(<View><Text>x</Text></View>), domHost(), at as unknown as HostNode);
+	const after = display(at.querySelector("div"));
+	two();
+	at.remove();
+	assert before === "flex" && after === before, "display before " + before + ", after " + after;
+}
+
+test "a title rendered into the page's head takes the earlier one's place and gives it back" {
+	const head = document.head as unknown as HostNode;
+	const first = render(element(<title>first</title>), domHost(), head);
+	const second = render(element(<title>second</title>), domHost(), head);
+	const both = titles();
+	second();
+	const left = titles();
+	first();
+	assert both.includes("second") && !both.includes("first"), "with both: " + both;
+	assert left.includes("first") && !left.includes("second"), "with one left: " + left;
+}
+
+test "a host that is not the page's and lacks a needed feature says which" {
+	const mock = mockHost();
+	const bare: Host = { ...mock, features: { ...mock.features, setAttr: null } };
+	let said = "";
+	try { setAttr(bare, mockNode("view") as unknown as HostNode, "role", "group"); } catch (e) { said = (e as Error).message; }
+	assert said.includes("setAttr"), "said: " + said;
+}

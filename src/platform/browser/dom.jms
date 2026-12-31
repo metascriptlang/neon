@@ -1,6 +1,6 @@
 import { onCleanup } from "../../core/cleanup";
 import { getOwner } from "../../core/runtime";
-import { Host, HostNode } from "../../render/hostTypes";
+import { Host, HostNode, PageHost } from "../../render/hostTypes";
 import { cssAt, cssIdAt, cssRuleCount, onCssChange, registerCss } from "../../render/sheet";
 import { RN_WEB_BASE_CSS, SHEET_ATTR, webBaseClass, webHtmlTag } from "../../render/web";
 import { createTag, isRegisteredTag, releaseTag } from "./domTags";
@@ -177,6 +177,10 @@ extern function markFreed(node: Node): void from "((n) => { n.__neonFreed = true
 
 extern function wasFreed(node: Node): boolean from "(#.__neonFreed === true)";
 
+export extern function madeOn(node: Node, page: PageHost): void from "((n, p) => { n.__neonPage = p; })(#, #)";
+
+extern function pageOf(node: Node): PageHost | null from "(#.__neonPage ?? null)";
+
 export extern class document {
 	static body: Node;
 	static head: Node;
@@ -205,6 +209,8 @@ let sheetAt: Map<string, number> = new Map<string, number>();
 let slotAt: number[] = [];
 
 let scratch: CssSheet | null = null;
+
+const registeredRules = new Map<string, boolean>();
 
 function servedIds(tag: Node): string[] {
 	const listed = tag.getAttribute(SHEET_ATTR) ?? "";
@@ -272,6 +278,7 @@ function flushSheet(slot: number): void {
 		sheetCss = [];
 		sheetAt = new Map<string, number>();
 		slotAt = [];
+		registeredRules.clear();
 	}
 	if (slot >= 0 && slot < slotAt.length) { writeGroup(sheet, slotAt[slot], cssAt(slot)); }
 	while (slotAt.length < count) {
@@ -303,8 +310,6 @@ export function liftedAt(t: number): void { lastPointerUp = t; }
 export let touchHeard: ((de: DomEvent) => void) | null = null;
 
 export function installTouchHeard(f: (de: DomEvent) => void): void { touchHeard = f; }
-
-const registeredRules = new Map<string, boolean>();
 
 const cleanups = new Map<Node, (() => void)[]>();
 
@@ -359,14 +364,16 @@ function releaseOne(el: Node): void {
 	}
 }
 
-function release(el: Node): void {
+// A node with no page of its own, as inside a clone, is its parent's.
+function release(el: Node, page: PageHost, above: PageHost | null): void {
+	const made = pageOf(el) ?? above;
 	let child = el.firstChild as Node | null;
 	while (child !== null) {
 		const next = (child as Node).nextSibling as Node | null;
-		release(child as Node);
+		release(child as Node, page, made);
 		child = next;
 	}
-	releaseOne(el);
+	if (made === null || made === page) { releaseOne(el); }
 }
 
 export function keep(el: Node, cleanup: () => void): void {
@@ -433,9 +440,10 @@ when (server) {
 		// swap that touches no node.
 		onCssChange(flushSheet);
 		flushSheet(-1);
+		const page = new PageHost();
 		return {
 			features: {
-				page: true,
+				page,
 				setAttr: null,
 				removeAttr: null,
 				setStyle: null,
@@ -446,7 +454,11 @@ when (server) {
 				scrollTo: null,
 				measureText: null,
 			},
-			createElement: createDomElement,
+			createElement: (tag: string): HostNode => {
+				const node = createDomElement(tag);
+				madeOn(node as unknown as Node, page);
+				return node;
+			},
 			createText: (s: string): HostNode => document.createTextNode(s) as unknown as HostNode,
 			setText: (node: HostNode, s: string): void => {
 				beforeWrite();
@@ -475,7 +487,7 @@ when (server) {
 			},
 			removeChild: (parent: HostNode, node: HostNode): void => {
 				beforeWrite();
-				release(node as unknown as Node);
+				release(node as unknown as Node, page, page);
 				markFreed(node as unknown as Node);
 				const el = parent as unknown as Node;
 				el.removeChild(headHooks !== null && el === (document.head as unknown as Node) ? (headHooks as HeadHooks).leave(node as unknown as Node) : node as unknown as Node);
@@ -489,7 +501,7 @@ when (server) {
 			release: (node: HostNode): void => {
 				if (wasFreed(node as unknown as Node)) { throw "release: the node was removed, and removeChild already freed it"; }
 				if ((shown(node as unknown as Node) as Node).parentNode !== null) { throw "release: the node still has a parent, and removeChild frees an attached node"; }
-				release(node as unknown as Node);
+				release(node as unknown as Node, page, page);
 				markFreed(node as unknown as Node);
 			},
 			nextSibling: (node: HostNode): HostNode | null => {
@@ -499,7 +511,9 @@ when (server) {
 				return held((node as unknown as Node).firstChild as Node | null) as unknown as HostNode;
 			},
 			cloneNode: (node: HostNode): HostNode => {
-				return (node as unknown as Node).cloneNode(true) as unknown as HostNode;
+				const copy = (node as unknown as Node).cloneNode(true);
+				madeOn(copy, page);
+				return copy as unknown as HostNode;
 			},
 		};
 	}

@@ -1,4 +1,4 @@
-import { Host, HostNode } from "./hostTypes";
+import { Host, HostNode, PageHost } from "./hostTypes";
 import { place, needsStartMarker } from "./reconcile";
 import { Computation } from "../core/types";
 import { getOwner, carriesId, getNextChildId } from "../core/runtime";
@@ -8,7 +8,11 @@ when (js && !server) {
 
 export function claimOf(host: Host): ((parent: HostNode, after: HostNode | null, tag: string) => HostNode | null) | null {
 	const own = host.features.claim;
-	when (js && !server) { if (own === null && host.features.page) { return domClaim; } }
+	when (js && !server) { const page = host.features.page;
+		if (own === null && page !== null) {
+			return (parent: HostNode, after: HostNode | null, tag: string): HostNode | null => domClaim(page as PageHost, parent, after, tag);
+		}
+	 }
 	return own;
 }
 

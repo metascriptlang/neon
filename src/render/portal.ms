@@ -14,7 +14,7 @@ when (js && !server) {
 
 export function overlayRootOf(host: Host): ((node: HostNode) => HostNode) | null {
 	const own = host.features.overlayRoot;
-	when (js && !server) { if (own === null && host.features.page) { return domOverlayRoot; } }
+	when (js && !server) { if (own === null && host.features.page !== null) { return domOverlayRoot; } }
 	return own;
 }
 

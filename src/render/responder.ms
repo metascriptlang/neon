@@ -10,7 +10,7 @@ when (js && !server) {
 
 export function setResponderOf(host: Host): ((node: HostNode | null, blockNativeResponder: boolean) => void) | null {
 	const own = host.features.setResponder;
-	when (js && !server) { if (own === null && host.features.page) { return domSetResponder; } }
+	when (js && !server) { if (own === null && host.features.page !== null) { return domSetResponder; } }
 	return own;
 }
 

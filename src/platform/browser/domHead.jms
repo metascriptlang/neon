@@ -25,13 +25,17 @@ function dropServedHead(): void {
 	}
 }
 
-export function domHeadRoot(node: HostNode): HostNode {
+export function installHeadCascade(): void {
 	installHead({
 		shown: (n: Node | null): Node | null => shownInHead(n),
 		held: (n: Node | null): Node | null => heldByHead(n),
 		enter: (n: Node): void => { enterHead(n); },
 		leave: (n: Node): Node => leaveHead(n),
 	});
+}
+
+export function domHeadRoot(node: HostNode): HostNode {
+	installHeadCascade();
 	dropServedHead();
 	return document.head as unknown as HostNode;
 }

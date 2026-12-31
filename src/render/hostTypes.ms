@@ -52,22 +52,27 @@ export interface VoidArea {
 
 // What a host does beside its structure. A program reaches each through a function of its own (setStyle, setAttr,
 // addEvent, scrollToOf and the others in the host*.ms files), so a page carries only the ones it names. On the page's
-// host they are all null and `page` is true: there the function calls the browser's own (src/platform/browser/dom*.jms).
+// host they are all null and `page` is set: there the function calls the browser's own (src/platform/browser/dom*.jms).
+// A program that lays its own over the page's host closes a feature by giving a function that does nothing, not `null`;
+// one that takes over setStyle is given every style write, the partial and the class ones too.
 when (js && !server) { export type Needed<F> = F | null; } else { export type Needed<F> = F; }
 
+// One domHost(). A node remembers the page that made it, so a render frees its own nodes and no other's.
+export class PageHost {}
+
 export interface HostFeatures {
-	page?: boolean;
+	page?: PageHost | null;
 	setAttr: Needed<(node: HostNode, name: string, value: string) => void>;
 	removeAttr: Needed<(node: HostNode, name: string) => void>;
 	setStyle: Needed<(node: HostNode, style: Style) => void>;
 	// Optional capability, like `cloneNode`: a host that can write ONE style
 	// property without touching the rest advertises it here (docs/STYLE.md §6).
-	// `null` means "no partial write" and src/render/host.ms folds the field into
+	// `null` means "no partial write" and src/render/bind.ms folds the field into
 	// the node's own Style and re-applies — same result, coarser.
 	setStyleProp: ((node: HostNode, name: string, value: StyleValue) => void) | null;
 	// Optional capability: a host with a stylesheet takes a shared style as a
 	// named rule plus a class instead of writing every field onto the node.
-	// `null` means "no stylesheet" (every native host) and src/render/host.ms
+	// `null` means "no stylesheet" (every native host) and src/render/bind.ms
 	// applies the fields through setStyle — same pixels, more writes. A node
 	// holds one sheet class: a new id replaces the last, and "" removes it.
 	setStyleClass: ((node: HostNode, id: string, css: string) => void) | null;
@@ -95,6 +100,8 @@ export interface HostFeatures {
 	// itself, and `spans` become nested Texts — the same text, a node per span.
 	paragraph?: ((host: Host, node: HostNode, before: HostNode | null, kids: NeonNode | null, spans: Accessor<TextSpan[]> | null) => void) | null;
 }
+
+export function lacks(feature: string): Error { return new Error(`this host has no ${feature}, and it is not the page's: give it one in \`features\``); }
 
 export interface Host {
 	createElement: (tag: string) => HostNode;

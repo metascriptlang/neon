@@ -8,7 +8,7 @@ when (js && !server) {
 
 export function headRootOf(host: Host): ((node: HostNode) => HostNode) | null {
 	const own = host.features.headRoot;
-	when (js && !server) { if (own === null && host.features.page) { return domHeadRoot; } }
+	when (js && !server) { if (own === null && host.features.page !== null) { return domHeadRoot; } }
 	return own;
 }
 

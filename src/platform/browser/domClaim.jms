@@ -1,9 +1,9 @@
-import { HostNode } from "../../render/hostTypes";
+import { HostNode, PageHost } from "../../render/hostTypes";
 import { IMAGE_TAG, webHtmlTag } from "../../render/web";
-import { Node, document, keep, needsInstall, presses, registerBase } from "./dom";
+import { Node, document, keep, madeOn, needsInstall, presses, registerBase } from "./dom";
 import { adoptTag, isRegisteredTag } from "./domTags";
 
-export function domClaim(parent: HostNode, after: HostNode | null, tag: string): HostNode | null {
+export function domClaim(page: PageHost, parent: HostNode, after: HostNode | null, tag: string): HostNode | null {
 	const el = parent as unknown as Node;
 	let next = (after === null ? el.firstChild : (after as unknown as Node).nextSibling) as Node | null;
 	while (next !== null && (next as Node).nodeType === 8 && (next as Node).data === "!") {
@@ -21,6 +21,7 @@ export function domClaim(parent: HostNode, after: HostNode | null, tag: string):
 		return blank as unknown as HostNode;
 	}
 	if (found.nodeType !== 1 || found.localName !== (tag === "image" ? IMAGE_TAG : webHtmlTag(tag))) { return null; }
+	madeOn(found, page);
 	if (tag === "pressable") {
 		presses.set(found, true);
 		keep(found, (): void => { presses.delete(found); });
