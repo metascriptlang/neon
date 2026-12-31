@@ -67,13 +67,18 @@ export function componentOf<P, D>(target: RouteDef<P, D>, make: (props: RouteSec
 	return (props: RouteSectionProps<Map<string, string>, unknown>): NeonNode => make(sectionProps<P, D>(target, props));
 }
 
-export enum RouteNavigator {
+enum LevelKind {
 	Stack,
 	Tabs,
 }
 
-export const Stack: RouteNavigator = RouteNavigator.Stack;
-export const Tabs: RouteNavigator = RouteNavigator.Tabs;
+export interface RouteNavigator {
+	kind: LevelKind;
+	open: (seat: Seat) => Level;
+}
+
+export const Stack: RouteNavigator = { kind: LevelKind.Stack, open: openStack };
+export const Tabs: RouteNavigator = { kind: LevelKind.Tabs, open: openTabs };
 
 export interface RouteRef {
 	node: RouteNode;
@@ -136,7 +141,7 @@ function initialOf(config: RouteConfig, children: RouteConfig[], ids: int32[]): 
 	const initial = config.initial;
 	if (initial === null) { return -1; }
 	const wanted = initial as string;
-	if (config.navigator === null || config.navigator as RouteNavigator !== RouteNavigator.Stack) {
+	if (!within(config.navigator, LevelKind.Stack)) {
 		throw new Error("routing: " + labelOf(config) + " names an initial route, which only a Stack takes");
 	}
 	for (let i = 0; i < children.length; i += 1) {
@@ -154,7 +159,7 @@ function initialOf(config: RouteConfig, children: RouteConfig[], ids: int32[]): 
 function backBehaviorOf(config: RouteConfig): BackBehavior {
 	const behavior = config.backBehavior;
 	if (behavior === null) { return "firstRoute"; }
-	if (config.navigator === null || config.navigator as RouteNavigator !== RouteNavigator.Tabs) {
+	if (!within(config.navigator, LevelKind.Tabs)) {
 		throw new Error("routing: " + labelOf(config) + " names a backBehavior, which only Tabs take");
 	}
 	if (behavior as BackBehavior === "initialRoute") {
@@ -186,8 +191,8 @@ function readOptions(options: ScreenOptions | (() => ScreenOptions) | null): Scr
 	return options as ScreenOptions;
 }
 
-function within(parent: RouteNavigator | null, navigator: RouteNavigator): boolean {
-	return parent !== null && parent as RouteNavigator === navigator;
+function within(parent: RouteNavigator | null, kind: LevelKind): boolean {
+	return parent !== null && (parent as RouteNavigator).kind === kind;
 }
 
 function compile(configs: RouteConfig[], views: RouteView[], ids: int32[], parent: RouteNavigator | null): RouteEntry[] {
@@ -222,9 +227,9 @@ function compile(configs: RouteConfig[], views: RouteView[], ids: int32[], paren
 			navigator: config.navigator,
 			initial: -1,
 			backBehavior: backBehaviorOf(config),
-			presentation: presentationOf(config, within(parent, RouteNavigator.Stack)),
+			presentation: presentationOf(config, within(parent, LevelKind.Stack)),
 			resolveOnReload: config.resolveOnReload ?? false,
-			options: optionsOf(config, within(parent, RouteNavigator.Tabs)),
+			options: optionsOf(config, within(parent, LevelKind.Tabs)),
 			children: [],
 			label: labelOf(config),
 		};
@@ -358,12 +363,6 @@ function follow(tree: RouteTree, address: string, absent: RouteNode[] | null = n
 	);
 }
 
-enum LevelKind {
-	Slot,
-	Stack,
-	Tabs,
-}
-
 interface Stop {
 	route: int32;
 	visit: int32;
@@ -390,11 +389,24 @@ interface Place {
 	level: Level | null;
 }
 
+interface Seat {
+	routes: Routes;
+	owner: int32;
+	parent: string;
+	chain: MatchedRoute[] | null;
+	depth: int32;
+	from: Stop;
+	seeding: Seeding;
+	serializer: WebKeySerializer<Stop>;
+	factory: (configuration: Accessor<Stop>, active: Accessor<boolean>) => Place;
+}
+
 interface Level {
-	kind: LevelKind;
 	stack: ChildStack<Stop, Place> | null;
-	pages: ChildPages<Stop, Place> | null;
-	visit: (at: int32) => void;
+	active: () => NavigationChild<Stop, Place>;
+	step: (target: Target, depth: int32) => Walked;
+	view: (render: (child: NavigationChild<Stop, Place>) => NeonNode) => NeonNode;
+	frame: (inner: NeonNode, laidOut: NeonNode | null, steer: Steer) => NeonNode;
 	owner: WebNavigationOwner;
 	dispose: Dispose;
 }
@@ -478,16 +490,6 @@ function childrenOf(routes: Routes, owner: int32): int32[] {
 	return owner < 0 ? routes.roots : routes.views[owner].children;
 }
 
-function kindOf(routes: Routes, owner: int32): LevelKind {
-	if (owner < 0) { return LevelKind.Slot; }
-	const navigator = routes.views[owner].navigator;
-	if (navigator === null) { return LevelKind.Slot; }
-	return match (navigator as RouteNavigator) {
-		RouteNavigator.Stack => LevelKind.Stack,
-		RouteNavigator.Tabs => LevelKind.Tabs,
-	};
-}
-
 function defaultChild(routes: Routes, owner: int32): int32 {
 	if (owner >= 0 && routes.views[owner].initial >= 0) { return routes.views[owner].initial; }
 	const none = new Map<string, string>();
@@ -559,6 +561,11 @@ function seedStops(
 	return [defaultStop(routes, initial, parent, from.intent), target];
 }
 
+function ownerOf(place: Place): WebNavigationOwner | null {
+	const level = place.level;
+	return level === null ? null : (level as Level).owner;
+}
+
 function createLevel(
 	routes: Routes,
 	owner: int32,
@@ -568,108 +575,140 @@ function createLevel(
 	from: Stop,
 	seeding: Seeding,
 ): Level {
-	const kind = kindOf(routes, owner);
-	const serializer = stopSerializer(routes);
-	const factory = (configuration: Accessor<Stop>, active: Accessor<boolean>): Place => {
-		return placeOf(routes, configuration(), seeding);
+	const seat: Seat = {
+		routes, owner, parent, chain, depth, from, seeding,
+		serializer: stopSerializer(routes),
+		factory: (configuration: Accessor<Stop>, active: Accessor<boolean>): Place => placeOf(routes, configuration(), seeding),
 	};
-	const nested = (place: Place): WebNavigationOwner | null => {
-		const level = place.level;
-		return level === null ? null : (level as Level).owner;
-	};
-	if (kind === LevelKind.Tabs) {
-		const items: Stop[] = [];
-		let selectedIndex: int32 = 0;
-		const children = childrenOf(routes, owner);
-		for (let i = 0; i < children.length; i += 1) {
-			const id = children[i];
-			if (chain !== null && idOf(routes, (chain as MatchedRoute[])[depth].node) === id) {
-				items.push(seedStops(routes, owner, parent, chain, depth, from, seeding)[0]);
-				selectedIndex = i as int32;
-			} else {
-				items.push(defaultStop(routes, id, parent, from.intent));
-			}
-		}
-		const pages = createChildPages<Stop, Place>({ items, selectedIndex }, stopKey, factory);
-		const behavior = routes.views[owner].backBehavior;
-		let visits: int32[] = [selectedIndex];
-		const visit = (at: int32): void => {
-			const kept: int32[] = [];
-			for (const seen of visits) {
-				if (seen !== at) { kept.push(seen); }
-			}
-			kept.push(at);
-			visits = kept;
-		};
-		const web = childPagesWebNavigation<Stop, Place>(pages, serializer, {
-			pathMapper: (page: NavigationChild<Stop, Place>): string | null => page.configuration().part,
-			parametersMapper: (page: NavigationChild<Stop, Place>): QueryParams | null => {
-				const stop = page.configuration();
-				return leafView(routes, stop) ? stop.search : null;
-			},
-			childSelector: (child: NavigationChild<Stop, Place>): WebNavigationOwner | null => {
-				return nested(child.instance);
-			},
-			visited: (current: ChildPages<Stop, Place>): int32[] => {
-				const at = current.selectedIndex();
-				if (behavior === "history") { return visits; }
-				return behavior === "none" || at === 0 ? [at] : [0, at];
-			},
-		});
-		const node = webNavigationNode<Pages<Stop>>({
-			serializer: web.serializer,
-			history: web.history,
-			onBeforeNavigate: web.onBeforeNavigate,
-			navigate: (keys: Pages<Stop>[]): void => {
-				const restored: int32[] = [];
-				for (const key of keys) {
-					if (key.selectedIndex >= 0) { restored.push(key.selectedIndex); }
-				}
-				visits = restored;
-				web.navigate(keys);
-			},
-		});
-		return {
-			kind,
-			stack: null,
-			pages,
-			visit,
-			owner: { webNavigation: node },
-			dispose: (): void => pages.dispose(),
-		};
-	}
-	const stack = createChildStack<Stop, Place>(
-		seedStops(routes, owner, parent, chain, depth, from, seeding),
-		stopKey,
-		factory,
-	);
-	const web = childStackWebNavigation<Stop, Place>(stack, serializer, {
-		pathMapper: (child: NavigationChild<Stop, Place>): string | null => child.configuration().part,
-		parametersMapper: (child: NavigationChild<Stop, Place>): QueryParams | null => {
-			const stop = child.configuration();
-			return leafView(routes, stop) ? stop.search : null;
-		},
-		childSelector: (child: NavigationChild<Stop, Place>): WebNavigationOwner | null => {
-			return nested(child.instance);
-		},
-	});
+	const navigator = owner < 0 ? null : routes.views[owner].navigator;
+	return navigator === null ? openSlot(seat) : (navigator as RouteNavigator).open(seat);
+}
+
+function laidOutOr(inner: NeonNode, laidOut: NeonNode | null, steer: Steer): NeonNode {
+	return laidOut ?? inner;
+}
+
+function openSlot(seat: Seat): Level {
+	const stack = stackOf(seat);
 	return {
-		kind,
-		stack,
-		pages: null,
-		visit: (at: int32): void => {},
-		owner: { webNavigation: webNavigationNode<Stop>(web) },
+		stack: null,
+		active: (): NavigationChild<Stop, Place> => stack.active(),
+		step: (target: Target, depth: int32): Walked => stackStep(seat.routes, stack, target, depth),
+		view: (render: (child: NavigationChild<Stop, Place>) => NeonNode): NeonNode => renderStackTop<Stop, Place>(stack, render),
+		frame: laidOutOr,
+		owner: stackOwner(seat, stack),
 		dispose: (): void => stack.dispose(),
 	};
 }
 
-function activeChild(level: Level): NavigationChild<Stop, Place> {
-	if (level.kind === LevelKind.Tabs) {
-		const selected = (level.pages as ChildPages<Stop, Place>).selected();
-		if (selected === null) { throw new Error("routing: a tab level has no selected page"); }
-		return selected as NavigationChild<Stop, Place>;
+function openStack(seat: Seat): Level {
+	const stack = stackOf(seat);
+	const routes = seat.routes;
+	return {
+		stack,
+		active: (): NavigationChild<Stop, Place> => stack.active(),
+		step: (target: Target, depth: int32): Walked => stackStep(routes, stack, target, depth),
+		view: (render: (child: NavigationChild<Stop, Place>) => NeonNode): NeonNode => {
+			return renderStack<Stop, Place>(stack, render, (child: NavigationChild<Stop, Place>): boolean => {
+				return routes.views[untrack((): Stop => child.configuration()).route].presentation === "transparentModal";
+			});
+		},
+		frame: laidOutOr,
+		owner: stackOwner(seat, stack),
+		dispose: (): void => stack.dispose(),
+	};
+}
+
+function stackOf(seat: Seat): ChildStack<Stop, Place> {
+	return createChildStack<Stop, Place>(
+		seedStops(seat.routes, seat.owner, seat.parent, seat.chain, seat.depth, seat.from, seat.seeding),
+		stopKey,
+		seat.factory,
+	);
+}
+
+function stackOwner(seat: Seat, stack: ChildStack<Stop, Place>): WebNavigationOwner {
+	const web = childStackWebNavigation<Stop, Place>(stack, seat.serializer, {
+		pathMapper: (child: NavigationChild<Stop, Place>): string | null => child.configuration().part,
+		parametersMapper: (child: NavigationChild<Stop, Place>): QueryParams | null => {
+			const stop = child.configuration();
+			return leafView(seat.routes, stop) ? stop.search : null;
+		},
+		childSelector: (child: NavigationChild<Stop, Place>): WebNavigationOwner | null => ownerOf(child.instance),
+	});
+	return { webNavigation: webNavigationNode<Stop>(web) };
+}
+
+function openTabs(seat: Seat): Level {
+	const { routes, owner, parent, chain, depth, from, seeding, serializer, factory } = seat;
+	const items: Stop[] = [];
+	let selectedIndex: int32 = 0;
+	const children = childrenOf(routes, owner);
+	for (let i = 0; i < children.length; i += 1) {
+		const id = children[i];
+		if (chain !== null && idOf(routes, (chain as MatchedRoute[])[depth].node) === id) {
+			items.push(seedStops(routes, owner, parent, chain, depth, from, seeding)[0]);
+			selectedIndex = i as int32;
+		} else {
+			items.push(defaultStop(routes, id, parent, from.intent));
+		}
 	}
-	return (level.stack as ChildStack<Stop, Place>).active();
+	const pages = createChildPages<Stop, Place>({ items, selectedIndex }, stopKey, factory);
+	const behavior = routes.views[owner].backBehavior;
+	let visits: int32[] = [selectedIndex];
+	const visit = (at: int32): void => {
+		const kept: int32[] = [];
+		for (const seen of visits) {
+			if (seen !== at) { kept.push(seen); }
+		}
+		kept.push(at);
+		visits = kept;
+	};
+	const web = childPagesWebNavigation<Stop, Place>(pages, serializer, {
+		pathMapper: (page: NavigationChild<Stop, Place>): string | null => page.configuration().part,
+		parametersMapper: (page: NavigationChild<Stop, Place>): QueryParams | null => {
+			const stop = page.configuration();
+			return leafView(routes, stop) ? stop.search : null;
+		},
+		childSelector: (child: NavigationChild<Stop, Place>): WebNavigationOwner | null => {
+			return ownerOf(child.instance);
+		},
+		visited: (current: ChildPages<Stop, Place>): int32[] => {
+			const at = current.selectedIndex();
+			if (behavior === "history") { return visits; }
+			return behavior === "none" || at === 0 ? [at] : [0, at];
+		},
+	});
+	const node = webNavigationNode<Pages<Stop>>({
+		serializer: web.serializer,
+		history: web.history,
+		onBeforeNavigate: web.onBeforeNavigate,
+		navigate: (keys: Pages<Stop>[]): void => {
+			const restored: int32[] = [];
+			for (const key of keys) {
+				if (key.selectedIndex >= 0) { restored.push(key.selectedIndex); }
+			}
+			visits = restored;
+			web.navigate(keys);
+		},
+	});
+	return {
+		stack: null,
+		active: (): NavigationChild<Stop, Place> => {
+			const selected = pages.selected();
+			if (selected === null) { throw new Error("routing: a tab level has no selected page"); }
+			return selected as NavigationChild<Stop, Place>;
+		},
+		step: (target: Target, at: int32): Walked => tabStep(routes, pages, visit, target, at),
+		view: (render: (child: NavigationChild<Stop, Place>) => NeonNode): NeonNode => renderPages<Stop, Place>(pages, render),
+		frame: (inner: NeonNode, laidOut: NeonNode | null, steer: Steer): NeonNode => {
+			const framed = laidOut ?? tabsFrame(inner);
+			const list: TabList = { tabs: tabTriggers(routes, pages, steer) };
+			return <TabsContext value={list}>{framed}</TabsContext>;
+		},
+		owner: { webNavigation: node },
+		dispose: (): void => pages.dispose(),
+	};
 }
 
 function freeVisit(stops: Stop[], route: int32, path: string, skip: int32): int32 {
@@ -718,46 +757,56 @@ function walkLeaf(stop: Stop, target: Target, write: (next: Stop) => void): Walk
 	return hashOnly ? Walked.HashOnly : Walked.Changed;
 }
 
-function walk(routes: Routes, level: Level, target: Target, depth: int32): Walked {
+function tabStep(
+	routes: Routes,
+	pages: ChildPages<Stop, Place>,
+	visit: (at: int32) => void,
+	target: Target,
+	depth: int32,
+): Walked {
 	const chain = target.chain;
 	const route = idOf(routes, chain[depth].node);
 	const leaf = depth === chain.length - 1;
 	const seed = target.seed;
 	const routePath = leaf ? seed : chain[depth].path;
-	if (level.kind === LevelKind.Tabs) {
-		const pages = level.pages as ChildPages<Stop, Place>;
-		const current = pages.pages();
-		let at: int32 = -1;
-		for (let i = 0; i < current.items.length; i += 1) {
-			if (current.items[i].route === route) { at = i as int32; }
-		}
-		if (at < 0) { throw new Error("routing: a tab level has no page for a matched route"); }
-		const page = current.items[at];
-		if (page.path !== routePath) {
-			const items = current.items.slice(0);
-			items[at] = stopOf(routes, chain, depth, target.search, target.hash, seed, 0, target.intent);
-			level.visit(at);
-			pages.navigate((previous: Pages<Stop>): Pages<Stop> => ({ items, selectedIndex: at }));
-			return Walked.Changed;
-		}
-		const switched = at !== current.selectedIndex;
-		if (switched) {
-			level.visit(at);
-			pages.select(at);
-		}
-		if (leaf) {
-			const left = walkLeaf(page, target, (next: Stop): void => {
-				const items = current.items.slice(0);
-				items[at] = next;
-				pages.navigate((previous: Pages<Stop>): Pages<Stop> => ({ items, selectedIndex: at }));
-			});
-			return switched ? Walked.Changed : left;
-		}
-		const child = untrack((): NavigationChild<Stop, Place> => pages.items()[at]);
-		const below = walk(routes, child.instance.level as Level, target, depth + 1);
-		return switched ? Walked.Changed : below;
+	const current = pages.pages();
+	let at: int32 = -1;
+	for (let i = 0; i < current.items.length; i += 1) {
+		if (current.items[i].route === route) { at = i as int32; }
 	}
-	const stack = level.stack as ChildStack<Stop, Place>;
+	if (at < 0) { throw new Error("routing: a tab level has no page for a matched route"); }
+	const page = current.items[at];
+	if (page.path !== routePath) {
+		const items = current.items.slice(0);
+		items[at] = stopOf(routes, chain, depth, target.search, target.hash, seed, 0, target.intent);
+		visit(at);
+		pages.navigate((previous: Pages<Stop>): Pages<Stop> => ({ items, selectedIndex: at }));
+		return Walked.Changed;
+	}
+	const switched = at !== current.selectedIndex;
+	if (switched) {
+		visit(at);
+		pages.select(at);
+	}
+	if (leaf) {
+		const left = walkLeaf(page, target, (next: Stop): void => {
+			const items = current.items.slice(0);
+			items[at] = next;
+			pages.navigate((previous: Pages<Stop>): Pages<Stop> => ({ items, selectedIndex: at }));
+		});
+		return switched ? Walked.Changed : left;
+	}
+	const child = untrack((): NavigationChild<Stop, Place> => pages.items()[at]);
+	const below = (child.instance.level as Level).step(target, depth + 1);
+	return switched ? Walked.Changed : below;
+}
+
+function stackStep(routes: Routes, stack: ChildStack<Stop, Place>, target: Target, depth: int32): Walked {
+	const chain = target.chain;
+	const route = idOf(routes, chain[depth].node);
+	const leaf = depth === chain.length - 1;
+	const seed = target.seed;
+	const routePath = leaf ? seed : chain[depth].path;
 	const stops = stack.configurations();
 	const top = stops[stops.length - 1];
 	if (top.route === route && top.path === routePath) {
@@ -765,7 +814,7 @@ function walk(routes: Routes, level: Level, target: Target, depth: int32): Walke
 			return walkLeaf(top, target, (next: Stop): void => stack.replaceCurrent(next));
 		}
 		const child = untrack((): NavigationChild<Stop, Place> => stack.active());
-		return walk(routes, child.instance.level as Level, target, depth + 1);
+		return (child.instance.level as Level).step(target, depth + 1);
 	}
 	const skip: int32 = target.replace ? (stops.length - 1) as int32 : -1;
 	const next = stopOf(
@@ -797,7 +846,7 @@ function targetOf(resolved: Resolved, replace: boolean, intent: PreloadIntent): 
 function leafStop(root: Level): Stop {
 	let level = root;
 	while (true) {
-		const child = activeChild(level);
+		const child = level.active();
 		const nested = child.instance.level;
 		if (nested === null) { return child.configuration(); }
 		level = nested as Level;
@@ -809,7 +858,7 @@ function matchOf(routes: Routes, root: Level): RouteMatch {
 	const chain: MatchedRoute[] = [];
 	let level = root;
 	while (true) {
-		const child = activeChild(level);
+		const child = level.active();
 		const stop = child.configuration();
 		chain.push({ node: routes.views[stop.route].node, path: stop.path, params: stop.params });
 		const nested = child.instance.level;
@@ -942,7 +991,7 @@ export class Router {
 				if (settled.ok) { this.current.set(settled.value); }
 			},
 		};
-		const body = levelView(this.routes, this.root, steer, null);
+		const body = this.root.view((child: NavigationChild<Stop, Place>): NeonNode => placeView(this.routes, child, steer, null));
 		return (host: Host, parent: HostNode, before: HostNode | null): void => {
 			this.owner = getOwner();
 			body(host, parent, before);
@@ -967,7 +1016,7 @@ export class Router {
 		let walked = Walked.Unchanged;
 		this.missed = null;
 		this.group((): void => {
-			walked = walk(this.routes, this.root, targetOf(resolved, replace, intent), 0);
+			walked = this.root.step(targetOf(resolved, replace, intent), 0);
 			this.current.set(resolved);
 		}, visit);
 		return walked;
@@ -1308,30 +1357,18 @@ function tabTrigger(
 				return;
 			}
 			const nested = child.instance.level;
-			if (nested === null || (nested as Level).kind !== LevelKind.Stack) { return; }
+			if (nested === null || (nested as Level).stack === null) { return; }
 			const stack = (nested as Level).stack as ChildStack<Stop, Place>;
 			if (untrack((): Stop[] => stack.configurations()).length > 1) { steer.popToRoot(stack); }
 		},
 	};
 }
 
-function tabTriggers(routes: Routes, level: Level, steer: Steer): Accessor<TabTrigger[]> {
-	const pages = level.pages as ChildPages<Stop, Place>;
+function tabTriggers(routes: Routes, pages: ChildPages<Stop, Place>, steer: Steer): Accessor<TabTrigger[]> {
 	return mapArray<NavigationChild<Stop, Place>, TabTrigger>(
 		(): NavigationChild<Stop, Place>[] => pages.items(),
 		(child: NavigationChild<Stop, Place>, at: Accessor<number>): TabTrigger => tabTrigger(routes, pages, child, at, steer),
 	);
-}
-
-function levelView(routes: Routes, level: Level, steer: Steer, parent: RouteScope | null): NeonNode {
-	const render = (child: NavigationChild<Stop, Place>): NeonNode => placeView(routes, child, steer, parent);
-	return match (level.kind) {
-		LevelKind.Slot => renderStackTop<Stop, Place>(level.stack as ChildStack<Stop, Place>, render),
-		LevelKind.Stack => renderStack<Stop, Place>(level.stack as ChildStack<Stop, Place>, render, (child: NavigationChild<Stop, Place>): boolean => {
-			return routes.views[untrack((): Stop => child.configuration()).route].presentation === "transparentModal";
-		}),
-		LevelKind.Tabs => renderPages<Stop, Place>(level.pages as ChildPages<Stop, Place>, render),
-	};
 }
 
 function tabsFrame(inner: NeonNode): NeonNode {
@@ -1364,19 +1401,10 @@ function placeView(routes: Routes, child: NavigationChild<Stop, Place>, steer: S
 		body = mountLater(component as RouteComponent, { params: stop.params, location, data }, steer, stop.intent);
 	} else {
 		const level = child.instance.level as Level;
-		const inner = levelView(routes, level, steer, scope);
-		if (layout !== null) {
-			body = createComponent<LayoutProps>(layout as (props: LayoutProps) => NeonNode, { children: inner });
-		} else if (level.kind === LevelKind.Tabs) {
-			body = tabsFrame(inner);
-		} else {
-			body = inner;
-		}
-		if (level.kind === LevelKind.Tabs) {
-			const list: TabList = { tabs: tabTriggers(routes, level, steer) };
-			const framed = body;
-			body = <TabsContext value={list}>{framed}</TabsContext>;
-		}
+		const inner = level.view((below: NavigationChild<Stop, Place>): NeonNode => placeView(routes, below, steer, scope));
+		const laidOut = layout === null ? null
+			: createComponent<LayoutProps>(layout as (props: LayoutProps) => NeonNode, { children: inner });
+		body = level.frame(inner, laidOut, steer);
 	}
 	return <RouteContext value={scope}>{body}</RouteContext>;
 }
