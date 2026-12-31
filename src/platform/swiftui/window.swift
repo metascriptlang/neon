@@ -97,6 +97,7 @@ struct NeonWindow: View {
 			}
 		}
 			.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+			.background(.black)
 			.ignoresSafeArea()
 			// Outside ignoresSafeArea, inside which every inset reads as zero.
 			.background { GeometryReader { screen in Color.clear.onAppear { show(screen) }.onChange(of: Shape(screen)) { show(screen) } }.ignoresSafeArea(.keyboard) }
