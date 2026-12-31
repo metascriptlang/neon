@@ -4,6 +4,7 @@ import { spanParagraph } from "../../render/spanHost";
 import { Accessor, createSignal, untrack } from "../../core/signal";
 import { usePixelRatio } from "../../api/dimensions";
 import { Dispose } from "../../core/types";
+import { exit } from "std/process";
 import { MeasureRect, MeasureError } from "../../render/hostTypes";
 import { NeonEvent, neonEvent } from "../../render/event";
 import { extractResponderTerminal } from "../../render/responder";
@@ -1943,9 +1944,18 @@ function declaredStatusBar(): void {
 	}
 }
 
+const EXIT_MOUNT_THREW: int32 = 1;
+
+// The platform calls this through C, which hands a throw to nobody; a test's bridge returns it to runApp's caller.
 function mountApp(): void {
-	declaredStatusBar();
-	mountInto(mainRoot, createNativeHost());
+	try {
+		declaredStatusBar();
+		mountInto(mainRoot, createNativeHost());
+	} catch (e) {
+		when (testBuild) { throw e; }
+		console.error("neon: the app threw while it mounted: " + e.message);
+		exit(EXIT_MOUNT_THREW);
+	}
 	when (hcr || testBuild) {
 		setDevDriver({
 			host: "native",

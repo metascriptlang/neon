@@ -181,5 +181,11 @@ if [ "$(uname)" = Darwin ]; then
 	expect_macos_app bundleMacosApp "NeonSwitch NeonSwitchControl NeonIndicator NeonModal NeonWebView NeonWebKitView NeonScriptProxy NeonVideo NeonCamera NeonPhotoCapture NeonSvgView NeonSvgCanvas" "niSwitchCreate niIndicatorCreate niModalCreate niWebViewCreate niVideoCreate niCameraCreate niSvgCreate" "AVKit CoreMedia"
 	expect_native_modules bundleMacosApp "platform/native/host" "$voidModules platform/ion/audio"
 	expect_size bundleMacosApp native 1916928
+	NO_COLOR=1 "$MSC" build --output="$bundles/throwing" tests/apps/throwingMacosApp.ms >/dev/null 2>&1
+	said=$("$bundles/throwing" 2>&1); code=$?
+	case "$code:$said" in
+	1:*"threw while it mounted: no storage on this host"*) echo "ok   an app that throws while it mounts says so and ends" ;;
+	*) echo "FAIL an app that throws while it mounts: exit $code, said: $(echo "$said" | head -c 300)"; fail=1 ;;
+	esac
 fi
 exit $fail
