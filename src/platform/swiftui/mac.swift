@@ -36,7 +36,7 @@ struct RootPlane: View {
 	}
 }
 
-private var roots: [RootView] = []
+var roots: [RootView] = []
 func rootView(of m: Model) -> RootView? { roots.first { m.isIn($0.model) } }
 private var pressed: RootView?
 

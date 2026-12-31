@@ -287,8 +287,10 @@ private let empty = strdup("")!
 	#if os(iOS)
 	case "statusBarStyle": NeonController.style = text == "light-content" ? .lightContent : text == "dark-content" ? .darkContent : .default
 	case "statusBarHidden": NeonController.hidesBar = text == "true"
-	case "statusBarTranslucent", "statusBarBackgroundColor": break // Android's
 	#endif
+	// UIKit's and AppKit's hosts have nothing for these either.
+	case "accessibilityLiveRegion", "accessibilityLabelledBy", "importantForAccessibility", "focusable", "nativeID", "androidRipple", "class": break
+	case let prop where prop.hasPrefix("statusBar"): break
 	case let other: unwritten("prop " + other)
 	}
 }
