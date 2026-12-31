@@ -3,7 +3,7 @@ import { Style } from "../render/style";
 import { Accessor, accessor, createSignal, untrack } from "../core/signal";
 import { NeonNode } from "../render/node";
 import { Host, HostNode } from "../render/hostTypes";
-import { BasedTag, Wire } from "../render/hostTag";
+import { BasedElement, NoKids, Wire } from "../render/hostTag";
 import { bindAttr } from "../render/bind";
 import { setAttr } from "../render/hostAttrs";
 import { addEvent } from "../render/hostEvents";
@@ -116,4 +116,4 @@ export function loadingImage(tag: string, props: ImageHeldProps, wire: Wire, kid
 	};
 }
 
-export const Image: BasedTag<"image", ImageProps, ImageHeldProps> = { tag: "image", held: loadingImage, base: imageRole };
+export function Image(props: ImageProps): BasedElement<"image", ImageHeldProps, NoKids> { return { tag: "image", held: loadingImage, base: imageRole }; }

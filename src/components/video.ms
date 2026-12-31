@@ -5,7 +5,7 @@ import { Accessor } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
 import { Host, HostNode } from "../render/hostTypes";
 import { NeonNode } from "../render/node";
-import { HeldTag, Wire } from "../render/hostTag";
+import { HeldElement, NoKids, Wire } from "../render/hostTag";
 import { applyRef, bindAttr, bindStyleAll } from "../render/bind";
 import { place } from "../render/reconcile";
 import { AccessibilityProps } from "./primitives";
@@ -224,4 +224,4 @@ export function playingVideo(tag: string, props: VideoHeldProps, wire: Wire, kid
 	};
 }
 
-export const Video: HeldTag<"video", VideoProps, VideoHeldProps> = { tag: "video", held: playingVideo };
+export function Video(props: VideoProps): HeldElement<"video", VideoHeldProps, NoKids> { return { tag: "video", held: playingVideo }; }

@@ -15,3 +15,7 @@ export function addEvent(host: Host, node: HostNode, name: string, handler: (e: 
 	}
 	own(node, name, handler);
 }
+
+// Gives a handler chosen by a condition its type, which the condition's branches cannot say.
+export function handlerOf(handler: ((e: NeonEvent) => void) | null): ((e: NeonEvent) => void) | null { return handler; }
+export function takenBy<T, R>(take: (value: T) => R, value: T | null): T | null { return value; }

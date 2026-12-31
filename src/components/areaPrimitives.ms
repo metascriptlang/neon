@@ -1,5 +1,5 @@
 import { Accessor } from "../core/signal";
-import { HostTag } from "../render/hostTag";
+import { HostElement } from "../render/hostTag";
 import { TextHeldProps, TextProps, ViewHeldProps, ViewProps, heldText, respondingView } from "./primitives";
 
 export { ImeRect } from "./primitives";
@@ -12,6 +12,6 @@ export interface GridTextProps extends TextProps {
 
 export interface TextClientProps extends ViewProps {}
 
-export const GridText: HostTag<"text", GridTextProps, TextHeldProps> = { tag: "text", held: heldText };
+export function GridText(props: GridTextProps): HostElement<"text", TextHeldProps> { return { tag: "text", held: heldText }; }
 
-export const TextClient: HostTag<"view", TextClientProps, ViewHeldProps> = { tag: "view", held: respondingView };
+export function TextClient(props: TextClientProps): HostElement<"view", ViewHeldProps> { return { tag: "view", held: respondingView }; }

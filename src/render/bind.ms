@@ -189,6 +189,7 @@ export function applyStaticStyle(host: Host, node: HostNode, s: Style): void {
 	} else if (isServer()) {
 		setStyle(host, node, mediaResolve(s));
 	} else { mediaFollow(host, node, s); }
+	settleClaims(s);
 }
 
 // One effect re-applying the whole style (reactive variant selection, layered

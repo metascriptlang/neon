@@ -65,3 +65,5 @@ export function viewGrab(handle: ViewRef | null): RefFn | null {
 export function viewMount(handle: ViewRef | null, node: NeonNode): NeonNode {
 	return handle === null ? node : (handle as ViewRef).mount(node);
 }
+
+export function viewRefOf(take: ((handle: ViewHandle) => void) | null): ((handle: ViewHandle) => void) | null { return take; }

@@ -8,7 +8,7 @@ import { Host, HostNode } from "../../render/hostTypes";
 import { NeonNode, VAttr, hostElement, dynAttr } from "../../render/node";
 import { bindAttr, bindStyleAll } from "../../render/bind";
 import { place } from "../../render/reconcile";
-import { HeldTag, Wire } from "../../render/hostTag";
+import { HeldElement, Wire } from "../../render/hostTag";
 import { AccessibilityProps, ViewHandle, stringAttr } from "../primitives";
 import { SvgScene, encodeScene, sceneChanged, sceneHost } from "./scene";
 import { setAttr } from "../../render/hostAttrs";
@@ -434,4 +434,4 @@ export function sceneView(tag: string, props: SvgHeldProps, wire: Wire, kids: Ne
 	};
 }
 
-export const Svg: HeldTag<"svg", SvgProps, SvgHeldProps> = { tag: "svg", held: sceneView };
+export function Svg(props: SvgProps): HeldElement<"svg", SvgHeldProps> { return { tag: "svg", held: sceneView }; }

@@ -3,7 +3,7 @@ import { Style } from "../render/style";
 import { Accessor } from "../core/signal";
 import { NeonNode, addEvents } from "../render/node";
 import { Host, HostNode } from "../render/hostTypes";
-import { BasedTag, Wire } from "../render/hostTag";
+import { BasedElement, NoKids, Wire } from "../render/hostTag";
 import { addEvent } from "../render/hostEvents";
 import { place } from "../render/reconcile";
 import { ResponderHandlers } from "../render/responder";
@@ -54,4 +54,4 @@ export function changingSwitch(tag: string, props: SwitchHeldProps, wire: Wire, 
 	};
 }
 
-export const Switch: BasedTag<"switch", SwitchProps, SwitchHeldProps> = { tag: "switch", held: changingSwitch, base: keepTouch };
+export function Switch(props: SwitchProps): BasedElement<"switch", SwitchHeldProps, NoKids> { return { tag: "switch", held: changingSwitch, base: keepTouch }; }

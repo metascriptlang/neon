@@ -71,13 +71,18 @@ test "a part nobody writes is there under another name, and a written prop repla
 	assert root.children[0].children[2].style!.width === 20 && root.children[0].children[3].style!.width === 36;
 }
 
-test "a ref list and a ref replaced after the tag was made reach a ScrollView as a View's do" {
+interface NoProps {}
+function Paned(props: NoProps): NeonNode {
+	return element(<ScrollView ref={[(h: ScrollViewHandle): void => { log += "one;"; }, (h: ScrollViewHandle): void => { log += "two;"; }]} />);
+}
+
+test "a ScrollView keeps the ref it was made with, and a ref list reaches each of its refs" {
 	log = "";
 	let take: ((h: ScrollViewHandle) => void) | null = (h: ScrollViewHandle): void => { log += "took;"; };
 	const kept = element(<Parts.Pane ref={take} />);
 	take = null;
 	shown(kept);
-	shown(element(<ScrollView ref={[(h: ScrollViewHandle): void => { log += "one;"; }, (h: ScrollViewHandle): void => { log += "two;"; }]} />));
+	shown(element(<Paned />));
 	assert log === "took;one;two;", log;
 }
 

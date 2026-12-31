@@ -4,7 +4,7 @@ import { Accessor, createSignal } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
 import { Host, HostNode } from "../render/hostTypes";
 import { NeonNode } from "../render/node";
-import { HeldTag, Wire } from "../render/hostTag";
+import { HeldElement, NoKids, Wire } from "../render/hostTag";
 import { applyRef, bindAttr, bindStyleAll } from "../render/bind";
 import { place } from "../render/reconcile";
 import { AccessibilityProps } from "./primitives";
@@ -167,7 +167,7 @@ export function liveCamera(tag: string, props: CameraViewHeldProps, wire: Wire, 
 	};
 }
 
-export const CameraView: HeldTag<"camera", CameraViewProps, CameraViewHeldProps> = { tag: "camera", held: liveCamera };
+export function CameraView(props: CameraViewProps): HeldElement<"camera", CameraViewHeldProps, NoKids> { return { tag: "camera", held: liveCamera }; }
 
 export class Camera {
 	static async requestCameraPermissionsAsync(): Promise<PermissionResponse> {

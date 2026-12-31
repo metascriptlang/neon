@@ -15,7 +15,7 @@ import { Host, HostNode, VoidArea, TextSpan } from "../render/hostTypes";
 import { paragraphChildren } from "../render/paragraph";
 import { VoidAreaHandle } from "../render/voidAreaHandle";
 import { applyRef, bindAttr, bindStyleAll } from "../render/bind";
-import { HeldTag, HostTag, Wire } from "../render/hostTag";
+import { HeldElement, HostElement, NoKids, Wire } from "../render/hostTag";
 import { place } from "../render/reconcile";
 import { ViewHandle, ViewRef, viewGrab, viewMount, viewRef } from "../render/viewHandle";
 import { AccessibilityAction, AccessibilityLiveRegion, AccessibilityRole, AccessibilityState, AccessibilityValue, AndroidRipple, AutoCapitalize, EllipsizeMode, ImeRect, ImportantForAccessibility, KeyboardDismissMode, KeyboardShouldPersistTaps, KeyboardType, MaintainVisibleContentPosition, ReturnKeyType, Role, TextSelection, accessibilityActionsText, accessibilityStateTokens, accessibilityValueText, cellDigits, labelledByIds } from "./props";
@@ -328,7 +328,7 @@ function insideResponder(entry: ResponderEntry | null, kids: NeonNode): NeonNode
 	return entry === null ? kids : ResponderParent.provider({ value: accessor((): ResponderEntry | null => entry), children: kids });
 }
 
-export const View: HostTag<"view", ViewProps, ViewHeldProps> = { tag: "view", held: respondingView };
+export function View(props: ViewProps): HostElement<"view", ViewHeldProps> { return { tag: "view", held: respondingView }; }
 
 export interface TextHeldProps {
 	// Neon's own, for terminals and editors: every grapheme takes this many points, on the Void host only.
@@ -380,7 +380,7 @@ export function heldText(tag: string, props: TextHeldProps, wire: Wire, kids: Ne
 	};
 }
 
-export const Text: HostTag<"text", TextProps, TextHeldProps> = { tag: "text", held: heldText };
+export function Text(props: TextProps): HostElement<"text", TextHeldProps> { return { tag: "text", held: heldText }; }
 
 function pressEntry(host: Host, pressability: Pressability): ResponderEntry {
 	const entry = new ResponderEntry(pressability.responderHandlers(), parentResponder());
@@ -491,7 +491,7 @@ export function pressing(tag: string, props: PressableHeldProps, wire: Wire, kid
 	};
 }
 
-export const Pressable: HeldTag<"pressable", PressableProps, PressableHeldProps> = { tag: "pressable", held: pressing };
+export function Pressable(props: PressableProps): HeldElement<"pressable", PressableHeldProps> { return { tag: "pressable", held: pressing }; }
 
 export interface ScrollToOptions {
 	x?: number | null;
@@ -626,7 +626,7 @@ export function scrollingView(tag: string, props: ScrollViewHeldProps, wire: Wir
 	};
 }
 
-export const ScrollView: HeldTag<"scrollview", ScrollViewProps, ScrollViewHeldProps> = { tag: "scrollview", held: scrollingView };
+export function ScrollView(props: ScrollViewProps): HeldElement<"scrollview", ScrollViewHeldProps> { return { tag: "scrollview", held: scrollingView }; }
 
 export class TextInputHandle extends ElementHandle {
 	private host: Host;
@@ -738,7 +738,7 @@ export function heldInput(tag: string, props: TextInputHeldProps, wire: Wire, ki
 	};
 }
 
-export const TextInput: HostTag<"textinput", TextInputProps, TextInputHeldProps> = { tag: "textinput", held: heldInput };
+export function TextInput(props: TextInputProps): HostElement<"textinput", TextInputHeldProps, NoKids> { return { tag: "textinput", held: heldInput }; }
 
 interface VoidProps extends AccessibilityProps {
 	style?: Accessor<Style> | null;

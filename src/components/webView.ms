@@ -5,7 +5,7 @@ import { Accessor } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
 import { Host, HostNode } from "../render/hostTypes";
 import { NeonNode } from "../render/node";
-import { HeldTag, Wire } from "../render/hostTag";
+import { HeldElement, NoKids, Wire } from "../render/hostTag";
 import { applyRef, bindAttr, bindStyleAll } from "../render/bind";
 import { place } from "../render/reconcile";
 import { AccessibilityProps } from "./primitives";
@@ -339,4 +339,4 @@ export function browsingView(tag: string, props: WebViewHeldProps, wire: Wire, k
 	};
 }
 
-export const WebView: HeldTag<"webview", WebViewProps, WebViewHeldProps> = { tag: "webview", held: browsingView };
+export function WebView(props: WebViewProps): HeldElement<"webview", WebViewHeldProps, NoKids> { return { tag: "webview", held: browsingView }; }

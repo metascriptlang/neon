@@ -3,7 +3,7 @@ import { Style, layerStyles } from "../render/style";
 import { Accessor } from "../core/signal";
 import { NeonNode } from "../render/node";
 import { Host, HostNode } from "../render/hostTypes";
-import { BasedTag, Wire } from "../render/hostTag";
+import { BasedElement, NoKids, Wire } from "../render/hostTag";
 import { bindStyleAll } from "../render/bind";
 import { setAttr } from "../render/hostAttrs";
 import { setStyle } from "../render/hostStyle";
@@ -55,4 +55,4 @@ export function sizedIndicator(tag: string, props: ActivityIndicatorHeldProps, w
 	};
 }
 
-export const ActivityIndicator: BasedTag<"activityindicator", ActivityIndicatorProps, ActivityIndicatorHeldProps> = { tag: "activityindicator", held: sizedIndicator, base: smallIndicator };
+export function ActivityIndicator(props: ActivityIndicatorProps): BasedElement<"activityindicator", ActivityIndicatorHeldProps, NoKids> { return { tag: "activityindicator", held: sizedIndicator, base: smallIndicator }; }
