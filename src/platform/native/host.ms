@@ -35,6 +35,7 @@ when (neonSwiftUI && !testBuild) {
 	import "../swiftui/library";
 } else when (ios) {
 	@compile("../ios/bridge.m", "-fobjc-arc");
+	@compile("../ios/input.m", "-fobjc-arc");
 	@compile("../apple/fontFace.m", "-fobjc-arc");
 	@compile("../ios/layerTracks.m", "-fobjc-arc");
 	@compile("../ios/css.m", "-fobjc-arc");

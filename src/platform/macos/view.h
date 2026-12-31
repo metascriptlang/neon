@@ -30,6 +30,7 @@ void neonEmitControl(int32_t tag, int phase, NSString *value, float width, float
 void neonRequireRoot(const char *what);
 NeonView *neonRootInWindow(NSWindow *window);
 void neonUnimplemented(const char *what);
+void neonFail(const char *message);
 NSColor *neonCssColor(NSString *css);
 
 #endif
