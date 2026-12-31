@@ -4,6 +4,9 @@
 #include "../native/app.h"
 #include "../native/loop.h"
 #include "glue.h"
+#if TARGET_OS_OSX
+#include "../macos/handoff.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +28,16 @@ static void invoke(msClosure c) {
 	else ((void (*)(void))c.fn)();
 }
 
+#if TARGET_OS_OSX
+// Ion's window runs the program's loop, once a frame (src/platform/macos/ion.ms).
+static msClosure s_requester;
+static BOOL s_asked, s_inFrame, s_wanted;
+static void wake(void) {
+	if (s_asked || s_inFrame || !s_requester.fn) return;
+	s_asked = YES;
+	invoke(s_requester);
+}
+#else
 static void pump(CFRunLoopTimerRef timer, void *info) {
 	(void)timer;
 	(void)info;
@@ -58,19 +71,14 @@ static void loopStart(void) {
 	CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
 	CFRelease(source);
 }
+static void wake(void) { if (s_timer) CFRunLoopTimerSetNextFireDate(s_timer, CFAbsoluteTimeGetCurrent()); }
+#endif
 
 static void call(msClosure c) {
 	if (!c.fn) return;
 	invoke(c);
 	neonSettle();
-	if (s_timer) CFRunLoopTimerSetNextFireDate(s_timer, CFAbsoluteTimeGetCurrent());
-}
-
-void neonMount(void *container, float width, float height) {
-	s_container = container;
-	s_width = width;
-	s_height = height;
-	call(s_mount);
+	wake();
 }
 
 void neonResize(float width, float height) {
@@ -127,12 +135,12 @@ void neonFrame(double untilShownMs) {
 }
 double niFrameTime(void) { return s_frameTime; }
 
-void neonTouch(int32_t tag, int32_t phase, float x, float y) {
+void neonTouch(int32_t tag, int32_t phase, float x, float y, double timeMs) {
 	s_touched.tag = tag;
 	s_touched.phase = phase;
 	s_touched.x = x;
 	s_touched.y = y;
-	s_touched.time = NSProcessInfo.processInfo.systemUptime * 1000.0;
+	s_touched.time = timeMs;
 	call(s_touch);
 }
 
@@ -159,7 +167,71 @@ void neonControl(int32_t tag, int32_t phase, const char *value, float w, float h
 }
 
 void niRegisterApp(msClosure mount) { s_mount = mount; }
-int niRunApp(void) { loopStart(); return 0; }
+#if TARGET_OS_OSX
+static void requireRoot(const char *what) {
+	if (s_container) return;
+	fprintf(stderr, "neon swiftui host: %s before nimAttach\n", what);
+	abort();
+}
+int niRunApp(void) {
+	requireRoot("niRunApp");
+	call(s_mount);
+	return 0;
+}
+void *nimAttach(void *parent, float scale, float width, float height) {
+	void *root = neonOpenRoot(parent, scale, width, height);
+	if (s_container) return root;
+	s_container = root;
+	s_width = width;
+	s_height = height;
+	return root;
+}
+void nimDetach(void *root) { neonCloseRoot(root); }
+void nimResize(void *root, float scale, float width, float height) {
+	neonSizeRoot(root, scale, width, height);
+	if (root != s_container) return wake();
+	s_width = width;
+	s_height = height;
+	call(s_resize);
+}
+void nimFrame(double timeMs) {
+	requireRoot("nimFrame");
+	s_frameTime = timeMs;
+	s_asked = NO;
+	s_inFrame = YES;
+	if (s_wanted) {
+		s_wanted = NO;
+		if (s_frame.fn) invoke(s_frame);
+	}
+	if (s_loop.fn) invoke(s_loop);
+	else niLoopRun();
+	s_inFrame = NO;
+	neonSettle();
+	if (s_wanted) wake();
+}
+int niRequestFrame(void) {
+	if (!s_requester.fn) return 0;
+	s_wanted = YES;
+	wake();
+	return 1;
+}
+void nimSetFrameRequester(msClosure requester) { s_requester = requester; }
+int nimStoredAccessibility(const char *name, const char *value) { return neonCountStored(name, value); }
+int nimLayoutsBuilt(void) { return 0; } // SwiftUI lays its text out itself and tells no count.
+void nimShutdown(void) { if (s_teardown.fn) invoke(s_teardown); }
+#else
+int niRunApp(void) {
+	loopStart();
+	neonRun();
+	return 0;
+}
+void neonMount(void *container, float width, float height) {
+	s_container = container;
+	s_width = width;
+	s_height = height;
+	call(s_mount);
+}
+#endif
 void niSetTouchHandler(msClosure handler) { s_touch = handler; }
 void niSetResizeHandler(msClosure handler) { s_resize = handler; }
 void niSetScrollHandler(msClosure handler) { s_scroll = handler; }
@@ -199,7 +271,5 @@ float niLastControlHeight(void) { return s_controlled.h; }
 
 // Not written yet: each says so once, or answers "nothing".
 static void missing(const char *what) { fprintf(stderr, "neon swiftui host: %s is not written yet\n", what); }
-void niSetResponder(void *view, int block) { (void)view; (void)block; }
-void niClearResponder(void) {}
 void niAccessibilityFocus(void *view) { (void)view; missing("accessibility focus"); }
 void niSetAppEventResult(int result) { (void)result; }

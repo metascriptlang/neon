@@ -1,4 +1,4 @@
-when (macos) {
+when (macos && !neonSwiftUI) {
 	import "../native/loop.h";
 	@compile("./bridge.m", "-fobjc-arc");
 	@compile("../apple/fontFace.m", "-fobjc-arc");

@@ -1,0 +1,182 @@
+import SwiftUI
+
+struct LeafView: View {
+	let model: Model
+
+	var body: some View {
+		let _ = model.drawn
+		turned
+	}
+
+	@ViewBuilder private var turned: some View {
+		if model.isTurned {
+			described
+				.scaleEffect(model.scale)
+				.rotationEffect(.degrees(model.degrees))
+				.opacity(model.opacity)
+				.offset(model.shift)
+		} else {
+			described
+		}
+	}
+
+	@ViewBuilder private var described: some View {
+		if model.speaks || model.pressable {
+			spoken
+				.accessibilityHidden(model.hidden)
+				.accessibilityLabel(Text(verbatim: model.label ?? model.field?.placeholder ?? model.text))
+				.accessibilityHint(Text(verbatim: model.hint ?? ""))
+				.accessibilityValue(Text(verbatim: (model.state.filter { $0 != "selected" && $0 != "disabled" }.map(String.init) + (model.value.isEmpty ? [] : [model.value])).joined(separator: ", ")))
+				.accessibilityAddTraits(traits)
+		} else {
+			painted
+		}
+	}
+
+	@ViewBuilder private var spoken: some View {
+		#if os(watchOS)
+		painted
+		#else
+		if model.pressable {
+			painted.accessibilityElement(children: .combine).accessibilityAction { for phase: Int32 in [0, 1, 2] { touch(phase) } }
+		} else {
+			painted
+		}
+		#endif
+	}
+
+	private var traits: AccessibilityTraits {
+		var all: AccessibilityTraits = switch model.role {
+		case "header", "heading": .isHeader
+		case "button", "imagebutton", "checkbox", "radio", "tab", "togglebutton", "combobox", "menuitem": .isButton
+		case "link": .isLink
+		case "image", "img": .isImage
+		case "search": .isSearchField
+		case "text", "summary": .isStaticText
+		case "progressbar": .updatesFrequently
+		default: []
+		}
+		if model.state.contains("selected") { _ = all.insert(.isSelected) }
+		return all
+	}
+
+	private var outline: RoundedRectangle { RoundedRectangle(cornerRadius: model.radius, style: .circular) }
+
+	@ViewBuilder private var painted: some View {
+		switch (model.background, model.clips) {
+		case (let color?, _) where !model.whole: outline.fill(color)
+		case (nil, false): content
+		case (let color?, false): content.background(color, in: outline)
+		case (nil, true): content.clipShape(outline)
+		case (let color?, true): content.background(color).clipShape(outline)
+		}
+	}
+
+	// One view in every case: Placed pairs the views with the models in order, so an empty one would shift all after it.
+	@ViewBuilder private var content: some View {
+		switch model.kind {
+		case .text:
+			words
+				.font(Font(model.native))
+				.foregroundStyle(model.color)
+				.multilineTextAlignment(model.align)
+				.lineLimit(model.lines)
+				.truncationMode(model.ellipsis)
+				.fixedSize(horizontal: false, vertical: true)
+				.frame(maxWidth: model.align == .leading ? nil : .infinity, alignment: Alignment(horizontal: model.align.edge, vertical: .top))
+		case .image:
+			if let picture = model.image {
+				resized(Image(decorative: picture.pixels, scale: 1, orientation: picture.orientation))
+					.blur(radius: model.blur, opaque: model.blur > 0)
+					.frame(width: model.frame.width, height: model.frame.height)
+					.clipShape(outline)
+					.contentShape(outline)
+			} else {
+				Color.clear
+			}
+		case .scroll:
+			// A ScrollView draws and takes touches past its frame, up to the edge of the screen.
+			ScrollerView(model: model).frame(width: model.frame.width, height: model.frame.height).clipped().contentShape(Rectangle())
+		case .input:
+			FieldView(model: model, field: model.field!)
+		case .toggle:
+			SwitchView(model: model, widget: model.widget!)
+		case .spinner:
+			if model.widget!.spins { ProgressView().tint(model.widget!.tint ?? .gray) } else { Color.clear }
+		#if os(watchOS)
+		case .view where model.pressable:
+			Button { touch(2) } label: { Plane(model: model).contentShape(Rectangle()) }
+				.buttonStyle(PressStyle { touch($0 ? 0 : 1) })
+		#endif
+		case .foreign:
+			#if os(watchOS)
+			Color.clear
+			#else
+			ForeignView(view: model.foreign!)
+			#endif
+		case .view where model.modal != nil:
+			ModalView(model: model, modal: model.modal!)
+		case .view:
+			if model.whole { Plane(model: model) } else { Color.clear }
+		}
+	}
+
+	// On a watch a stretch with a tag is a link, so that the system finds the tap in the text.
+	private var words: some View {
+		if model.runs.isEmpty { return AnyView(Text(verbatim: model.text)) }
+		var all = AttributedString()
+		for run in model.runs {
+			var part = AttributedString(run.text)
+			part.swiftUI.font = Font(run.font)
+			part.swiftUI.foregroundColor = run.color ?? model.color
+			if run.underlined { part.swiftUI.underlineStyle = .single }
+			if run.struck { part.swiftUI.strikethroughStyle = .single }
+			#if os(watchOS)
+			if run.tag != 0 { part.link = URL(string: "neon-span:\(run.tag)") }
+			#endif
+			all += part
+		}
+		#if os(watchOS)
+		return AnyView(Text(all).environment(\.openURL, OpenURLAction { link in
+			guard link.scheme == "neon-span", let tag = Int32(link.absoluteString.dropFirst("neon-span:".count)) else { return .systemAction }
+			for phase: Int32 in [0, 1, 2] { model.touch(phase, tag) }
+			return .handled
+		}))
+		#else
+		return AnyView(Text(all))
+		#endif
+	}
+
+	@ViewBuilder private func resized(_ image: Image) -> some View {
+		switch model.resizes {
+		case "contain": image.resizable().scaledToFit()
+		case "stretch": image.resizable()
+		case "repeat": image.resizable(resizingMode: .tile)
+		case "center": image
+		default: image.resizable().scaledToFill()
+		}
+	}
+
+	private func touch(_ phase: Int32) { model.touch(phase, model.tag) }
+}
+
+extension TextAlignment {
+	var edge: HorizontalAlignment { self == .center ? .center : self == .trailing ? .trailing : .leading }
+}
+
+extension Model {
+	// A press with no finger to say where: at the middle.
+	func touch(_ phase: Int32, _ tag: Int32) {
+		let place = placeInWindow(self) ?? .zero
+		neonTouch(tag, phase, Float(place.midX), Float(place.midY), ProcessInfo.processInfo.systemUptime * 1000)
+	}
+}
+
+#if os(watchOS)
+struct PressStyle: ButtonStyle {
+	let changed: (Bool) -> Void
+	func makeBody(configuration: Configuration) -> some View {
+		configuration.label.onChange(of: configuration.isPressed) { _, down in changed(down) }
+	}
+}
+#endif

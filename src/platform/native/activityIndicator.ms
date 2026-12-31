@@ -10,7 +10,7 @@ when (ios && !neonSwiftUI) {
 } else when (android) {
 	androidLibrary("../android/activityIndicator");
 	@compile("../android/widgets.c");
-} else when (macos && !testBuild) {
+} else when (macos && !testBuild && !neonSwiftUI) {
 	import "../macos/library";
 	@compile("../macos/activityIndicator.m", "-fobjc-arc");
 } else when (windows && !testBuild) {

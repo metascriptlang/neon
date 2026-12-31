@@ -2,10 +2,23 @@
 #define NEON_SWIFTUI_GLUE_H
 
 #include <stdint.h>
+#include <TargetConditionals.h>
 #include "../apple/fontFace.h"
+#ifdef __OBJC__
+#if TARGET_OS_OSX
+#import <AppKit/AppKit.h>
+void neonForeignTag(NSView *view, int32_t tag);
+void neonForeignProp(NSView *view, const char *name, const char *value);
+void neonForeignRelease(NSView *view);
+#elif TARGET_OS_IOS
+#import <UIKit/UIKit.h>
+void neonForeignTag(UIView *view, int32_t tag);
+void neonForeignProp(UIView *view, const char *name, const char *value);
+void neonForeignRelease(UIView *view);
+#endif
+#endif
 
-// What neonHost.swift calls. Everything runs on the main thread.
-void MsMain(void);
+// What the Swift files call. Everything runs on the main thread.
 void neonMount(void *container, float width, float height);
 void neonResize(float width, float height);
 // Points the system covers at each edge; may come before neonMount.
@@ -16,14 +29,24 @@ void neonKeyboard(float covered);
 void neonScheme(int32_t dark);
 // The frame niRequestFrame asked for, and how long until it shows.
 void neonFrame(double untilShownMs);
-void neonTouch(int32_t tag, int32_t phase, float x, float y);
+// Points in the window; the time counts from the system's start.
+void neonTouch(int32_t tag, int32_t phase, float x, float y, double timeMs);
 void neonScrolled(int32_t tag, int32_t phase, float x, float y, float w, float h, float contentW, float contentH);
 // A kind of src/platform/native/app.h.
 void neonAppEvent(int32_t kind, const char *value);
 void neonControl(int32_t tag, int32_t phase, const char *value, float w, float h);
 
-// What neonHost.swift gives back: called when the program has finished a turn.
+// What the Swift files give back. neonSettle runs when the program has finished a turn.
 void neonSettle(void);
+#if TARGET_OS_OSX
+void *neonOpenRoot(void *parent, float scale, float width, float height);
+void neonSizeRoot(void *root, float scale, float width, float height);
+void neonCloseRoot(void *root);
+int32_t neonCountStored(const char *name, const char *value);
+#else
+// Runs the app, and returns when it has ended.
+void neonRun(void);
+#endif
 
 // Answers a command of src/platform/native/appServices.ms with a string the caller frees.
 char *neonAppCall(const char *name, const char *arg);

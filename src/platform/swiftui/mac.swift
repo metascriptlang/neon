@@ -1,0 +1,122 @@
+#if os(macOS)
+import SwiftUI
+
+// A Neon root in a window of Ion's (src/platform/macos/ion.ms): SwiftUI fills it above Ion's own view. It answers for a
+// point only where a Neon node lies, so that a click elsewhere reaches Ion's view and a web view under it.
+final class RootView: NSHostingView<RootPlane> {
+	let model: Model
+	init(_ model: Model, _ frame: CGRect) {
+		self.model = model
+		super.init(rootView: RootPlane(model: model))
+		self.frame = frame
+		autoresizingMask = [.width, .height]
+		sizingOptions = []
+	}
+	required init(rootView: RootPlane) { fatalError("neon swiftui host: a root is made with its model") }
+	required init?(coder: NSCoder) { nil }
+
+	override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets() }
+	override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+	override func hitTest(_ point: NSPoint) -> NSView? {
+		let local = convert(point, from: superview)
+		guard bounds.contains(local), hit(model, local) != nil else { return nil }
+		return super.hitTest(point) ?? self
+	}
+}
+
+struct RootPlane: View {
+	let model: Model
+	@Environment(\.colorScheme) private var scheme
+	var body: some View {
+		ZStack(alignment: .topLeading) { Plane(model: model) }
+			.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+			.onChange(of: scheme) { neonScheme(scheme == .dark ? 1 : 0) }
+	}
+}
+
+private var roots: [RootView] = []
+private var pressed: RootView?
+
+// Sees each mouse event before the view it is for, and leaves it to that view.
+private let mouse: Any? = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
+	let time = event.timestamp * 1000
+	if event.type == .leftMouseDown {
+		guard let root = roots.first(where: { $0.window === event.window }), root.under(event) else { return event }
+		let at = root.place(event)
+		if touchBegan(root.model, at, time) != nil { pressed = root }
+	} else if let root = pressed {
+		let at = root.place(event)
+		if event.type == .leftMouseDragged { touchMoved(at, time) } else {
+			pressed = nil
+			touchEnded(at, time, cancelled: false)
+		}
+	}
+	return event
+}
+
+// Escape asks the topmost Modal to close, as a phone's back gesture does.
+private let escape: Any? = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+	guard event.keyCode == 53, let root = roots.first(where: { $0.window === event.window }),
+		let modal = root.model.children.last(where: { $0.modal != nil }), modal.tag != 0 else { return event }
+	modal.tell(7, "")
+	return nil
+}
+
+// A timer or an answer from the network may change nodes with no frame asked for: they are settled before SwiftUI draws.
+private let settler: CFRunLoopObserver = {
+	let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .min) { _, _ in neonSettle() }!
+	CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+	return observer
+}()
+
+private extension RootView {
+	func place(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
+	func under(_ event: NSEvent) -> Bool {
+		guard let frame = window?.contentView?.superview, let view = frame.hitTest(event.locationInWindow) else { return false }
+		return view.isDescendant(of: self)
+	}
+}
+
+@_cdecl("neonOpenRoot") func neonOpenRoot(_ parent: UnsafeMutableRawPointer, _ scale: Float, _ width: Float, _ height: Float) -> UnsafeMutableRawPointer {
+	_ = (mouse, escape, settler)
+	let above = Unmanaged<NSView>.fromOpaque(parent).takeUnretainedValue(), made = Model(.view)
+	made.frame.size = CGSize(width: CGFloat(width), height: CGFloat(height))
+	made.isRoot = true
+	let root = RootView(made, above.bounds)
+	neonScheme(NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1 : 0)
+	if roots.isEmpty { (desk.pixels, desk.screen) = (Double(scale), made.frame.size) }
+	above.addSubview(root)
+	roots.append(root)
+	return Unmanaged.passUnretained(made).toOpaque()
+}
+@_cdecl("neonSizeRoot") func neonSizeRoot(_ root: UnsafeMutableRawPointer, _ scale: Float, _ width: Float, _ height: Float) {
+	let m = model(root)
+	m.frame.size = CGSize(width: CGFloat(width), height: CGFloat(height))
+	m.placed &+= 1
+	if roots.first?.model === m { (desk.pixels, desk.screen) = (Double(scale), m.frame.size) }
+}
+@_cdecl("neonCloseRoot") func neonCloseRoot(_ root: UnsafeMutableRawPointer) {
+	guard let at = roots.firstIndex(where: { $0.model === model(root) }) else { fatalError("neon swiftui host: nimDetach on a root that is not open") }
+	if pressed === roots[at] {
+		pressed = nil
+		touchEnded(.zero, ProcessInfo.processInfo.systemUptime * 1000, cancelled: true)
+	}
+	roots.remove(at: at).removeFromSuperview()
+}
+
+// How many nodes hold the prop with this value, for a check (src/platform/macos/handoff.h nimStoredAccessibility).
+@_cdecl("neonCountStored") func neonCountStored(_ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>) -> Int32 {
+	let want = String(cString: value)
+	func stored(_ m: Model) -> String? {
+		switch String(cString: name) {
+		case "accessibilityLabel": m.label
+		case "accessibilityHint": m.hint
+		case "accessibilityRole": m.role
+		case "accessibilityState": m.state.joined(separator: ",")
+		default: nil
+		}
+	}
+	func count(_ m: Model) -> Int32 { m.children.reduce(stored(m) == want ? 1 : 0) { $0 + count($1) } }
+	return roots.reduce(0) { $0 + count($1.model) }
+}
+#endif

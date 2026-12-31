@@ -31,7 +31,9 @@ when (hcr || testBuild) {
 
 @passC("-I./");
 
-when (ios && !neonSwiftUI) {
+when (neonSwiftUI && !testBuild) {
+	import "../swiftui/library";
+} else when (ios) {
 	@compile("../ios/bridge.m", "-fobjc-arc");
 	@compile("../apple/fontFace.m", "-fobjc-arc");
 	@compile("../ios/layerTracks.m", "-fobjc-arc");
