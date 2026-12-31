@@ -179,6 +179,7 @@ final class Mover: PlatformView {
 	private var moving: CALayer { drawn.layer }
 	private let middle = CGPoint.zero
 	private func fit() {
+		if drawn.bounds.size == bounds.size { return }
 		(drawn.bounds.size, drawn.center) = (bounds.size, CGPoint(x: bounds.midX, y: bounds.midY))
 		turn()
 	}
