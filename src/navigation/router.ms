@@ -72,13 +72,15 @@ enum LevelKind {
 	Tabs,
 }
 
-export interface RouteNavigator {
+interface NavigatorLevel {
 	kind: LevelKind;
 	open: (seat: Seat) => Level;
 }
 
-export const Stack: RouteNavigator = { kind: LevelKind.Stack, open: openStack };
-export const Tabs: RouteNavigator = { kind: LevelKind.Tabs, open: openTabs };
+export type RouteNavigator = () => NavigatorLevel;
+
+export function Stack(): NavigatorLevel { return { kind: LevelKind.Stack, open: openStack }; }
+export function Tabs(): NavigatorLevel { return { kind: LevelKind.Tabs, open: openTabs }; }
 
 export interface RouteRef {
 	node: RouteNode;
@@ -192,7 +194,7 @@ function readOptions(options: ScreenOptions | (() => ScreenOptions) | null): Scr
 }
 
 function within(parent: RouteNavigator | null, kind: LevelKind): boolean {
-	return parent !== null && (parent as RouteNavigator).kind === kind;
+	return parent !== null && (parent as RouteNavigator)().kind === kind;
 }
 
 function compile(configs: RouteConfig[], views: RouteView[], ids: int32[], parent: RouteNavigator | null): RouteEntry[] {
@@ -581,7 +583,7 @@ function createLevel(
 		factory: (configuration: Accessor<Stop>, active: Accessor<boolean>): Place => placeOf(routes, configuration(), seeding),
 	};
 	const navigator = owner < 0 ? null : routes.views[owner].navigator;
-	return navigator === null ? openSlot(seat) : (navigator as RouteNavigator).open(seat);
+	return navigator === null ? openSlot(seat) : (navigator as RouteNavigator)().open(seat);
 }
 
 function laidOutOr(inner: NeonNode, laidOut: NeonNode | null, steer: Steer): NeonNode {
