@@ -14,6 +14,8 @@ import { setup2d, preparePipelines } from "../../../../void/src/void2d/draw";
 import { BlendMode } from "../../../../void/src/gpu/state";
 import { commit } from "../../../../void/src/gpu/door";
 import { isDirty } from "../../../../void/src/void2d/scene";
+import { rgba } from "../../../../void/src/void2d/types";
+import { parseColor } from "../void/host";
 import { AppEventType, AppTouch } from "../../../../void/src/host/window";
 import { WindowArea, openWindowArea, drawArea, deliverAreaResize } from "../void/windowHost";
 import { TouchGesture } from "../sokol/touch";
@@ -140,6 +142,13 @@ function open(view: Ptr<void>): VoidArea {
 	});
 }
 
+function clear(view: Ptr<void>, color: string | null): void {
+	const owner = areaOfView(view);
+	if (owner === null) { return; }
+	owner.area.vh.scene.clear = (color === null ? null : parseColor(color as string)) ?? rgba(0.0, 0.0, 0.0, 1.0);
+	owe(view);
+}
+
 function resize(owner: NativeArea): void {
 	const width = niLastVoidAreaWidth();
 	const height = niLastVoidAreaHeight();
@@ -220,4 +229,4 @@ function onAreaEvent(): void {
 registerNativeElement("void", { create: (): Ptr<void> | null => foreignView(niVoidAreaCreate()), sizesItself: false });
 embedRegister(initGpu, drawCurrent);
 niSetVoidAreaHandler(onAreaEvent);
-installVoidAreas({ open, frame: drawOwed });
+installVoidAreas({ open, frame: drawOwed, clear });
