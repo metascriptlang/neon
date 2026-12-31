@@ -37,6 +37,6 @@ xcodebuild test -project tests/ios/counter.xcodeproj -scheme CounterUITests "-on
 	-derivedDataPath "${DERIVED:-$r/derived}" -resultBundlePath "$r/result.xcresult" > "$r/test.log" 2>&1 || status=$?
 rm -rf "$r/shots"
 xcrun xcresulttool export attachments --path "$r/result.xcresult" --output-path "$r/shots" > /dev/null 2>&1 || true
-grep -E "NEON_IOS|error:|Test Case .*(passed|failed)" "$r/test.log" | cut -c1-400 | head -40
+grep -aE "NEON_IOS|error:|Test Case .*(passed|failed)" "$r/test.log" | cut -c1-400 | head -40
 echo "exit=$status"
 exit $status
