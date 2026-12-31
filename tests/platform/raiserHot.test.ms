@@ -14,7 +14,7 @@ function neonPath(rel: string): string { return `${realpath(".").split("\\").joi
 
 let refreshInBuild = true;
 
-function writeHot(label: string, boxFields: string, setup: string = ""): void {
+function writeHot(label: string, boxFields: string, setup: string = "", inside: string = ""): void {
 	mkdir("out");
 	mkdir(HOT_DIR);
 	written(`${HOT_DIR}/build.ms`, refreshInBuild
@@ -45,6 +45,7 @@ export function box(): int32 { return boxed(); }
 import { NeonEvent } from "${neonPath("src/render/event")}";
 import { NeonNode } from "${neonPath("src/render/hostTypes")}";
 import { View, Text, Pressable } from "${neonPath("src/components/primitives")}";
+import { HostPlace } from "${neonPath("src/platform/raiser/guest")}";
 
 class Box { ${boxFields} }
 
@@ -57,6 +58,7 @@ export function Counter(): NeonNode {
 	return <View>
 		<Text>${label}</Text>
 		<Pressable onPress={inc}><Text>{\`count \${count()}\`}</Text></Pressable>
+		${inside}
 	</View>;
 }
 `);
@@ -232,6 +234,32 @@ test "a saved guest reloaded in place shows the edited text and keeps a componen
 	const fresh = reloadSavedGuest(phone, hotBytes(editor));
 	assert fresh.ok, messages(fresh);
 	assert mockToString(root).includes("<text>v3</text>") && mockToString(root).includes("count 0"), `a fresh reload starts over: ${mockToString(root)}`;
+	assert errors.length === 0, errors.join("\n");
+	unmount();
+	closeGuest(editor);
+	closeGuest(phone);
+}
+
+test "an edit that rebuilds a component holding a HostPlace mounts it again, and the embedder hears gone, then placed" {
+	errors.length = 0;
+	const place = `<HostPlace name="preview" />`;
+	writeHot("v1", "a: int32 = 1;", "", place);
+	const editor = hotOpened();
+	const phone = hotOpened();
+	const heard: string[] = [];
+	phone.onPlace = (name: string, host: Host, node: HostNode): void => { heard.push(`place ${name}`); };
+	phone.onPlaceGone = (name: string): void => { heard.push(`gone ${name}`); };
+	const first = loadSavedGuest(phone, hotBytes(editor));
+	assert first.ok, messages(first);
+	const root = mockNode("root");
+	const unmount = render(element(<GuestSlot program={phone} view="counter" args={[]} />), mockHost(), root as unknown as HostNode);
+	tap(find(root, "pressable", 0));
+	writeHot("v2", "a: int32 = 1;", "", place);
+	const swapped = refreshSavedGuest(phone, hotBytes(editor));
+	assert swapped.ok, messages(swapped);
+	const shown = mockToString(root);
+	assert shown.includes("<text>v2</text>") && shown.includes("count 1") && !shown.includes("did not mount"), shown;
+	assert heard.join("; ") === "place preview; gone preview; place preview", heard.join("; ");
 	assert errors.length === 0, errors.join("\n");
 	unmount();
 	closeGuest(editor);

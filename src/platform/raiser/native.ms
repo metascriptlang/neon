@@ -206,6 +206,7 @@ class Place {
 	root: BridgeRoot;
 	node: HostNode;
 	announced: boolean = false;
+	refused: boolean = false;
 
 	constructor(name: string, root: BridgeRoot, node: HostNode) {
 		this.name = name;
@@ -392,11 +393,15 @@ export function readGuest(p: GuestProgram, name: string, args: RaiserHostValue[]
 	return got;
 }
 
+function declaredTwice(name: string): string { return `the place ${name} was declared twice in one guest program`; }
+
+// A name the embedder already holds is judged by announce, once the guest call is over: a rebuilt component declares its
+// place anew before the old one leaves.
 function declarePlace(r: BridgeRoot, handle: int32, name: string): void {
 	const p = r.program;
 	for (const other of p.places) {
-		if (other.name === name && other.root.live && other.root.generation === r.generation) {
-			throw new Error(`the place ${name} was declared twice in one guest program`);
+		if (other.name === name && !other.announced && other.root.live && other.root.generation === r.generation) {
+			throw new Error(declaredTwice(name));
 		}
 	}
 	const place = new Place(name, r, nodeAt(r, handle));
@@ -407,10 +412,16 @@ function declarePlace(r: BridgeRoot, handle: int32, name: string): void {
 function announce(p: GuestProgram): void {
 	for (const place of p.places.slice(0)) {
 		if (place.announced || !place.root.live) { continue; }
-		for (const other of p.places) {
-			if (other.announced && other.name === place.name) {
+		const holder = p.places.find((other: Place): boolean => other.announced && other.name === place.name);
+		if (holder !== undefined) {
+			if (holder.root.generation !== place.root.generation) {
 				throw new Error(`the place ${place.name} is announced while an older root of this program still holds it`);
 			}
+			if (!place.refused) {
+				place.refused = true;
+				p.onError(`guest root ${place.root.key}: ${declaredTwice(place.name)}`);
+			}
+			continue;
 		}
 		place.announced = true;
 		p.onPlace(place.name, place.root.host, place.node);

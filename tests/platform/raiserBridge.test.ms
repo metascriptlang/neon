@@ -374,6 +374,40 @@ test "a place name declared twice in one program is refused by name" {
 	errors.length = 0;
 }
 
+test "a place that takes over from one leaving in the same guest call is announced after the old one's onPlaceGone" {
+	const app = program();
+	const editor = loaded(opened(), "editor.ms");
+	const seen = embed(editor, app);
+	errors.length = 0;
+	const root = mockNode("root");
+	const slot = openSlot(editor, "rekeyed", [], mockHost(), root as unknown as HostNode, null);
+	const old = seen.place as MockNode;
+	const swapped = callGuest(editor, "keepPlaces", [hostString("second")]);
+	assert swapped.ok, swapped.ok ? "" : swapped.error;
+	assert errors.length === 0, errors.join("\n");
+	assert seen.log.join("; ") === `place preview; ${GONE}; place preview`, seen.log.join("; ");
+	const place = seen.place as MockNode;
+	assert place !== old && inside(place, root) && mockToString(place).includes("<text>app</text>"), mockToString(root);
+	closeSlot(slot);
+}
+
+test "a place declared later beside one that stays is refused once by name, and takes over when that one goes" {
+	const app = program();
+	const editor = loaded(opened(), "editor.ms");
+	const seen = embed(editor, app);
+	errors.length = 0;
+	const slot = openSlot(editor, "rekeyed", [], mockHost(), mockNode("root") as unknown as HostNode, null);
+	assert callGuest(editor, "keepPlaces", [hostString("first,second")]).ok, "the call that adds the place";
+	assert callGuest(editor, "keepPlaces", [hostString("first,second")]).ok, "a later call";
+	assert errors.length === 1 && errors[0].includes("preview") && errors[0].includes("twice"), errors.join("\n");
+	assert seen.log.join("; ") === "place preview", seen.log.join("; ");
+	assert callGuest(editor, "keepPlaces", [hostString("second")]).ok, "the call that drops the first place";
+	assert seen.log.join("; ") === `place preview; ${GONE}; place preview`, seen.log.join("; ");
+	closeSlot(slot);
+	assert errors.length === 1, errors.join("\n");
+	errors.length = 0;
+}
+
 test "disposing the editor's root notifies onPlaceGone while the place is still in the tree" {
 	const app = program();
 	const editor = editorProgram();

@@ -30,6 +30,19 @@ export function listed(root: int32): void {
 	</View>));
 }
 
+const [placeKeys, setPlaceKeys] = createSignal<string[]>(["first"]);
+
+export function keepPlaces(keys: string): void {
+	setPlaceKeys(keys.split(","));
+	flush();
+}
+
+export function rekeyed(root: int32): void {
+	mountGuest(root, (): NeonNode => element(<View>
+		<For each={placeKeys()}>{(key: string): NeonNode => element(<View><Text>{key}</Text><HostPlace name="preview" /></View>)}</For>
+	</View>));
+}
+
 export function canvas(root: int32): void {
 	const own = (e: NeonEvent): void => { if (e.button !== 1) { e.stopPropagation(); } };
 	mountGuest(root, (): NeonNode => element(<View style={{ width: 200, height: 100 }} onPointerDownCapture={own} onPointerUpCapture={own}
