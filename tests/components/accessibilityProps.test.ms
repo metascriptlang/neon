@@ -4,7 +4,13 @@ import { createSignal } from "../../src/core/signal";
 import { element } from "../../src/macros/ui/element";
 import { NeonEvent, neonEvent } from "../../src/render/event";
 import { HostNode, MockNode, mockNode, mockHost, render, fireEventWith } from "../../src/render/host";
+import { ActivityIndicator } from "../../src/components/activityIndicator";
+import { CameraView } from "../../src/components/cameraView";
 import { Image } from "../../src/components/image";
+import { Switch } from "../../src/components/switch";
+import { Svg } from "../../src/components/svg/elements";
+import { Video } from "../../src/components/video";
+import { WebView } from "../../src/components/webView";
 import { Pressable, ScrollView, Text, TextInput, View, accessibilityActionsText } from "../../src/components/primitives";
 
 function attrOf(n: MockNode, name: string): string {
@@ -119,6 +125,53 @@ test "onAccessibilityAction receives the action name in NeonEvent.value on every
 		fireEventWith(nodes[i], "onAccessibilityAction", e);
 	}
 	assert seen === "activate;increment;decrement;magicTap;", seen;
+}
+
+function heardBy(make: (handler: (e: NeonEvent) => void) => NeonNode): string {
+	let seen = "";
+	const node = mounted(make((e: NeonEvent): void => { seen += e.value; }));
+	const e = neonEvent("accessibilityaction");
+	e.value = "activate";
+	fireEventWith(node, "onAccessibilityAction", e);
+	return attrOf(node, "accessibilityActions") + ">" + seen;
+}
+
+test "a Switch announces its actions and hears one" {
+	const bare = heardBy((on: (e: NeonEvent) => void): NeonNode => <Switch accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={on} />);
+	const changing = heardBy((on: (e: NeonEvent) => void): NeonNode => <Switch accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={on} onValueChange={(v: boolean): void => {}} />);
+	assert bare === "activate>activate" && changing === bare, bare + " " + changing;
+}
+
+test "an Image announces its actions and hears one" {
+	const bare = heardBy((on: (e: NeonEvent) => void): NeonNode => <Image accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={on} />);
+	const loading = heardBy((on: (e: NeonEvent) => void): NeonNode => <Image accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={on} onLoadEnd={(): void => {}} />);
+	assert bare === "activate>activate" && loading === bare, bare + " " + loading;
+}
+
+test "an ActivityIndicator announces its actions and hears one" {
+	const bare = heardBy((on: (e: NeonEvent) => void): NeonNode => <ActivityIndicator accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={on} />);
+	const large = heardBy((on: (e: NeonEvent) => void): NeonNode => <ActivityIndicator accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={on} size="large" />);
+	assert bare === "activate>activate" && large === bare, bare + " " + large;
+}
+
+test "a Video announces its actions and hears one" {
+	const heard = heardBy((on: (e: NeonEvent) => void): NeonNode => <Video accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={on} />);
+	assert heard === "activate>activate", heard;
+}
+
+test "a WebView announces its actions and hears one" {
+	const heard = heardBy((on: (e: NeonEvent) => void): NeonNode => <WebView accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={on} />);
+	assert heard === "activate>activate", heard;
+}
+
+test "a CameraView announces its actions and hears one" {
+	const heard = heardBy((on: (e: NeonEvent) => void): NeonNode => <CameraView accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={on} />);
+	assert heard === "activate>activate", heard;
+}
+
+test "an Svg announces its actions and hears one" {
+	const heard = heardBy((on: (e: NeonEvent) => void): NeonNode => <Svg accessibilityActions={[{ name: "activate" }]} onAccessibilityAction={on} />);
+	assert heard === "activate>activate", heard;
 }
 
 test "an action name holding a tab is refused" {

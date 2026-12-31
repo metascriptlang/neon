@@ -4,9 +4,13 @@ import { Style, layerStyles } from "../render/style";
 import { Accessor } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
 import { Host, HostNode } from "../render/hostTypes";
-import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/node";
-import { AccessibilityProps, accessibilityAttrs } from "./primitives";
+import { NeonNode } from "../render/node";
+import { HeldTag, Wire } from "../render/hostTag";
+import { applyRef, bindAttr, bindStyleAll } from "../render/bind";
+import { place } from "../render/reconcile";
+import { AccessibilityProps } from "./primitives";
 import { setAttr } from "../render/hostAttrs";
+import { addEvent } from "../render/hostEvents";
 
 when (js && !server) {
 	import "../platform/browser/media";
@@ -54,7 +58,7 @@ export struct OnVideoErrorData {
 	error: VideoErrorDetail;
 }
 
-export interface VideoProps extends AccessibilityProps {
+export interface VideoHeldProps {
 	source?: Accessor<VideoSource> | null;
 	paused?: Accessor<boolean> | null;
 	muted?: Accessor<boolean> | null;
@@ -71,19 +75,27 @@ export interface VideoProps extends AccessibilityProps {
 	onProgress?: ((data: OnProgressData) => void) | null;
 	onEnd?: (() => void) | null;
 	onError?: ((data: OnVideoErrorData) => void) | null;
+}
+
+export interface VideoProps extends AccessibilityProps, VideoHeldProps {
 	onLayout?: ((e: NeonEvent) => void) | null;
 }
 
 class VideoSlot {
-	host: Host | null = null;
-	node: HostNode | null = null;
-	mounted: boolean = false;
+	host: Host;
+	node: HostNode;
+	mounted: boolean = true;
+
+	constructor(host: Host, node: HostNode) {
+		this.host = host;
+		this.node = node;
+	}
 
 	command(name: string, argument: string): void {
-		if (!this.mounted || this.host === null || this.node === null) {
+		if (!this.mounted) {
 			throw new Error(`Video.${name} was called while the Video is not mounted`);
 		}
-		setAttr(this.host as Host, this.node as HostNode, "command", name + "\x1f" + argument);
+		setAttr(this.host, this.node, "command", name + "\x1f" + argument);
 	}
 }
 
@@ -112,22 +124,12 @@ export function isNetworkUri(uri: string): boolean {
 	return uri.startsWith("http://") || uri.startsWith("https://");
 }
 
-function flag(attrs: VAttr[], name: string, value: Accessor<boolean> | null, fallback: boolean): void {
-	if (value === null) {
-		attrs.push(dynAttr(name, (): string | null => fallback ? "true" : "false"));
-		return;
-	}
-	const read = value as Accessor<boolean>;
-	attrs.push(dynAttr(name, (): string | null => read() ? "true" : "false"));
+function flag(host: Host, node: HostNode, name: string, value: Accessor<boolean> | null): void {
+	bindAttr(host, node, name, (): string | null => value !== null && value() ? "true" : "false");
 }
 
-function decimal(attrs: VAttr[], name: string, value: Accessor<float64> | null, fallback: float64): void {
-	if (value === null) {
-		attrs.push(dynAttr(name, (): string | null => fallback.toString()));
-		return;
-	}
-	const read = value as Accessor<float64>;
-	attrs.push(dynAttr(name, (): string | null => read().toString()));
+function decimal(host: Host, node: HostNode, name: string, value: Accessor<float64> | null, fallback: float64): void {
+	bindAttr(host, node, name, (): string | null => (value === null ? fallback : value()).toString());
 }
 
 // react-native-video's default progressUpdateInterval.
@@ -135,42 +137,38 @@ const PROGRESS_EVERY_MS: float64 = 250;
 
 const VIDEO_BASE: Style = { overflow: "hidden" };
 
-export function Video(props: VideoProps): NeonNode {
-	const slot = new VideoSlot();
-	const attrs: VAttr[] = [];
+function setPlayback(host: Host, node: HostNode, props: VideoHeldProps): void {
 	const source = props.source;
 	let uri = "";
 	if (source !== null) {
 		const read = source as Accessor<VideoSource>;
-		attrs.push(dynAttr("source", (): string | null => {
+		bindAttr(host, node, "source", (): string | null => {
 			uri = read().uri;
 			return uri;
-		}));
+		});
 	}
-	flag(attrs, "paused", props.paused, false);
-	flag(attrs, "muted", props.muted, false);
-	decimal(attrs, "volume", props.volume, 1);
-	decimal(attrs, "rate", props.rate, 1);
-	flag(attrs, "repeat", props.repeat, false);
-	flag(attrs, "controls", props.controls, false);
-	decimal(attrs, "progressUpdateInterval", props.progressUpdateInterval, PROGRESS_EVERY_MS);
+	flag(host, node, "paused", props.paused);
+	flag(host, node, "muted", props.muted);
+	decimal(host, node, "volume", props.volume, 1);
+	decimal(host, node, "rate", props.rate, 1);
+	flag(host, node, "repeat", props.repeat);
+	flag(host, node, "controls", props.controls);
+	decimal(host, node, "progressUpdateInterval", props.progressUpdateInterval, PROGRESS_EVERY_MS);
 	const mode = props.resizeMode;
 	if (mode !== null) {
 		const read = mode as Accessor<VideoResizeMode>;
-		attrs.push(dynAttr("resizeMode", (): string | null => { const m: VideoResizeMode = read(); return m; }));
+		bindAttr(host, node, "resizeMode", (): string | null => { const m: VideoResizeMode = read(); return m; });
 	}
-	accessibilityAttrs(props, attrs);
-	const evts: VEvent[] = [];
 	const start = props.onLoadStart;
 	if (start !== null) {
-		evts.push(evt("onLoadStart", (e: NeonEvent): void => {
+		addEvent(host, node, "onLoadStart", (e: NeonEvent): void => {
 			const at = e.value !== "" ? e.value : uri;
 			start({ isNetwork: isNetworkUri(at), type: "", uri: at });
-		}));
+		});
 	}
 	const load = props.onLoad;
 	if (load !== null) {
-		evts.push(evt("onLoad", (e: NeonEvent): void => {
+		addEvent(host, node, "onLoad", (e: NeonEvent): void => {
 			const fields = e.value.split("\x1f");
 			load({
 				currentTime: fieldNumber(fields, 1),
@@ -181,42 +179,49 @@ export function Video(props: VideoProps): NeonNode {
 					orientation: fieldNumber(fields, 3) > fieldNumber(fields, 2) ? "portrait" : "landscape",
 				},
 			});
-		}));
+		});
 	}
 	const progress = props.onProgress;
 	if (progress !== null) {
-		evts.push(evt("onProgress", (e: NeonEvent): void => {
+		addEvent(host, node, "onProgress", (e: NeonEvent): void => {
 			const fields = e.value.split("\x1f");
 			progress({
 				currentTime: fieldNumber(fields, 0),
 				playableDuration: fieldNumber(fields, 1),
 				seekableDuration: fieldNumber(fields, 2),
 			});
-		}));
+		});
 	}
 	const end = props.onEnd;
-	if (end !== null) { evts.push(evt("onEnd", (e: NeonEvent): void => { end(); })); }
+	if (end !== null) { addEvent(host, node, "onEnd", (e: NeonEvent): void => { end(); }); }
 	const fail = props.onError;
 	if (fail !== null) {
-		evts.push(evt("onError", (e: NeonEvent): void => {
+		addEvent(host, node, "onError", (e: NeonEvent): void => {
 			const cut = e.value.indexOf("\x1f");
 			const code = cut < 0 ? 0 : int32From(e.value.substring(0, cut)) ?? 0;
 			const text = cut < 0 ? e.value : e.value.substring(cut + 1, e.value.length);
 			fail({ error: { errorString: text, localizedDescription: text, code } });
-		}));
+		});
 	}
-	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
-	const userStyle = props.style;
-	const style = (): Style => userStyle === null ? VIDEO_BASE : layerStyles([VIDEO_BASE, userStyle()]);
-	const userRef = props.ref;
-	const inner = hostElement("video", attrs, evts, null, style, (node: HostNode): void => {
-		slot.node = node;
-		slot.mounted = true;
-		onCleanup((): void => { slot.mounted = false; });
-		if (userRef !== null) { userRef(new VideoHandle(slot)); }
-	});
+}
+
+export function playingVideo(tag: string, props: VideoHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		slot.host = host;
-		inner(host, parent, before);
+		const node = host.createElement(tag);
+		setPlayback(host, node, props);
+		wire(host, node);
+		const user = props.style;
+		bindStyleAll(host, node, (): Style => user === null ? VIDEO_BASE : layerStyles([VIDEO_BASE, user()]));
+		const grab = props.ref;
+		if (grab !== null) {
+			applyRef(node, (n: HostNode): void => {
+				const slot = new VideoSlot(host, n);
+				onCleanup((): void => { slot.mounted = false; });
+				grab(new VideoHandle(slot));
+			});
+		}
+		place(host, parent, node, before);
 	};
 }
+
+export const Video: HeldTag<"video", VideoProps, VideoHeldProps> = { tag: "video", held: playingVideo };

@@ -3,10 +3,14 @@ import { Style, layerStyles } from "../render/style";
 import { Accessor, createSignal } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
 import { Host, HostNode } from "../render/hostTypes";
-import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/node";
-import { AccessibilityProps, accessibilityAttrs } from "./primitives";
+import { NeonNode } from "../render/node";
+import { HeldTag, Wire } from "../render/hostTag";
+import { applyRef, bindAttr, bindStyleAll } from "../render/bind";
+import { place } from "../render/reconcile";
+import { AccessibilityProps } from "./primitives";
 import { Permissions, PermissionResponse } from "../api/permissions";
 import { setAttr } from "../render/hostAttrs";
+import { addEvent } from "../render/hostEvents";
 
 when (js && !server) {
 	import "../platform/browser/camera";
@@ -35,7 +39,7 @@ export interface CameraCapturedPicture {
 	base64: string | null;
 }
 
-export interface CameraViewProps extends AccessibilityProps {
+export interface CameraViewHeldProps {
 	facing?: Accessor<CameraType> | null;
 	flash?: Accessor<FlashMode> | null;
 	active?: Accessor<boolean> | null;
@@ -44,6 +48,9 @@ export interface CameraViewProps extends AccessibilityProps {
 	ref?: ((handle: CameraViewHandle) => void) | null;
 	onCameraReady?: (() => void) | null;
 	onMountError?: ((error: CameraMountError) => void) | null;
+}
+
+export interface CameraViewProps extends AccessibilityProps, CameraViewHeldProps {
 	onLayout?: ((e: NeonEvent) => void) | null;
 }
 
@@ -56,16 +63,21 @@ const FIELD = "\x1f";
 let nextPicture: int32 = 1;
 
 class CameraSlot {
-	host: Host | null = null;
-	node: HostNode | null = null;
+	host: Host;
+	node: HostNode;
 	mounted: boolean = false;
 	pictures: PendingPicture[] = [];
 
+	constructor(host: Host, node: HostNode) {
+		this.host = host;
+		this.node = node;
+	}
+
 	command(name: string, argument: string): void {
-		if (!this.mounted || this.host === null || this.node === null) {
+		if (!this.mounted) {
 			throw new Error(`CameraView.${name} was called while the CameraView is not mounted`);
 		}
-		setAttr(this.host as Host, this.node as HostNode, "command", name + FIELD + argument);
+		setAttr(this.host, this.node, "command", name + FIELD + argument);
 	}
 
 	settle(value: string): void {
@@ -130,57 +142,32 @@ export class CameraViewHandle {
 	resumePreview(): void { this.slot.command("resumePreview", ""); }
 }
 
-function choice(attrs: VAttr[], name: string, read: () => string): void {
-	attrs.push(dynAttr(name, (): string | null => read()));
-}
-
 const CAMERA_BASE: Style = { overflow: "hidden", backgroundColor: "#000000" };
 
-export function CameraView(props: CameraViewProps): NeonNode {
-	const slot = new CameraSlot();
-	const attrs: VAttr[] = [];
-	const facing = props.facing;
-	choice(attrs, "facing", (): string => {
-		if (facing === null) { return "back"; }
-		const value: string = facing();
-		return value;
-	});
-	const flash = props.flash;
-	choice(attrs, "flash", (): string => {
-		if (flash === null) { return "off"; }
-		const value: string = flash();
-		return value;
-	});
-	const active = props.active;
-	choice(attrs, "active", (): string => active === null || active() ? "true" : "false");
-	const mirror = props.mirror;
-	choice(attrs, "mirror", (): string => mirror !== null && mirror() ? "true" : "false");
-	accessibilityAttrs(props, attrs);
-	const evts: VEvent[] = [];
-	evts.push(evt("onPicture", (e: NeonEvent): void => { slot.settle(e.value); }));
-	const ready = props.onCameraReady;
-	if (ready !== null) { evts.push(evt("onCameraReady", (e: NeonEvent): void => { ready(); })); }
-	const failed = props.onMountError;
-	if (failed !== null) {
-		evts.push(evt("onMountError", (e: NeonEvent): void => {
-			failed({ message: e.value });
-		}));
-	}
-	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
-	const userStyle = props.style;
-	const style = (): Style => userStyle === null ? CAMERA_BASE : layerStyles([CAMERA_BASE, userStyle()]);
-	const userRef = props.ref;
-	const inner = hostElement("camera", attrs, evts, null, style, (node: HostNode): void => {
-		slot.node = node;
-		slot.mounted = true;
-		onCleanup((): void => { slot.unmount(); });
-		if (userRef !== null) { userRef(new CameraViewHandle(slot)); }
-	});
+export function liveCamera(tag: string, props: CameraViewHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		slot.host = host;
-		inner(host, parent, before);
+		const { facing, flash, active, mirror, style, onCameraReady: ready, onMountError: failed, ref: grab } = props;
+		const node = host.createElement(tag);
+		const slot = new CameraSlot(host, node);
+		bindAttr(host, node, "facing", (): string | null => { const at: CameraType = facing === null ? "back" : facing(); return at; });
+		bindAttr(host, node, "flash", (): string | null => { const mode: FlashMode = flash === null ? "off" : flash(); return mode; });
+		bindAttr(host, node, "active", (): string | null => active === null || active() ? "true" : "false");
+		bindAttr(host, node, "mirror", (): string | null => mirror !== null && mirror() ? "true" : "false");
+		wire(host, node);
+		bindStyleAll(host, node, (): Style => style === null ? CAMERA_BASE : layerStyles([CAMERA_BASE, style()]));
+		addEvent(host, node, "onPicture", (e: NeonEvent): void => { slot.settle(e.value); });
+		if (ready !== null) { addEvent(host, node, "onCameraReady", (e: NeonEvent): void => { ready(); }); }
+		if (failed !== null) { addEvent(host, node, "onMountError", (e: NeonEvent): void => { failed({ message: e.value }); }); }
+		applyRef(node, (n: HostNode): void => {
+			slot.mounted = true;
+			onCleanup((): void => { slot.unmount(); });
+			if (grab !== null) { grab(new CameraViewHandle(slot)); }
+		});
+		place(host, parent, node, before);
 	};
 }
+
+export const CameraView: HeldTag<"camera", CameraViewProps, CameraViewHeldProps> = { tag: "camera", held: liveCamera };
 
 export class Camera {
 	static async requestCameraPermissionsAsync(): Promise<PermissionResponse> {

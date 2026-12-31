@@ -5,6 +5,7 @@
 // Malformed XML is an error that names the position.
 
 import { Accessor } from "../../core/signal";
+import { element } from "../../macros/ui/element";
 import { int32From } from "../../render/int32From";
 import { createRenderEffect } from "../../core/effect";
 import { Cleanup } from "../../core/types";
@@ -261,14 +262,6 @@ export function SvgXml(props: SvgXmlProps): NeonNode {
 	if (props.width !== null) { owned.push("width"); }
 	if (props.height !== null) { owned.push("height"); }
 	if (props.color !== null) { owned.push("color"); }
-	return Svg({
-		width: props.width,
-		height: props.height,
-		color: props.color,
-		style: props.style,
-		accessible: props.accessible,
-		accessibilityLabel: props.accessibilityLabel,
-		accessibilityRole: props.accessibilityRole,
-		children: documentContent(props.xml, owned),
-	});
+	return element(<Svg width={props.width} height={props.height} color={props.color} style={props.style}
+		accessible={props.accessible} accessibilityLabel={props.accessibilityLabel} accessibilityRole={props.accessibilityRole}>{documentContent(props.xml, owned)}</Svg>);
 }

@@ -5,14 +5,13 @@ import { Accessor } from "../../core/signal";
 import { Style, mergeStyle } from "../../render/style";
 import { NeonEvent } from "../../render/event";
 import { Host, HostNode } from "../../render/hostTypes";
-import { NeonNode, VAttr, VEvent, RefFn, hostElement, evt, dynAttr } from "../../render/node";
+import { NeonNode, VAttr, hostElement, dynAttr } from "../../render/node";
 import { bindAttr, bindStyleAll } from "../../render/bind";
 import { place } from "../../render/reconcile";
-import { AccessibilityProps, ViewHandle, accessibilityAttrs, stringAttr, viewGrab, viewMount, viewRef } from "../primitives";
+import { HeldTag, Wire } from "../../render/hostTag";
+import { AccessibilityProps, ViewHandle, stringAttr } from "../primitives";
 import { SvgScene, encodeScene, sceneChanged, sceneHost } from "./scene";
 import { setAttr } from "../../render/hostAttrs";
-import { addEvent } from "../../render/hostEvents";
-import { svgTag } from "../../render/hostSvg";
 
 when (c && !server && (ios || android || (macos && !testBuild))) {
 	import "../../platform/native/svg";
@@ -361,12 +360,15 @@ export function Stop(props: StopProps): NeonNode {
 	return shape("stop", attrs, null);
 }
 
-export interface SvgProps extends SvgPresentationProps, AccessibilityProps {
+export interface SvgHeldProps extends SvgPresentationProps {
 	width?: Accessor<NumberProp> | null;
 	height?: Accessor<NumberProp> | null;
 	viewBox?: Accessor<string> | null;
 	preserveAspectRatio?: Accessor<string> | null;
 	style?: Accessor<Style> | null;
+}
+
+export interface SvgProps extends SvgHeldProps, AccessibilityProps {
 	onLayout?: ((e: NeonEvent) => void) | null;
 	ref?: ((handle: ViewHandle) => void) | null;
 	children?: NeonNode | null;
@@ -398,38 +400,23 @@ function svgStyle(width: Accessor<NumberProp> | null, height: Accessor<NumberPro
 }
 
 // The <Svg> host node carries the scene as one `displayList` attr (grammar: encodeScene).
-export function Svg(props: SvgProps): NeonNode {
-	const sceneAttrs = presentationAttrs(props, []);
-	numberAttr(sceneAttrs, "width", props.width);
-	numberAttr(sceneAttrs, "height", props.height);
-	stringAttr(sceneAttrs, "viewBox", props.viewBox);
-	stringAttr(sceneAttrs, "preserveAspectRatio", props.preserveAspectRatio);
-	const access: AccessibilityProps = {
-		accessible: props.accessible,
-		accessibilityLabel: props.accessibilityLabel,
-		accessibilityHint: props.accessibilityHint,
-		accessibilityRole: props.accessibilityRole,
-	};
-	const hostAttrs = accessibilityAttrs(access, []);
-	const events: VEvent[] = [];
-	if (props.onLayout !== null) { events.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
-	const width = props.width;
-	const height = props.height;
-	const style = props.style;
-	const children = props.children;
-	const handle = viewRef(props.ref);
-	const ref = viewGrab(handle);
-	return viewMount(handle, (host: Host, parent: HostNode, before: HostNode | null): void => {
-		const node = host.createElement(svgTag());
-		for (const a of hostAttrs) { bindAttr(host, node, a.name, a.dyn); }
+export function sceneView(tag: string, props: SvgHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
+	return (host: Host, parent: HostNode, before: HostNode | null): void => {
+		const { width, height, style } = props;
+		const node = host.createElement(tag);
+		wire(host, node);
 		bindStyleAll(host, node, (): Style => svgStyle(width, height, style));
-		for (const e of events) { addEvent(host, node, e.name, e.handler); }
 		const scene = new SvgScene();
 		const inner = sceneHost(scene);
 		const root = scene.root as unknown as HostNode;
 		scene.held = 1;
-		for (const a of sceneAttrs) { bindAttr(inner, root, a.name, a.dyn); }
-		if (children !== null) { (children as NeonNode)(inner, root, null); }
+		const attrs = presentationAttrs(props, []);
+		numberAttr(attrs, "width", width);
+		numberAttr(attrs, "height", height);
+		stringAttr(attrs, "viewBox", props.viewBox);
+		stringAttr(attrs, "preserveAspectRatio", props.preserveAspectRatio);
+		for (const a of attrs) { bindAttr(inner, root, a.name, a.dyn); }
+		if (kids !== null) { kids(inner, root, null); }
 		scene.held = 0;
 		scene.pending = false;
 		let last = "";
@@ -442,7 +429,9 @@ export function Svg(props: SvgProps): NeonNode {
 			setAttr(host, node, "displayList", list);
 		};
 		sceneChanged(scene);
-		if (ref !== null) { (ref as RefFn)(node); }
+		if (take !== null) { take(host, node); }
 		place(host, parent, node, before);
-	});
+	};
 }
+
+export const Svg: HeldTag<"svg", SvgProps, SvgHeldProps> = { tag: "svg", held: sceneView };

@@ -4,10 +4,15 @@ import { Style, layerStyles } from "../render/style";
 import { Accessor } from "../core/signal";
 import { onCleanup } from "../core/cleanup";
 import { Host, HostNode } from "../render/hostTypes";
-import { NeonNode, VAttr, VEvent, hostElement, evt, dynAttr } from "../render/node";
+import { NeonNode } from "../render/node";
+import { HeldTag, Wire } from "../render/hostTag";
+import { applyRef, bindAttr, bindStyleAll } from "../render/bind";
+import { place } from "../render/reconcile";
+import { AccessibilityProps } from "./primitives";
 import { hasAppServices } from "../api/appServices";
 import { Linking } from "../api/linking";
 import { setAttr } from "../render/hostAttrs";
+import { addEvent } from "../render/hostEvents";
 
 when (js && !server) {
 	import "../platform/browser/media";
@@ -70,7 +75,7 @@ export struct ShouldStartLoadRequest {
 	isTopFrame: boolean;
 }
 
-export interface WebViewProps {
+export interface WebViewHeldProps {
 	source?: Accessor<WebViewSource> | null;
 	javaScriptEnabled?: Accessor<boolean> | null;
 	originWhitelist?: Accessor<string[]> | null;
@@ -84,25 +89,32 @@ export interface WebViewProps {
 	onMessage?: ((event: WebViewMessageEvent) => void) | null;
 	onNavigationStateChange?: ((navigation: WebViewNavigation) => void) | null;
 	onShouldStartLoadWithRequest?: ((request: ShouldStartLoadRequest) => boolean) | null;
+}
+
+export interface WebViewProps extends AccessibilityProps, WebViewHeldProps {
 	onLayout?: ((e: NeonEvent) => void) | null;
 }
 
 class WebViewSlot {
-	host: Host | null = null;
-	node: HostNode | null = null;
+	host: Host;
+	node: HostNode;
 	mounted: boolean = false;
 	state: WebViewNavigation = { url: "", title: "", loading: false, canGoBack: false, canGoForward: false };
 
+	constructor(host: Host, node: HostNode) {
+		this.host = host;
+		this.node = node;
+	}
+
 	command(name: string, argument: string): void {
-		if (!this.mounted || this.host === null || this.node === null) {
+		if (!this.mounted) {
 			throw new Error(`WebView.${name} was called while the WebView is not mounted`);
 		}
-		setAttr(this.host as Host, this.node as HostNode, "command", name + "\x1f" + argument);
+		setAttr(this.host, this.node, "command", name + "\x1f" + argument);
 	}
 
 	answer(allow: boolean): void {
-		if (this.host === null || this.node === null) { return; }
-		setAttr(this.host as Host, this.node as HostNode, "loadDecision", allow ? "allow" : "block");
+		setAttr(this.host, this.node, "loadDecision", allow ? "allow" : "block");
 	}
 }
 
@@ -209,19 +221,18 @@ function navigationEvent(state: WebViewNavigation): WebViewNavigationEvent {
 // RN WebView's default style: it fills its parent, white under the page.
 const WEBVIEW_BASE: Style = { flexGrow: 1, flexShrink: 1, flexBasis: 0, backgroundColor: "#ffffff", overflow: "hidden" };
 
-export function WebView(props: WebViewProps): NeonNode {
-	const slot = new WebViewSlot();
-	const attrs: VAttr[] = [];
-	attrs.push(dynAttr("interceptLoads", (): string | null => "true"));
+function setBrowsing(slot: WebViewSlot, props: WebViewHeldProps): void {
+	const { host, node } = slot;
+	setAttr(host, node, "interceptLoads", "true");
 	const scripts = props.javaScriptEnabled;
 	if (scripts !== null) {
 		const read = scripts as Accessor<boolean>;
-		attrs.push(dynAttr("javaScriptEnabled", (): string | null => read() ? "true" : "false"));
+		bindAttr(host, node, "javaScriptEnabled", (): string | null => read() ? "true" : "false");
 	}
 	const source = props.source;
 	if (source !== null) {
 		const read = source as Accessor<WebViewSource>;
-		attrs.push(dynAttr("source", (): string | null => webViewSourceAttr(read())));
+		bindAttr(host, node, "source", (): string | null => webViewSourceAttr(read()));
 	}
 	const whitelist = props.originWhitelist;
 	const decide = props.onShouldStartLoadWithRequest;
@@ -236,13 +247,12 @@ export function WebView(props: WebViewProps): NeonNode {
 		slot.state = state;
 		if (navigation !== null) { navigation(state); }
 	};
-	const evts: VEvent[] = [];
-	evts.push(evt("onLoadStart", (e: NeonEvent): void => {
+	addEvent(host, node, "onLoadStart", (e: NeonEvent): void => {
 		const state = parseNavigation(e.value);
 		if (loadStart !== null) { loadStart(navigationEvent(state)); }
 		changed(state);
-	}));
-	evts.push(evt("onLoad", (e: NeonEvent): void => {
+	});
+	addEvent(host, node, "onLoad", (e: NeonEvent): void => {
 		const state = parseNavigation(e.value);
 		if (injected !== null) {
 			const script = injected();
@@ -251,8 +261,8 @@ export function WebView(props: WebViewProps): NeonNode {
 		if (load !== null) { load(navigationEvent(state)); }
 		if (loadEnd !== null) { loadEnd(navigationEvent(state)); }
 		changed(state);
-	}));
-	evts.push(evt("onError", (e: NeonEvent): void => {
+	});
+	addEvent(host, node, "onError", (e: NeonEvent): void => {
 		const fields = e.value.split("\x1f");
 		const state = slot.state;
 		const error: WebViewError = {
@@ -268,9 +278,9 @@ export function WebView(props: WebViewProps): NeonNode {
 			loadEnd(navigationEvent({ ...state, url: error.url, loading: false }));
 		}
 		if (fail !== null) { fail({ nativeEvent: error }); }
-	}));
+	});
 	if (message !== null) {
-		evts.push(evt("onMessage", (e: NeonEvent): void => {
+		addEvent(host, node, "onMessage", (e: NeonEvent): void => {
 			const state = slot.state;
 			message({
 				nativeEvent: {
@@ -282,9 +292,9 @@ export function WebView(props: WebViewProps): NeonNode {
 					data: e.value,
 				},
 			});
-		}));
+		});
 	}
-	evts.push(evt("onShouldStartLoad", (e: NeonEvent): void => {
+	addEvent(host, node, "onShouldStartLoad", (e: NeonEvent): void => {
 		const fields = e.value.split("\x1f");
 		const url = fields[0];
 		const allowed = whitelist === null ? DEFAULT_WHITELIST : whitelist();
@@ -308,19 +318,25 @@ export function WebView(props: WebViewProps): NeonNode {
 			isTopFrame: fields.length > 2 ? fields[2] !== "false" : true,
 		};
 		slot.answer(decide(request));
-	}));
-	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
-	const userStyle = props.style;
-	const style = (): Style => userStyle === null ? WEBVIEW_BASE : layerStyles([WEBVIEW_BASE, userStyle()]);
-	const userRef = props.ref;
-	const inner = hostElement("webview", attrs, evts, null, style, (node: HostNode): void => {
-		slot.node = node;
-		slot.mounted = true;
-		onCleanup((): void => { slot.mounted = false; });
-		if (userRef !== null) { userRef(new WebViewHandle(slot)); }
 	});
+}
+
+export function browsingView(tag: string, props: WebViewHeldProps, wire: Wire, kids: NeonNode | null, take: Wire | null): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		slot.host = host;
-		inner(host, parent, before);
+		const node = host.createElement(tag);
+		const slot = new WebViewSlot(host, node);
+		setBrowsing(slot, props);
+		wire(host, node);
+		const user = props.style;
+		bindStyleAll(host, node, (): Style => user === null ? WEBVIEW_BASE : layerStyles([WEBVIEW_BASE, user()]));
+		const grab = props.ref;
+		applyRef(node, (n: HostNode): void => {
+			slot.mounted = true;
+			onCleanup((): void => { slot.mounted = false; });
+			if (grab !== null) { grab(new WebViewHandle(slot)); }
+		});
+		place(host, parent, node, before);
 	};
 }
+
+export const WebView: HeldTag<"webview", WebViewProps, WebViewHeldProps> = { tag: "webview", held: browsingView };
