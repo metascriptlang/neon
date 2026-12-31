@@ -133,6 +133,7 @@ import { Node, NodeKind, DeclKind, NodeFlag, stringValue } from "std/meta";
 		["textDecorationColor", "string",            "word", "paint",  "ignore"],
 		["textStrokeWidth",     "number",            "len",  "paint",  "ignore"],
 		["textStrokeColor",     "string",            "word", "paint",  "ignore"],
+		["textShadow",          "string",            "word", "paint",  "ignore"],
 		["textDecorationThickness", "number | string",   "len", "ignore", "ignore"],
 		["textUnderlineOffset", "number | string",   "len", "ignore", "ignore"],
 		["objectFit",           "ObjectFit",         "word", "ignore", "ignore"],

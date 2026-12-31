@@ -166,6 +166,7 @@ export class VoidNode {
 	stroked: boolean = false;
 	strokeWidth: number = 0;
 	strokeColor: string = "";
+	shadowed: boolean = false;
 	transform: NativeTransform | null = null;
 	transform3d: string | null = null;
 	filterCss: string | null = null;
@@ -1027,6 +1028,7 @@ function inheritTextPaint(child: VoidNode, parent: VoidNode): void {
 	if (!child.raw && parent.style !== null && child.ref.kind() === DrawKind.Label) {
 		applyTextPaint(child.ref, parent.style as Style);
 		applyTextStroke(child, child.ref, parent.style as Style);
+		applyTextShadow(child, child.ref, parent.style as Style);
 	}
 }
 
@@ -1065,6 +1067,24 @@ function applyTextStroke(n: VoidNode, label: NodeRef, s: Style): void {
 	} else {
 		throw new Error("void host: textStrokeWidth needs void2d's text outline; build with -d:voidTextOutline");
 	}
+}
+
+// CSS text-shadow lies behind the glyphs and under the box's own filter, so it is a filter of the label, not of the
+// Text's node. void2d's radius is the Gaussian sigma, as boxShadows returns it.
+function applyTextShadow(n: VoidNode, label: NodeRef, s: Style): void {
+	const chain: Filter[] = [];
+	if (s.textShadow !== null) {
+		const css = s.textShadow as string;
+		const shadows = cssShadows(css, "textShadow", 3, colorOr(s.color, WHITE));
+		if (shadows.length > 1) { throw new Error(`void host: textShadow "${css}" lists ${shadows.length} shadows, and a Void text casts one`); }
+		for (const shadow of shadows) {
+			if (shadow.inset) { throw new Error(`void host: textShadow "${css}" is inset, which CSS has for a boxShadow only`); }
+			chain.push(dropShadowFilter(shadow.color, shadow.blur, shadow.offsetX, shadow.offsetY));
+		}
+	}
+	if (chain.length === 0 && !n.shadowed) { return; }
+	label.setFilters(chain);
+	n.shadowed = chain.length > 0;
 }
 
 // CSS turns, scales and moves a box about its centre, after layout and without moving its layout frame: the void2d
@@ -1260,11 +1280,16 @@ function cssLength(word: string): float32 | null {
 // CSS box-shadow, one shadow per comma: "x y [blur [spread]] [colour] [inset]". CSS's blur radius is
 // twice the Gaussian sigma void2d's BoxShadow takes.
 function boxShadows(css: string): BoxShadow[] {
+	return cssShadows(css, "boxShadow", 4, BLACK);
+}
+
+function cssShadows(css: string, field: string, most: int32, uncoloured: Color): BoxShadow[] {
 	const out: BoxShadow[] = [];
+	if (css.trim() === "" || css.trim() === "none") { return out; }
 	for (const layer of splitOutsideParens(css, ",")) {
 		const lengths: float32[] = [];
 		let inset = false;
-		let color: Color = BLACK;
+		let color: Color = uncoloured;
 		for (const word of splitOutsideParens(layer.trim(), " ")) {
 			if (word === "") { continue; }
 			if (word === "inset") {
@@ -1276,11 +1301,12 @@ function boxShadows(css: string): BoxShadow[] {
 				lengths.push(len as float32);
 				continue;
 			}
-			color = colorOf(word, "boxShadow");
+			color = colorOf(word, field);
 		}
-		if (lengths.length < 2 || lengths.length > 4) {
-			throw new Error(`void host: boxShadow "${css}" needs two to four lengths per shadow (x y [blur [spread]])`);
+		if (lengths.length < 2 || lengths.length > most) {
+			throw new Error(`void host: ${field} "${css}" needs two to ${most === 4 ? "four lengths per shadow (x y [blur [spread]])" : "three lengths per shadow (x y [blur])"}`);
 		}
+		if (lengths.length > 2 && lengths[2] < 0.0) { throw new Error(`void host: ${field} "${css}" has a negative blur`); }
 		out.push({
 			color, inset,
 			offsetX: lengths[0], offsetY: lengths[1],
@@ -1308,7 +1334,13 @@ function spanRun(text: string, own: Style, base: Style, font: FontId, baseColor:
 		throw new Error("void host: a span changes its text stroke, and a Void paragraph has one outline; set textStrokeWidth and textStrokeColor on the Text");
 	}
 	const color = colorOr(own.color !== null ? own.color : base.color, baseColor);
+	if (own.textShadow !== null && own.textShadow !== base.textShadow) {
+		throw new Error("void host: a span changes its text shadow, and a Void paragraph casts one; set textShadow on the Text");
+	}
 	const bg = own.backgroundColor !== null ? own.backgroundColor : base.backgroundColor;
+	if (bg !== null && base.textShadow !== null) {
+		throw new Error("void host: a span with a background in a Text with a textShadow; Void would cast the background's shadow too");
+	}
 	const deco: Style = own.textDecorationLine !== null ? own : base;
 	const line = own.textDecorationStyle !== null ? own.textDecorationStyle : base.textDecorationStyle;
 	const decoCss = own.textDecorationColor !== null ? own.textDecorationColor : base.textDecorationColor;
@@ -2053,6 +2085,7 @@ export function createVoidHostWith(
 		}
 		const label = root.para as NodeRef;
 		applyTextStroke(root, label, base);
+		applyTextShadow(root, label, base);
 		const align = paragraphAlign(base);
 		if (label.textStyle().align !== align) { label.setTextAlign(align); }
 		if (base.fontSize !== null && label.textStyle().size !== base.fontSize as float32) {
@@ -2698,6 +2731,7 @@ export function createVoidHostWith(
 			if (f !== null) {
 				const label = (f as Field).label;
 				applyTextPaint(label, style);
+				applyTextShadow(n, label, style);
 				showFieldFont(n);
 				(f as Field).color = colorOr(style.color, WHITE);
 				showField(f as Field, (clientOf(n) as ClientEntry).value);

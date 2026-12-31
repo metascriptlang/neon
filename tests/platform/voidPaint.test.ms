@@ -81,6 +81,13 @@ test "a colour or shadow the Void host cannot read is refused by name" {
 	assert message.indexOf("needs two to four lengths") >= 0, "boxShadow: " + message;
 }
 
+test "boxShadow none is no shadow" {
+	const vh = createVoidHost();
+	const n = vh.host.createElement("div") as VoidNode;
+	vh.host.setStyle(n, { borderRadius: 4, boxShadow: "none" } as Style);
+	assert boxOf(vh, n).shadows.length === 0;
+}
+
 test "parseColor reads the eight-digit hex, rgb() and named forms" {
 	const a = parseColor("#11223380") as Color;
 	assert near(a.r, 17.0 / 255.0) && near(a.a, 128.0 / 255.0), "#rrggbbaa";

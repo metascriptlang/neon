@@ -32,6 +32,7 @@ const sheet = createStyles({
 		textDecorationThickness: 2, textUnderlineOffset: "0.2em", objectFit: "cover", listStyleType: "disc",
 		borderCollapse: "collapse", borderSpacing: 4, overflowX: "clip", overflowY: "auto",
 		fontSizeAdjust: "ic-width from-font", textStrokeWidth: 15, textStrokeColor: "#000",
+		textShadow: "0 1px 2px #000",
 		justifyItems: "center", justifySelf: "flex-end", order: 3, gridAutoFlow: "row dense", gridArea: "hero",
 		gridColumnStart: 2, gridColumnEnd: "span 2", gridRowStart: 1, gridRowEnd: 3,
 	},

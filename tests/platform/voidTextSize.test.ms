@@ -1,10 +1,10 @@
 import { createVoidHostWith, VoidHost, VoidNode } from "../../src/platform/void/host";
-import { Scene2D, NodeRef, content } from "../../../void/src/void2d/node";
+import { Scene2D, NodeRef, content, filterChain } from "../../../void/src/void2d/node";
 import { labelTexts } from "../../../void/src/void2d/labelText";
 import { lineBoxAt, textLayout } from "../../../void/src/void2d/render";
 import { Style, TextAlign } from "../../src/render/style";
 import { create } from "../../../void/src/void2d/scene";
-import { rgba } from "../../../void/src/void2d/types";
+import { Filter, FilterKind, rgba } from "../../../void/src/void2d/types";
 import { FontId, addFont } from "../../../void/src/void2d/font";
 import { TextLayout, LineBox, Align } from "../../../void/src/void2d/textLayout";
 import { createSignal } from "../../src/core/signal";
@@ -206,6 +206,47 @@ test "a span that sets its own text stroke is refused by name: a Void paragraph 
 		message = (e as Error).message;
 	} finally { resetErrorHalt(); }
 	assert message.includes("a span changes its text stroke"), message;
+}
+
+function shadowsOf(vh: VoidHost, style: () => Style): () => Filter[] {
+	render(element(<Text style={style()}>Hello</Text>), vh.host, vh.root);
+	vh.layout(480.0, 400.0);
+	const label = child(vh, vh.root as VoidNode, 0).para as NodeRef;
+	return (): Filter[] => [...label.filterChain().steps];
+}
+
+test "a Text's textShadow is one drop shadow under its glyphs, half its blur as the sigma, follows a signal, and clears" {
+	const [shadow, setShadow] = createSignal<string | null>("1px 2px 6px #ff0000");
+	const cast = shadowsOf(createVoidHostWith(Scene2D.create(rgba(0.0, 0.0, 0.0, 1.0)), FONT), (): Style => ({ fontSize: 14, color: "#00ff00", textShadow: shadow() }));
+	assert cast().length === 1 && cast()[0].kind === FilterKind.DropShadow, `one shadow, got ${cast().length}`;
+	assert cast()[0].offsetX === 1.0 && cast()[0].offsetY === 2.0 && cast()[0].radius === 3.0 && cast()[0].color.r === 1.0, `offset, sigma and colour: ${cast()[0].radius}`;
+	setShadow("1px 1px"); flush();
+	assert cast()[0].radius === 0.0 && cast()[0].color.g === 1.0 && cast()[0].color.r === 0.0, "no blur is a sharp shadow, and no colour is the text's own";
+	setShadow("none"); flush();
+	assert cast().length === 0, "none casts nothing";
+	setShadow("0 0 4px #fff"); flush();
+	assert cast().length === 1, "a shadow comes back";
+	setShadow(null); flush();
+	assert cast().length === 0, "a style without a shadow clears it";
+}
+
+test "a textShadow a Void text cannot cast is refused by name" {
+	const said = (app: NeonNode): string => {
+		try { mounted(app, 480.0); } catch (e) { return (e as Error).message; } finally { resetErrorHalt(); }
+		return "";
+	};
+	const two = said(element(<Text style={{ textShadow: "0 0 1px #000, 0 0 2px #000" }}>x</Text>));
+	assert two.includes("lists 2 shadows"), two;
+	const spread = said(element(<Text style={{ textShadow: "0 0 1px 2px #000" }}>x</Text>));
+	assert spread.includes("needs two to three lengths"), spread;
+	const inset = said(element(<Text style={{ textShadow: "inset 0 0 1px #000" }}>x</Text>));
+	assert inset.includes("is inset"), inset;
+	const blur = said(element(<Text style={{ textShadow: "0 0 -1px #000" }}>x</Text>));
+	assert blur.includes("negative blur"), blur;
+	const span = said(element(<Text>a <Text style={{ textShadow: "0 0 1px #000" }}>b</Text></Text>));
+	assert span.includes("a span changes its text shadow"), span;
+	const boxed = said(element(<Text style={{ textShadow: "0 0 1px #000" }}>a <Text style={{ backgroundColor: "#fff" }}>b</Text></Text>));
+	assert boxed.includes("a span with a background"), boxed;
 }
 
 test "a Text's textAlign places its line in its box: left at 0, center in the middle, right at the end; justify is refused by name" {
