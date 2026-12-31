@@ -37,7 +37,7 @@ func hit(_ root: Model, _ at: CGPoint) -> (model: Model, local: CGPoint)? {
 }
 
 private func hitIn(_ m: Model, _ point: CGPoint) -> (model: Model, local: CGPoint)? {
-	guard m.kind != .accessory, let local = m.fromParent(point) else { return nil }
+	guard m.kind != .accessory, m.opacity >= 0.01, let local = m.fromParent(point) else { return nil } // UIKit passes what does not show
 	let bounds = CGRect(origin: .zero, size: m.frame.size)
 	if m.bounded ? bounds.contains(local) : true {
 		let inside = CGPoint(x: local.x + m.offset.x, y: local.y + m.offset.y)
