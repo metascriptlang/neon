@@ -47,7 +47,7 @@ func showing(_ plane: Model) -> [Model] {
 		let at = CGRect(x: x + m.frame.minX, y: y + m.frame.minY, width: m.frame.width, height: m.frame.height)
 		m.decide(plane)
 		if plane.kind == .scroll { m.settleRow(in: plane) }
-		if m.shows, (m.isMoved || m.isTurned ? m.reach.offsetBy(dx: x, dy: y) : at).intersects(seen) || kept.contains(m) { out.append(m) }
+		if m.shows, !m.isNothing, (m.isMoved || m.isTurned ? m.reach.offsetBy(dx: x, dy: y) : at).intersects(seen) || kept.contains(m) { out.append(m) }
 		if !m.whole { for child in m.children { walk(child, at.minX, at.minY) } }
 	}
 	for m in plane.children { walk(m, 0, 0) }
@@ -233,6 +233,9 @@ extension Model {
 }
 
 extension Model {
+	// Yoga gives no size to what is in a display of none. SwiftUI would still tell a screen reader of its words.
+	fileprivate var isNothing: Bool { frame.isEmpty && [.text, .image, .svg].contains(kind) }
+
 	// Its view holds something that is this node's alone: what a person types, a page, an animation under way.
 	var keeps: Bool { modal != nil || isMoved || ![.view, .text, .image].contains(kind) }
 
