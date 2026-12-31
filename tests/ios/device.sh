@@ -9,8 +9,7 @@ cd "$(dirname "$0")/../.."
 r=${1:-$(mktemp -d /private/tmp/neon-device.XXXXXX)}
 mkdir -p "$r"
 echo "results=$r"
-ionhome=${ION_HOME:-/private/tmp/ion-flatlist-prerequisite.jU95av/home}
-HOME=$ionhome "$ionhome/.metascript/bin/ion" generate examples/device/ios/project.ms "$r/xcode" > "$r/generate.log" 2>&1 || { echo FAIL generate; tail -20 "$r/generate.log"; exit 1; }
+sh tests/ios/generate.sh examples/device/ios/project.ms "$r/xcode" > "$r/generate.log" 2>&1 || { echo FAIL generate; tail -20 "$r/generate.log"; exit 1; }
 xcodebuild -project "$r/xcode/NeonDevice.xcodeproj" -target NeonDevice -configuration Debug -sdk iphonesimulator -jobs 2 \
 	ARCHS=arm64 ONLY_ACTIVE_ARCH=YES SYMROOT="$r/products" OBJROOT="$r/objects" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
 	"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription=Neon reads your position for the device demo." \
