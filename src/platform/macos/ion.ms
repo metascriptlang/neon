@@ -10,6 +10,9 @@ import { useIonStorage } from "../ion/storage";
 import { installLayerEngine } from "../native/layerEngine";
 import { DESKTOP_BACK_BUTTON, dispatchHardwareBackPress } from "../../api/backHandler";
 import { NeonNode } from "../../render/node";
+when (neonSwiftUI) {
+	import { publishScale } from "../../api/dimensions";
+}
 import { Dispose } from "../../core/types";
 import { nimAttach, nimDetach, nimFrame, nimResize, nimShutdown } from "./handoff.h";
 
@@ -59,6 +62,7 @@ export function runNativeWindow(opts: NativeWindowOptions, app: () => NeonNode, 
 		const logicalWidth = (width as float64 / scale) as float32;
 		const logicalHeight = (height as float64 / scale) as float32;
 		if (mainRoot !== null) {
+			when (neonSwiftUI) { publishScale(scale, 1); }
 			nimResize(mainRoot, scale as float32, logicalWidth, logicalHeight);
 			return;
 		}
