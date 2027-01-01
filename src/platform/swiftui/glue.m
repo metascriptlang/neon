@@ -125,13 +125,14 @@ void neonControl(int32_t tag, int32_t phase, const char *value, float w, float h
 }
 
 #if TARGET_OS_OSX
-static void requireRoot(const char *what) {
-	if (s_container) return;
-	fprintf(stderr, "neon swiftui host: %s before nimAttach\n", what);
+static void require(BOOL held, const char *order) {
+	if (held) return;
+	fprintf(stderr, "neon swiftui host: %s\n", order);
 	abort();
 }
 int niRunApp(void) {
-	requireRoot("niRunApp");
+	require(s_container != NULL, "niRunApp before nimAttach");
+	require(s_mount.fn != NULL, "niRunApp before niRegisterApp");
 	call(s_mount);
 	return 0;
 }
@@ -153,7 +154,7 @@ void nimResize(void *root, float scale, float width, float height) {
 	call(s_resize);
 }
 void nimFrame(double timeMs) {
-	requireRoot("nimFrame");
+	require(s_container != NULL, "nimFrame before nimAttach");
 	g_frameTime = timeMs;
 	s_asked = NO;
 	s_inFrame = YES;

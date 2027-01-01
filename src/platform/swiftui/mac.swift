@@ -88,10 +88,18 @@ private extension RootView {
 	}
 }
 
+private func openRoot(_ handle: UnsafeMutableRawPointer, _ what: String) -> Int {
+	guard let at = roots.firstIndex(where: { Unmanaged.passUnretained($0.model).toOpaque() == handle }) else {
+		fatalError("neon swiftui host: \(what) on a handle nimAttach did not return or nimDetach released")
+	}
+	return at
+}
+
 @_cdecl("neonOpenRoot") func neonOpenRoot(_ parent: UnsafeMutableRawPointer, _ scale: Float, _ width: Float, _ height: Float) -> UnsafeMutableRawPointer {
 	_ = (mouse, escape, settler)
 	startMoves()
 	let above = Unmanaged<NSView>.fromOpaque(parent).takeUnretainedValue(), made = Model(.view)
+	if roots.contains(where: { $0.superview === above }) { fatalError("neon swiftui host: nimAttach on a view that already holds a Neon root") }
 	made.frame.size = CGSize(width: CGFloat(width), height: CGFloat(height))
 	made.isRoot = true
 	let root = RootView(made, above.bounds)
@@ -105,13 +113,14 @@ private extension RootView {
 }
 @_cdecl("neonRestingResponder") func neonRestingResponder(_ view: NSView) -> NSResponder? { roots.first { $0.window === view.window }?.resting }
 @_cdecl("neonSizeRoot") func neonSizeRoot(_ root: UnsafeMutableRawPointer, _ scale: Float, _ width: Float, _ height: Float) {
-	let m = model(root)
+	let at = openRoot(root, "nimResize"), m = roots[at].model
 	m.frame.size = CGSize(width: CGFloat(width), height: CGFloat(height))
 	m.raise(.placed)
-	if roots.first?.model === m { (desk.pixels, desk.screen) = (Double(scale), m.frame.size) }
+	if at == 0 { (desk.pixels, desk.screen) = (Double(scale), m.frame.size) }
 }
 @_cdecl("neonCloseRoot") func neonCloseRoot(_ root: UnsafeMutableRawPointer) {
-	guard let at = roots.firstIndex(where: { $0.model === model(root) }) else { fatalError("neon swiftui host: nimDetach on a root that is not open") }
+	let at = openRoot(root, "nimDetach")
+	if at == 0 { fatalError("neon swiftui host: nimDetach on the first root, which nimShutdown ends") }
 	roots[at].model.isRoot = false
 	if pressed === roots[at] {
 		pressed = nil
