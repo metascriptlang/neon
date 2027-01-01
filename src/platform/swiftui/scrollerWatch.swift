@@ -50,7 +50,7 @@ struct ScrollerView: View {
 extension Model {
 	var box: Model { self }
 	func refit() {
-		placed &+= 1
+		raise(.placed)
 		redraw()
 	}
 	func jump(_ to: CGPoint, animated: Bool) {

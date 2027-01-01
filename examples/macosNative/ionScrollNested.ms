@@ -18,6 +18,7 @@ const TITLE = "Neon scrollers in scrollers";
 const check = harnessIsCheck() !== 0;
 const [rows, setRows] = createSignal<number[]>([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 const [still, setStill] = createSignal(false);
+const [lastColor, setLastColor] = createSignal("#2ecc71");
 let outerY = 0.0;
 let innerY = 0.0;
 let acrossX = 0.0;
@@ -45,7 +46,7 @@ function App(): NeonNode {
 			style={{ width: 200, flexGrow: 0 }} maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
 			ref={(h: ScrollViewHandle): void => { kept = h; }} onScroll={(e: NeonEvent): void => { keptY = e.y; keptMoves += 1; }}
 		>
-			<For each={rows()}>{(row: number): NeonNode => <View style={{ height: 50, backgroundColor: colorOf(row) }}>
+			<For each={rows()}>{(row: number): NeonNode => <View style={{ height: 50, backgroundColor: row === 11 ? lastColor() : colorOf(row) }}>
 				<Show when={row === 1}><View style={{ position: "absolute", top: -20, width: 200, height: 20, backgroundColor: "#ffffff" }} /></Show>
 			</View>}</For>
 		</ScrollView>
@@ -97,10 +98,16 @@ const steps: (() => void)[] = [
 	(): void => {
 		expectNumber("an animated scroll ends", keptY, 0);
 		expectNumber("and passed on the way", keptMoves > 2 ? 1 : 0, 1);
+		// The last row is out of sight, made ahead by now.
+		setLastColor("#f1c40f");
+	},
+	(): void => {
 		(kept as ScrollViewHandle).scrollTo({ y: 10000, animated: false });
 	},
 	(): void => {
 		expectNumber("the end", keptY, 400);
+		harnessExpect("a row that changed out of sight", 300, 275, 241, 196, 15);
+		failures += harnessSample(TITLE);
 		setRows([0, 1, 2, 3, 4, 5, 6]);
 	},
 	(): void => {

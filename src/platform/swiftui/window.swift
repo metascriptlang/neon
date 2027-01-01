@@ -55,7 +55,7 @@ struct NeonWindow: View {
 		neonSafeArea(Float(edges.top), Float(edges.trailing), Float(edges.bottom), Float(edges.leading))
 		if let root {
 			root.frame.size = size
-			root.placed &+= 1
+			root.raise(.placed)
 			return neonResize(Float(size.width), Float(size.height))
 		}
 		let made = Model(.view)

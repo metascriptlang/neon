@@ -107,7 +107,7 @@ private extension RootView {
 @_cdecl("neonSizeRoot") func neonSizeRoot(_ root: UnsafeMutableRawPointer, _ scale: Float, _ width: Float, _ height: Float) {
 	let m = model(root)
 	m.frame.size = CGSize(width: CGFloat(width), height: CGFloat(height))
-	m.placed &+= 1
+	m.raise(.placed)
 	if roots.first?.model === m { (desk.pixels, desk.screen) = (Double(scale), m.frame.size) }
 }
 @_cdecl("neonCloseRoot") func neonCloseRoot(_ root: UnsafeMutableRawPointer) {

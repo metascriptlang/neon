@@ -56,7 +56,7 @@ final class RowsView: PlatformView {
 	func show(_ now: [Model]) {
 		let kept = Set(now)
 		for (m, row) in shown where !kept.contains(m) {
-			(shown[m], m.rows) = (nil, nil)
+			(shown[m], m.rows, m.isAway) = (nil, nil, false)
 			if m.keeps || spare.count >= now.count { view(row).removeFromSuperview() } else { spare.append(row) }
 		}
 		for (at, m) in now.enumerated() {

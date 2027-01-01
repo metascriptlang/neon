@@ -57,8 +57,8 @@ enum ModelKind { case view, text, image, svg, scroll, input, toggle, spinner, fo
 @Observable
 final class Model {
 	private(set) var drawn = 0
-	var listed = 0
-	var placed = 0
+	private(set) var listed = 0
+	private(set) var placed = 0
 	@ObservationIgnored let kind: ModelKind
 	@ObservationIgnored var frame = CGRect.zero
 	@ObservationIgnored var background: Color?
@@ -148,9 +148,38 @@ final class Model {
 	@ObservationIgnored var placedAs: Plain?
 
 	func redraw() {
-		drawn &+= 1
+		raise(.drawn)
 		if kind == .text, plain != placedAs { relist(from: parent) }
 	}
+	// A row that is held out of sight owes what changed in it, and SwiftUI hears of it when the row comes near.
+	struct Counters: OptionSet {
+		let rawValue: UInt8
+		static let drawn = Counters(rawValue: 1), listed = Counters(rawValue: 2), placed = Counters(rawValue: 4)
+	}
+	@ObservationIgnored private var owed: Counters = []
+	@ObservationIgnored private var debtors: [Model] = []
+	@ObservationIgnored var isAway = false {
+		didSet {
+			if isAway || debtors.isEmpty { return }
+			let all = debtors
+			debtors = []
+			for m in all {
+				let owed = m.owed
+				m.owed = []
+				m.raise(owed)
+			}
+		}
+	}
+	func raise(_ counters: Counters) {
+		if let row = upward.first(where: \.isAway) {
+			if owed.isEmpty { row.debtors.append(self) }
+			return owed.formUnion(counters)
+		}
+		if counters.contains(.drawn) { drawn &+= 1 }
+		if counters.contains(.listed) { listed &+= 1 }
+		if counters.contains(.placed) { placed &+= 1 }
+	}
+
 	func set<T: Equatable>(_ field: ReferenceWritableKeyPath<Model, T>, _ value: T) {
 		if self[keyPath: field] == value { return }
 		self[keyPath: field] = value

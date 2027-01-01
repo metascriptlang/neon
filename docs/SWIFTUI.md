@@ -20,7 +20,7 @@ Yoga has placed every node and a signal knows what it changed, so SwiftUI is giv
 - **It holds the leaves near the screen, side by side.** At each frame of a scroll AttributeGraph marks and walks every view under the scroller though no body runs: 81% of the busy main thread in a sample. The cost follows the views held, not what changes.
 - **It observes three counters a model** (`drawn`, `listed`, `placed`), not its fields. Neon raises them; `neonSettle` works a plane's list out once a turn.
 - **It lays nothing out.** `Placed` is a `Layout` that answers with Yoga's rectangles.
-- **A scroller's rows are made while it rests** (`RowsView.fill`): first those a quarter of a screen past each edge, then, one at a time, up to three screens further, as React Native's `VirtualizedList` renders its window. A row costs about 4.5 million instructions to make, and a scroll past rows already made costs what UIKit's does. With none made ahead a scroll took 0.67, one label 2.10 and 100 labels 23.0; with every row held 0.33, 2.12 and 86, 43 MB and 205 ms to the first screen. A scroll that goes on past the three screens makes its rows on the way. A watch makes none ahead.
+- **A scroller's rows are made while it rests** (`RowsView.fill`): first those a quarter of a screen past each edge, then, one at a time, up to three screens further, as React Native's `VirtualizedList` renders its window. A row costs about 4.5 million instructions to make, and a scroll past rows already made costs what UIKit's does. With none made ahead a scroll took 0.67, one label 2.10 and 100 labels 23.0; with every row held 0.33, 2.12 and 86, 43 MB and 205 ms to the first screen. A scroll that goes on past the three screens makes its rows on the way. A watch makes none ahead. A row made ahead owes what changes in it and is drawn again when it comes near (`Model.raise`): drawn at once, 100 labels took 52.8 and 7.19 ms.
 - **Each row of a scroller is a SwiftUI of its own** on iOS and macOS (`RowsView`), and a row that leaves gives its view to the next one. A label then has SwiftUI work in one row, and a scroll only in the rows that arrive.
 - Text stays SwiftUI's own, and on a watch the scroller and buttons too, so its crown, momentum, haptics and bounce are the system's.
 
@@ -43,7 +43,7 @@ SwiftUI by itself, no Neon, same simulator: 200 idle views cost nothing over an 
 |---|---|---|
 | scroll | 0.65 / 0.33 | 0.65 / 0.33 |
 | one label a frame | 2.11 / 1.78 | 2.93 / 2.11 |
-| 100 labels a frame | 6.87 / 69.0 | 7.19 / 52.8 |
+| 100 labels a frame | 6.87 / 69.0 | 6.79 / 23.6 |
 | content on screen after launch | 154 to 163 ms | 135 to 151 ms |
 | memory while it scrolls, and after 100 labels | 30, 44 MB | 32, 33 MB |
 

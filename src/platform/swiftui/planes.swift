@@ -37,7 +37,8 @@ var foreigns: [Model] = []
 // past each edge.
 private let steps: CGFloat = 8, beyond: CGFloat = 0.25
 // How many screens more a scroller's rows reach once the program rests (RowsView.fill).
-var ahead: CGFloat = 3
+let aheadAtRest: CGFloat = 3
+var ahead = aheadAtRest
 // `filling` adds the nearest row that is not held yet.
 func showing(_ plane: Model, filling: Bool = false) -> [Model] {
 	let w = plane.frame.width, h = plane.frame.height
@@ -55,7 +56,10 @@ func showing(_ plane: Model, filling: Bool = false) -> [Model] {
 		if plane.kind == .scroll { m.settleRow(in: plane) }
 		if m.shows, !m.isNothing {
 			let reach = m.isMoved || m.isTurned ? m.reach.offsetBy(dx: x, dy: y) : at
-			if reach.intersects(seen) || kept.contains(m) || m.isHeldRow && reach.intersects(far) { out.append(m) } else if filling, reach.intersects(far) {
+			let isNear = reach.intersects(seen) || kept.contains(m), isHeld = m.isHeldRow && reach.intersects(far)
+			let isAway = isHeld && !isNear && ahead == aheadAtRest
+			if m.isAway != isAway { m.isAway = isAway }
+			if isNear || isHeld { out.append(m) } else if filling, reach.intersects(far) {
 				let gap = max(seen.minY - reach.maxY, reach.minY - seen.maxY, seen.minX - reach.maxX, reach.minX - seen.maxX)
 				if gap < next?.gap ?? .infinity { next = (m, out.count, gap) }
 			}
@@ -85,7 +89,7 @@ func list(_ plane: Model) {
 		return scroller.rows.fill(after: 0.2)
 	}
 	#endif
-	plane.listed &+= 1
+	plane.raise(.listed)
 }
 
 // Yoga's places as they are. A stack would ask each of its views for its size and alignment whenever one changed.
@@ -157,7 +161,7 @@ extension Model {
 		#if !os(watchOS)
 		if let scroller { return scroller.rows.arrange() }
 		#endif
-		placed &+= 1
+		raise(.placed)
 	}
 
 	var held: [Model] {
