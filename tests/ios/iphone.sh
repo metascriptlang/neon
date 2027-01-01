@@ -4,6 +4,7 @@
 # another. Without arguments it runs every class. Each app is uninstalled first, so a run starts from clean app data.
 #   IOS_DEVICE=<udid> [HOST=swiftui] [ION_HOME=<home of an installed ion>] [DEVELOPMENT_TEAM=<team>] tests/ios/iphone.sh [class:example ...]
 set -u
+export TEST_RUNNER_HOST=${HOST:-uikit} # xcodebuild hands it to the tests as HOST
 cd "$(dirname "$0")/../.."
 : "${IOS_DEVICE:?set IOS_DEVICE to the UDID of the phone (xcrun xctrace list devices)}"
 r=$(mktemp -d /private/tmp/neon-iphone.XXXXXX); echo "results=$r"

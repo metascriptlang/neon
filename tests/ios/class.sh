@@ -4,6 +4,7 @@
 # SIM names a booted simulator to use,
 # else one is made for the run and deleted.
 set -eu
+export TEST_RUNNER_HOST=${HOST:-uikit} # xcodebuild hands it to the tests as HOST
 cd "$(dirname "$0")/../.."
 class=$1 r=${2:-$(mktemp -d /private/tmp/neon-class.XXXXXX)}
 case $class in

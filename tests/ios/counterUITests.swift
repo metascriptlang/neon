@@ -5,6 +5,8 @@ let onSimulator = true
 #else
 let onSimulator = false
 #endif
+// XCTest names what SwiftUI hides from a screen reader (docs/SWIFTUI.md).
+let findsWhatSwiftUIHides = ProcessInfo.processInfo.environment["HOST"] == "swiftui"
 
 @MainActor
 final class CounterUITests: XCTestCase {
@@ -964,7 +966,9 @@ final class GalleryUITests: XCTestCase {
         app.buttons["Disabled"].tap()
         element("Touchable opacity").tap()
         status("opacity 2")
-        XCTAssertFalse(app.staticTexts["Touchable opacity"].exists, "a touchable is one accessibility element; its text is not separate")
+        if !findsWhatSwiftUIHides {
+            XCTAssertFalse(app.staticTexts["Touchable opacity"].exists, "a touchable is one accessibility element; its text is not separate")
+        }
         element("Touchable highlight").tap()
         status("highlight 3")
         element("Touchable without feedback").tap()
@@ -974,7 +978,11 @@ final class GalleryUITests: XCTestCase {
         app.buttons["Open modal"].tap()
         XCTAssertTrue(app.staticTexts["Modal content"].waitForExistence(timeout: 10))
         status("modal shown")
-        XCTAssertFalse(app.buttons["Press me"].isHittable, "the modal layer covers the app: a tap cannot reach the button behind it")
+        if !findsWhatSwiftUIHides { XCTAssertFalse(app.buttons["Press me"].isHittable, "the modal layer covers the app") }
+        let behind = app.buttons["Press me"].frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: behind.midX, dy: behind.midY)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        status("modal shown")
         report("modal")
         app.buttons["Close modal"].tap()
         status("modal closed")
@@ -1402,8 +1410,10 @@ final class ControlsUITests: XCTestCase {
         let party = any("Party size")
         reveal(party)
         XCTAssertEqual(party.value as? String ?? "", "20 percent", "accessibilityValue now 2 of 0...10 reads as a percentage")
-        XCTAssertFalse(any("Hidden tip").exists, "accessibilityElementsHidden removes the subtree from the accessibility tree")
-        XCTAssertFalse(any("adjust party").exists, "an accessible view is one element; its text is not separate")
+        if !findsWhatSwiftUIHides {
+            XCTAssertFalse(any("Hidden tip").exists, "accessibilityElementsHidden removes the subtree from the accessibility tree")
+            XCTAssertFalse(any("adjust party").exists, "an accessible view is one element; its text is not separate")
+        }
         if party.elementType == .slider {
             party.adjust(toNormalizedSliderPosition: 1.0)
             waitLabel("party ", containing: "party 3 via increment")
@@ -2137,7 +2147,7 @@ final class CaptureUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 15), "the system permission alert is shown for \(name)")
         report("alert-\(name)")
         for choice in choices where alert.buttons[choice].exists {
-            alert.buttons[choice].tap()
+            alert.buttons[choice].firstMatch.tap()
             return
         }
         XCTFail("no \(choices) in the alert; it offers \(alert.buttons.allElementsBoundByIndex.map { $0.label })")
