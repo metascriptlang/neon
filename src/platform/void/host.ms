@@ -51,7 +51,8 @@ import { ScrollPosition } from "../../scroll/position";
 import { ScrollPhysics, BouncingScrollPhysics, NeverScrollableScrollPhysics } from "../../scroll/physics";
 import { defaultScrollPhysics } from "../../scroll/configuration";
 import { VoidScrollContext } from "./scrollContext";
-import { recordSvg } from "./svgPicture";
+import { recordGradients, recordSvg } from "./svgPicture";
+import { Gradient, cssGradients, gradientPaints } from "../../render/gradient";
 import { setPicture } from "../../../../void/src/void2d/picture";
 import { fillRing } from "../../../../void/src/void2d/graphics";
 import { bezier } from "pulse/src/easing";
@@ -176,6 +177,10 @@ export class VoidNode {
 	contentHeight: float32 = 0.0;
 	svgList: string | null = null;
 	svgPicture: NodeRef | null = null;
+	gradientCss: string | null = null;
+	gradients: Gradient[] = [];
+	gradientPicture: NodeRef | null = null;
+	gradientBox: string = "";
 	spinner: Spinner | null = null;
 	toggle: Toggle | null = null;
 	image: ImageTexture | null = null;
@@ -399,6 +404,7 @@ function outgrown(ask: ImageAsk, width: number, height: number): boolean {
 	return across > ASK_LARGER || across < ASK_SMALLER || down > ASK_LARGER || down < ASK_SMALLER;
 }
 
+const UNDER_CHILDREN: int32 = -2147483647;
 const SQUARE: CornerRadii = { topLeft: 0.0, topRight: 0.0, bottomRight: 0.0, bottomLeft: 0.0 };
 
 function fitOf(mode: string): ObjectFit {
@@ -536,6 +542,38 @@ function drawSvg(n: VoidNode): void {
 	n.svgPicture = made;
 }
 
+// Over the box's own colour and inside its border, as CSS paints a background image; the node's first child, under the others.
+function drawGradients(n: VoidNode): void {
+	const held = n.gradientPicture;
+	if (n.gradients.length === 0) {
+		if (held !== null) { (held as NodeRef).dispose(); }
+		n.gradientPicture = null;
+		return;
+	}
+	const s = n.style as Style;
+	const size = n.ref.content();
+	const edge: float32 = s.borderWidth !== null ? s.borderWidth as float32 : 0.0;
+	const w: float32 = Math.max(size.w - edge * 2.0, 0.0);
+	const h: float32 = Math.max(size.h - edge * 2.0, 0.0);
+	const outer = cornersOf(s) ?? SQUARE;
+	const corners: CornerRadii = {
+		topLeft: Math.max(outer.topLeft - edge, 0.0), topRight: Math.max(outer.topRight - edge, 0.0),
+		bottomRight: Math.max(outer.bottomRight - edge, 0.0), bottomLeft: Math.max(outer.bottomLeft - edge, 0.0),
+	};
+	const box = `${n.gradientCss as string} ${w} ${h} ${edge} ${corners.topLeft} ${corners.topRight} ${corners.bottomRight} ${corners.bottomLeft}`;
+	if (held !== null && box === n.gradientBox) { return; }
+	n.gradientBox = box;
+	const p = recordGradients(gradientPaints(n.gradients, w, h), edge, edge, w, h, corners);
+	if (held !== null) {
+		(held as NodeRef).setPicture(p);
+		return;
+	}
+	const made = n.ref.scene.picture(p, size.w, size.h);
+	made.setZIndex(UNDER_CHILDREN);
+	n.ref.addChildAt(made, 0);
+	n.gradientPicture = made;
+}
+
 function drawSpinner(n: VoidNode, spinner: Spinner): void {
 	const size = n.ref.content();
 	const outer: float32 = Math.min(size.w, size.h) * 0.5;
@@ -579,6 +617,7 @@ export function layoutSetFrame(this l: VoidLayout, x: float32, y: float32, w: fl
 	const was = n.ref.content();
 	n.ref.setSize(w, h);
 	if (n.svgList !== null && (was.w !== w || was.h !== h)) { drawSvg(n); }
+	if (n.gradients.length > 0 && (was.w !== w || was.h !== h)) { drawGradients(n); }
 	if (n.spinner !== null && (was.w !== w || was.h !== h)) { drawSpinner(n, n.spinner as Spinner); }
 	if (n.toggle !== null && (was.w !== w || was.h !== h)) { drawToggle(n, n.toggle as Toggle); }
 	placeAt(n, x, y);
@@ -1218,6 +1257,23 @@ export function applyPaint(n: VoidNode, s: Style): void {
 		if (ref.kind() === DrawKind.Rect) { ref.setBoxStyle(BoxStyle.create(CornerRadii.uniform(0.0), BorderWidths.uniform(0.0), CLEAR)); }
 		n.boxed = false;
 	}
+	applyGradients(n, s);
+}
+
+function applyGradients(n: VoidNode, s: Style): void {
+	const css = s.backgroundImage;
+	if (css !== n.gradientCss) {
+		const gradients = cssGradients(css);
+		const k = n.ref.kind();
+		if (gradients.length > 0 && k !== DrawKind.Group && k !== DrawKind.Rect) {
+			throw new Error(`void host: backgroundImage "${css as string}" on a <${n.tag}>; Void paints a background on a plain view only`);
+		}
+		const draws = gradients.length > 0 || n.gradients.length > 0;
+		n.gradientCss = css;
+		n.gradients = gradients;
+		if (!draws) { return; }
+	}
+	if (n.gradients.length > 0 || n.gradientPicture !== null) { drawGradients(n); }
 }
 
 function colorOf(css: string, field: string): Color {

@@ -7,6 +7,7 @@ import {
 } from "../../../../void/src/void2d/pictureData";
 import { FillRule } from "../../../../void/src/void2d/fillTessellator";
 import { Transform2D } from "../../../../void/src/void2d/types";
+import { CornerRadii } from "../../../../void/src/void2d/boxStyle";
 import { rgba } from "../../../../void/src/void2d/color";
 
 const MAX_STOPS: int32 = 16;
@@ -69,7 +70,7 @@ function readPaint(t: Tokens): Paint | null {
 	const geometry: float32[] = [];
 	for (let k: int32 = 0; k < (kind === "l" ? 4 : 5); k += 1) { geometry.push(t.num()); }
 	const count = t.int();
-	if (count > MAX_STOPS) { throw new Error(`void host: an <Svg> gradient has ${count} stops; a Void picture paints at most ${MAX_STOPS}`); }
+	if (count > MAX_STOPS) { throw new Error(`void host: a gradient has ${count} stops; a Void picture paints at most ${MAX_STOPS}`); }
 	const stops: GradientStop[] = [];
 	for (let s: int32 = 0; s < count; s += 1) {
 		const offset = t.num();
@@ -176,6 +177,38 @@ export function recordSvg(list: string, width: float32, height: float32): Pictur
 		} else {
 			throw new Error(`void host: an <Svg> display list has the op "${op}", which encodeScene does not write`);
 		}
+	}
+	return r.finish();
+}
+
+// How far a cubic's handles reach for a quarter of a circle.
+const QUARTER: float32 = 0.5523;
+
+// A box's gradients (src/render/gradient.ms gradientPaints), the lowest first, each filling the box with its corners.
+export function recordGradients(paints: string, x: float32, y: float32, width: float32, height: float32, corners: CornerRadii): Picture {
+	const t = new Tokens(paints);
+	const r = PictureRecorder.create();
+	r.setMatrix(1.0, 0.0, 0.0, 1.0, x, y);
+	const fit = Math.min(1.0, width / Math.max(corners.topLeft + corners.topRight, corners.bottomLeft + corners.bottomRight, 0.001),
+		height / Math.max(corners.topLeft + corners.bottomLeft, corners.topRight + corners.bottomRight, 0.001)) as float32;
+	const a = corners.topLeft * fit;
+	const b = corners.topRight * fit;
+	const c = corners.bottomRight * fit;
+	const d = corners.bottomLeft * fit;
+	const k: float32 = 1.0 - QUARTER;
+	while (t.more()) {
+		const paint = readPaint(t);
+		r.moveTo(a, 0.0);
+		r.lineTo(width - b, 0.0);
+		if (b > 0.0) { r.cubicTo(width - b * k, 0.0, width, b * k, width, b); }
+		r.lineTo(width, height - c);
+		if (c > 0.0) { r.cubicTo(width, height - c * k, width - c * k, height, width - c, height); }
+		r.lineTo(d, height);
+		if (d > 0.0) { r.cubicTo(d * k, height, 0.0, height - d * k, 0.0, height - d); }
+		r.lineTo(0.0, a);
+		if (a > 0.0) { r.cubicTo(0.0, a * k, a * k, 0.0, a, 0.0); }
+		r.close();
+		r.drawPath(paint, null, FillRule.NonZero, StrokeStyle.solidLine(1.0));
 	}
 	return r.finish();
 }

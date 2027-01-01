@@ -65,7 +65,7 @@ import { Node, NodeKind, DeclKind, NodeFlag, stringValue } from "std/meta";
 		["rowGap",              "number | string",   "len",  "dim",    "ignore"],
 		["columnGap",           "number | string",   "len",  "dim",    "ignore"],
 		["backgroundColor",     "string",            "word", "paint",  "paint"],
-		["backgroundImage",     "string",            "word", "ignore", "ignore"],
+		["backgroundImage",     "string",            "word", "paint",  "ignore"],
 		["backgroundSize",      "string",            "word", "ignore", "ignore"],
 		["backgroundPosition",  "string",            "word", "ignore", "ignore"],
 		["backgroundRepeat",    "string",            "word", "ignore", "ignore"],
