@@ -179,8 +179,10 @@ extension Model {
 }
 
 extension Model {
-	// Yoga gives no size to what is in a display of none. SwiftUI would still tell a screen reader of its words.
-	var isNothing: Bool { frame.isEmpty && [.text, .image, .svg].contains(kind) }
+	// Yoga gives no size to what is in a display of none. SwiftUI would still tell a screen reader of its words and buttons.
+	var isNothing: Bool { isBlank && (kind != .view || speaks) }
+	// An input keeps its focus, a page or a player lives on, and a scroller drops its own rows.
+	private var isBlank: Bool { frame.isEmpty && modal == nil && [.view, .text, .image, .svg, .toggle, .spinner].contains(kind) && children.allSatisfy(\.isBlank) }
 
 	// A scroller's view shows it already.
 	var isHeldRow: Bool {
