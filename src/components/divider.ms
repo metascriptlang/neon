@@ -4,7 +4,7 @@
 
 import { Style } from "../render/style";
 import { Accessor } from "../core/signal";
-import { NeonNode, VAttr, hostElement } from "../render/node";
+import { NeonNode, VAttr, VEvent, hostElement } from "../render/node";
 import { layered } from "./drawn";
 import { AccessibilityProps, accessibilityAttrs } from "./primitives";
 import { colorOr, flagOn } from "./material";
@@ -45,6 +45,7 @@ export function Divider(props: DividerProps): NeonNode {
 		};
 	};
 	const attrs: VAttr[] = [];
-	accessibilityAttrs(props, attrs);
-	return hostElement("view", attrs, [], null, layered(line, props.style), null);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
+	return hostElement("view", attrs, evts, null, layered(line, props.style), null);
 }

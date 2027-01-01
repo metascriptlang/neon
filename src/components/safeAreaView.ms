@@ -4,7 +4,8 @@ import { Style, layerStyles } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
 import { NeonNode } from "../render/node";
 import { EdgeInsets, useSafeAreaInsets } from "../render/environment";
-import { AccessibilityProps, View } from "./primitives";
+import { AccessibilityProps } from "./primitives";
+import { accessibleView } from "./accessibleView";
 
 interface SafeAreaViewProps extends AccessibilityProps {
 	style?: Accessor<Style> | null;
@@ -33,13 +34,5 @@ export function SafeAreaView(props: SafeAreaViewProps): NeonNode {
 			paddingLeft: points(own.paddingLeft, own.padding) + edge.left,
 		}]);
 	});
-	return element(<View
-		style={style}
-		accessible={props.accessible}
-		accessibilityLabel={props.accessibilityLabel}
-		accessibilityHint={props.accessibilityHint}
-		accessibilityRole={props.accessibilityRole}
-		accessibilityState={props.accessibilityState}
-		onLayout={props.onLayout}
-	>{props.children}</View>);
+	return accessibleView(props, style, props.onLayout, props.children);
 }

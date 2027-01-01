@@ -4,7 +4,7 @@
 import { Style } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
 import { element } from "../macros/ui/element";
-import { NeonNode, VAttr, dynAttr, hostElement } from "../render/node";
+import { NeonNode, VAttr, VEvent, dynAttr, hostElement } from "../render/node";
 import { defaultRole, layered } from "./drawn";
 import { AccessibilityProps, Text, accessibilityAttrs } from "./primitives";
 import { colorOr } from "./material";
@@ -48,7 +48,8 @@ export function Badge(props: BadgeProps): NeonNode {
 		const read = value as Accessor<string>;
 		attrs.push(dynAttr("accessibilityLabel", (): string | null => read()));
 	}
-	accessibilityAttrs(props, attrs);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
 	const ink = accessor((): Style => ({
 		color: colorOr(color, BADGE_TEXT), fontSize: side() * 3 / 5, fontWeight: "bold",
 	}));
@@ -59,5 +60,5 @@ export function Badge(props: BadgeProps): NeonNode {
 	} else if (children !== null) {
 		kids = element(<Text style={ink}>{children}</Text>);
 	}
-	return hostElement("view", attrs, [], kids, layered(pill, props.style), null);
+	return hostElement("view", attrs, evts, kids, layered(pill, props.style), null);
 }

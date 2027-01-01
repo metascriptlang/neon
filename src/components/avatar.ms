@@ -5,7 +5,7 @@
 import { Style } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
 import { element } from "../macros/ui/element";
-import { NeonNode, VAttr, dynAttr, hostElement } from "../render/node";
+import { NeonNode, VAttr, VEvent, dynAttr, hostElement } from "../render/node";
 import { defaultRole, layered } from "./drawn";
 import { Image, ImageSource } from "./image";
 import { AccessibilityProps, Text, accessibilityAttrs } from "./primitives";
@@ -36,7 +36,8 @@ export function Avatar(props: AvatarProps): NeonNode {
 		const read = label as Accessor<string>;
 		attrs.push(dynAttr("accessibilityLabel", (): string | null => read()));
 	}
-	accessibilityAttrs(props, attrs);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
 	let kids: NeonNode | null = null;
 	if (source !== null) {
 		const src = source as Accessor<ImageSource>;
@@ -53,5 +54,5 @@ export function Avatar(props: AvatarProps): NeonNode {
 		}));
 		kids = element(<Text style={ink}>{read()}</Text>);
 	}
-	return hostElement("view", attrs, [], kids, layered(round, props.style), null);
+	return hostElement("view", attrs, evts, kids, layered(round, props.style), null);
 }

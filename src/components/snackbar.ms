@@ -7,10 +7,11 @@ import { Cleanup } from "../core/types";
 import { Accessor, accessor } from "../core/signal";
 import { element } from "../macros/ui/element";
 import { Show } from "../macros/ui/flow";
-import { NeonNode, attr, dynAttr } from "../render/node";
+import { NeonNode, VAttr, VEvent, dynAttr } from "../render/node";
 import { portalNode } from "../render/portal";
 import { Host, HostNode } from "../render/hostTypes";
-import { AccessibilityProps, Pressable, Text, View } from "./primitives";
+import { AccessibilityProps, Pressable, Text, View, accessibilityAttrs } from "./primitives";
+import { defaultRole } from "./drawn";
 import { colorOr } from "./material";
 
 export interface SnackbarAction {
@@ -99,8 +100,6 @@ export function Snackbar(props: SnackbarProps): NeonNode {
 		fontWeight: "bold",
 	}));
 	const text = accessor((): string => message === null ? "" : (message as Accessor<string>)());
-	const labelProp = props.accessibilityLabel;
-	const a11y = labelProp === null ? text : labelProp as Accessor<string>;
 	const body = message === null
 		? element(<View style={SNACKBAR_MESSAGE}>{props.children}</View>)
 		: element(<View style={SNACKBAR_MESSAGE}>
@@ -115,16 +114,13 @@ export function Snackbar(props: SnackbarProps): NeonNode {
 			</Pressable>
 		</Show>
 	</>);
-	const floating = portalNode(
-		null, "view",
-		[
-			dynAttr("class", (): string | null => userStyle === null ||
-				(userStyle as Accessor<Style>)().position === null ? "neon-screen-overlay" : null),
-			dynAttr("accessibilityLabel", (): string | null => a11y()),
-			attr("accessibilityRole", "alert"),
-		],
-		[], (): Style => layer(), content,
-	);
+	const attrs: VAttr[] = [dynAttr("class", (): string | null => userStyle === null ||
+		(userStyle as Accessor<Style>)().position === null ? "neon-screen-overlay" : null)];
+	const evts: VEvent[] = [];
+	if (props.accessibilityLabel === null) { attrs.push(dynAttr("accessibilityLabel", (): string | null => text())); }
+	defaultRole(attrs, props.accessibilityRole === null, "alert");
+	accessibilityAttrs(props, attrs, evts);
+	const floating = portalNode(null, "view", attrs, evts, (): Style => layer(), content);
 	const bar = element(<Show when={visible()}>{floating}</Show>);
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const ms = (): int32 => duration === null

@@ -6,7 +6,7 @@ import { NeonEvent } from "../render/event";
 import { Style } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
 import { element } from "../macros/ui/element";
-import { NeonNode, VAttr, evt, hostElement } from "../render/node";
+import { NeonNode, VAttr, VEvent, evt, hostElement } from "../render/node";
 import { defaultRole, layered } from "./drawn";
 import { AccessibilityProps, Text, View, accessibilityAttrs } from "./primitives";
 import {
@@ -57,7 +57,8 @@ export function Checkbox(props: CheckboxProps): NeonNode {
 	const glyph = (): string => isMixed() ? "−" : isChecked() ? "✓" : "";
 	const attrs: VAttr[] = [];
 	defaultRole(attrs, props.accessibilityRole === null, "checkbox");
-	accessibilityAttrs(props, attrs);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
 	stateAttr(attrs, (): string => {
 		const checked = isMixed() ? "mixed" : isChecked() ? "checked" : "unchecked";
 		return stateTokens(checked, false, isDisabled());
@@ -70,5 +71,6 @@ export function Checkbox(props: CheckboxProps): NeonNode {
 		<View style={surface}><Text style={markStyle}>{glyph()}</Text></View>
 	</View>);
 	const style = layered(() => ROOT, props.style);
-	return hostElement("pressable", attrs, [evt("onPress", press)], kids, style, null);
+	evts.push(evt("onPress", press));
+	return hostElement("pressable", attrs, evts, kids, style, null);
 }

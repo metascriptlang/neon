@@ -84,6 +84,11 @@ function touchable(
 	return element(<Pressable style={style} android_ripple={ripple} accessible={props.accessible}
 		accessibilityLabel={props.accessibilityLabel} accessibilityHint={props.accessibilityHint}
 		accessibilityRole={props.accessibilityRole} accessibilityState={props.accessibilityState}
+		role={props.role} accessibilityValue={props.accessibilityValue} accessibilityLiveRegion={props.accessibilityLiveRegion}
+		importantForAccessibility={props.importantForAccessibility} accessibilityElementsHidden={props.accessibilityElementsHidden}
+		accessibilityViewIsModal={props.accessibilityViewIsModal} accessibilityLabelledBy={props.accessibilityLabelledBy}
+		nativeID={props.nativeID} tabIndex={props.tabIndex}
+		accessibilityActions={props.accessibilityActions} onAccessibilityAction={props.onAccessibilityAction}
 		onPress={feedback.onPress} onPressIn={feedback.onPressIn} onPressOut={feedback.onPressOut} onLongPress={feedback.onLongPress}
 		delayLongPress={props.delayLongPress} onLayout={props.onLayout}>{children}</Pressable>);
 }

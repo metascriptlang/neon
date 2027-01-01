@@ -229,13 +229,14 @@ export function DateTimePicker(props: DateTimePickerProps): NeonNode {
 	</Modal>);
 	const attrs: VAttr[] = [];
 	defaultRole(attrs, props.accessibilityRole === null, "button");
-	accessibilityAttrs(props, attrs);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
 	stateAttr(attrs, (): string => stateTokens("", false, flagOn(disabled)));
-	const evts: VEvent[] = [evt("onPress", (e: NeonEvent): void => {
+	evts.push(evt("onPress", (e: NeonEvent): void => {
 		if (flagOn(disabled)) { return; }
 		load();
 		setOpen(true);
-	})];
+	}));
 	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
 	const text = accessor((): Style => ({ color: ink(), fontSize: 16 }));
 	const handle = viewRef(props.ref);

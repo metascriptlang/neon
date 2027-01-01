@@ -7,7 +7,7 @@ import { NeonEvent } from "../render/event";
 import { Style } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
 import { element } from "../macros/ui/element";
-import { NeonNode, VAttr, dynAttr, evt, hostElement } from "../render/node";
+import { NeonNode, VAttr, VEvent, dynAttr, evt, hostElement } from "../render/node";
 import { defaultRole, layered } from "./drawn";
 import { AccessibilityProps, Text, View, accessibilityAttrs } from "./primitives";
 import {
@@ -97,14 +97,15 @@ export function Chip(props: ChipProps): NeonNode {
 		const read = label as Accessor<string>;
 		attrs.push(dynAttr("accessibilityLabel", (): string | null => read()));
 	}
-	accessibilityAttrs(props, attrs);
+	const bodyEvents: VEvent[] = [];
+	accessibilityAttrs(props, attrs, bodyEvents);
 	stateAttr(attrs, (): string => stateTokens("", isSelected(), isDisabled()));
 	const press = (e: NeonEvent): void => {
 		if (isDisabled() || onPress === null) { return; }
 		onPress(e);
 	};
 	const bodyKids = element(<><Text style={iconStyle}>{glyph()}</Text>{content}</>);
-	const bodyEvents = [evt("onPress", press)];
+	bodyEvents.push(evt("onPress", press));
 	const body = hostElement("pressable", attrs, bodyEvents, bodyKids, () => BODY, null);
 	const shellStyle = layered(shell, props.style);
 	if (onClose === null) {

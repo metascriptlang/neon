@@ -86,9 +86,10 @@ export function Picker(props: PickerProps): NeonNode {
 	</Modal>);
 	const attrs: VAttr[] = [];
 	defaultRole(attrs, props.accessibilityRole === null, "combobox");
-	accessibilityAttrs(props, attrs);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
 	stateAttr(attrs, (): string => stateTokens("", false, !isEnabled()));
-	const evts: VEvent[] = [evt("onPress", (e: NeonEvent): void => { if (isEnabled()) { setOpen(true); } })];
+	evts.push(evt("onPress", (e: NeonEvent): void => { if (isEnabled()) { setOpen(true); } }));
 	if (props.onLayout !== null) { evts.push(evt("onLayout", props.onLayout as (e: NeonEvent) => void)); }
 	const handle = viewRef(props.ref);
 	const field = viewMount(handle, hostElement("pressable", attrs, evts, element(<>

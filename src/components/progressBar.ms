@@ -9,7 +9,7 @@ import { Accessor, accessor, createSignal } from "../core/signal";
 import { createRenderEffect } from "../core/effect";
 import { Cleanup } from "../core/types";
 import { element } from "../macros/ui/element";
-import { NeonNode, VAttr, dynAttr, hostElement } from "../render/node";
+import { NeonNode, VAttr, VEvent, dynAttr, hostElement } from "../render/node";
 import { defaultRole, layered } from "./drawn";
 import { AccessibilityProps, View, accessibilityAttrs } from "./primitives";
 import { MATERIAL_PRIMARY, colorOr, flagOn, stateAttr } from "./material";
@@ -93,8 +93,9 @@ export function ProgressBar(props: ProgressBarProps): NeonNode {
 			return isIndeterminate() ? "" : progressLabel(amount());
 		}));
 	}
-	accessibilityAttrs(props, attrs);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
 	stateAttr(attrs, (): string => isIndeterminate() ? "busy" : "");
 	const kids = element(<><View style={lead} /><View style={fill} /><View style={tail} /></>);
-	return hostElement("view", attrs, [], kids, layered(track, props.style), null);
+	return hostElement("view", attrs, evts, kids, layered(track, props.style), null);
 }

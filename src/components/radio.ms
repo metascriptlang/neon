@@ -8,7 +8,7 @@ import { Style } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
 import { element } from "../macros/ui/element";
 import { For } from "../macros/ui/flow";
-import { NeonNode, VAttr, dynAttr, evt, hostElement } from "../render/node";
+import { NeonNode, VAttr, VEvent, dynAttr, evt, hostElement } from "../render/node";
 import { defaultRole, layered } from "./drawn";
 import { AccessibilityProps, Text, View, accessibilityAttrs } from "./primitives";
 import {
@@ -84,7 +84,8 @@ export function RadioButton(props: RadioButtonProps): NeonNode {
 	const tint = (): string => markTint(isChecked(), isDisabled(), color, uncheckedColor);
 	const attrs: VAttr[] = [];
 	defaultRole(attrs, props.accessibilityRole === null, "radio");
-	accessibilityAttrs(props, attrs);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
 	stateAttr(attrs, (): string => radioState(isChecked(), isDisabled()));
 	const press = (e: NeonEvent): void => {
 		if (isDisabled() || onPress === null) { return; }
@@ -92,7 +93,8 @@ export function RadioButton(props: RadioButtonProps): NeonNode {
 	};
 	const style = layered(() => BUTTON_ROOT, props.style);
 	const mark = radioMark(isChecked, tint);
-	return hostElement("pressable", attrs, [evt("onPress", press)], mark, style, null);
+	evts.push(evt("onPress", press));
+	return hostElement("pressable", attrs, evts, mark, style, null);
 }
 
 interface RadioGroupProps extends AccessibilityProps {
@@ -132,10 +134,11 @@ export function RadioGroup(props: RadioGroupProps): NeonNode {
 	};
 	const attrs: VAttr[] = [];
 	defaultRole(attrs, props.accessibilityRole === null, "radiogroup");
-	accessibilityAttrs(props, attrs);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
 	if (disabled !== null) { stateAttr(attrs, (): string => isDisabled() ? "disabled" : ""); }
 	const rows = element(<For each={options()}>
 		{(option: RadioOption, i: Accessor<number>): NeonNode => row(option)}
 	</For>);
-	return hostElement("view", attrs, [], rows, layered(() => GROUP_ROOT, props.style), null);
+	return hostElement("view", attrs, evts, rows, layered(() => GROUP_ROOT, props.style), null);
 }

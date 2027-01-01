@@ -8,6 +8,7 @@ import { NeonNode, attr } from "../render/node";
 import { portalNode } from "../render/portal";
 import { Host, HostNode } from "../render/hostTypes";
 import { AccessibilityProps, View } from "./primitives";
+import { accessibleView } from "./accessibleView";
 import { flagOn } from "./material";
 import { BackDismiss, OVERLAY_LAYER, Scrim } from "./dialog";
 
@@ -57,15 +58,7 @@ export function BottomSheet(props: BottomSheetProps): NeonNode {
 		handle(host, parent, before);
 		content(host, parent, before);
 	};
-	// Called as a function so the author's nullable accessibility accessors pass through as is.
-	const panel = element(<View
-		style={sheet}
-		accessible={props.accessible}
-		accessibilityLabel={props.accessibilityLabel}
-		accessibilityHint={props.accessibilityHint}
-		accessibilityRole={props.accessibilityRole}
-		accessibilityState={props.accessibilityState}
-	>{body}</View>);
+	const panel = accessibleView(props, sheet, null, body);
 	const floatingContent = element(<>
 			<BackDismiss dismissable={canDismiss()} onDismiss={onDismiss} />
 			<Scrim dismissable={canDismiss()} onDismiss={onDismiss} />

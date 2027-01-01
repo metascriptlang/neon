@@ -10,7 +10,8 @@ import { portalNode } from "../render/portal";
 import { Host, HostNode } from "../render/hostTypes";
 import { onCleanup } from "../core/cleanup";
 import { BackHandler } from "../api/backHandler";
-import { AccessibilityProps, Pressable, Text, View } from "./primitives";
+import { AccessibilityProps, AccessibilityRole, Pressable, Text, View } from "./primitives";
+import { accessibleView } from "./accessibleView";
 import {
 	MATERIAL_DISABLED,
 	MATERIAL_ON_SURFACE,
@@ -113,7 +114,11 @@ export function Dialog(props: DialogProps): NeonNode {
 	const canDismiss = accessor((): boolean => dismissable === null || flagOn(dismissable));
 	const heading = accessor((): string => title === null ? "" : (title as Accessor<string>)());
 	const labelProp = props.accessibilityLabel;
-	const a11y = labelProp === null ? heading : labelProp as Accessor<string>;
+	const spoken: AccessibilityProps = {
+		...props,
+		accessibilityRole: props.accessibilityRole ?? accessor((): AccessibilityRole => "alert"),
+		accessibilityLabel: labelProp ?? heading,
+	};
 	const card = accessor((): Style => userStyle === null
 		? DIALOG_CARD
 		: layerStyles([DIALOG_CARD, (userStyle as Accessor<Style>)()]));
@@ -124,13 +129,13 @@ export function Dialog(props: DialogProps): NeonNode {
 	const content = element(<>
 			<BackDismiss dismissable={canDismiss()} onDismiss={onDismiss} />
 			<Scrim dismissable={canDismiss()} onDismiss={onDismiss} />
-			<View style={card} accessibilityRole="alert" accessibilityLabel={a11y()}>
+			{accessibleView(spoken, card, null, element(<>
 				<Show when={title !== null}>
 					<Text style={DIALOG_TITLE} accessibilityRole="header">{heading()}</Text>
 				</Show>
 				<View style={DIALOG_CONTENT}>{props.children}</View>
 				<Show when={actions !== null}>{actionRow}</Show>
-			</View>
+			</>))}
 	</>);
 	const floating = portalNode(
 		null, "view", [attr("class", "neon-screen-overlay")], [], (): Style => DIALOG_LAYER, content,
@@ -165,9 +170,14 @@ export function DialogAction(props: DialogActionProps): NeonNode {
 		borderRadius: 20,
 	};
 	const labelProp = props.accessibilityLabel;
-	const a11y = labelProp === null ? label : labelProp as Accessor<string>;
-	return element(<Pressable style={box} onPress={press}
-		accessibilityRole="button" accessibilityLabel={a11y()}>
+	return element(<Pressable style={box} onPress={press} accessible={props.accessible}
+		accessibilityRole={props.accessibilityRole ?? accessor((): AccessibilityRole => "button")}
+		accessibilityLabel={labelProp ?? label} accessibilityHint={props.accessibilityHint}
+		accessibilityState={props.accessibilityState} role={props.role} accessibilityValue={props.accessibilityValue}
+		accessibilityLiveRegion={props.accessibilityLiveRegion} importantForAccessibility={props.importantForAccessibility}
+		accessibilityElementsHidden={props.accessibilityElementsHidden} accessibilityViewIsModal={props.accessibilityViewIsModal}
+		accessibilityLabelledBy={props.accessibilityLabelledBy} nativeID={props.nativeID} tabIndex={props.tabIndex}
+		accessibilityActions={props.accessibilityActions} onAccessibilityAction={props.onAccessibilityAction}>
 		<Text style={text}>{label()}</Text>
 	</Pressable>);
 }

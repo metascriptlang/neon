@@ -3,7 +3,8 @@ import { NeonEvent } from "../render/event";
 import { Style, layerStyles } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
 import { NeonNode } from "../render/node";
-import { AccessibilityProps, View } from "./primitives";
+import { AccessibilityProps } from "./primitives";
+import { accessibleView } from "./accessibleView";
 import { Image, ImageResizeMode, ImageSource } from "./image";
 
 interface ImageBackgroundProps extends AccessibilityProps {
@@ -30,17 +31,9 @@ export function ImageBackground(props: ImageBackgroundProps): NeonNode {
 	const fill = accessor((): Style => imageStyle === null ? FILL : layerStyles([FILL, imageStyle()]));
 	const user = props.style;
 	const box = accessor((): Style => user === null ? RELATIVE : layerStyles([RELATIVE, user()]));
-	return element(<View
-		style={box}
-		accessible={props.accessible}
-		accessibilityLabel={props.accessibilityLabel}
-		accessibilityHint={props.accessibilityHint}
-		accessibilityRole={props.accessibilityRole}
-		accessibilityState={props.accessibilityState}
-		onLayout={props.onLayout}
-	>
+	return accessibleView(props, box, props.onLayout, element(<>
 		<Image source={props.source} resizeMode={props.resizeMode} style={fill}
 			onLoadStart={props.onLoadStart} onLoad={props.onLoad} onError={props.onError} onLoadEnd={props.onLoadEnd} />
 		{props.children}
-	</View>);
+	</>));
 }

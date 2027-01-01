@@ -5,6 +5,7 @@ import { Accessor, accessor, createSignal } from "../core/signal";
 import { NeonNode } from "../render/node";
 import { useKeyboard } from "../render/environment";
 import { AccessibilityProps, View } from "./primitives";
+import { accessibleView } from "./accessibleView";
 
 export type KeyboardAvoidingBehavior = "height" | "position" | "padding";
 
@@ -59,13 +60,5 @@ export function KeyboardAvoidingView(props: KeyboardAvoidingViewProps): NeonNode
 		return mode() === "position" ? layerStyles([{ position: "relative" }, own, { bottom: bottom() }]) : own;
 	});
 	const kids = mode() === "position" ? element(<View style={shifted}>{props.children}</View>) : props.children;
-	return element(<View
-		style={style}
-		accessible={props.accessible}
-		accessibilityLabel={props.accessibilityLabel}
-		accessibilityHint={props.accessibilityHint}
-		accessibilityRole={props.accessibilityRole}
-		accessibilityState={props.accessibilityState}
-		onLayout={layout}
-	>{kids}</View>);
+	return accessibleView(props, style, layout, kids);
 }

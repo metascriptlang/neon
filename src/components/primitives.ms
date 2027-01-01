@@ -86,7 +86,7 @@ function accessibilityStateAttr(state: Accessor<AccessibilityState> | null): Acc
 	return accessor((): string => accessibilityStateTokens(read()));
 }
 
-export function accessibilityAttrs(props: AccessibilityProps, attrs: VAttr[]): VAttr[] {
+export function accessibilityAttrs(props: AccessibilityProps, attrs: VAttr[], evts: VEvent[]): void {
 	flagAttr(attrs, "accessible", props.accessible);
 	stringAttr(attrs, "accessibilityLabel", props.accessibilityLabel);
 	stringAttr(attrs, "accessibilityHint", props.accessibilityHint);
@@ -134,7 +134,8 @@ export function accessibilityAttrs(props: AccessibilityProps, attrs: VAttr[]): V
 		const read = tab as Accessor<number>;
 		attrs.push(dynAttr("focusable", (): string | null => read() === 0 ? "true" : "false"));
 	}
-	return attrs;
+	const act = props.onAccessibilityAction;
+	if (act !== null) { evts.push(evt("onAccessibilityAction", act)); }
 }
 
 function primitive(tag: string, props: HostProps, attrs: VAttr[], evts: VEvent[], kids: NeonNode | null, ref: RefFn | null = null): NeonNode {
@@ -142,7 +143,7 @@ function primitive(tag: string, props: HostProps, attrs: VAttr[], evts: VEvent[]
 		const cls = props.class as () => string;
 		attrs.push(dynAttr("class", () => cls()));
 	}
-	accessibilityAttrs(props, attrs);
+	accessibilityAttrs(props, attrs, evts);
 	let style: (() => Style) | null = null;
 	if (props.style !== null) { style = props.style as () => Style; }
 	return hostElement(tag, attrs, evts, kids, style, ref);
@@ -740,9 +741,7 @@ export function heldInput(tag: string, props: TextInputHeldProps, wire: Wire, ki
 
 export function TextInput(props: TextInputProps): HostElement<"textinput", TextInputHeldProps, NoKids> { return { tag: "textinput", held: heldInput }; }
 
-interface VoidProps extends AccessibilityProps {
-	style?: Accessor<Style> | null;
-	class?: Accessor<string> | null;
+interface VoidProps extends HostProps {
 	ref?: ((handle: VoidAreaHandle) => void) | null;
 	fallback?: NeonNode | null;
 	children?: NeonNode | null;
@@ -773,5 +772,5 @@ export function Void(props: VoidProps): NeonNode {
 		}
 		if (userRef !== null) { applyRef(a.hub.handle, userRef as (handle: VoidAreaHandle) => void); }
 	};
-	return primitive("void", { style: props.style, class: props.class, accessible: props.accessible, accessibilityLabel: props.accessibilityLabel, accessibilityHint: props.accessibilityHint, accessibilityRole: props.accessibilityRole, accessibilityState: props.accessibilityState }, [], [], area, null);
+	return primitive("void", props, [], [], area, null);
 }

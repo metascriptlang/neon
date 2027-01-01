@@ -56,7 +56,7 @@ export function Card(props: CardProps): NeonNode {
 		defaultRole(attrs, props.accessibilityRole === null, "button");
 		evts.push(evt("onPress", onPress as (e: NeonEvent) => void));
 	}
-	accessibilityAttrs(props, attrs);
+	accessibilityAttrs(props, attrs, evts);
 	const tag = onPress === null ? "view" : "pressable";
 	return hostElement(tag, attrs, evts, kids, edge as () => Style, null);
 }

@@ -8,7 +8,7 @@ import { Style } from "../render/style";
 import { Accessor, accessor } from "../core/signal";
 import { element } from "../macros/ui/element";
 import { For } from "../macros/ui/flow";
-import { NeonNode, VAttr, dynAttr, evt, hostElement } from "../render/node";
+import { NeonNode, VAttr, VEvent, dynAttr, evt, hostElement } from "../render/node";
 import { defaultRole, layered } from "./drawn";
 import { AccessibilityProps, Text, accessibilityAttrs } from "./primitives";
 import {
@@ -76,9 +76,10 @@ export function SegmentedControl(props: SegmentedControlProps): NeonNode {
 	};
 	const attrs: VAttr[] = [];
 	defaultRole(attrs, props.accessibilityRole === null, "tablist");
-	accessibilityAttrs(props, attrs);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
 	const segments = element(<For each={values()}>
 		{(value: string, index: Accessor<number>): NeonNode => segment(value, index)}
 	</For>);
-	return hostElement("view", attrs, [], segments, layered(track, props.style), null);
+	return hostElement("view", attrs, evts, segments, layered(track, props.style), null);
 }

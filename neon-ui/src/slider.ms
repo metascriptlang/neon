@@ -124,13 +124,14 @@ export function Slider(props: SliderProps): NeonNode {
 	const handlers = pan.panHandlers;
 	const attrs: VAttr[] = [];
 	defaultRole(attrs, props.accessibilityRole === null, "adjustable");
-	accessibilityAttrs(props, attrs);
+	const evts: VEvent[] = [];
+	accessibilityAttrs(props, attrs, evts);
 	stateAttr(attrs, (): string => stateTokens("", false, flagOn(disabled)));
 	const layout = props.onLayout;
-	const evts: VEvent[] = [evt("onLayout", (e: NeonEvent): void => {
+	evts.push(evt("onLayout", (e: NeonEvent): void => {
 		setWidth(e.width);
 		if (layout !== null) { layout(e); }
-	})];
+	}));
 	const kids = element(<View {...handlers} style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, justifyContent: "center" }}>
 		<View style={rail} />
 		<View style={fill} />
