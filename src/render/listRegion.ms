@@ -2,13 +2,17 @@ import { createRenderEffect } from "../core/effect";
 import { Cleanup, Computation, NotReadyError } from "../core/types";
 import { onCleanup } from "../core/cleanup";
 import { createRoot, runWithOwner } from "../core/owner";
-import { getOwner, isServer } from "../core/runtime";
+import { getOwner } from "../core/runtime";
 import { Accessor, Signal, accessor, untrack } from "../core/signal";
 import { List, ListQueue, ListOp, ListOpKind, matchByIds } from "../core/list";
 import { Host, HostNode, NeonNode } from "./hostTypes";
 import { Row, makeRow, mountAt, moveRow, removeRow, reconcileArrays, topRegion, firstMounted } from "./reconcile";
 import { RowHome, regionHome, buildHeld } from "./node";
-import { regionAnchor, regionParent, sealRegion, serverRegionStart, serverRegionEnd, skipRegionEffect } from "./claim";
+import { regionAnchor, regionParent, sealRegion } from "./claim";
+when (server) {
+	import { isServer } from "../core/runtime";
+	import { serverRegionStart, serverRegionEnd, skipRegionEffect } from "./claim";
+}
 
 // The region's stores live in one object passed to every step, never captured by a nested
 // closure: src/core/array.ms keeps mapArray's stores as parameters for the same reason.
@@ -293,19 +297,21 @@ export function listRegion<Item>(
 	keyOf: ((item: Item) => number) | null,
 ): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		if (isServer()) {
-			serverRegionStart(host, parent, before);
-			const disposers: (() => void)[] = [];
-			onCleanup(() => { for (const d of disposers) { d(); } });
-			for (const v of untrack((): Item[] => list.read())) {
-				mountAt(host, parent, before, createRoot((d) => {
-					disposers.push(d);
-					return makeRow(row(accessor((): Item => v)));
-				}));
+		when (server) {
+			if (isServer()) {
+				serverRegionStart(host, parent, before);
+				const disposers: (() => void)[] = [];
+				onCleanup(() => { for (const d of disposers) { d(); } });
+				for (const v of untrack((): Item[] => list.read())) {
+					mountAt(host, parent, before, createRoot((d) => {
+						disposers.push(d);
+						return makeRow(row(accessor((): Item => v)));
+					}));
+				}
+				skipRegionEffect();
+				serverRegionEnd(host, parent, before);
+				return;
 			}
-			skipRegionEffect();
-			serverRegionEnd(host, parent, before);
-			return;
 		}
 		const anchor = regionAnchor(host, parent, before);
 

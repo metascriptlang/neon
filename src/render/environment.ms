@@ -99,7 +99,7 @@ export function useKeyboard(): Accessor<KeyboardMetrics> {
 	return accessor((): KeyboardMetrics => ({ visible: keyboardHeight() > 0, height: keyboardHeight() }));
 }
 
-export { isServer, asServer } from "../core/runtime";
+export { isServer } from "../core/runtime";
 
 export function publishWindow(width: number, height: number): void {
 	when (server) {

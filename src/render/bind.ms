@@ -1,7 +1,8 @@
 import { createRenderEffect, bindEffect } from "../core/effect";
 import { Cleanup } from "../core/types";
 import { untrack } from "../core/signal";
-import { getOwner, isServer, asServer } from "../core/runtime";
+import { getOwner, asServer } from "../core/runtime";
+when (server) { import { isServer } from "../core/runtime"; }
 import { runWithOwner } from "../core/owner";
 import { NotReadyError } from "../core/types";
 import { Hole, ServerContext, ServerMarks, serverContext, withServerContext } from "../core/serverContext";
@@ -15,7 +16,7 @@ import { setStyle, setStyleClassOf, setStylePropOf } from "./hostStyle";
 // count). Writing it again is a host touch that changes nothing, so the last written
 // value is kept and an identical one is dropped.
 export function bindText(host: Host, node: HostNode, get: () => string): void {
-	if (isServer()) { serverText(host, node, get); return; }
+	when (server) { if (isServer()) { serverText(host, node, get); return; } }
 	followText(host, node, get);
 }
 
@@ -82,7 +83,7 @@ export function writeAttr(host: Host, node: HostNode, name: string, value: strin
 }
 
 export function bindAttr(host: Host, node: HostNode, name: string, get: () => string | null): void {
-	if (isServer()) { writeAttr(host, node, name, untrack(get)); return; }
+	when (server) { if (isServer()) { writeAttr(host, node, name, untrack(get)); return; } }
 	followAttr(host, node, name, get);
 }
 
@@ -106,7 +107,7 @@ function writeStyleProp(host: Host, node: HostNode, own: Style, name: string, v:
 }
 
 export function bindStyleProp(host: Host, node: HostNode, own: Style, name: string, get: () => StyleValue): void {
-	if (isServer()) { writeStyleProp(host, node, own, name, untrack(get)); return; }
+	when (server) { if (isServer()) { writeStyleProp(host, node, own, name, untrack(get)); return; } }
 	followStyleProp(host, node, own, name, get);
 }
 
@@ -130,7 +131,7 @@ function followStyleProp(host: Host, node: HostNode, own: Style, name: string, g
 // moves and writes those that changed (Solid's one effect per element, each value held against its last). A field that loads
 // again keeps what it last wrote, and one that never landed is left out, so the ones beside it move at once.
 export function bindStyleFields(host: Host, node: HostNode, own: Style, names: string[], reads: (() => StyleValue)[]): void {
-	if (isServer()) { serverStyleFields(host, node, own, names, reads); return; }
+	when (server) { if (isServer()) { serverStyleFields(host, node, own, names, reads); return; } }
 	followStyleFields(host, node, own, names, reads);
 }
 
@@ -197,6 +198,11 @@ export function installMediaBinding(follow: (host: Host, node: HostNode, s: Styl
 	mediaResolve = resolve;
 }
 
+function applyMediaStyle(host: Host, node: HostNode, s: Style): void {
+	when (server) { if (isServer()) { setStyle(host, node, mediaResolve(s)); return; } }
+	mediaFollow(host, node, s);
+}
+
 export function applyStaticStyle(host: Host, node: HostNode, s: Style): void {
 	const setCls = setStyleClassOf(host);
 	const id = s.cssId;
@@ -204,9 +210,7 @@ export function applyStaticStyle(host: Host, node: HostNode, s: Style): void {
 		setCls(node, id as string, s.css === null ? "" : s.css as string);
 	} else if (s.media === null) {
 		setStyle(host, node, s);
-	} else if (isServer()) {
-		setStyle(host, node, mediaResolve(s));
-	} else { mediaFollow(host, node, s); }
+	} else { applyMediaStyle(host, node, s); }
 	settleClaims(s);
 }
 
@@ -223,7 +227,7 @@ export function applyStaticStyle(host: Host, node: HostNode, s: Style): void {
 // breakpoint's) still applies; switching between the two channels clears the
 // one left behind.
 export function bindStyleAll(host: Host, node: HostNode, get: () => Style): void {
-	if (isServer()) { applyStaticStyle(host, node, untrack(get)); return; }
+	when (server) { if (isServer()) { applyStaticStyle(host, node, untrack(get)); return; } }
 	followStyleAll(host, node, get);
 }
 
@@ -288,7 +292,7 @@ export function setupRef<T>(setup: () => T): T {
 }
 
 export function applyRef<T>(target: T, fn: (target: T) => void): void {
-	if (isServer()) { return; }
+	when (server) { if (isServer()) { return; } }
 	untrack((): void => { fn(target); });
 }
 

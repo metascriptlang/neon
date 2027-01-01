@@ -11,7 +11,8 @@ import { NeonEvent } from "./event";
 import { Host, HostNode, NeonNode, RefFn } from "./hostTypes";
 import { Row, BUILT_IN_PLACE, makeRow, place, reconcileArrays, mountAt, removeRow, topRegion, firstMounted } from "./reconcile";
 import { regionAnchor, regionParent, sealRegion, serverRegionStart, serverRegionEnd, unclaimed, claimMark, claimRewind, ClaimMark } from "./claim";
-import { getOwner, isServer } from "../core/runtime";
+import { getOwner } from "../core/runtime";
+when (server) { import { isServer } from "../core/runtime"; }
 import { bindText, bindAttr, bindStyleAll, applyRef } from "./bind";
 import { setAttr } from "./hostAttrs";
 import { addEvent } from "./hostEvents";
@@ -237,7 +238,7 @@ function sameRows(a: Row[], b: Row[]): boolean {
 
 export function regionNode(fn: RegionFn): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		if (isServer()) { serverRegion(host, parent, before, fn); return; }
+		when (server) { if (isServer()) { serverRegion(host, parent, before, fn); return; } }
 		const anchor = regionAnchor(host, parent, before);
 		const home = regionHome(host, parent, anchor);
 		let current: Row[] = [];

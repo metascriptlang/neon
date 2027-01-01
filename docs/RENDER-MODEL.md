@@ -491,7 +491,7 @@ own after a signal write, a press, a `Show` toggle and a `For` reorder.
 
 ## A served page — what a server render skips, the head, and links
 
-**A server render calls no `ref`** (`asServer` in `src/render/environment.ms`, read by
+**A server render calls no `ref`** (`asServer` in `src/core/runtime.ms`, read by
 `applyRef`). A ref handler expects the platform's node and on a server it would receive the
 writer's record: Geass's `ref={startMech}` ran inside the Worker and its cast to
 `HTMLCanvasElement` threw. Solid drops `ref` and event attributes when it compiles for the

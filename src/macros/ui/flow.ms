@@ -6,7 +6,8 @@ import { mapArray, mapArrayKeyedBy, mapArrayByPosition, repeat } from "../../cor
 import { createMemo } from "../../core/memo";
 import { Accessor, Signal, accessor, untrack } from "../../core/signal";
 import { createErrorBoundary, createLoadingBoundary, routeThrown } from "../../core/boundary";
-import { createOwner, getOwner, getNextChildId, flush, disposeChildren, isServer, asServer } from "../../core/runtime";
+import { createOwner, getOwner, getNextChildId, flush, disposeChildren, asServer } from "../../core/runtime";
+when (server) { import { isServer } from "../../core/runtime"; }
 import { onCleanup } from "../../core/cleanup";
 import { runWithOwner } from "../../core/owner";
 import { Computation, NotReadyError, ContextEntry } from "../../core/types";
@@ -249,10 +250,13 @@ export function Errored(props: {
 }): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
 		const state = new MountedState();
-		const server = isServer();
 		regionNode((h, home) => {
-			if (!server) { return errorRows(h, home, props.children, props.fallback, state); }
-			return settledOnServer(errorRowsOnServer(h, props.children, props.fallback, new Signal<Error | null>(null, null, true), state), state);
+			when (server) {
+				if (isServer()) {
+					return settledOnServer(errorRowsOnServer(h, props.children, props.fallback, new Signal<Error | null>(null, null, true), state), state);
+				}
+			}
+			return errorRows(h, home, props.children, props.fallback, state);
 		})(host, parent, before);
 	};
 }
@@ -467,7 +471,10 @@ export function Loading(props: {
 	fallback?: NeonNode | null;
 }): NeonNode {
 	return (host: Host, parent: HostNode, before: HostNode | null): void => {
-		regionNode((h, home) => isServer() ? loadingOnServer(props.children, props.fallback) : loadingRows(h, home, props.children, props.fallback))(host, parent, before);
+		regionNode((h, home) => {
+			when (server) { if (isServer()) { return loadingOnServer(props.children, props.fallback); } }
+			return loadingRows(h, home, props.children, props.fallback);
+		})(host, parent, before);
 	};
 }
 
