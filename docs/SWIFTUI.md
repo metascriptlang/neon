@@ -102,7 +102,7 @@ SwiftUI places and draws; where it could not match the older hosts, their own co
 - A Mac reports dark mode, and draws a Switch's `trackColorOff`.
 - A `<Void>` clears to its own `backgroundColor`, to black on the older hosts.
 - A row far from the screen is not in the accessibility tree, and XCTest does not find it.
-- XCTest finds what `accessibilityElementsHidden` hides, and the text inside an accessible view, as elements of their own. SwiftUI does so by itself (iOS 26.5, an app of plain SwiftUI with `accessibilityHidden(true)` and with `accessibilityElement(children: .ignore)`). A walk of the tree inside the app finds neither. A UI test written for UIKit that asserts their absence fails: `ControlsUITests`, `GalleryUITests`.
+- XCTest finds what `accessibilityElementsHidden` hides, and the text inside an accessible view, as elements of their own. SwiftUI does so by itself (iOS 26.5, an app of plain SwiftUI with `accessibilityHidden(true)` and with `accessibilityElement(children: .ignore)`). A walk of the tree inside the app finds neither. It also calls a button behind a Modal hittable, though a tap there does not reach it. The UI tests leave those asserts out on this host (`findsWhatSwiftUIHides`).
 - On a watch: no focus or blur event, no clipboard, one tap for every haptic, no camera, no share sheet (`Share.share` stops the program with an error). `Platform.OS` reads `ios`. It opens `tel:` and `sms:` alone.
 
 ## Traps
@@ -120,7 +120,9 @@ SwiftUI places and draws; where it could not match the older hosts, their own co
 - iOS keeps the scene settings of an app that was installed before. An app that ran on SwiftUI's own `App` and is then updated to this host stays black until it is deleted, and says nothing; an update from the UIKit host is fine.
 - Swift's `UIApplicationMain` traps on a nil argv.
 - `NSTextView` posts no `textDidChange` while text is marked; AppKit moves the focus on Tab inside `[super textDidEndEditing:]`.
-- iOS 26.5 gives an app no touches under the status bar.
+- No touch under the status bar reaches this host, on the iOS 26.5 simulator and on an iPhone with iOS 27.2; UIKit's host gets it on the iPhone. A header that leaves out the top inset has a dead back button here.
+- A view that reads the model's fields and not `model.drawn` keeps what it said before: a checkbox went on as "unchecked".
+- What the modal trait covers is the SwiftUI it is said in, so a Modal says it outside its own `Mover`.
 
 ## Not written, not checked
 
