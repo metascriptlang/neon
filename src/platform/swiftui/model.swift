@@ -144,12 +144,12 @@ final class Model {
 	var whole: Bool { kind != .view || row || isTurned || isSpecial }
 	var isSpecial: Bool { modal != nil || clips || pressable || isMoved || carries || gathers }
 	var shows: Bool { whole || background != nil }
-	// The side its words were last placed by.
-	@ObservationIgnored var placedSide: TextAlignment?
+	// How its words were drawn when they were last placed: only plain ones choose their own height.
+	@ObservationIgnored var placedAs: Plain?
 
 	func redraw() {
 		drawn &+= 1
-		if kind == .text, side != placedSide { relist(from: parent) }
+		if kind == .text, plain != placedAs { relist(from: parent) }
 	}
 	func set<T: Equatable>(_ field: ReferenceWritableKeyPath<Model, T>, _ value: T) {
 		if self[keyPath: field] == value { return }

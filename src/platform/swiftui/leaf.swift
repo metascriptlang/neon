@@ -11,11 +11,15 @@ struct LeafView: View {
 		switch model.plain {
 		case .box: outline.fill(model.background ?? .clear)
 		case .row: Plane(model: model).background(model.background ?? .clear, in: outline)
-		case .words:
-			Text(verbatim: model.text).font(Font(model.native)).foregroundStyle(model.color).transformEnvironment(\.self) { given in
-				(given.multilineTextAlignment, given.lineLimit, given.truncationMode) = (model.align, model.lines, model.truncation)
-			}
+		case .words: plainWords
+		case .asideWords: Aside(align: model.align) { plainWords }
 		case nil: if moved { described } else { turned }
+		}
+	}
+
+	private var plainWords: some View {
+		Text(verbatim: model.text).font(Font(model.native)).foregroundStyle(model.color).transformEnvironment(\.self) { given in
+			(given.multilineTextAlignment, given.lineLimit, given.truncationMode) = (model.align, model.lines, model.truncation)
 		}
 	}
 
@@ -62,14 +66,13 @@ struct LeafView: View {
 		case .text where model.aligned == "justify" || model.ellipsis == "clip":
 			Lettered(model: model)
 		case .text:
-			words
+			let styled = words
 				.font(Font(model.native))
 				.foregroundStyle(model.color)
 				.multilineTextAlignment(model.align)
 				.lineLimit(model.lines)
 				.truncationMode(model.truncation)
-				.fixedSize(horizontal: false, vertical: true)
-				.frame(maxWidth: model.align == .leading ? nil : .infinity, alignment: Alignment(horizontal: model.align.edge, vertical: .top))
+			if model.align == .leading { styled.fixedSize(horizontal: false, vertical: true) } else { Aside(align: model.align) { styled } }
 		case .image:
 			if let picture = model.image {
 				resized(Image(decorative: picture.blurred(model.blur), scale: 1, orientation: picture.orientation))
@@ -168,6 +171,18 @@ struct LeafView: View {
 	}
 }
 
+// Words aligned to the middle or the far side: as wide as their node, for a screen reader too.
+struct Aside<Words: View>: View {
+	let align: TextAlignment
+	@ViewBuilder let words: Words
+	var body: some View {
+		words
+			.fixedSize(horizontal: false, vertical: true)
+			.frame(maxWidth: .infinity, alignment: Alignment(horizontal: align.edge, vertical: .top))
+			.contentShape(.accessibility, Rectangle())
+	}
+}
+
 struct SvgView: View {
 	let model: Model
 	var body: some View {
@@ -195,15 +210,13 @@ extension GraphicsContext {
 }
 
 // The nodes a list is made of, drawn with no choice or modifier they do not use: each costs SwiftUI at every row it makes.
-enum Plain { case box, row, words }
+enum Plain { case box, row, words, asideWords }
 extension Model {
 	var plain: Plain? {
 		if isSpecial || speaks || isTurned && !slides { return nil }
-		if kind == .text { return background == nil && runs.isEmpty && direction == .natural && aligned != "justify" && ellipsis != "clip" ? .words : nil }
+		if kind == .text { return background == nil && runs.isEmpty && direction == .natural && aligned != "justify" && ellipsis != "clip" ? align == .leading ? .words : .asideWords : nil }
 		return kind != .view ? nil : row ? .row : .box
 	}
-	// Plain words are placed by the side they are aligned to, any other view by its corner.
-	var side: TextAlignment? { plain == .words ? align : nil }
 	var truncation: Text.TruncationMode { ellipsis == "head" ? .head : ellipsis == "middle" ? .middle : .tail }
 }
 

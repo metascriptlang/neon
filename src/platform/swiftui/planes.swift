@@ -85,14 +85,9 @@ struct Placed: Layout, Equatable {
 	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { size }
 	func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
 		for (view, model) in zip(subviews, alone ? [plane] : plane.held) {
-			let at = alone ? .zero : model.originInPlane, top = bounds.minY + at.y + model.sinks, side = model.side
-			model.placedSide = side
-			if let side {
-				let share: CGFloat = side == .leading ? 0 : side == .center ? 0.5 : 1
-				view.place(at: CGPoint(x: bounds.minX + at.x + share * model.frame.width, y: top), anchor: UnitPoint(x: share, y: 0), proposal: ProposedViewSize(width: model.frame.width, height: nil))
-			} else {
-				view.place(at: CGPoint(x: bounds.minX + at.x, y: top), proposal: ProposedViewSize(model.frame.size))
-			}
+			let at = alone ? .zero : model.originInPlane, top = bounds.minY + at.y + model.sinks, plain = model.plain
+			model.placedAs = plain
+			view.place(at: CGPoint(x: bounds.minX + at.x, y: top), proposal: ProposedViewSize(width: model.frame.width, height: plain == .words ? nil : model.frame.height))
 		}
 	}
 	func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? { nil }
