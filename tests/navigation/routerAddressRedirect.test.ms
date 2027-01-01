@@ -73,6 +73,7 @@ test "a router opened on a route that redirects outside the app hands it to the 
 	let left = "";
 	router.leaveWith((url: string, replace: boolean): void => { left = url; });
 	assert left === "https://example.com/x", left;
+	assert history.read().url === "/out", history.read().url;
 	router.dispose();
 }
 

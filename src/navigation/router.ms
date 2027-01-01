@@ -1235,10 +1235,12 @@ function resolvesOnReload(routes: Routes, resolved: Resolved): boolean {
 	return routes.views[idOf(routes, chain[chain.length - 1].node)].resolveOnReload;
 }
 
-function participantOf(router: Router, web: WebHistory, tree: RouteTree, root: Level): RoutingParticipant {
+function participantOf(router: Router, web: WebHistory, history: RoutingHistory, tree: RouteTree, root: Level): RoutingParticipant {
 	const document = Math.round(Math.random() * 10000000).toString();
-	const withHash = (base: string): string => {
+	const entryAddress = (base: string): string => {
 		const leaf = untrack((): Stop => leafStop(root));
+		const leavesTheApp = hasScheme(leaf.path);
+		if (leavesTheApp) { return history.read().url; }
 		if (leaf.hash === "" || pathnameOf(base) !== leaf.path) { return base; }
 		return base + "#" + leaf.hash;
 	};
@@ -1248,7 +1250,7 @@ function participantOf(router: Router, web: WebHistory, tree: RouteTree, root: L
 		address: (): Result<string | null, RoutingError> => {
 			const base = try web.participant.address();
 			if (base === null) { return Result.ok(null); }
-			const address: string | null = withHash(base as string);
+			const address: string | null = entryAddress(base as string);
 			return Result.ok(address);
 		},
 		capture: (): string => {
@@ -1256,7 +1258,7 @@ function participantOf(router: Router, web: WebHistory, tree: RouteTree, root: L
 			let address = "";
 			if (base.ok) {
 				const value = base.value;
-				if (value !== null) { address = withHash(value as string); }
+				if (value !== null) { address = entryAddress(value as string); }
 			}
 			const entry: RouterEntry = { web: web.participant.capture(), address, document };
 			return stateText(entry);
@@ -1318,7 +1320,7 @@ export function createRouter(routes: Routes, history: RoutingHistory): Result<Ro
 		},
 	);
 	const registry = new RoutingRegistry("main");
-	registry.register(participantOf(router, web, routes.tree, root));
+	registry.register(participantOf(router, web, history, routes.tree, root));
 	const opened = createRoutingSession(registry, history, (failure: RoutingError): void => {});
 	if (!opened.ok) {
 		root.dispose();

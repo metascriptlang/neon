@@ -3,6 +3,7 @@ import { NeonNode } from "../../src/render/hostTypes";
 import { element } from "../../src/macros/ui/element";
 import { HostNode, MockNode, mockNode, mockHost, render, mockToString } from "../../src/render/host";
 import { RoutingHistory, createMemoryRoutingHistory } from "../../src/navigation/routingHistory";
+import { GuardDecision, redirect } from "../../src/navigation/route";
 import { LayoutProps, Router, RouterProvider, Routes, Stack, createRouter, createRoutes, useLocation, useParams } from "../../src/navigation/router";
 
 function Shell(props: LayoutProps): NeonNode { return <main>{props.children}</main>; }
@@ -14,7 +15,7 @@ function plain(): Routes {
 }
 
 function stacked(): Routes {
-	return createRoutes([{ path: "/", component: Home }, { path: "/docs", navigator: Stack, children: [{ path: ":slug", component: Doc }] }]);
+	return createRoutes([{ path: "/", component: Home }, { path: "/docs", navigator: Stack, children: [{ path: ":slug", component: Doc }, { path: "out/away", component: Home, guard: (): GuardDecision => redirect("https://example.com/x") }] }]);
 }
 
 class Open {
@@ -74,4 +75,10 @@ test "a plain route beside a Stack still brings the Stack's screens back" {
 	assert back.startsWith("/docs/b ") && back.includes("doc a") && back.includes("doc b"), back;
 	const before = app.go(-1);
 	assert before.startsWith("/docs/a ") && !before.includes("doc b"), before;
+}
+
+test "beside a Stack too, a route opened on a redirect outside the app keeps its own address" {
+	const history = createMemoryRoutingHistory({ url: "/docs/out/away", state: "" });
+	const made = createRouter(stacked(), history);
+	assert made.ok && history.read().url === "/docs/out/away", history.read().url;
 }
