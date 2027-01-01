@@ -52,6 +52,9 @@ struct LeafView: View {
 	@ViewBuilder private var painted: some View {
 		switch (model.background, model.clips) {
 		case _ where model.widget?.isGone == true: Color.clear
+		case _ where !model.gradients.isEmpty:
+			let under = ShadesView(model: model, size: model.frame.size).clipShape(outline)
+			if !model.whole { under } else if model.clips { content.background { under }.clipShape(outline) } else { content.background { under } }
 		case (let color?, _) where !model.whole: outline.fill(color)
 		case (nil, false): content
 		case (let color?, false): content.background(color, in: outline)
@@ -213,7 +216,7 @@ extension GraphicsContext {
 enum Plain { case box, row, words, asideWords }
 extension Model {
 	var plain: Plain? {
-		if isSpecial || speaks || isTurned && !slides { return nil }
+		if isSpecial || speaks || isTurned && !slides || !gradients.isEmpty { return nil }
 		if kind == .text { return background == nil && runs.isEmpty && direction == .natural && aligned != "justify" && ellipsis != "clip" ? align == .leading ? .words : .asideWords : nil }
 		return kind != .view ? nil : row ? .row : .box
 	}

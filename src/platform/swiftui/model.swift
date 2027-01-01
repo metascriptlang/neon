@@ -62,6 +62,7 @@ final class Model {
 	@ObservationIgnored let kind: ModelKind
 	@ObservationIgnored var frame = CGRect.zero
 	@ObservationIgnored var background: Color?
+	@ObservationIgnored var gradients: [Shade] = []
 	@ObservationIgnored var radius: CGFloat = 0
 	@ObservationIgnored var opacity = 1.0
 	@ObservationIgnored var scale = CGSize.one
@@ -143,7 +144,7 @@ final class Model {
 	// Its children are drawn inside it, in a plane of its own.
 	var whole: Bool { kind != .view || row || isTurned || isSpecial }
 	var isSpecial: Bool { modal != nil || clips || pressable || isMoved || carries || gathers }
-	var shows: Bool { whole || background != nil }
+	var shows: Bool { whole || background != nil || !gradients.isEmpty }
 	// How its words were drawn when they were last placed: only plain ones choose their own height.
 	@ObservationIgnored var placedAs: Plain?
 

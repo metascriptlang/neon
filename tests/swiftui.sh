@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 [ "$(uname -s)" = Darwin ] || { echo "tests/swiftui.sh: needs macOS; run it through run-remote.sh --mac-away" >&2; exit 2; }
 export MSC="${MSC:-msc}" out=out/swiftui
 mkdir -p $out
-programs=${SWIFTUI_PROGRAMS:-ionInput ionTyping ionScroll ionScrollNested ionHiddenRows ionMotion ionAccessibility ionTextFit ionModal}
+programs=${SWIFTUI_PROGRAMS:-ionInput ionTyping ionScroll ionScrollNested ionHiddenRows ionGradient ionMotion ionAccessibility ionTextFit ionModal}
 # shellcheck disable=SC2086
 printf '%s\n' $programs | xargs -P 3 -n 1 sh -c '
 	"$MSC" build "examples/macosNative/$0.ms" -d:neonSwiftUI --cache-dir="$out/$0.cache" --output="$out/$0" > "$out/$0.log" 2>&1 || rm -f "$out/$0"'

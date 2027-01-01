@@ -81,7 +81,7 @@ func detach(_ child: Model) {
 	if m.frame == frame { return }
 	let grew = m.frame.size != frame.size
 	m.frame = frame
-	if m.kind == .image || m.kind == .scroll || m.kind == .input || m.kind == .foreign { m.redraw() }
+	if m.kind == .image || m.kind == .scroll || m.kind == .input || m.kind == .foreign || !m.gradients.isEmpty { m.redraw() }
 	#if os(iOS)
 	if m.kind == .accessory { m.foreign?.bounds.size = frame.size }
 	#endif
@@ -157,6 +157,7 @@ private let empty = strdup("")!
 	if let widget = m.widget, setWidget(m, widget, prop, text) { return }
 	switch prop {
 	case "overflow": m.place(\.clips, text == "hidden")
+	case "backgroundImage": m.place(\.gradients, shades(text))
 	case "numberOfLines": m.set(\.lines, Int(text).flatMap { $0 > 0 ? $0 : nil })
 	case "hitSlop":
 		let side = fourSides(text)
