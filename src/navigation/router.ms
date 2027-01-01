@@ -39,6 +39,7 @@ import {
 } from "./route";
 import { PathMatch, createMatcher, expandOptionals, hasScheme, normalizePath, resolvePath } from "./routeMatcher";
 import { NavigationChild } from "./children";
+import { createChildSlot } from "./childSlot";
 import { ChildStack, createChildStack } from "./childStack";
 import { BackBehavior, ChildPages, Pages, createChildPages } from "./childPages";
 import {
@@ -49,9 +50,9 @@ import {
 	childStackWebNavigation,
 	webNavigationNode,
 } from "./webNavigation";
-import { WebHistory, createWebHistory } from "./webHistory";
+import { HistorySource, WebHistory, addressSource, historyOf, keyedSource } from "./webHistory";
 import { stateOf, stateText } from "./stateText";
-import { StackPresentation, renderPages, renderStack, renderStackTop } from "./childView";
+import { StackPresentation, renderPages, renderSlot, renderStack, renderStackTop } from "./childView";
 import { ScreenOptions } from "./core";
 import { TabBar, TabList, TabTrigger, TabsContext } from "./tabBar";
 
@@ -76,12 +77,15 @@ enum LevelKind {
 interface NavigatorLevel {
 	kind: LevelKind;
 	open: (seat: Seat) => Level;
+	plain: (seat: Seat) => Level;
+	source: (root: Level) => HistorySource;
 }
 
 export type RouteNavigator = () => NavigatorLevel;
 
-export function Stack(): NavigatorLevel { return { kind: LevelKind.Stack, open: openStack }; }
-export function Tabs(): NavigatorLevel { return { kind: LevelKind.Tabs, open: openTabs }; }
+// A navigator brings what its tree needs to keep screens under the one shown; a tree of plain routes has none of it.
+export function Stack(): NavigatorLevel { return { kind: LevelKind.Stack, open: openStack, plain: openKept, source: keyedLevels }; }
+export function Tabs(): NavigatorLevel { return { kind: LevelKind.Tabs, open: openTabs, plain: openKept, source: keyedLevels }; }
 
 export interface RouteRef {
 	node: RouteNode;
@@ -123,6 +127,7 @@ export interface Routes {
 	tree: RouteTree;
 	views: RouteView[];
 	roots: int32[];
+	keeper: RouteNavigator | null;
 }
 
 function patternOf(config: RouteConfig): string | null {
@@ -250,7 +255,9 @@ export function createRoutes(configs: RouteConfig[], base: string = ""): Routes 
 	const views: RouteView[] = [];
 	const roots: int32[] = [];
 	const entries = compile(configs, views, roots, null);
-	return { tree: createRouteTree(entries, base), views, roots };
+	let keeper: RouteNavigator | null = null;
+	for (const view of views) { if (view.navigator !== null) { keeper = view.navigator; } }
+	return { tree: createRouteTree(entries, base), views, roots, keeper };
 }
 
 export { RouterLocation, PreloadArgs, PreloadIntent } from "./route";
@@ -400,7 +407,6 @@ interface Seat {
 	depth: int32;
 	from: Stop;
 	seeding: Seeding;
-	serializer: WebKeySerializer<Stop>;
 	factory: (configuration: Accessor<Stop>, active: Accessor<boolean>) => Place;
 }
 
@@ -410,7 +416,7 @@ interface Level {
 	step: (target: Target, depth: int32) => Walked;
 	view: (render: (child: NavigationChild<Stop, Place>) => NeonNode) => NeonNode;
 	frame: (inner: NeonNode, laidOut: NeonNode | null, steer: Steer) => NeonNode;
-	owner: WebNavigationOwner;
+	owner: WebNavigationOwner | null;
 	dispose: Dispose;
 }
 
@@ -581,18 +587,41 @@ function createLevel(
 ): Level {
 	const seat: Seat = {
 		routes, owner, parent, chain, depth, from, seeding,
-		serializer: stopSerializer(routes, parent),
 		factory: (configuration: Accessor<Stop>, active: Accessor<boolean>): Place => placeOf(routes, configuration(), seeding),
 	};
 	const navigator = owner < 0 ? null : routes.views[owner].navigator;
-	return navigator === null ? openSlot(seat) : (navigator as RouteNavigator)().open(seat);
+	if (navigator !== null) { return (navigator as RouteNavigator)().open(seat); }
+	const keeper = routes.keeper;
+	return keeper === null ? openSlot(seat) : (keeper as RouteNavigator)().plain(seat);
 }
 
 function laidOutOr(inner: NeonNode, laidOut: NeonNode | null, steer: Steer): NeonNode {
 	return laidOut ?? inner;
 }
 
+function seeds(seat: Seat): Stop[] {
+	return seedStops(seat.routes, seat.owner, seat.parent, seat.chain, seat.depth, seat.from, seat.seeding);
+}
+
 function openSlot(seat: Seat): Level {
+	const slot = createChildSlot<Stop, Place>(seeds(seat)[0], stopKey, seat.factory);
+	const active = (): NavigationChild<Stop, Place> => slot.child() as NavigationChild<Stop, Place>;
+	return {
+		stack: null,
+		active,
+		step: (target: Target, depth: int32): Walked => {
+			const top = untrack((): Stop => active().configuration());
+			return levelStep(seat.routes, top, active, target, depth, (next: Stop, moved: boolean): void => slot.activate(next));
+		},
+		view: (render: (child: NavigationChild<Stop, Place>) => NeonNode): NeonNode => renderSlot<Stop, Place>(slot, render),
+		frame: laidOutOr,
+		owner: null,
+		dispose: (): void => slot.dispose(),
+	};
+}
+
+// A plain level of a tree with a navigator: the levels around it count the entries it made, so it keeps them.
+function openKept(seat: Seat): Level {
 	const stack = stackOf(seat);
 	return {
 		stack: null,
@@ -624,15 +653,11 @@ function openStack(seat: Seat): Level {
 }
 
 function stackOf(seat: Seat): ChildStack<Stop, Place> {
-	return createChildStack<Stop, Place>(
-		seedStops(seat.routes, seat.owner, seat.parent, seat.chain, seat.depth, seat.from, seat.seeding),
-		stopKey,
-		seat.factory,
-	);
+	return createChildStack<Stop, Place>(seeds(seat), stopKey, seat.factory);
 }
 
 function stackOwner(seat: Seat, stack: ChildStack<Stop, Place>): WebNavigationOwner {
-	const web = childStackWebNavigation<Stop, Place>(stack, seat.serializer, {
+	const web = childStackWebNavigation<Stop, Place>(stack, stopSerializer(seat.routes, seat.parent), {
 		pathMapper: (child: NavigationChild<Stop, Place>): string | null => child.configuration().part,
 		parametersMapper: (child: NavigationChild<Stop, Place>): QueryParams | null => {
 			const stop = child.configuration();
@@ -644,7 +669,8 @@ function stackOwner(seat: Seat, stack: ChildStack<Stop, Place>): WebNavigationOw
 }
 
 function openTabs(seat: Seat): Level {
-	const { routes, owner, parent, chain, depth, from, seeding, serializer, factory } = seat;
+	const { routes, owner, parent, chain, depth, from, seeding, factory } = seat;
+	const serializer = stopSerializer(routes, parent);
 	const items: Stop[] = [];
 	let selectedIndex: int32 = 0;
 	const children = childrenOf(routes, owner);
@@ -805,34 +831,34 @@ function tabStep(
 	return switched ? Walked.Changed : below;
 }
 
-function stackStep(routes: Routes, stack: ChildStack<Stop, Place>, target: Target, depth: int32): Walked {
+function levelStep(
+	routes: Routes,
+	top: Stop,
+	active: () => NavigationChild<Stop, Place>,
+	target: Target,
+	depth: int32,
+	show: (next: Stop, moved: boolean) => void,
+): Walked {
 	const chain = target.chain;
 	const route = idOf(routes, chain[depth].node);
 	const leaf = depth === chain.length - 1;
-	const seed = target.seed;
-	const routePath = leaf ? seed : chain[depth].path;
-	const stops = stack.configurations();
-	const top = stops[stops.length - 1];
+	const routePath = leaf ? target.seed : chain[depth].path;
 	if (top.route === route && top.path === routePath) {
-		if (leaf) {
-			return walkLeaf(top, target, (next: Stop): void => stack.replaceCurrent(next));
-		}
-		const child = untrack((): NavigationChild<Stop, Place> => stack.active());
-		return (child.instance.level as Level).step(target, depth + 1);
+		if (leaf) { return walkLeaf(top, target, (next: Stop): void => show(next, false)); }
+		return (untrack(active).instance.level as Level).step(target, depth + 1);
 	}
-	const skip: int32 = target.replace ? (stops.length - 1) as int32 : -1;
-	const next = stopOf(
-		routes,
-		chain,
-		depth,
-		target.search,
-		target.hash,
-		seed,
-		freeVisit(stops, route, routePath, skip),
-		target.intent,
-	);
-	if (target.replace) { stack.replaceCurrent(next); } else { stack.push(next); }
+	show(stopOf(routes, chain, depth, target.search, target.hash, target.seed, 0, target.intent), true);
 	return Walked.Changed;
+}
+
+function stackStep(routes: Routes, stack: ChildStack<Stop, Place>, target: Target, depth: int32): Walked {
+	const stops = stack.configurations();
+	return levelStep(routes, stops[stops.length - 1], (): NavigationChild<Stop, Place> => stack.active(), target, depth, (next: Stop, moved: boolean): void => {
+		if (!moved) { stack.replaceCurrent(next); return; }
+		const skip: int32 = target.replace ? (stops.length - 1) as int32 : -1;
+		const free: Stop = { ...next, visit: freeVisit(stops, next.route, next.path, skip) };
+		if (target.replace) { stack.replaceCurrent(free); } else { stack.push(free); }
+	});
 }
 
 function targetOf(resolved: Resolved, replace: boolean, intent: PreloadIntent): Target {
@@ -1242,13 +1268,25 @@ function participantOf(router: Router, web: WebHistory, tree: RouteTree, root: L
 			const entry: RouterEntry = stored !== null ? stored : { web: "", address: address as string, document: "" };
 			const resolved = try follow(tree, entry.address);
 			const reloaded = entry.document !== document && resolvesOnReload(router.routes, resolved);
-			const plan = try web.participant.restore(reloaded ? "" : entry.web, address);
+			const plan = try web.participant.restore(reloaded ? "" : entry.web, address ?? entry.address);
 			return Result.ok(web.suppressed((): void => {
 				plan.commit();
 				router.settle(resolved, entry.address);
 			}));
 		},
 	};
+}
+
+function keyedLevels(root: Level): HistorySource {
+	return keyedSource((root.owner as WebNavigationOwner).webNavigation);
+}
+
+function shownPage(root: Level): HistorySource {
+	const address = (stop: Stop): string => stop.search.size > 0 ? stop.path + "?" + stop.search.toString() : stop.path;
+	return addressSource(
+		(): string => address(untrack((): Stop => leafStop(root))),
+		(): string => { const stop = leafStop(root); return stopKey(stop) + "|" + address(stop); },
+	);
 }
 
 export function createRouter(routes: Routes, history: RoutingHistory): Result<Router, RoutingError> {
@@ -1269,9 +1307,10 @@ export function createRouter(routes: Routes, history: RoutingHistory): Result<Ro
 	const root = createLevel(routes, -1, "", first.match.chain, 0, from, seeding);
 	const current = new Signal<Resolved>(first);
 	const router = new Router(routes, root, current, history);
-	const web = createWebHistory(
+	const keeper = routes.keeper;
+	const web = historyOf(
 		"main",
-		root.owner.webNavigation,
+		keeper === null ? shownPage(root) : (keeper as RouteNavigator)().source(root),
 		(address: string | null): Result<RoutePlan, RoutingError> => {
 			if (address === null) { return Result.err(RoutingError.NoMatch); }
 			const resolved = try follow(routes.tree, address as string);

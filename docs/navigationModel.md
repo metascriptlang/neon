@@ -734,6 +734,12 @@ uses a shadow root.
 - Navigation snapshots are participant codecs, not serialization of arbitrary
   reactive graphs. URL traversal can therefore restore a retained document stack
   without promising persistence of every local edit or GPU resource.
+- A tree of plain routes keeps one place per level, a `createChildSlot`, and its history entry
+  holds the address and nothing else, as solid-router's does: nothing is kept under the page
+  shown, so the address says everything. Every visit is the browser's own entry, and the
+  entry stays the same size however many there are. A tree that names a navigator anywhere keeps its
+  plain levels as stacks too, because the levels around them count the browser entries a pop
+  goes back by. `Stack` and `Tabs` carry that code, so a tree without one leaves it out.
 - Stack and Tabs are levels of the route tree shorthand (`src/navigation/router.ms`),
   each backed by `createChildStack` or `createChildPages` and mirrored through
   `createWebHistory`. A `navigate` that changes only the search or the hash pushes an

@@ -5,6 +5,7 @@ import { Style } from "../render/style";
 import { View } from "../components/primitives";
 import { For } from "../macros/ui/flow";
 import { NavigationChild } from "./children";
+import { ChildSlot } from "./childSlot";
 import { ChildStack } from "./childStack";
 import { ChildPages } from "./childPages";
 import { ChildPanels, ChildPanelsMode } from "./childPanels";
@@ -89,6 +90,13 @@ export function renderStackTop<C, T>(
 	render: (child: NavigationChild<C, T>) => NeonNode,
 ): NeonNode {
 	return renderChildren<C, T>((): NavigationChild<C, T>[] => [stack.active()], render);
+}
+
+export function renderSlot<C, T>(
+	slot: ChildSlot<C, T>,
+	render: (child: NavigationChild<C, T>) => NeonNode,
+): NeonNode {
+	return renderChildren<C, T>(slot.items, render);
 }
 
 export function renderPages<C, T>(
