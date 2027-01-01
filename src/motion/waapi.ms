@@ -993,6 +993,7 @@ when (js) {
 
 	const followers = new Set<ClockFollower>();
 	let pruneAt: int32 = 256;
+	let hearsDriver = false;
 	let followId: int32 = 0;
 
 	function pruneFollowers(): ClockFollower[] {
@@ -1019,15 +1020,17 @@ when (js) {
 	}
 
 	function enroll(follower: ClockFollower): void {
+		if (!hearsDriver) { hearsDriver = true; onFrameDriverChange(driverChanged); }
 		followers.add(follower);
 		if (followers.size > pruneAt) { pruneFollowers(); }
 		armFollow();
 	}
 
-	onFrameDriverChange((): void => {
+	function driverChanged(): void {
 		for (const follower of pruneFollowers()) { follower.retake(); }
 		armFollow();
-	});
+	}
+
 	extern function liveNow(): float64 from "performance.now()";
 	extern function startTimer(callback: () => void, ms: float64): float64 from
 		"setTimeout(#, #)";
