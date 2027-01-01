@@ -380,3 +380,13 @@ at `d604b18`); an entry there names it in an **R3F** field.
 - **Don't:** put Scene3D components inside it and expect a nested 3D render.
 - **Pin:** `tests/render/scene3dRenderTexture.test.ms` (refusals), `tests/device/renderTexture.ms`, `tests/device/renderTextureChildren.ms`
 - **Checked:** 2026-11-01, read; the person approved keeping it on 2026-11-01.
+
+### RD-18 · In one `style`, a field that loads again does not hold the fields beside it
+
+- **Verdict:** DIVERGE-INTENTIONAL
+- **Solid:** the live bindings of an element are merged into one effect (`~/projects/solid-next` at `3b6f839ec`, `packages/babel-plugin/src/dom/template.ts:193` `wrapDynamics`), and a compute that throws `NotReadyError` ends there, pending, with nothing applied (`packages/signals/src/core/core.ts:517`), so a field that loads holds every one beside it.
+- **MS:** `bindStyleFields` (`src/render/bind.ms`) is one effect as well, and catches `NotReadyError` at each field: the field that loads again keeps what it last wrote, and the others are written at once. At the first mount the boundary above still waits for every field.
+- **Why:** in `style={{ width: a(), opacity: b() }}` the author sees two values, and nothing in the code ties `opacity` to what `a()` loads.
+- **Don't:** read two fields that must change together from two sources; derive both from the one that loads.
+- **Pin:** `tests/render/styleFields.test.ms` ("a field that loads again keeps its value and the ones beside it move at once, for a signal of the module and of a prop")
+- **Checked:** 2027-01-01, Solid read, Neon measured on C and JS; decided by the person ("mọi thứ đã clear để làm", 2027-01-01).
