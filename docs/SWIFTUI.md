@@ -69,6 +69,20 @@ The load moves the time by a factor and the instructions hardly: compare a pair,
 - UIKit builds all 707 views at mount; SwiftUI makes rows as they come near.
 - Not measured: the render server's own time.
 
+## Against AppKit
+
+On a MacBook Pro M1 Pro (macOS 26.5.1, 2027-01-01, `bash bench/hosts/run.sh build appkit swiftui-mac`, then `run`), three pairs in both orders at load 19 to 30. Main thread, ms a frame and million instructions a frame, on a 120 Hz screen:
+
+| | AppKit | SwiftUI |
+|---|---|---|
+| scroll | 3.34 to 3.51 / 16.1 | 1.10 to 1.16 / 1.37 |
+| one label a frame | 1.50 to 1.57 / 1.92 | 1.40 to 1.53 / 1.46 |
+| 100 labels a frame | 7.5 to 7.6 / 78, 98 frames a second | 5.9 to 6.0 / 56, 116 frames a second |
+| main thread until content is on screen | 172 to 182 ms | 162 to 175 ms |
+| memory while it scrolls, and after 100 labels | 29, 31 MB | 37, 38 MB |
+
+The time from launch to content moved from 225 to 874 ms with the load and says nothing of either host.
+
 ## Tried and dropped
 
 - **`ZStack` with offsets:** it asks each of its views for size and alignment whenever one changes.
