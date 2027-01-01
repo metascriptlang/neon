@@ -139,6 +139,9 @@ final class ScrollBox: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDe
 		return recognizer !== panGestureRecognizer || !blocks(model, recognizer.location(in: nil))
 	}
 
+	// A drag that starts on a control scrolls too, where UIKit would leave it to the control.
+	override func touchesShouldCancel(in view: UIView) -> Bool { !isHeld(in: model) }
+
 	// When the last touch began that a scroller took to put the keyboard away. It presses nothing.
 	static var dismissing: TimeInterval = -1
 	func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {

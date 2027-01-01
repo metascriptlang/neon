@@ -113,5 +113,6 @@ private weak var holder: Model?
 // Whether a node in the scroller holds the touch that would drag it. The program hears that move first and may take hold on it.
 func blocks(_ scroller: Model, _ at: CGPoint) -> Bool {
 	if let touched, touched.model !== scroller, touched.model.isIn(scroller) { touchMoved(at, systemTime) }
-	return holder !== scroller && holder?.isIn(scroller) == true
+	return isHeld(in: scroller)
 }
+func isHeld(in scroller: Model) -> Bool { holder !== scroller && holder?.isIn(scroller) == true }
