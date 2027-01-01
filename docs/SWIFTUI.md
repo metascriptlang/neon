@@ -36,17 +36,16 @@ SwiftUI by itself, no Neon, same simulator: 200 idle views cost nothing over an 
 
 ## Against UIKit
 
-**On an iPhone 13 Pro** (iOS 27.2.1, msc a0f5c79d9cb, 2027-01-01, `PHONE=<udid> bash bench/hosts/run.sh build`, then `run`). Main thread, ms a frame and million instructions a frame; UIKit ran once, SwiftUI twice, with instructions within 1% of each other:
+**On an iPhone 13 Pro** (iOS 27.2.1, msc 6d2d7fca562, 2027-01-01, `PHONE=<udid> bash bench/hosts/run.sh build`, then `run` twice; a pair of runs agrees within 2%). Main thread, ms a frame and million instructions a frame, 60 frames a second throughout:
 
 | | UIKit | SwiftUI |
 |---|---|---|
-| scroll | 1.00 / 0.81 | 1.15 / 0.68 |
-| one label a frame | 2.28 / 1.89 | 2.88 / 2.10 |
-| 100 labels a frame | 6.91 / 68.4 | 6.64 / 23.1 |
-| content on screen after launch | 261 ms | 162 ms |
-| memory at the end | 46 MB | 23 MB |
+| scroll | 0.65 / 0.33 | 1.12 / 0.67 |
+| one label a frame | 2.11 / 1.78 | 2.90 / 2.10 |
+| 100 labels a frame | 6.87 / 69.0 | 6.82 / 23.0 |
+| content on screen after launch | 154 to 163 ms | 137 to 156 ms |
 
-Both show 60 frames a second in the label parts. In the scroll UIKit ran at 73, so its cost a frame is not on quite the same footing. Compare instructions: the phone sets its clock by the load, so a cheaper frame can take longer.
+The first run after an install reads far too high (UIKit's scroll 0.81, its launch 261 ms): leave it out. The phone sets its clock by the load, so a third of the instructions takes the same time at 100 labels.
 
 **On a simulator:** iPhone 17 Pro on an M3 Max, tree 67eee3cbe5, one pair back to back at load 16 (`bench/hosts/run.sh`). Main thread, ms a frame and million instructions a frame:
 
