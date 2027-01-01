@@ -53,7 +53,7 @@ struct Spoken: ViewModifier {
 	#endif
 
 	func body(content: Content) -> some View {
-		let states = model.states, value = model.spokenValue
+		let _ = model.drawn, states = model.states, value = model.spokenValue
 		return gathered(content)
 			.modifier(Named(model: model))
 			.accessibilityHint(Text(verbatim: model.said("accessibilityHint") ?? ""), isEnabled: model.said("accessibilityHint") != nil)
@@ -209,7 +209,7 @@ private struct Named: ViewModifier {
 	private struct Words<Given: View>: View {
 		let model: Model, given: Given
 		var body: some View {
-			let label = model.spokenLabel
+			let _ = model.drawn, label = model.spokenLabel
 			if label.isEmpty { given } else { Text(verbatim: label) }
 		}
 	}
