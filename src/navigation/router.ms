@@ -503,7 +503,7 @@ function defaultChild(routes: Routes, owner: int32): int32 {
 	throw new Error("routing: " + label + " has no route that opens without params");
 }
 
-function stopSerializer(routes: Routes): WebKeySerializer<Stop> {
+function stopSerializer(routes: Routes, parent: string): WebKeySerializer<Stop> {
 	return {
 		encode: (stop: Stop): string => {
 			const key: StopKey = { route: stop.route, visit: stop.visit, seed: stop.seed };
@@ -518,13 +518,16 @@ function stopSerializer(routes: Routes): WebKeySerializer<Stop> {
 			}
 			const node = routes.views[key.route].node;
 			const found = routes.tree.match(key.seed, node);
-			if (!found.ok) { return Result.err(WebNavigationError.UndecodableKey); }
-			const chain = found.value.chain;
-			for (let depth: int32 = 0; depth < chain.length; depth += 1) {
-				if (chain[depth].node !== node) { continue; }
-				return Result.ok(stopOf(routes, chain, depth, new QueryParams(), "", key.seed, key.visit, "native"));
+			if (found.ok) {
+				const chain = found.value.chain;
+				for (let depth: int32 = 0; depth < chain.length; depth += 1) {
+					if (chain[depth].node !== node) { continue; }
+					return Result.ok(stopOf(routes, chain, depth, new QueryParams(), "", key.seed, key.visit, "native"));
+				}
 			}
-			return Result.err(WebNavigationError.UndecodableKey);
+			const byDefault = routes.tree.href(node, new Map<string, string>(), new QueryParams());
+			if (!byDefault.ok || byDefault.value !== key.seed) { return Result.err(WebNavigationError.UndecodableKey); }
+			return Result.ok({ ...defaultStop(routes, key.route, parent, "native"), visit: key.visit });
 		},
 	};
 }
@@ -579,7 +582,7 @@ function createLevel(
 ): Level {
 	const seat: Seat = {
 		routes, owner, parent, chain, depth, from, seeding,
-		serializer: stopSerializer(routes),
+		serializer: stopSerializer(routes, parent),
 		factory: (configuration: Accessor<Stop>, active: Accessor<boolean>): Place => placeOf(routes, configuration(), seeding),
 	};
 	const navigator = owner < 0 ? null : routes.views[owner].navigator;

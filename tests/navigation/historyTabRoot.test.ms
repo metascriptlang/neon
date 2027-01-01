@@ -5,6 +5,7 @@ import { HostNode, MockNode, mockNode, mockHost, render } from "../../src/render
 import { RoutingHistory, createMemoryRoutingHistory } from "../../src/navigation/routingHistory";
 import {
 	LayoutProps,
+	RouteNavigator,
 	Router,
 	RouterProvider,
 	Routes,
@@ -116,4 +117,52 @@ test "a tab switch and a push to the new tab's stack each write their own entry"
 	flush();
 	assert history.read().url === "/feed", history.read().url;
 	router.dispose();
+}
+
+function One(): NeonNode { return <h1>one</h1>; }
+
+function tabsWithoutIndex(navigator: RouteNavigator | null): Routes {
+	return createRoutes([{ layout: Shell, navigator: Tabs, children: [
+		{ path: "/", component: Home },
+		{ path: "/y", component: Feed },
+		{ path: "/z", navigator, children: [
+			{ path: "one", component: One },
+			{ path: "two/:id", component: Thread },
+		] },
+	] }]);
+}
+
+function openRoutes(routes: Routes, history: RoutingHistory): Router {
+	const r = createRouter(routes, history);
+	if (!r.ok) { throw new Error("router " + r.error.toString()); }
+	return r.value;
+}
+
+test "back and a reload work beside a tab whose own path is no screen" {
+	const navigators: (RouteNavigator | null)[] = [null, Stack];
+	for (const navigator of navigators) {
+		const history = createMemoryRoutingHistory({ url: "/", state: "" });
+		const router = openRoutes(tabsWithoutIndex(navigator), history);
+		const root = mounted(router);
+		router.navigate("/y"); flush();
+		router.go(-1); flush();
+		assert history.read().url === "/", history.read().url;
+		assert visibleText(root) === "home", visibleText(root);
+		router.navigate("/z/two/4"); flush();
+		router.navigate("/y"); flush();
+		router.dispose();
+
+		const again = openRoutes(tabsWithoutIndex(navigator), history);
+		const shown = mounted(again);
+		assert history.read().url === "/y", history.read().url;
+		assert visibleText(shown) === "feed", visibleText(shown);
+		again.go(-1); flush();
+		assert history.read().url === "/", history.read().url;
+		assert visibleText(shown) === "home", visibleText(shown);
+		again.navigate("/z/one"); flush();
+		assert visibleText(shown) === "one", visibleText(shown);
+		again.go(-1); flush();
+		assert visibleText(shown) === "home", visibleText(shown);
+		again.dispose();
+	}
 }
