@@ -201,7 +201,9 @@ extension Model {
 		let now = kind == .view && !children.isEmpty && area > 0 && area <= plane.frame.width * plane.frame.height / 2
 		if now == row { return }
 		row = now
-		redraw()
+		// Until now another plane drew its children, and was told of their changes in its place.
+		leaves = nil
+		raise([.drawn, .listed, .placed])
 	}
 }
 
