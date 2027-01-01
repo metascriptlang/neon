@@ -1,4 +1,7 @@
-import { Accessor, accessor, createSignal, untrack } from "../../src/core/signal";
+import { Accessor, createSignal, untrack } from "../../src/core/signal";
+import { refresh } from "../../src/core/memo";
+import { isPending, latest } from "../../src/core/runtime";
+import { createAsyncMemo } from "../../src/render/hydrateMemo";
 import { createStyles, styleOf } from "../../src/macros/ui/style";
 import { NeonNode } from "../../src/render/node";
 import { NeonEvent } from "../../src/render/event";
@@ -8,8 +11,8 @@ import { Image } from "../../src/components/image";
 import { Button } from "../../src/components/button";
 import { Switch } from "../../src/components/switch";
 import { ActivityIndicator } from "../../src/components/activityIndicator";
-import { Show } from "../../src/macros/ui/flow";
-import { Product, CatalogError, saveProduct, setOffline, formatPrice } from "./catalogData";
+import { Loading, Show } from "../../src/macros/ui/flow";
+import { Product, CatalogError, fetchProducts, saveProduct, setOffline, formatPrice } from "./catalogData";
 
 const styles = createStyles({
 	screen: { flex: 1, flexDirection: "column", backgroundColor: "#1e1e2e" },
@@ -70,17 +73,20 @@ function errorText(e: CatalogError): string {
 function ProductList(props: {
 	query: Accessor<string>;
 	setQuery: (q: string) => void;
-	items: Accessor<Product[] | null>;
+	found: Accessor<Result<Product[], CatalogError>>;
 	loading: Accessor<boolean>;
-	error: Accessor<CatalogError | null>;
 	offline: Accessor<boolean>;
 	setOffline: (v: boolean) => void;
 	retry: () => void;
 	open: (p: Product) => void;
 }): NeonNode {
 	const rows = (): Product[] => {
-		const v = props.items();
-		return v === null ? [] : v as Product[];
+		const found = props.found();
+		return found.ok ? found.value : [];
+	};
+	const failure = (): string => {
+		const found = props.found();
+		return found.ok ? "" : errorText(found.error);
 	};
 	return <View style={styles.screen}>
 		<View style={styles.header}>
@@ -91,16 +97,16 @@ function ProductList(props: {
 			returnKeyType="search" autoCapitalize="none" accessibilityLabel="Search products"
 			onChangeText={(t: string): void => { props.setQuery(t); }} />
 		<View style={styles.toolbar}>
-			<Text style={styles.muted}>{props.items() === null ? "" : rows().length.toString() + (rows().length === 1 ? " product" : " products")}</Text>
+			<Loading fallback={<Text style={styles.muted}></Text>}><Text style={styles.muted}>{failure() !== "" ? "" : rows().length.toString() + (rows().length === 1 ? " product" : " products")}</Text></Loading>
 			<View style={{ flex: 1 }} />
 			<Text style={styles.muted}>Offline</Text>
 			<Switch value={props.offline()} onValueChange={(v: boolean): void => { props.setOffline(v); }} accessibilityLabel="Simulate offline" />
 		</View>
-		<Show when={props.error() === null} fallback={<View style={styles.center}>
-			<Text style={styles.error}>{props.error() === null ? "" : errorText(props.error() as CatalogError)}</Text>
-			<Button title="Retry" onPress={(e: NeonEvent): void => { props.retry(); }} />
-		</View>}>
-			<Show when={props.items() !== null} fallback={<View style={styles.center}><ActivityIndicator size="large" color="#89b4fa" /><Text style={styles.message}>Loading products</Text></View>}>
+		<Loading fallback={<View style={styles.center}><ActivityIndicator size="large" color="#89b4fa" /><Text style={styles.message}>Loading products</Text></View>}>
+			<Show when={failure() === ""} fallback={<View style={styles.center}>
+				<Text style={styles.error}>{failure()}</Text>
+				<Button title="Retry" onPress={(e: NeonEvent): void => { props.retry(); }} />
+			</View>}>
 				<FlatList data={rows()} style={styles.list} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
 					refreshing={props.loading()} onRefresh={(): void => { props.retry(); }}
 					ItemSeparatorComponent={<View style={styles.separator} />}
@@ -116,7 +122,7 @@ function ProductList(props: {
 							<Text style={styles.price}>{formatPrice(info.item.price)}</Text>
 						</Pressable>} />
 			</Show>
-		</Show>
+		</Loading>
 	</View>;
 }
 
@@ -188,17 +194,14 @@ export function CatalogApp(): NeonNode {
 	const [query, setQuery] = createSignal("");
 	const [offline, setOfflineSignal] = createSignal(false);
 	const [current, setCurrent] = createSignal<Product | null>(null);
-	// parked: the product list returns with an async memo, see ~/metascript/.inbox/compiler/2026-10-16-function-returning-one-member-is-refused-where-a-function-returning-the-union-is-expected.md
-	const items = accessor((): Product[] | null => null);
-	const idle = accessor((): boolean => false);
-	const noError = accessor((): CatalogError | null => null);
+	const found = createAsyncMemo((previous: Result<Product[], CatalogError> | null): Promise<Result<Product[], CatalogError>> => fetchProducts(query()));
 	const product = (): Product => current() as Product;
 	return <View style={{ flex: 1 }}>
 		<Show when={screen() === 0}>
-			<ProductList query={query()} setQuery={(q: string): void => { setQuery(q); }}
-				items={items()} loading={idle()} error={noError()}
-				offline={offline()} setOffline={(v: boolean): void => { setOfflineSignal(v); setOffline(v); }}
-				retry={(): void => {}}
+			<ProductList query={latest((): string => query())} setQuery={(q: string): void => { setQuery(q); }}
+				found={found()} loading={isPending((): boolean => found().ok)}
+				offline={offline()} setOffline={(v: boolean): void => { setOfflineSignal(v); setOffline(v); refresh(found); }}
+				retry={(): void => { refresh(found); }}
 				open={(p: Product): void => { setCurrent(p); setScreen(1); }} />
 		</Show>
 		<Show when={screen() === 1 && current() !== null}>
@@ -206,7 +209,7 @@ export function CatalogApp(): NeonNode {
 		</Show>
 		<Show when={screen() === 2 && current() !== null}>
 			<ProductEdit product={product()} cancel={(): void => { setScreen(1); }}
-				saved={(p: Product): void => { setCurrent(p); setScreen(1); }} />
+				saved={(p: Product): void => { setCurrent(p); refresh(found); setScreen(1); }} />
 		</Show>
 	</View>;
 }
