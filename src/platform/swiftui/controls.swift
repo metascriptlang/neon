@@ -11,14 +11,21 @@ struct ModalView: View {
 	var body: some View {
 		Plane(model: model)
 			.contentShape(Rectangle())
-			.accessibilityElement(children: .contain)
-			.accessibilityAddTraits(.isModal)
-			.accessibilityAction(.escape) { model.tell(.close, "") }
 			#if os(watchOS)
+			.standing(model)
 			.opacity(modal.arrives == "fade" && !arrived && !modal.arrived ? 0 : 1)
 			.offset(y: modal.arrives == "slide" && !arrived && !modal.arrived ? model.frame.height : 0)
 			.onAppear { withAnimation(.easeInOut(duration: 0.3)) { arrived = true } completion: { modal.arrived = true } }
 			#endif
+	}
+}
+
+extension View {
+	// All a screen reader is told of while it stands. Said where the app's other nodes are drawn, or they would not know.
+	func standing(_ modal: Model) -> some View {
+		accessibilityElement(children: .contain)
+			.accessibilityAddTraits(.isModal)
+			.accessibilityAction(.escape) { modal.tell(.close, "") }
 	}
 }
 

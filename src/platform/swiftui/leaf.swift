@@ -26,7 +26,7 @@ struct LeafView: View {
 	@ViewBuilder private var turned: some View {
 		#if !os(watchOS)
 		// A row's view that goes to another row takes that row's mover in place of its own.
-		if model.isMoved { ForeignView(view: model.moving).id(model) } else { turnedHere }
+		if model.modal != nil { ForeignView(view: model.moving).id(model).standing(model) } else if model.isMoved { ForeignView(view: model.moving).id(model) } else { turnedHere }
 		#else
 		turnedHere
 		#endif
