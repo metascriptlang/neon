@@ -1,32 +1,19 @@
 #import <Foundation/Foundation.h>
-#include "runtime/promise/dispatch.h"
-#include "../native/bridge.h"
 #include "../native/app.h"
-#include "../native/loop.h"
+#include "../apple/events.h"
 #include "glue.h"
 #if TARGET_OS_OSX
 #include "../macos/handoff.h"
+#include "../native/loop.h"
+#else
+#include "../apple/runLoop.h"
 #endif
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
-static msClosure s_mount, s_touch, s_resize, s_scroll, s_teardown, s_loop, s_frame, s_control, s_environment;
 static void *s_container;
 static float s_width, s_height;
-static CFRunLoopTimerRef s_timer;
 static float s_covered[4], s_keyboard;
-static double s_frameTime;
 static int s_dark = 1;
-
-static struct { int32_t tag, phase; float x, y; double time; } s_touched;
-static struct { int32_t tag, phase; float x, y, w, h, contentW, contentH; } s_scrolled;
-static struct { int32_t tag, phase; char *value; float w, h; } s_controlled;
-
-static void invoke(msClosure c) {
-	if (c.env) ((void (*)(void *))c.fn)(c.env);
-	else ((void (*)(void))c.fn)();
-}
 
 #if TARGET_OS_OSX
 // Ion's window runs the program's loop, once a frame (src/platform/macos/ion.ms).
@@ -39,40 +26,8 @@ static void wake(void) {
 }
 void neonWake(void) { wake(); }
 #else
-static void pump(CFRunLoopTimerRef timer, void *info) {
-	(void)timer;
-	(void)info;
-	if (s_loop.fn) invoke(s_loop);
-	else niLoopRun();
-	neonSettle();
-	const int ms = niLoopNext();
-	CFRunLoopTimerSetNextFireDate(s_timer, ms < 0 ? NSDate.distantFuture.timeIntervalSinceReferenceDate : CFAbsoluteTimeGetCurrent() + ms / 1000.0);
-}
-
-static void selectorReady(CFFileDescriptorRef selector, CFOptionFlags flags, void *info) {
-	(void)flags;
-	(void)info;
-	pump(NULL, NULL);
-	CFFileDescriptorEnableCallBacks(selector, kCFFileDescriptorReadCallBack);
-}
-
-static void loopStart(void) {
-	(void)msGetDispatcher();
-	const CFTimeInterval never = NSDate.distantFuture.timeIntervalSinceReferenceDate;
-	s_timer = CFRunLoopTimerCreate(kCFAllocatorDefault, never, never, 0, 0, pump, NULL);
-	CFRunLoopAddTimer(CFRunLoopGetMain(), s_timer, kCFRunLoopCommonModes);
-	const int fd = msGetDispatcherSelectorFd();
-	if (fd < 0) {
-		fprintf(stderr, "neon swiftui host: the dispatcher has no selector fd to wake the loop on\n");
-		abort();
-	}
-	CFFileDescriptorRef selector = CFFileDescriptorCreate(kCFAllocatorDefault, fd, false, selectorReady, NULL);
-	CFFileDescriptorEnableCallBacks(selector, kCFFileDescriptorReadCallBack);
-	CFRunLoopSourceRef source = CFFileDescriptorCreateRunLoopSource(kCFAllocatorDefault, selector, 0);
-	CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
-	CFRelease(source);
-}
-static void wake(void) { if (s_timer) CFRunLoopTimerSetNextFireDate(s_timer, CFAbsoluteTimeGetCurrent()); }
+static void loopRan(void) { neonSettle(); }
+static void wake(void) { loopArm(0); }
 #endif
 
 static void call(msClosure c) {
@@ -136,29 +91,28 @@ int niColorScheme(void) { return s_dark; }
 
 extern double msTimeMonotonic(void);
 void neonFrame(double untilShownMs) {
-	s_frameTime = msTimeMonotonic() + untilShownMs;
+	g_frameTime = msTimeMonotonic() + untilShownMs;
 	call(s_frame);
 }
-double niFrameTime(void) { return s_frameTime; }
 
 void neonTouch(int32_t tag, int32_t phase, float x, float y, double timeMs) {
-	s_touched.tag = tag;
-	s_touched.phase = phase;
-	s_touched.x = x;
-	s_touched.y = y;
-	s_touched.time = timeMs;
+	g_touchTag = tag;
+	g_touchPhase = phase;
+	g_touchX = x;
+	g_touchY = y;
+	g_touchTime = timeMs;
 	call(s_touch);
 }
 
 void neonScrolled(int32_t tag, int32_t phase, float x, float y, float w, float h, float contentW, float contentH) {
-	s_scrolled.tag = tag;
-	s_scrolled.phase = phase;
-	s_scrolled.x = x;
-	s_scrolled.y = y;
-	s_scrolled.w = w;
-	s_scrolled.h = h;
-	s_scrolled.contentW = contentW;
-	s_scrolled.contentH = contentH;
+	g_scrollTag = tag;
+	g_scrollPhase = phase;
+	g_scrollX = x;
+	g_scrollY = y;
+	g_scrollW = w;
+	g_scrollH = h;
+	g_scrollContentW = contentW;
+	g_scrollContentH = contentH;
 	call(s_scroll);
 }
 
@@ -166,16 +120,10 @@ void neonControl(int32_t tag, int32_t phase, const char *value, float w, float h
 #if TARGET_OS_OSX
 	neonTellMoves();
 #endif
-	free(s_controlled.value);
-	s_controlled.tag = tag;
-	s_controlled.phase = phase;
-	s_controlled.value = strdup(value);
-	s_controlled.w = w;
-	s_controlled.h = h;
+	holdControl(tag, phase, value, w, h);
 	call(s_control);
 }
 
-void niRegisterApp(msClosure mount) { s_mount = mount; }
 #if TARGET_OS_OSX
 static void requireRoot(const char *what) {
 	if (s_container) return;
@@ -206,7 +154,7 @@ void nimResize(void *root, float scale, float width, float height) {
 }
 void nimFrame(double timeMs) {
 	requireRoot("nimFrame");
-	s_frameTime = timeMs;
+	g_frameTime = timeMs;
 	s_asked = NO;
 	s_inFrame = YES;
 	neonTellMoves();
@@ -249,37 +197,13 @@ void neonMount(void *container, float width, float height) {
 }
 #endif
 void niSetTouchHandler(msClosure handler) { s_touch = handler; }
-void niSetResizeHandler(msClosure handler) { s_resize = handler; }
 void niSetScrollHandler(msClosure handler) { s_scroll = handler; }
-void niSetTeardownHandler(msClosure handler) { s_teardown = handler; }
-void niSetLoopHandler(msClosure handler) { s_loop = handler; }
-void niSetFrameHandler(msClosure handler) { s_frame = handler; }
-void niSetControlHandler(msClosure handler) { s_control = handler; }
-void niSetEnvironmentHandler(msClosure handler) { s_environment = handler; }
 void niInvokeClosure(msClosure c) { call(c); }
 
 void *niContainerView(void) { return s_container; }
 float niScreenWidth(void) { return s_width; }
 float niScreenHeight(void) { return s_height; }
 
-int niLastTouchTag(void) { return s_touched.tag; }
-int niLastTouchPhase(void) { return s_touched.phase; }
-float niLastTouchX(void) { return s_touched.x; }
-float niLastTouchY(void) { return s_touched.y; }
-double niLastTouchTime(void) { return s_touched.time; }
 double niProgramTime(double touchTimeMs) { return msTimeMonotonic() + (touchTimeMs - NSProcessInfo.processInfo.systemUptime * 1000.0); }
 
-int niLastScrollTag(void) { return s_scrolled.tag; }
-int niLastScrollPhase(void) { return s_scrolled.phase; }
-float niLastScrollX(void) { return s_scrolled.x; }
-float niLastScrollY(void) { return s_scrolled.y; }
-float niLastScrollWidth(void) { return s_scrolled.w; }
-float niLastScrollHeight(void) { return s_scrolled.h; }
-float niLastScrollContentWidth(void) { return s_scrolled.contentW; }
-float niLastScrollContentHeight(void) { return s_scrolled.contentH; }
 
-int niLastControlTag(void) { return s_controlled.tag; }
-int niLastControlPhase(void) { return s_controlled.phase; }
-const char *niLastControlValue(void) { return s_controlled.value ? s_controlled.value : ""; }
-float niLastControlWidth(void) { return s_controlled.w; }
-float niLastControlHeight(void) { return s_controlled.h; }

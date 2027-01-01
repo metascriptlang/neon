@@ -2,89 +2,26 @@
 #import <objc/runtime.h>
 #import <CoreImage/CoreImage.h>
 #import <Foundation/Foundation.h>
-#include "runtime/promise/dispatch.h"
 #include "../native/bridge.h"
 #import "component.h"
 #import "input.h"
 #import "modules.h"
 #import "layerTracks.h"
 #import "../apple/fontFace.h"
-#include "../native/loop.h"
+#include "../apple/runLoop.h"
 #include "../native/layerMotion.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static msClosure s_mount;
-static msClosure s_touch;
-static msClosure s_resize;
-static msClosure s_scroll;
-static msClosure s_teardown;
-static msClosure s_loop;
-static int g_scrollPhase = 0;
-static int g_lastTag = 0;
-static int g_scrollTag = 0;
-static float g_scrollX = 0, g_scrollY = 0, g_scrollW = 0, g_scrollH = 0, g_scrollContentW = 0, g_scrollContentH = 0;
-static int g_lastPhase = 0;
-static float g_touchX = 0, g_touchY = 0;
-static double g_touchTime = 0;
 static __weak UIView *g_responderView = nil;
 static UIView *g_container = nil;
 static float g_measuredW = 0;
 static float g_measuredH = 0;
-static CFRunLoopTimerRef g_loopTimer = NULL;
-static msClosure s_control;
-static msClosure s_environment;
-static int g_controlTag = 0, g_controlPhase = 0;
-static char *g_controlValue = NULL;
-static float g_controlW = 0, g_controlH = 0;
 static float g_keyboardH = 0;
 static int g_dark = 0;
 
-static void loopArm(int ms) {
-	if (!g_loopTimer) return;
-	CFAbsoluteTime at = ms < 0 ? [[NSDate distantFuture] timeIntervalSinceReferenceDate] : CFAbsoluteTimeGetCurrent() + ms / 1000.0;
-	CFRunLoopTimerSetNextFireDate(g_loopTimer, at);
-}
-
-static void invoke(msClosure c) {
-	if (c.env) ((void (*)(void *))c.fn)(c.env);
-	else ((void (*)(void))c.fn)();
-}
-
-static void loopPump(CFRunLoopTimerRef timer, void *info) {
-	(void)timer;
-	(void)info;
-	if (s_loop.fn) invoke(s_loop);
-	else niLoopRun();
-	loopArm(niLoopNext());
-}
-
-// The dispatcher's kqueue turns readable when a worker's completion, an I/O event or a
-// cross-thread post is pending, so a finished spawn wakes the loop without a touch or timer.
-static void selectorReady(CFFileDescriptorRef selector, CFOptionFlags flags, void *info) {
-	(void)flags;
-	(void)info;
-	loopPump(NULL, NULL);
-	CFFileDescriptorEnableCallBacks(selector, kCFFileDescriptorReadCallBack);
-}
-
-static void loopStart(void) {
-	(void)msGetDispatcher();
-	CFTimeInterval never = [[NSDate distantFuture] timeIntervalSinceReferenceDate];
-	g_loopTimer = CFRunLoopTimerCreate(kCFAllocatorDefault, never, never, 0, 0, loopPump, NULL);
-	CFRunLoopAddTimer(CFRunLoopGetMain(), g_loopTimer, kCFRunLoopCommonModes);
-	int fd = msGetDispatcherSelectorFd();
-	if (fd < 0) {
-		fprintf(stderr, "neon ios bridge: the dispatcher has no selector fd to wake the loop on\n");
-		abort();
-	}
-	CFFileDescriptorRef selector = CFFileDescriptorCreate(kCFAllocatorDefault, fd, false, selectorReady, NULL);
-	CFFileDescriptorEnableCallBacks(selector, kCFFileDescriptorReadCallBack);
-	CFRunLoopSourceRef source = CFFileDescriptorCreateRunLoopSource(kCFAllocatorDefault, selector, 0);
-	CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
-	CFRelease(source);
-}
+static void loopRan(void) {}
 
 static void call0(msClosure c) {
 	if (!c.fn) return;
@@ -250,8 +187,8 @@ static NSTimeInterval g_dismissingTouch = -1;
 
 - (void)neonEmit:(int)phase {
 	CGPoint at = [self.primaryTouch locationInView:nil];
-	g_lastTag = self.primaryTag;
-	g_lastPhase = phase;
+	g_touchTag = self.primaryTag;
+	g_touchPhase = phase;
 	g_touchX = (float)at.x;
 	g_touchY = (float)at.y;
 	g_touchTime = self.primaryTouch.timestamp * 1000.0;
@@ -332,12 +269,7 @@ void neonAttachTouchHandler(UIView *view) {
 
 static void emitControl(int tag, int phase, NSString *value, float width, float height) {
 	if (tag == 0) return;
-	free(g_controlValue);
-	g_controlValue = strdup(value ? value.UTF8String : "");
-	g_controlTag = tag;
-	g_controlPhase = phase;
-	g_controlW = width;
-	g_controlH = height;
+	holdControl(tag, phase, value ? value.UTF8String : "", width, height);
 	call0(s_control);
 }
 
@@ -724,8 +656,8 @@ static UIView *focusedInput(UIView *view) {
 	while (tagged && tagged != self && !([tagged isKindOfClass:NeonTouchView.class] && tagged.tag != 0)) tagged = tagged.superview;
 	if (tagged && tagged != self) {
 		CGPoint at = [self.panGestureRecognizer locationInView:nil];
-		g_lastTag = (int)tagged.tag;
-		g_lastPhase = 4;
+		g_touchTag = (int)tagged.tag;
+		g_touchPhase = 4;
 		g_touchX = (float)at.x;
 		g_touchY = (float)at.y;
 		g_touchTime = g_touchTime + 0.5;
@@ -924,14 +856,6 @@ static void neonCheckViewClasses(void);
 - (void)applicationWillTerminate:(UIApplication *)application { call0(s_teardown); }
 @end
 
-void niRegisterApp(msClosure mount) {
-	s_mount = mount;
-}
-
-void niSetResizeHandler(msClosure handler) {
-	s_resize = handler;
-}
-
 int niRunApp(void) {
 	loopStart();
 	@autoreleasepool {
@@ -1112,13 +1036,6 @@ void niAccessibilityFocus(void *view) {
 	});
 }
 
-void niSetControlHandler(msClosure handler) { s_control = handler; }
-int niLastControlTag(void) { return g_controlTag; }
-int niLastControlPhase(void) { return g_controlPhase; }
-const char *niLastControlValue(void) { return g_controlValue ? g_controlValue : ""; }
-float niLastControlWidth(void) { return g_controlW; }
-float niLastControlHeight(void) { return g_controlH; }
-void niSetEnvironmentHandler(msClosure handler) { s_environment = handler; }
 float niKeyboardHeight(void) { return g_keyboardH; }
 int niColorScheme(void) { return g_dark; }
 
@@ -1500,11 +1417,6 @@ void niSetTouchHandler(msClosure handler) {
 	s_touch = handler;
 }
 
-int niLastTouchTag(void) { return g_lastTag; }
-int niLastTouchPhase(void) { return g_lastPhase; }
-float niLastTouchX(void) { return g_touchX; }
-float niLastTouchY(void) { return g_touchY; }
-double niLastTouchTime(void) { return g_touchTime; }
 
 extern double msTimeMonotonic(void);
 
@@ -1520,32 +1432,14 @@ void niSetScrollHandler(msClosure handler) {
 	s_scroll = handler;
 }
 
-int niLastScrollTag(void) { return g_scrollTag; }
-int niLastScrollPhase(void) { return g_scrollPhase; }
-float niLastScrollX(void) { return g_scrollX; }
-float niLastScrollY(void) { return g_scrollY; }
-float niLastScrollWidth(void) { return g_scrollW; }
-float niLastScrollHeight(void) { return g_scrollH; }
-float niLastScrollContentWidth(void) { return g_scrollContentW; }
-float niLastScrollContentHeight(void) { return g_scrollContentH; }
-
-void niSetTeardownHandler(msClosure handler) {
-	s_teardown = handler;
-}
-
-void niSetLoopHandler(msClosure handler) {
-	s_loop = handler;
-}
 
 void niInvokeClosure(msClosure c) { call0(c); }
-static msClosure s_frame;
 
 @interface NeonFrameTarget : NSObject
 @end
 
 static BOOL g_frameWanted = NO;
 static int g_frameIdleTicks = 0;
-static double g_frameTime = 0;
 
 // Pausing the link after every frame loses frames (makepad's LINK_IDLE), so it runs a few idle ticks first.
 enum { FRAME_IDLE_TICKS_BEFORE_PAUSE = 4 };
@@ -1566,10 +1460,6 @@ enum { FRAME_IDLE_TICKS_BEFORE_PAUSE = 4 };
 
 static CADisplayLink *g_frameLink;
 static NeonFrameTarget *g_frameTarget;
-
-void niSetFrameHandler(msClosure handler) { s_frame = handler; }
-
-double niFrameTime(void) { return g_frameTime; }
 
 int niRequestFrame(void) {
 	if (!g_frameLink) {
