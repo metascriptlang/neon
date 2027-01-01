@@ -5,14 +5,48 @@ import SwiftUI
 // or goes costs the others nothing.
 final class RowsView: PlatformView {
 	private var shown: [Model: RowHost] = [:], spare: [RowHost] = []
+	private weak var plane: Model?
+	private var waits = false
+
+	init(_ plane: Model) {
+		self.plane = plane
+		super.init(frame: .zero)
+	}
+	required init?(coder: NSCoder) { nil }
+
+	// A row costs more to make than to scroll, so the ones further off are made while nothing scrolls, one at a time, as React
+	// Native's VirtualizedList renders its window in batches.
+	func fill(after seconds: Double) {
+		guard !waits, let offset = plane?.offset else { return }
+		waits = true
+		DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+			guard let self, let plane else { return }
+			waits = false
+			if window == nil { return }
+			if plane.offset != offset { return fill(after: 0.2) }
+			let now = showing(plane, filling: true)
+			if plane.leaves?.elementsEqual(now, by: ===) == true { return }
+			plane.leaves = now
+			show(now)
+			fill(after: 0.008)
+		}
+	}
 
 	#if os(macOS)
 	typealias RowHost = NSHostingView<Row>
 	override var isFlipped: Bool { true }
+	override func viewDidMoveToWindow() {
+		super.viewDidMoveToWindow()
+		fill(after: 0.2)
+	}
 	private func view(_ row: RowHost) -> PlatformView { row }
 	private func insert(_ view: PlatformView, _ at: Int) { if at < subviews.count { addSubview(view, positioned: .below, relativeTo: subviews[at]) } else { addSubview(view) } }
 	#else
 	typealias RowHost = UIHostingController<Row>
+	override func didMoveToWindow() {
+		super.didMoveToWindow()
+		fill(after: 0.2)
+	}
 	private func view(_ row: RowHost) -> PlatformView { row.view }
 	private func insert(_ view: PlatformView, _ at: Int) { insertSubview(view, at: at) }
 	#endif

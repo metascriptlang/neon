@@ -36,7 +36,10 @@ var foreigns: [Model] = []
 // What shows in the plane, in paint order. A scroller's plane is worked out eight times a screen and reaches a quarter of one
 // past each edge.
 private let steps: CGFloat = 8, beyond: CGFloat = 0.25
-func showing(_ plane: Model) -> [Model] {
+// How many screens more a scroller's rows reach once the program rests (RowsView.fill).
+private let ahead: CGFloat = 3
+// `filling` adds the nearest row that is not held yet.
+func showing(_ plane: Model, filling: Bool = false) -> [Model] {
 	let w = plane.frame.width, h = plane.frame.height
 	let seen = plane.kind == .scroll ? CGRect(x: plane.page.x * w / steps - beyond * w, y: plane.page.y * h / steps - beyond * h, width: w + w / steps + 2 * beyond * w, height: h + h / steps + 2 * beyond * h) : .infinite
 	var out: [Model] = [], kept: Set<Model> = []
@@ -44,14 +47,23 @@ func showing(_ plane: Model) -> [Model] {
 	for alive in foreigns + typing {
 		for m in alive.upward where !kept.insert(m).inserted { break }
 	}
+	let far = seen.insetBy(dx: -ahead * w, dy: -ahead * h)
+	var next: (row: Model, at: Int, gap: CGFloat)?
 	func walk(_ m: Model, _ x: CGFloat, _ y: CGFloat) {
 		let at = CGRect(x: x + m.frame.minX, y: y + m.frame.minY, width: m.frame.width, height: m.frame.height)
 		m.decide(plane)
 		if plane.kind == .scroll { m.settleRow(in: plane) }
-		if m.shows, !m.isNothing, (m.isMoved || m.isTurned ? m.reach.offsetBy(dx: x, dy: y) : at).intersects(seen) || kept.contains(m) { out.append(m) }
+		if m.shows, !m.isNothing {
+			let reach = m.isMoved || m.isTurned ? m.reach.offsetBy(dx: x, dy: y) : at
+			if reach.intersects(seen) || kept.contains(m) || m.isHeldRow && reach.intersects(far) { out.append(m) } else if filling, reach.intersects(far) {
+				let gap = max(seen.minY - reach.maxY, reach.minY - seen.maxY, seen.minX - reach.maxX, reach.minX - seen.maxX)
+				if gap < next?.gap ?? .infinity { next = (m, out.count, gap) }
+			}
+		}
 		if !m.whole { for child in m.children { walk(child, at.minX, at.minY) } }
 	}
 	for m in plane.children { walk(m, 0, 0) }
+	if let next { out.insert(next.row, at: next.at) }
 	return out
 }
 
@@ -68,7 +80,10 @@ func list(_ plane: Model) {
 	if let held = plane.leaves, held.elementsEqual(now, by: ===) { return }
 	plane.leaves = now
 	#if !os(watchOS)
-	if let scroller = plane.scroller { return scroller.rows.show(now) }
+	if let scroller = plane.scroller {
+		scroller.rows.show(now)
+		return scroller.rows.fill(after: 0.2)
+	}
 	#endif
 	plane.listed &+= 1
 }
@@ -162,6 +177,15 @@ extension Model {
 extension Model {
 	// Yoga gives no size to what is in a display of none. SwiftUI would still tell a screen reader of its words.
 	var isNothing: Bool { frame.isEmpty && [.text, .image, .svg].contains(kind) }
+
+	// A scroller's view shows it already.
+	var isHeldRow: Bool {
+		#if os(watchOS)
+		return false
+		#else
+		return rows != nil
+		#endif
+	}
 
 	// Its view holds something that is this node's alone: what a person types, a page, an animation under way.
 	var keeps: Bool { modal != nil || isMoved || ![.view, .text, .image].contains(kind) }

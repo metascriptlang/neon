@@ -4,7 +4,7 @@ import SwiftUI
 // src/platform/ios/bridge.m NeonScrollView.
 final class ScrollBox: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
 	private let model: Model
-	let rows = RowsView()
+	let rows: RowsView
 	private let keyboardTap = UITapGestureRecognizer()
 	private var persistsTaps = ""
 	private var tint: UIColor?
@@ -14,6 +14,7 @@ final class ScrollBox: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDe
 
 	init(_ model: Model) {
 		self.model = model
+		rows = RowsView(model)
 		super.init(frame: CGRect(origin: .zero, size: model.frame.size))
 		(delegate, delaysContentTouches, contentInsetAdjustmentBehavior, alwaysBounceVertical) = (self, false, .never, true)
 		addSubview(rows)

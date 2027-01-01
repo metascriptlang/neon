@@ -4,11 +4,12 @@ import SwiftUI
 // src/platform/macos/bridge.m NeonScroll.
 final class ScrollBox: NSScrollView {
 	private let model: Model
-	let rows = RowsView()
+	let rows: RowsView
 	private var enabled = true, pages = false
 
 	init(_ model: Model) {
 		self.model = model
+		rows = RowsView(model)
 		super.init(frame: CGRect(origin: .zero, size: model.frame.size))
 		(drawsBackground, automaticallyAdjustsContentInsets, scrollerStyle) = (false, false, .overlay)
 		(hasVerticalScroller, hasHorizontalScroller, autohidesScrollers) = (true, true, true)
