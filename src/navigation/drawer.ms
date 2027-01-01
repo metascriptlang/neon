@@ -41,7 +41,8 @@ import {
 	WebNavigationNode,
 	WebNavigationOwner,
 } from "./webNavigation";
-import { EDGE_WIDTH, screenView, shown } from "./header";
+import { EDGE_WIDTH, screenView, shown, useStatusBarHeight } from "./header";
+import { useSafeAreaInsets } from "../render/environment";
 import { createNavigatorMotion } from "./navigatorMotion";
 import { readName, readOptions } from "./stack";
 import {
@@ -50,6 +51,7 @@ import {
 import { TabBackBehavior, labelOf, mountedEntries, pagesModel, readBehavior } from "./tabs";
 
 export const DRAWER_WIDTH = 280;
+const PANEL_SPACING = 12;
 
 export const DRAWER_DURATION = 250;
 
@@ -422,6 +424,8 @@ export function createDrawerNavigator<PL>(): DrawerNavigator<PL> {
 				return value === "right";
 			});
 			const motion = drawerMotion<PL>(core, open, right, own);
+			const insets = useSafeAreaInsets();
+			const statusBarHeight = useStatusBarHeight();
 			const panel = accessor((): Style => {
 				const base: Style = {
 					position: "absolute",
@@ -433,7 +437,10 @@ export function createDrawerNavigator<PL>(): DrawerNavigator<PL> {
 					transform: motion.panelTransform(),
 					flexDirection: "column",
 					gap: 4,
-					paddingTop: 56,
+					paddingTop: PANEL_SPACING + insets().top,
+					paddingBottom: PANEL_SPACING + insets().bottom,
+					paddingLeft: right() ? 0 : insets().left,
+					paddingRight: right() ? insets().right : 0,
 					backgroundColor: core.container.theme().colors.card,
 				};
 				if (own === null) { return base; }
@@ -464,7 +471,7 @@ export function createDrawerNavigator<PL>(): DrawerNavigator<PL> {
 			});
 			const edge = accessor((): Style => ({
 				position: "absolute",
-				top: 56,
+				top: 56 + statusBarHeight(),
 				bottom: 0,
 				left: right() ? null : 0,
 				right: right() ? 0 : null,

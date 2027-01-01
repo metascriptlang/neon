@@ -6,6 +6,7 @@ import { createContext, useContext } from "../render/context";
 import { View, Text, Pressable } from "../components/primitives";
 import { For, Show } from "../macros/ui/flow";
 import { Platform } from "../api/platform";
+import { EdgeInsets, useSafeAreaInsets } from "../render/environment";
 import { DefaultTheme, ScreenOptions, TabBarIconProps, Theme } from "./core";
 import { Slot } from "./header";
 
@@ -104,6 +105,20 @@ function tabItem(
 	</Pressable>;
 }
 
+// React Navigation BottomTabBar.tsx: the bar grows by the inset of the edge it stands at, and both sides clear the wider one.
+export function tabBarStyle(height: number, backgroundColor: string, insets: EdgeInsets, top: boolean): Style {
+	const side = Math.max(insets.left, insets.right);
+	return {
+		flexDirection: "row",
+		height: height + (top ? insets.top : insets.bottom),
+		paddingTop: top ? insets.top : 0,
+		paddingBottom: top ? 0 : insets.bottom,
+		paddingLeft: side,
+		paddingRight: side,
+		backgroundColor,
+	};
+}
+
 export function tabRow(
 	triggers: Accessor<TabTrigger[]>,
 	theme: Accessor<Theme>,
@@ -140,11 +155,8 @@ export function TabBar(props: { theme?: Accessor<Theme> | null }): NeonNode {
 	const tabs = useTabs();
 	const own = props.theme;
 	const theme = accessor((): Theme => own === null ? DefaultTheme : (own as Accessor<Theme>)());
-	const bar = accessor((): Style => ({
-		flexDirection: "row",
-		height: 56,
-		backgroundColor: theme().colors.card,
-	}));
+	const insets = useSafeAreaInsets();
+	const bar = accessor((): Style => tabBarStyle(56, theme().colors.card, insets(), false));
 	return <View style={{ flexDirection: "column" }}>
 		{tabHairline(theme)}
 		{tabRow(tabs, theme, accessor((): boolean => false), bar)}

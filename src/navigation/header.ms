@@ -13,6 +13,8 @@ import { Platform } from "../api/platform";
 import { StackLayout } from "./layout";
 import { NeonEvent } from "../render/event";
 import { createComponent } from "../render/component";
+import { createContext, useContext } from "../render/context";
+import { useSafeAreaInsets } from "../render/environment";
 import { View, Text, Pressable } from "../components/primitives";
 import { Show } from "../macros/ui/flow";
 import {
@@ -32,6 +34,14 @@ import { NavigatorMotion, transparentOf } from "./navigatorMotion";
 
 type RowList = () => Row[];
 
+const HeaderShownContext = createContext<Accessor<boolean> | null>(null);
+
+// React Navigation elements/Screen.tsx: the status bar's height belongs to the outermost header that shows.
+export function useStatusBarHeight(): Accessor<number> {
+	const above = useContext(HeaderShownContext);
+	const insets = useSafeAreaInsets();
+	return accessor((): number => above !== null && above() ? 0 : insets().top);
+}
 
 export function Slot(props: { node: Accessor<NeonNode | null> }): NeonNode {
 	const read = props.node;
@@ -111,6 +121,7 @@ export function Header(props: {
 	backTitle: Accessor<string>;
 	onBack: () => void;
 	menu: Accessor<boolean>;
+	statusBarHeight: Accessor<number>;
 }): NeonNode {
 	const options = props.options;
 	const theme = currentScope("Header").container.theme;
@@ -122,7 +133,8 @@ export function Header(props: {
 		const base: Style = {
 			flexDirection: "row",
 			alignItems: "center",
-			height: 52,
+			height: 52 + props.statusBarHeight(),
+			paddingTop: props.statusBarHeight(),
 			paddingLeft: 4,
 			paddingRight: 8,
 			backgroundColor: theme().colors.card,
@@ -295,6 +307,9 @@ export function screenView<PL>(
 		const overlay = presentation !== null && presentation === "transparentModal";
 		return shown(options().headerShown, !overlay);
 	});
+	const above = useContext(HeaderShownContext);
+	const headerAbove = accessor((): boolean => headerShown() || (above !== null && above()));
+	const statusBarHeight = useStatusBarHeight();
 	const back = accessor((): boolean => stacked && position() > 0);
 	const backTitle = createMemo<string>((prev: string | null): string => {
 		const below = position() - 1;
@@ -313,7 +328,7 @@ export function screenView<PL>(
 	const edge = accessor((): Style => ({
 		position: "absolute",
 		left: 0,
-		top: headerShown() ? 53 : 0,
+		top: headerShown() ? 53 + statusBarHeight() : 0,
 		bottom: 0,
 		width: EDGE_WIDTH,
 	}));
@@ -325,14 +340,18 @@ export function screenView<PL>(
 	const handlers = backGesture<PL>(core, motion, entry);
 	const props: ScreenProps<PL> = { navigation: entry, route: entry.route };
 	const body = createComponent(entry.config.component, props);
+	const below = HeaderShownContext.provider({
+		value: accessor((): Accessor<boolean> | null => headerAbove),
+		children: <View style={content}>{body}</View>,
+	});
 	const goBack = (): void => { entry.goBack(); };
 	return <ScopeContext value={scope as unknown}>
 		<View style={frame}>
 			<Show when={headerShown()}>
 				<Header title={title} options={options} back={back} backTitle={backTitle}
-					onBack={goBack} menu={showMenu} />
+					onBack={goBack} menu={showMenu} statusBarHeight={statusBarHeight} />
 			</Show>
-			<View style={content}>{body}</View>
+			{below}
 			<Show when={swipeBack()}>
 				<View {...handlers} style={edge} />
 			</Show>

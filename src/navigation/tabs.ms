@@ -2,6 +2,7 @@ import { Accessor, accessor, untrack } from "../core/signal";
 import { createMemo } from "../core/memo";
 import { NeonNode } from "../render/hostTypes";
 import { Style } from "../render/style";
+import { useSafeAreaInsets } from "../render/environment";
 import { View } from "../components/primitives";
 import { For } from "../macros/ui/flow";
 import { mapArray } from "../core/array";
@@ -38,7 +39,7 @@ import {
 	seedKey,
 } from "./core";
 import { screenView, shown } from "./header";
-import { TabTrigger, tabHairline, tabRow } from "./tabBar";
+import { TabTrigger, tabBarStyle, tabHairline, tabRow } from "./tabBar";
 import { createNavigatorMotion } from "./navigatorMotion";
 import { readName, readOptions } from "./stack";
 import {
@@ -472,12 +473,12 @@ function createTabs<PL>(material: boolean): TabNavigator<PL> {
 				return value === "top";
 			});
 			const own = props.tabBarStyle;
+			const insets = useSafeAreaInsets();
 			const bar = accessor((): Style => {
-				const base: Style = {
-					flexDirection: "row",
-					height: material ? 48 : 56,
-					backgroundColor: core.container.theme().colors.card,
-				};
+				const card = core.container.theme().colors.card;
+				const base: Style = material
+					? { flexDirection: "row", height: 48, backgroundColor: card }
+					: tabBarStyle(56, card, insets(), top());
 				if (own === null) { return base; }
 				const extra = (own as Accessor<Style>)();
 				const background = extra.backgroundColor;
