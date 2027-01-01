@@ -84,7 +84,7 @@ function nodeHistory(navigation: WebNavigationNode): HistoryNode[] {
 	return treesOf(published(navigation));
 }
 
-function historyOf(item: WebHistoryItem<string>): HistoryNode[] {
+function entriesUnder(item: WebHistoryItem<string>): HistoryNode[] {
 	const child = childNavigation(item);
 	if (child === null) { return [nodeOf(item, [])]; }
 	const nodes: HistoryNode[] = [];
@@ -98,7 +98,7 @@ function entriesOf(items: WebHistoryItem<string>[], previous: HistoryNode[]): Hi
 	const entries: HistoryNode[][] = [];
 	const prefix = previous.slice(0);
 	for (const item of items) {
-		const itemHistory = historyOf(item);
+		const itemHistory = entriesUnder(item);
 		for (const node of itemHistory) {
 			const entry = prefix.slice(0);
 			entry.push(node);
@@ -206,7 +206,7 @@ function entrySignatures(items: WebHistoryItem<string>[]): MirrorEntries {
 		const counts: int32[] = [];
 		const signatures: string[] = [];
 		for (const item of items) {
-			const nodes = historyOf(item);
+			const nodes = entriesUnder(item);
 			counts.push(nodes.length as int32);
 			for (const node of nodes) { signatures.push(encodeHistory([node])); }
 		}
@@ -330,17 +330,91 @@ function sessionMirror(
 	};
 }
 
+// What a browser entry keeps beside its address, and how the entries follow it.
+export interface HistorySource {
+	track: () => void;
+	address: () => string;
+	capture: () => string;
+	allowsTraversal: () => boolean;
+	// Puts back what `state` holds, or is null when it holds nothing to put back.
+	restore: (state: string) => (() => boolean) | null;
+	// Brings the entries to what changed since the last call, or only takes note of where things stand.
+	follow: (session: RoutingSession, sync: (replace: boolean) => void, visiting: () => boolean) => (onlyNote: boolean) => void;
+}
+
+// The keys of every level, so an entry brings back the screens a Stack or Tabs keeps under the one shown.
+export function keyedSource(navigation: WebNavigationNode): HistorySource {
+	let pending: HistoryNode[] | null = null;
+	const current = (): HistoryNode[] => {
+		return pending === null ? nodeHistory(navigation) : pending as HistoryNode[];
+	};
+	return {
+		track: (): void => { recordLevel(navigation); },
+		address: (): string => addressOf(current()),
+		capture: (): string => encodeHistory(current()),
+		allowsTraversal: (): boolean => allowsTraversal(navigation),
+		restore: (state: string): (() => boolean) | null => {
+			const stored = decodeHistory(state);
+			if (!stored.ok) { return null; }
+			const nodes = stored.value;
+			return (): boolean => {
+				const live = keyTreeOf(nodeHistory(navigation));
+				if (applyKeys(navigation, nodes)) { return true; }
+				if (!applyKeys(navigation, live)) {
+					throw new Error("web history: the live keys do not apply again");
+				}
+				return false;
+			};
+		},
+		follow: (session: RoutingSession, sync: (replace: boolean) => void, visiting: () => boolean): (onlyNote: boolean) => void => {
+			const mirror = sessionMirror(session, (nodes: HistoryNode[], replace: boolean): void => {
+				pending = nodes;
+				try { sync(replace); } finally { pending = null; }
+			}, visiting);
+			let record: MirrorRecord | null = null;
+			return (onlyNote: boolean): void => {
+				record = onlyNote || record === null
+					? recordLevel(navigation)
+					: mirrorLevel(navigation, record as MirrorRecord, mirror);
+			};
+		},
+	};
+}
+
+// The address alone, as solid-router's entries: nothing is kept under the page shown, so the address says everything.
+export function addressSource(address: () => string, page: () => string): HistorySource {
+	return {
+		track: (): void => { page(); },
+		address,
+		capture: (): string => "",
+		allowsTraversal: (): boolean => true,
+		restore: (state: string): (() => boolean) | null => null,
+		follow: (session: RoutingSession, sync: (replace: boolean) => void, visiting: () => boolean): (onlyNote: boolean) => void => {
+			let last = "";
+			return (onlyNote: boolean): void => {
+				const now = untrack(page);
+				if (!onlyNote && now !== last) { sync(!visiting()); }
+				last = now;
+			};
+		},
+	};
+}
+
 export function createWebHistory(
 	scope: string,
 	navigation: WebNavigationNode,
 	resolve: (address: string | null) => Result<RoutePlan, RoutingError>,
 ): WebHistory {
+	return historyOf(scope, keyedSource(navigation), resolve);
+}
+
+export function historyOf(
+	scope: string,
+	source: HistorySource,
+	resolve: (address: string | null) => Result<RoutePlan, RoutingError>,
+): WebHistory {
 	const applied = new Signal<int32>(0, null, true);
-	let pending: HistoryNode[] | null = null;
 	let reported = false;
-	const current = (): HistoryNode[] => {
-		return pending === null ? nodeHistory(navigation) : pending as HistoryNode[];
-	};
 	let applying = false;
 	let holding = false;
 	let visit: boolean | null = null;
@@ -368,22 +442,6 @@ export function createWebHistory(
 			applied.set(applied.peek() + 1);
 		}),
 	});
-	const write = (session: RoutingSession, nodes: HistoryNode[], replace: boolean): void => {
-		pending = nodes;
-		reported = false;
-		try {
-			const written = session.sync(replace);
-			if (!written.ok) {
-				throw new Error("web history: the address does not encode: " +
-					written.error.toString());
-			}
-			if (!reported) {
-				throw new Error("web history: the session's registry does not hold scope " + scope);
-			}
-		} finally {
-			pending = null;
-		}
-	};
 	return {
 		participant: {
 			scope,
@@ -392,26 +450,21 @@ export function createWebHistory(
 				return Result.ok(suppressed(plan.commit));
 			},
 			address: (): Result<string | null, RoutingError> => {
-				if (pending !== null) { reported = true; }
-				const address: string | null = addressOf(current());
+				reported = true;
+				const address: string | null = source.address();
 				return Result.ok(address);
 			},
-			capture: (): string => encodeHistory(current()),
+			capture: source.capture,
 			restore: (state: string, address: string | null): Result<RoutePlan, RoutingError> => {
-				const stored = decodeHistory(state);
-				if (!stored.ok && address === null) { return Result.err(stored.error); }
-				if (!allowsTraversal(navigation)) { return Result.err(RoutingError.Refused); }
-				if (!stored.ok) {
+				const putBack = source.restore(state);
+				if (putBack === null && address === null) { return Result.err(RoutingError.IncompleteSnapshot); }
+				if (!source.allowsTraversal()) { return Result.err(RoutingError.Refused); }
+				if (putBack === null) {
 					const plan = try resolve(address);
 					return Result.ok(suppressed(plan.commit));
 				}
-				const nodes = stored.value;
 				return Result.ok(suppressed((): void => {
-					const live = keyTreeOf(nodeHistory(navigation));
-					if (applyKeys(navigation, nodes)) { return; }
-					if (!applyKeys(navigation, live)) {
-						throw new Error("web history: the live keys do not apply again");
-					}
+					if ((putBack as () => boolean)()) { return; }
 					if (address === null) {
 						throw new Error("web history: unusable stored keys have no address");
 					}
@@ -427,27 +480,33 @@ export function createWebHistory(
 			},
 		},
 		enable: (session: RoutingSession): Dispose => {
-			const mirror = sessionMirror(session, (nodes: HistoryNode[], replace: boolean): void => {
-				write(session, nodes, replace);
-			}, (): boolean => visit === true);
-			write(session, nodeHistory(navigation), true);
-			let record: MirrorRecord | null = null;
+			const sync = (replace: boolean): void => {
+				reported = false;
+				const written = session.sync(replace);
+				if (!written.ok) {
+					throw new Error("web history: the address does not encode: " +
+						written.error.toString());
+				}
+				if (!reported) {
+					throw new Error("web history: the session's registry does not hold scope " + scope);
+				}
+			};
+			const follow = source.follow(session, sync, (): boolean => visit === true);
+			sync(true);
+			let noted = false;
 			let seen: int32 = 0;
 			return createRoot((dispose: Dispose): Dispose => {
 				createRenderEffect<int32>(
 					(prev: int32 | null): int32 => {
-						recordLevel(navigation);
+						source.track();
 						released.get();
 						return applied.get();
 					},
 					(epoch: int32, prev: int32 | null): Cleanup | null => {
 						if (holding) { return null; }
-						if (record === null || applying || epoch !== seen) {
-							seen = epoch;
-							record = recordLevel(navigation);
-						} else {
-							record = mirrorLevel(navigation, record as MirrorRecord, mirror);
-						}
+						follow(!noted || applying || epoch !== seen);
+						noted = true;
+						seen = epoch;
 						visit = null;
 						return null;
 					},
