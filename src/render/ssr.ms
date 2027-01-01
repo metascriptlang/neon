@@ -432,6 +432,7 @@ when (server) {
 		headKids: SsrNode[] = [];
 		done: boolean = false;
 		stitched: boolean = false;
+		hydrated: boolean = true;
 		headFront: SsrNode | null = null;
 		held: Rules | null = null;
 		svgs: int32 = 0;
@@ -513,7 +514,7 @@ when (server) {
 			return;
 		}
 		if (n.tag === "") {
-			if (p.info.marked) {
+			if (p.info.marked && w.hydrated) {
 				if (n.text === "") { p.body += EMPTY_TEXT; p.afterText = false; return; }
 				if (p.afterText) {
 					const before = n.prev;
@@ -783,6 +784,14 @@ when (server) {
 
 	export function renderToString(n: NeonNode): string {
 		return writeRender(n, new SsrWrite(registerCss)).html;
+	}
+
+	// The document around the page: nothing takes it over, so it carries no marks, as what Solid renders under NoHydration.
+	// A mark written into the element that holds the page would be taken for the page's first child.
+	export function renderDocument(n: NeonNode): string {
+		const write = new SsrWrite(registerCss);
+		write.hydrated = false;
+		return writeRender(n, write).html;
 	}
 
 	function markupOf(n: NeonNode): SsrMarkup {

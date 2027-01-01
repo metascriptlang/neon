@@ -5,7 +5,7 @@ import { createStyles, styleOf } from "../../src/macros/ui/style";
 import { GuardDecision, RouteMatch, redirect } from "../../src/navigation/route";
 import { Routes, createRoutes } from "../../src/navigation/router";
 import { App, DocumentProps, RequestEvent, getRequestEvent, serve } from "../../src/render/serve";
-import { renderToString } from "../../src/render/ssr";
+import { rawHtml, renderToString } from "../../src/render/ssr";
 import { publishWindow, useWindowDimensions } from "../../src/render/environment";
 import { createRoot } from "../../src/core/owner";
 import { Dispose } from "../../src/core/types";
@@ -256,4 +256,17 @@ test "a page served after a loose renderToString carries each base rule once" {
 	renderToString(<View><Text>loose</Text></View>);
 	const after = (await serve(app, "/")).body;
 	assert rulesIn(after) === 1, after;
+}
+
+test "the document around a page carries no hydration mark, so the page's first node stays first" {
+	const opening = (html: string): string => html + "<div id=\"served\">";
+	const empty = (): string => "";
+	const shell = (props: DocumentProps): NeonNode => <>
+		{rawHtml(opening("<html><head></head><body>"))}
+		{empty()}
+		{props.children}
+		{rawHtml("</div></body></html>")}
+	</>;
+	const body = (await serve({ routes: routes, notFound: <Text>none</Text>, client: "", document: shell }, "/")).body;
+	assert body.indexOf("<div id=\"served\"><div") > 0, body;
 }

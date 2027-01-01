@@ -584,7 +584,8 @@ its matcher and its outlet cost about 14 KB gzipped in each bundle.
 and a location with no body, a route's own status serves its page, and an address no route takes
 is 404 (400 for any other routing error) through `app.notFound`. `app.document` is a component
 `({ assets, scripts, children }) => NeonNode`, as SolidStart's `StartServer.tsx` hands its
-`document`; `htmlDocument` is the default when it is null. The page renders first, so its
+`document`; `htmlDocument` is the default when it is null. It carries no hydration mark, as what Solid
+renders under `NoHydration`, because nothing takes it over. The page renders first, so its
 hydration ids are the client's; the document then renders around it with `children` holding the
 page markup and `scripts` the records followed by `app.client`'s module script, and the page's
 `Head` content and css land before the document's `</head>` as dom-expressions `injectAssets`

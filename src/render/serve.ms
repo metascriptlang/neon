@@ -55,7 +55,7 @@ export function getRequestEvent(): RequestEvent | null {
 when (server) {
 	import { Host, HostNode } from "./hostTypes";
 	import { setContext } from "./context";
-	import { rawHtml, renderToStream, renderToString } from "./ssr";
+	import { rawHtml, renderToStream, renderDocument } from "./ssr";
 	import { RoutingError } from "../navigation/routing";
 	import { createRequestRoutingHistory } from "../navigation/routingHistory";
 	import { Router, RouterProvider, createRouter } from "../navigation/router";
@@ -87,7 +87,7 @@ when (server) {
 			scripts: app.client === "" ? rawHtml(markup.records) : <>{rawHtml(markup.records)}<script type="module" src={app.client} /></>,
 			children: rawHtml(markup.html),
 		};
-		const html = renderToString((host: Host, parent: HostNode, before: HostNode | null): void => {
+		const html = renderDocument((host: Host, parent: HostNode, before: HostNode | null): void => {
 			setContext<RequestEvent | null>(requestEvents, event);
 			document(props)(host, parent, before);
 		});
