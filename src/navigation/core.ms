@@ -17,6 +17,7 @@ import {
 	WebNavigationOwner,
 } from "./webNavigation";
 import { QueryParams } from "./queryParams";
+import { stateOf, stateText } from "./stateText";
 
 export enum NavigatorKind {
 	Container,
@@ -268,14 +269,12 @@ export function encodeSeedRoute(route: SeedRoute): string {
 		}
 	}
 	const stored: SeedKey = { key: route.key, name: route.name, hasParams: values !== null, paramPairs };
-	return JSON.stringify(stored);
+	return stateText(stored);
 }
 
 export function decodeSeedRoute(text: string): SeedRoute | null {
-	const parsed = JSON.parse<SeedKey>(text);
-	if (!parsed.ok) { return null; }
-	const stored = parsed.value;
-	if (stored.name === "" || stored.paramPairs.length % 2 !== 0) { return null; }
+	const stored = stateOf<SeedKey>(text, { key: "", name: "", hasParams: false, paramPairs: [""] });
+	if (stored === null || stored.name === "" || stored.paramPairs.length % 2 !== 0) { return null; }
 	let params: QueryParams | null = null;
 	if (stored.hasParams) {
 		const values = new QueryParams();

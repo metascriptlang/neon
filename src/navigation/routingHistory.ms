@@ -3,6 +3,7 @@ import { Dispose } from "../core/types";
 import { getOwner } from "../core/runtime";
 import { onCleanup } from "../core/cleanup";
 import { RoutingError, RoutingRegistry, RoutingSnapshot, equivalentAddress } from "./routing";
+import { stateOf, stateText } from "./stateText";
 
 export struct RoutingHistoryEntry {
 	url: string;
@@ -88,9 +89,9 @@ function restoreEntry(
 	entry: RoutingHistoryEntry,
 ): Result<void, RoutingError> {
 	if (entry.state === "") { return registry.apply(entry.url); }
-	const decoded = JSON.parse<RoutingSnapshot>(entry.state);
-	if (!decoded.ok) { return registry.apply(entry.url); }
-	return registry.restore(decoded.value, entry.url);
+	const snapshot = stateOf<RoutingSnapshot>(entry.state, { regions: [{ scope: "", state: "" }] });
+	if (snapshot === null) { return registry.apply(entry.url); }
+	return registry.restore(snapshot, entry.url);
 }
 
 export class RoutingSession {
@@ -160,7 +161,7 @@ export class RoutingSession {
 		const url = replace && equivalentAddress(address, this.previous.url) ? this.previous.url : address;
 		const entry: RoutingHistoryEntry = {
 			url,
-			state: JSON.stringify(this.registry.capture()),
+			state: stateText(this.registry.capture()),
 		};
 		if (this.landing !== null) {
 			this.deferred.push((): void => this.write(entry, replace));

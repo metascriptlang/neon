@@ -50,6 +50,7 @@ import {
 	webNavigationNode,
 } from "./webNavigation";
 import { WebHistory, createWebHistory } from "./webHistory";
+import { stateOf, stateText } from "./stateText";
 import { StackPresentation, renderPages, renderStack, renderStackTop } from "./childView";
 import { ScreenOptions } from "./core";
 import { TabBar, TabList, TabTrigger, TabsContext } from "./tabBar";
@@ -507,13 +508,11 @@ function stopSerializer(routes: Routes, parent: string): WebKeySerializer<Stop> 
 	return {
 		encode: (stop: Stop): string => {
 			const key: StopKey = { route: stop.route, visit: stop.visit, seed: stop.seed };
-			return JSON.stringify(key);
+			return stateText(key);
 		},
 		decode: (text: string): Result<Stop, WebNavigationError> => {
-			const parsed = JSON.parse<StopKey>(text);
-			if (!parsed.ok) { return Result.err(WebNavigationError.UndecodableKey); }
-			const key = parsed.value;
-			if (key.route < 0 || key.route >= routes.views.length || key.visit < 0) {
+			const key = stateOf<StopKey>(text, { route: 0, visit: 0, seed: "" });
+			if (key === null || key.route < 0 || key.route >= routes.views.length || key.visit < 0) {
 				return Result.err(WebNavigationError.UndecodableKey);
 			}
 			const node = routes.views[key.route].node;
@@ -1234,13 +1233,13 @@ function participantOf(router: Router, web: WebHistory, tree: RouteTree, root: L
 				if (value !== null) { address = withHash(value as string); }
 			}
 			const entry: RouterEntry = { web: web.participant.capture(), address, document };
-			return JSON.stringify(entry);
+			return stateText(entry);
 		},
 		restore: (state: string, address: string | null): Result<RoutePlan, RoutingError> => {
 			if (!router.permitsTraversal()) { return Result.err(RoutingError.Refused); }
-			const parsed = JSON.parse<RouterEntry>(state);
-			if (!parsed.ok && address === null) { return Result.err(RoutingError.IncompleteSnapshot); }
-			const entry: RouterEntry = parsed.ok ? parsed.value : { web: "", address: address as string, document: "" };
+			const stored = stateOf<RouterEntry>(state, { web: "", address: "", document: "" });
+			if (stored === null && address === null) { return Result.err(RoutingError.IncompleteSnapshot); }
+			const entry: RouterEntry = stored !== null ? stored : { web: "", address: address as string, document: "" };
 			const resolved = try follow(tree, entry.address);
 			const reloaded = entry.document !== document && resolvesOnReload(router.routes, resolved);
 			const plan = try web.participant.restore(reloaded ? "" : entry.web, address);

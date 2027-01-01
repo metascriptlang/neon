@@ -10,6 +10,7 @@ import {
 	RoutingParticipant,
 } from "./routing";
 import { RoutingSession } from "./routingHistory";
+import { stateOf, stateText } from "./stateText";
 import { WebHistoryItem, WebNavigationError, WebNavigationNode, WebNavigationOwner } from "./webNavigation";
 
 export interface WebHistory {
@@ -140,13 +141,13 @@ function addressOf(nodes: HistoryNode[]): string {
 
 function encodeHistory(nodes: HistoryNode[]): string {
 	const history: StoredHistory = { nodes: keyTreeOf(nodes) };
-	return JSON.stringify(history);
+	return stateText(history);
 }
 
 function decodeHistory(state: string): Result<KeyNode[], RoutingError> {
-	const parsed = JSON.parse<StoredHistory>(state);
-	if (!parsed.ok || parsed.value.nodes.length === 0) { return Result.err(RoutingError.IncompleteSnapshot); }
-	return Result.ok(parsed.value.nodes);
+	const stored = stateOf<StoredHistory>(state, { nodes: [{ key: "", children: [] }] });
+	if (stored === null || stored.nodes.length === 0) { return Result.err(RoutingError.IncompleteSnapshot); }
+	return Result.ok(stored.nodes);
 }
 
 function applyKeys(navigation: WebNavigationNode, nodes: KeyNode[]): boolean {

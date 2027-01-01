@@ -4,6 +4,7 @@ import { ChildStack } from "./childStack";
 import { ChildPages, Pages } from "./childPages";
 import { ChildPanels } from "./childPanels";
 import { QueryParams } from "./queryParams";
+import { stateOf, stateText } from "./stateText";
 
 export enum WebNavigationError {
 	UndecodableKey,
@@ -139,12 +140,11 @@ export function pagesSerializer<C>(serializer: WebKeySerializer<C>): WebKeySeria
 			const items: string[] = [];
 			for (const item of pages.items) { items.push(serializer.encode(item)); }
 			const key: PagesKey = { items, selectedIndex: pages.selectedIndex };
-			return JSON.stringify(key);
+			return stateText(key);
 		},
 		decode: (text: string): Result<Pages<C>, WebNavigationError> => {
-			const parsed = JSON.parse<PagesKey>(text);
-			if (!parsed.ok) { return Result.err(WebNavigationError.UndecodableKey); }
-			const key = parsed.value;
+			const key = stateOf<PagesKey>(text, { items: [""], selectedIndex: 0 });
+			if (key === null) { return Result.err(WebNavigationError.UndecodableKey); }
 			const count = key.items.length;
 			if (count > 0 && (key.selectedIndex < 0 || key.selectedIndex >= count)) {
 				return Result.err(WebNavigationError.UndecodableKey);
@@ -174,12 +174,11 @@ function panelsSerializer<MC, DC, EC>(
 				hasExtra: panels.extra !== null,
 				extra: panels.extra === null ? "" : extra.encode(panels.extra as EC),
 			};
-			return JSON.stringify(key);
+			return stateText(key);
 		},
 		decode: (text: string): Result<PanelsHistoryKey<MC, DC, EC>, WebNavigationError> => {
-			const parsed = JSON.parse<PanelsKey>(text);
-			if (!parsed.ok) { return Result.err(WebNavigationError.UndecodableKey); }
-			const key = parsed.value;
+			const key = stateOf<PanelsKey>(text, { main: "", hasDetails: false, details: "", hasExtra: false, extra: "" });
+			if (key === null) { return Result.err(WebNavigationError.UndecodableKey); }
 			const decodedMain = main.decode(key.main);
 			if (!decodedMain.ok) { return Result.err(decodedMain.error); }
 			let decodedDetails: DC | null = null;
