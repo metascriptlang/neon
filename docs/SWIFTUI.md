@@ -102,7 +102,7 @@ SwiftUI places and draws; where it could not match the older hosts, their own co
 - A Text in a taller box stands at its top, as on AppKit; UIKit centres it. `writingDirection` works on a plain text; the UIKit host drops it.
 - A Mac reports dark mode, and draws a Switch's `trackColorOff`.
 - A `<Void>` clears to its own `backgroundColor`, to black on the older hosts.
-- A row far from the screen is not in the accessibility tree, and XCTest does not find it.
+- On iOS a row more than three screens away enters the accessibility tree once something reads the screen: every row is then made and held, as React Native's ScrollView stops culling.
 - XCTest finds what `accessibilityElementsHidden` hides, and the text inside an accessible view, as elements of their own. SwiftUI does so by itself (iOS 26.5, an app of plain SwiftUI with `accessibilityHidden(true)` and with `accessibilityElement(children: .ignore)`). A walk of the tree inside the app finds neither. It also calls a button behind a Modal hittable, though a tap there does not reach it. The UI tests leave those asserts out on this host (`findsWhatSwiftUIHides`).
 - On a watch: no focus or blur event, no clipboard, one tap for every haptic, no camera, no share sheet (`Share.share` stops the program with an error). `Platform.OS` reads `ios`. It opens `tel:` and `sms:` alone.
 

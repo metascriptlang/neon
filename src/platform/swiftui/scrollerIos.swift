@@ -154,6 +154,23 @@ final class ScrollBox: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDe
 		Self.dismissing = touch.timestamp
 		return true
 	}
+	// UIKit asks these only for a screen reader or a keyboard that moves about, which may go to any row: all are held from
+	// then on, as React Native's ScrollView stops culling (RCTScrollViewComponentView accessibilityElementCount).
+	override func accessibilityElementCount() -> Int {
+		holdAll()
+		return super.accessibilityElementCount()
+	}
+	override func focusItems(in rect: CGRect) -> [UIFocusItem] {
+		holdAll()
+		return super.focusItems(in: rect)
+	}
+	private var holdsAll = false
+	private func holdAll() {
+		if holdsAll { return }
+		(holdsAll, ahead) = (true, 1e5)
+		rows.fill(after: 0)
+	}
+
 	@objc private func dismissKeyboard() { window?.endEditing(true) }
 }
 #endif

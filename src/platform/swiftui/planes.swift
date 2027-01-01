@@ -37,7 +37,7 @@ var foreigns: [Model] = []
 // past each edge.
 private let steps: CGFloat = 8, beyond: CGFloat = 0.25
 // How many screens more a scroller's rows reach once the program rests (RowsView.fill).
-private let ahead: CGFloat = 3
+var ahead: CGFloat = 3
 // `filling` adds the nearest row that is not held yet.
 func showing(_ plane: Model, filling: Bool = false) -> [Model] {
 	let w = plane.frame.width, h = plane.frame.height
