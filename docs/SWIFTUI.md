@@ -64,7 +64,7 @@ A FlatList of 10,000 rows (`HOSTS_ONLY=list`), before the merge with the other l
 
 The load moves the time by a factor and the instructions hardly: compare a pair, never two days.
 
-- **One label has a floor.** Sampled side by side, Yoga, Neon and Core Animation cost the two hosts the same; what is over is one SwiftUI update of the row, a third of the busy time. The words a screen reader is given are worked out only when something asks (`Named` in `speech.swift`): 2.35 to 2.10 on the phone, and 28.1 to 23.1 for 100 labels.
+- **One label has a floor.** Sampled side by side, Yoga, Neon and Core Animation cost the two hosts the same; what is over is one SwiftUI update of the row, a third of the busy time. On an iPhone (Time Profiler, 10 s each, main thread 2.03 s on SwiftUI and 1.52 on UIKit) the program's own turn costs 0.73 and 0.83 s; SwiftUI's graph takes 0.55, of it 0.21 resolving the `Text` and 0.10 in `Placed`. A label drawn by UIKit would close it, and would no longer be SwiftUI. The words a screen reader is given are worked out only when something asks (`Named` in `speech.swift`): 2.35 to 2.10 on the phone, and 28.1 to 23.1 for 100 labels.
 - **A scroll through SwiftUI's `ScrollView` has one too:** 0.98 ms with nothing watched and a list that never changes. Hence the system's own scroll view.
 - UIKit builds all 707 views at mount; SwiftUI makes rows as they come near.
 - Not measured: the render server's own time.
