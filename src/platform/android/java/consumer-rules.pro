@@ -48,3 +48,7 @@
 	static void request();
 	native <methods>;
 }
+
+-keep class dev.metascript.neon.Backdrop {
+	<init>();
+}

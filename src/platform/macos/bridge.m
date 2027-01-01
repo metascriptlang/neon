@@ -10,6 +10,7 @@
 #include "handoff.h"
 #import "view.h"
 #import "input.h"
+#import "../apple/gradient.h"
 #import "../apple/fontFace.h"
 #import "../apple/roles.h"
 #include <math.h>
@@ -1763,6 +1764,11 @@ void niSetProp(void *view, const char *name, const char *value) {
 	if (!strcmp(name, "overflow")) {
 		as(view).clips = !strcmp(text, "hidden");
 		[as(view) neonApply];
+		requestHostFrame();
+		return;
+	}
+	if (!strcmp(name, "backgroundImage")) {
+		neonSetGradients(as(view).layer, text);
 		requestHostFrame();
 		return;
 	}

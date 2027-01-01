@@ -5,6 +5,7 @@
 #include "../native/bridge.h"
 #import "component.h"
 #import "input.h"
+#import "../apple/gradient.h"
 #import "modules.h"
 #import "layerTracks.h"
 #import "../apple/fontFace.h"
@@ -572,6 +573,7 @@ static UIView *focusedInput(UIView *view) {
 }
 
 @interface NeonScrollView : UIScrollView <UIScrollViewDelegate, UIGestureRecognizerDelegate>
+@property (nonatomic, weak) CALayer *neonGradients;
 @property (nonatomic) NSInteger neonPersistTaps;
 @property (nonatomic, strong) UITapGestureRecognizer *neonKeyboardTap;
 @property (nonatomic) BOOL neonRefreshingDesired;
@@ -616,6 +618,13 @@ static UIView *focusedInput(UIView *view) {
 
 - (void)layoutSubviews {
 	[super layoutSubviews];
+	if (_neonGradients) {
+		// A scroll moves the bounds, and the background stays where it is.
+		[CATransaction begin];
+		[CATransaction setDisableActions:YES];
+		_neonGradients.frame = self.bounds;
+		[CATransaction commit];
+	}
 	if (_neonRefreshingDesired && !_refreshingProgrammatically && self.window && self.refreshControl && !self.refreshControl.isRefreshing) {
 		_refreshingProgrammatically = YES;
 		[self.refreshControl sizeToFit];
@@ -964,6 +973,10 @@ void niSetProp(void *view, const char *name, const char *value) {
 	else if (strcmp(name, "nativeID") == 0) {
 		objc_setAssociatedObject(v, &kNeonNativeID, text[0] ? [NSString stringWithUTF8String:text] : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 		if ([v conformsToProtocol:@protocol(NeonComponentView)]) [(id<NeonComponentView>)v neonSetProp:name value:text];
+	}
+	else if (strcmp(name, "backgroundImage") == 0) {
+		CALayer *gradients = neonSetGradients(v.layer, text);
+		if ([v isKindOfClass:NeonScrollView.class]) ((NeonScrollView *)v).neonGradients = gradients;
 	}
 	else if (strcmp(name, "overflow") == 0) v.clipsToBounds = strcmp(text, "hidden") == 0;
 	else if (strcmp(name, "hitSlop") == 0) {

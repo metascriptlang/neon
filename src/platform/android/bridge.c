@@ -186,7 +186,7 @@ static void cacheJni(JNIEnv *e) {
 	J.frameLayout = globalClass(e, "android/widget/FrameLayout");
 	J.layoutParams = globalClass(e, "android/widget/FrameLayout$LayoutParams");
 	J.textView = globalClass(e, "android/widget/TextView");
-	J.gradientDrawable = globalClass(e, "android/graphics/drawable/GradientDrawable");
+	J.gradientDrawable = globalClass(e, "dev/metascript/neon/Backdrop");
 	J.integer = globalClass(e, "java/lang/Integer");
 	J.touch = globalClass(e, "dev/metascript/neon/Touch");
 	J.frames = globalClass(e, "dev/metascript/neon/Frames");
@@ -315,7 +315,7 @@ static jobject background(JNIEnv *e, jobject view) {
 	if (drawable && (*e)->IsInstanceOf(e, drawable, J.gradientDrawable)) return drawable;
 	if (drawable) (*e)->DeleteLocalRef(e, drawable);
 	drawable = (*e)->NewObject(e, J.gradientDrawable, J.drawableInit);
-	check(e, "GradientDrawable");
+	check(e, "Backdrop");
 	(*e)->CallVoidMethod(e, view, J.viewSetBackground, drawable);
 	check(e, "setBackground");
 	return drawable;

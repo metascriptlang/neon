@@ -105,6 +105,7 @@ struct MockVisual : IVisual {
 	void CornerRadius(float) override {}
 	void ClipsChildren(bool) override {}
 	void Brush(Color) override {}
+	void Gradients(const std::string &, float) override {}
 	void Content(IDrawingSurface *) override {}
 	void Opacity(float value) override {
 		opacity = value;

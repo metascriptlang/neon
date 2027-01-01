@@ -40,6 +40,7 @@ public final class Props {
 			case "overflow":
 				if (view instanceof android.view.ViewGroup) ((android.view.ViewGroup)view).setClipChildren("hidden".equals(value));
 				return;
+			case "backgroundImage": Backdrop.of(view).setGradients(value); return;
 			case "hitSlop": Slop.set(view, value); return;
 			case "androidRipple": ripple(view, value); return;
 			case "textAlign":

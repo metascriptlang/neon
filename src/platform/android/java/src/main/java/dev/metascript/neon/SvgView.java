@@ -3,20 +3,16 @@ package dev.metascript.neon;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
-import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RadialGradient;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.view.View;
 import java.net.URLDecoder;
 
 // <Svg>: draws the display list of src/components/svg/scene.ms (encodeScene), in dp.
 final class SvgView extends View implements Control {
-	private String[] tokens = new String[0];
-	private int at;
+	private DisplayList list = new DisplayList("");
 
 	SvgView(Context context) {
 		super(context);
@@ -28,7 +24,7 @@ final class SvgView extends View implements Control {
 
 	@Override public void setProp(String name, String value) {
 		if (!"displayList".equals(name)) return;
-		tokens = value.isEmpty() ? new String[0] : value.split(" ");
+		list = new DisplayList(value);
 		invalidate();
 	}
 
@@ -36,53 +32,10 @@ final class SvgView extends View implements Control {
 		setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec));
 	}
 
-	private float number() {
-		return at < tokens.length ? Float.parseFloat(tokens[at++]) : 0f;
-	}
-
-	private String word() {
-		return at < tokens.length ? tokens[at++] : "";
-	}
-
-	private static int argb(float r, float g, float b, float a) {
-		return ((int)Math.round(a * 255) << 24) | ((int)r << 16) | ((int)g << 8) | (int)b;
-	}
+	private float number() { return list.number(); }
 
 	private static Matrix matrix(float a, float b, float c, float d, float e, float f) {
-		Matrix m = new Matrix();
-		m.setValues(new float[] { a, c, e, b, d, f, 0, 0, 1 });
-		return m;
-	}
-
-	// A paint from the list: null for none, a colour, or a gradient shader in user space.
-	private Paint paint(Paint.Style style) {
-		String kind = word();
-		if ("n".equals(kind)) return null;
-		Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-		p.setStyle(style);
-		if ("c".equals(kind)) {
-			float r = number(), g = number(), b = number(), a = number();
-			p.setColor(argb(r, g, b, a));
-			return p;
-		}
-		boolean linear = "l".equals(kind);
-		Matrix space = matrix(number(), number(), number(), number(), number(), number());
-		float[] coords = new float[linear ? 4 : 5];
-		for (int k = 0; k < coords.length; k++) coords[k] = number();
-		int count = (int)number();
-		int[] colors = new int[count];
-		float[] offsets = new float[count];
-		for (int s = 0; s < count; s++) {
-			offsets[s] = number();
-			float r = number(), g = number(), b = number(), a = number();
-			colors[s] = argb(r, g, b, a);
-		}
-		Shader shader = linear
-			? new LinearGradient(coords[0], coords[1], coords[2], coords[3], colors, offsets, Shader.TileMode.CLAMP)
-			: new RadialGradient(coords[0], coords[1], Math.max(coords[2], 1e-6f), colors, offsets, Shader.TileMode.CLAMP);
-		shader.setLocalMatrix(space);
-		p.setShader(shader);
-		return p;
+		return DisplayList.matrix(a, b, c, d, e, f);
 	}
 
 	// The viewBox to view mapping of SVG 1.1 §7.8 (align 0 none, 1..9 xMinYMin..xMaxYMax).
@@ -107,7 +60,7 @@ final class SvgView extends View implements Control {
 			float size = number();
 			boolean bold = number() > 0;
 			float red = number(), green = number(), blue = number(), alpha = number();
-			String raw = word();
+			String raw = list.word();
 			String text;
 			try {
 				text = URLDecoder.decode(raw, "UTF-8");
@@ -117,7 +70,7 @@ final class SvgView extends View implements Control {
 			Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 			paint.setTextSize(size);
 			paint.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-			paint.setColor(argb(red, green, blue, alpha));
+			paint.setColor(DisplayList.argb(red, green, blue, alpha));
 			places[r] = p;
 			texts[r] = text;
 			paints[r] = paint;
@@ -151,12 +104,11 @@ final class SvgView extends View implements Control {
 	}
 
 	@Override protected void onDraw(Canvas canvas) {
-		if (tokens.length == 0) return;
+		if (!list.rewind()) return;
 		float density = getResources().getDisplayMetrics().density;
 		canvas.save();
 		canvas.clipRect(0, 0, getWidth(), getHeight());
 		canvas.scale(density, density);
-		at = 0;
 		Matrix m = new Matrix();
 		Path path = new Path();
 		Paint fill = null;
@@ -166,8 +118,8 @@ final class SvgView extends View implements Control {
 		Paint.Cap cap = Paint.Cap.BUTT;
 		Paint.Join join = Paint.Join.MITER;
 		DashPathEffect dash = null;
-		while (at < tokens.length) {
-			String op = tokens[at++];
+		while (list.more()) {
+			String op = list.word();
 			switch (op) {
 				case "V": {
 					float vx = number(), vy = number(), vw = number(), vh = number();
@@ -189,8 +141,8 @@ final class SvgView extends View implements Control {
 					break;
 				}
 				case "Z": path.close(); break;
-				case "F": fill = paint(Paint.Style.FILL); break;
-				case "S": stroke = paint(Paint.Style.STROKE); break;
+				case "F": fill = list.paint(Paint.Style.FILL); break;
+				case "S": stroke = list.paint(Paint.Style.STROKE); break;
 				case "E": evenOdd = number() > 0; break;
 				case "W": {
 					width = number();

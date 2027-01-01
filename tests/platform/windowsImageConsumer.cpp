@@ -123,6 +123,7 @@ struct Visual : IVisual {
 	void CornerRadius(float) override {}
 	void ClipsChildren(bool) override {}
 	void Brush(Color) override {}
+	void Gradients(const std::string &, float) override {}
 };
 
 struct Context : ICompositionContext {

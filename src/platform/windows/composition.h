@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <string>
 #include <vector>
 
 struct Color {
@@ -46,6 +47,8 @@ struct IVisual {
 	virtual void CornerRadius(float radius) = 0;
 	virtual void ClipsChildren(bool clips) = 0;
 	virtual void Brush(Color color) = 0;
+	// Over the Brush: paints of src/render/gradient.ms (gradientPaints), in points, the lowest first; empty for none.
+	virtual void Gradients(const std::string &paints, float scale) = 0;
 	virtual void Content(IDrawingSurface *surface) = 0;
 };
 

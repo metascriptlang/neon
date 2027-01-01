@@ -22,6 +22,7 @@ import { installNativeAppServices } from "./appServices";
 import { frameDriverChosen, installFrameDriver, wallClockWake } from "../../animation/frame";
 import { LayoutAnimationPlan, LayoutPhase, armedLayoutAnimation, takeLayoutAnimation, runLayoutTween } from "../../motion/layoutAnimation";
 import { parseColor } from "../../components/svg/color";
+import { Gradient, cssGradients, gradientPaints } from "../../render/gradient";
 import "../android/library";
 when (hcr) {
 	import { pollReload, RELOAD_POLL_MS } from "../reloadPoll";
@@ -38,6 +39,7 @@ when (neonSwiftUI && !testBuild) {
 	@compile("../ios/bridge.m", "-fobjc-arc");
 	@compile("../ios/input.m", "-fobjc-arc");
 	@compile("../apple/fontFace.m", "-fobjc-arc");
+	@compile("../apple/gradient.m", "-fobjc-arc");
 	@compile("../ios/layerTracks.m", "-fobjc-arc");
 	@compile("../ios/css.m", "-fobjc-arc");
 	@passL("-framework UIKit");
@@ -118,6 +120,8 @@ class NativeNode {
 	shownW: float32 = 0.0;
 	shownH: float32 = 0.0;
 	painted: boolean = false;
+	gradientCss: string | null = null;
+	gradients: Gradient[] = [];
 	rounded: boolean = false;
 	faded: boolean = false;
 	opacityClaimed: boolean = false;
@@ -380,8 +384,10 @@ let layoutPassId: int32 = 0;
 export function nativeLayoutPasses(): int32 { return layoutPassId; }
 
 function showFrame(n: NativeNode, x: float32, y: float32, w: float32, h: float32): void {
+	const resized = n.gradients.length > 0 && (n.shownW !== w || n.shownH !== h);
 	n.shownX = x; n.shownY = y; n.shownW = w; n.shownH = h;
 	if (n.view !== null) { niSetFrame(n.view, x, y, w, h); }
+	if (resized) { sendGradients(n); }
 }
 
 function lerp(a: float32, b: float32, t: number): float32 {
@@ -541,6 +547,23 @@ function paintBackground(n: NativeNode, view: Ptr<void>, s: Style): void {
 	when (neonSwiftUI) { clearVoidArea(n, view, s); }
 }
 
+function sendGradients(n: NativeNode): void {
+	if (n.view !== null) { niSetProp(n.view, "backgroundImage", gradientPaints(n.gradients, n.shownW, n.shownH)); }
+}
+
+function paintGradients(n: NativeNode, s: Style): void {
+	const css = s.backgroundImage;
+	if (css === n.gradientCss) { return; }
+	const gradients = cssGradients(css);
+	if (gradients.length > 0 && n.control !== NativeElementKind.View) {
+		throw new Error(`native host: backgroundImage "${css as string}" on a <${n.tag}>; a View or a ScrollView draws one`);
+	}
+	const draws = gradients.length > 0 || n.gradients.length > 0;
+	n.gradientCss = css;
+	n.gradients = gradients;
+	if (draws) { sendGradients(n); }
+}
+
 function paintRadius(n: NativeNode, view: Ptr<void>, s: Style): void {
 	if (s.borderRadius !== null) {
 		niSetCornerRadius(view, s.borderRadius as float32);
@@ -572,6 +595,7 @@ function paintOnly(n: NativeNode, name: string, s: Style): boolean {
 	if (view === null || n.isText) { return false; }
 	if (name === "opacity") { paintOpacity(n, view, s); }
 	else if (name === "backgroundColor") { paintBackground(n, view, s); }
+	else if (name === "backgroundImage") { paintGradients(n, s); }
 	else if (name === "borderRadius") { paintRadius(n, view, s); }
 	else { return false; }
 	return true;
@@ -584,6 +608,7 @@ function applyPaint(n: NativeNode, s: Style, prev: Style | null = null): void {
 	if (n.view === null || !n.isText) {
 		if (n.view !== null) {
 			if (prev === null || prev.backgroundColor !== s.backgroundColor) { paintBackground(n, n.view, s); }
+			if (prev === null || prev.backgroundImage !== s.backgroundImage) { paintGradients(n, s); }
 			if (prev === null || prev.borderRadius !== s.borderRadius) { paintRadius(n, n.view, s); }
 			const opacityClaimed = claimed(s, "opacity");
 			if (!opacityClaimed && (n.opacityClaimed || prev === null || prev.opacity !== s.opacity)) {

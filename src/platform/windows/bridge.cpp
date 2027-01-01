@@ -40,6 +40,7 @@ struct View {
 	float x = 0, y = 0, w = 0, h = 0;
 	ViewLayer layer;
 	float radius = 0;
+	std::string gradients;
 	bool pressable = false;
 	std::map<std::string, std::string> accessibility;
 	std::unique_ptr<TextLabel> label;
@@ -335,6 +336,7 @@ void applyGeometry(View *view) {
 	float bottom = roundf((view->y + view->h) * g_scale);
 	view->visual->Offset(left, top + (view->modal ? roundf(view->modal->SlideShift()) : 0));
 	view->visual->Size(right - left, bottom - top);
+	if (!view->gradients.empty()) view->visual->Gradients(view->gradients, g_scale);
 	if (view->label) queueLabel(view);
 	if (view->scroller) {
 		view->scroller->Clamp(view->w, view->h);
@@ -1593,6 +1595,12 @@ static void setProp(void *view, const char *name, const char *value) {
 	}
 	if (as(view)->picture && as(view)->picture->SetProp(name, value)) {
 		queuePicture(as(view));
+		return;
+	}
+	if (!strcmp(name, "backgroundImage")) {
+		as(view)->gradients = value;
+		as(view)->visual->Gradients(value, g_scale);
+		changed();
 		return;
 	}
 	if (isAccessibilityProp(name)) {
